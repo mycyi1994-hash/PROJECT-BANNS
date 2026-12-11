@@ -91,3 +91,12 @@ export function mmss(ms: number) {
   const r = s % 60;
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
 }
+
+/** "23시간 59분" for long waits, the mm:ss countdown for short ones. */
+export function wait(ms: number) {
+  const m = Math.ceil(Math.max(0, ms) / 60_000);
+  if (m < 60) return mmss(ms);
+  const h = Math.floor(m / 60);
+  const r = m % 60;
+  return t(r ? `${h}시간 ${r}분` : `${h}시간`, r ? `${h} h ${r} min` : `${h} h`);
+}

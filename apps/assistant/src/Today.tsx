@@ -103,7 +103,7 @@ export function Today() {
       onClick: () => ask(t(`${pos.symbol} 롱 청산 위험 알려줘`, `How close is my ${pos.symbol} long to liquidation?`)),
     });
   }
-  todo.push({
+  if (s.allowances) todo.push({
     icon: <IconLock size={18} />,
     title: t("무제한 토큰 권한 1건이 열려 있어요", "1 unlimited token permission is open"),
     sub: t("어제 연결한 사이트예요. 닫아두는 게 안전해요.", "From a site you connected yesterday. Safer closed."),

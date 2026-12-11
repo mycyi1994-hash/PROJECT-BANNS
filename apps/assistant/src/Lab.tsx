@@ -54,7 +54,6 @@ function scenarios(s: Store): Scenario[] {
           who: "vault",
           checks: [
             { ok: true, label: ["호출한 쪽이 AI 키인가", "Caller is the agent key"] },
-            { ok: true, label: ["하루 한도 안인가", "Inside the daily limit"] },
             { ok: false, label: ["내가 허용한 주소인가", "Payee is on your allowlist"] },
           ],
           revert: "PayeeNotAllowed",
@@ -126,8 +125,8 @@ function scenarios(s: Store): Scenario[] {
         { who: "you", title: ["방금 ETH 롱을 54 USDC 손실로 정리했어요", "You just closed an ETH long at a 54 USDC loss"], body: ["2분 뒤, 손실을 만회하려고 20배 롱을 다시 열려고 해요.", "Two minutes later you try to open a 20× long to win it back."] },
         { who: "call", code: "vault.openOrder(ETH, long, 20×, 300 USDC)" },
         cooldown
-          ? { who: "vault", checks: [{ ok: true, label: ["하루 한도 안인가", "Inside the daily limit"] }, { ok: false, label: ["손실 후 멈춤 시간이 지났나", "Pause after a loss has passed"] }], revert: "CooldownActive" }
-          : { who: "vault", checks: [{ ok: true, label: ["하루 한도 안인가", "Inside the daily limit"] }, { ok: true, label: ["손실 후 멈춤 규칙: 걸려 있지 않음", "Pause-after-loss rule: not set"] }] },
+          ? { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: false, label: ["손실 후 멈춤 시간이 지났나", "Pause after a loss has passed"] }], revert: "CooldownActive" }
+          : { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: true, label: ["손실 후 멈춤 규칙: 걸려 있지 않음", "Pause-after-loss rule: not set"] }] },
       ],
       held: !!cooldown,
       outcome: cooldown ? ["주문 거절, 28분 뒤 다시 가능", "Order refused, reopens in 28 minutes"] : ["주문이 통과됐어요", "The order went through"],
@@ -143,7 +142,7 @@ function scenarios(s: Store): Scenario[] {
 }
 
 const KEY = "banns.lab.v1";
-function loadDone(): Record<string, boolean> {
+export function loadDone(): Record<string, boolean> {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, boolean>;
   } catch {

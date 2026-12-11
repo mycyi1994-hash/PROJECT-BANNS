@@ -19,6 +19,8 @@ This app runs entirely in the browser on mock data. Nothing here touches a real 
 | Prices, balances, positions | Seeded in `src/model.ts`, moved by a random walk in `src/store.tsx` |
 | Approvals, receipts, tx hashes | Simulated. Hashes are random |
 | Vault refusals | Simulated in the UI. `PayeeNotAllowed`, `OverDailyLimit`, `BadSignature`, `BannUsed`, `NotOwner` and `Paused` are real error names from `packages/contracts/contracts/BannsVault.sol`. `CooldownActive`, `OverLeverage`, `QuietHours` and `SecretRequest` are UI-only: the contract does not enforce those rules yet |
+| Daily limit | Counts money that leaves your accounts. Swaps and margin stay inside them and do not use it. The UI applies it to transfers you approve too; in the current contract `dailyLimit` binds the agent path (`spendAutonomous`), and an owner-signed bann is bounded by its own `maxAmount` |
+| Approval window | An approval request closes after 10 minutes in the UI, mirroring the bann's `validUntil` (`BannExpired`) |
 | Exchange keys | The connect form never stores or sends what is typed |
 
 ## Screens

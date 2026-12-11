@@ -96,7 +96,12 @@ export type Approval = {
   cta?: Text;
   effect: Effect;
   receipt?: Receipt;
+  /** A signed approval is only valid for a short window, like the bann's `validUntil`. */
+  expiresAt?: number;
 };
+
+/** How long an approval request stays open. */
+export const APPROVAL_WINDOW = 10 * 60_000;
 
 export type Blocked = {
   title: Text;
@@ -291,7 +296,7 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 4 * DAY,
       kind: "blocked",
       title: ["하루 한도 초과", "Daily limit exceeded"],
-      detail: ["오늘 쓴 금액 480 + 요청 120 USDC", "480 spent today + 120 USDC requested"],
+      detail: ["오늘 보낸 금액 480 + 요청 120 USDC", "480 sent today + 120 USDC requested"],
       amount: "120 USDC",
       code: "OverDailyLimit",
     },

@@ -1,6 +1,7 @@
 import { proposals } from "./api";
 import { useApp } from "./app-context";
-import { IconChevronRight, IconGhost } from "./icons";
+import { IconBolt, IconChevronRight, IconGhost } from "./icons";
+import { loadDone } from "./Lab";
 import { num, pct, t, usd } from "./i18n";
 import { useStore, vaultStatus } from "./store";
 import { Gem, useCountUp } from "./ui";
@@ -55,10 +56,23 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
 
 export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
   const s = useStore();
+  const { go } = useApp();
   const list = proposals(s);
+  // Until the first attack has been run, the lab is the thing most worth a tap.
+  const labFresh = !Object.keys(loadDone()).length;
+  const lab = (
+    <button key="lab" role="listitem" className="proposal is-lab" onClick={() => go("lab")}>
+      <small className="proposal-tag">
+        <IconBolt size={11} /> {t("방어 테스트", "Attack lab")}
+      </small>
+      <b>{t("AI가 속으면 돈이 나갈까요?", "If the AI is fooled, does money leave?")}</b>
+      <span>{t("가짜 메일로 직접 공격해 보기", "Attack your own vault with a fake email")}</span>
+    </button>
+  );
   return (
     <div className="proposals" role="list" aria-label={t("먼저 드리는 제안", "Suggestions for you")}>
-      {list.map((p) => (
+      {list.map((p, i) => [
+        i === 1 && labFresh ? lab : null,
         <button key={p.id} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>
           <small className="proposal-tag">
             {p.hot && <i className="proposal-dot" aria-hidden="true" />}
@@ -66,8 +80,8 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
           </small>
           <b>{p.title}</b>
           <span>{p.sub}</span>
-        </button>
-      ))}
+        </button>,
+      ])}
     </div>
   );
 }

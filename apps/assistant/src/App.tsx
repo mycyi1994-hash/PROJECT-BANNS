@@ -10,7 +10,7 @@ import { Home, Proposals } from "./Home";
 import { IconChevronLeft, IconCompose, IconGhost, IconMenu } from "./icons";
 import { t, tx, useLang } from "./i18n";
 import { Lab } from "./Lab";
-import { companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
+import { APPROVAL_WINDOW, companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
 import { Onboarding, type Profile } from "./Onboarding";
 import { Portfolio } from "./Portfolio";
 import { Rules } from "./Rules";
@@ -158,7 +158,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       await sleep(16);
       if (run.current !== mine) return;
     }
-    writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, id: replyId, role: "assistant" } : x)), convId, priv);
+    const expiresAt = Date.now() + APPROVAL_WINDOW;
+    const cards = reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
+    writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
     setStreamingId(null);
     if (opts.voice && speech.speakerOn) speech.say(replyId, full);
   }
@@ -180,6 +182,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     const card = messages.find((x) => x.id === msgId)?.cards?.[index];
     if (!card || card.type !== "approval" || card.approval.status !== "pending") return;
     const a = card.approval;
+    if (a.expiresAt && Date.now() > a.expiresAt) return;
     const d = describeEffect(a);
     const receipt = store.execute(a.effect, d.title, d.detail, d.amount);
     setCard(msgId, index, (x) => ({ ...x, status: "approved", receipt }));

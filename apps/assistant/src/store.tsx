@@ -39,6 +39,8 @@ type Persisted = {
   positions: Position[];
   venues: Venue[];
   tasks: Task[];
+  /** Unlimited token permissions still open in the wallet. */
+  allowances: number;
   day: string;
 };
 
@@ -54,7 +56,7 @@ function load(dailyLimit: number): Persisted {
       if (p.vault && Array.isArray(p.rules) && Array.isArray(p.activity)) {
         // A new day resets the spending counter, like the contract does.
         if (p.day !== today()) p.vault = { ...p.vault, usedToday: 0 };
-        return { ...p, day: today() };
+        return { ...p, allowances: p.allowances ?? 1, day: today() };
       }
     }
   } catch {
@@ -68,6 +70,7 @@ function load(dailyLimit: number): Persisted {
     positions: seedPositions(),
     venues: seedVenues(),
     tasks: seedTasks(),
+    allowances: 1,
     day: today(),
   };
 }
@@ -190,20 +193,15 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
         setState((x) => {
           let next = x;
           if (effect.kind === "send") {
-            next = { ...next, holdings: move(next.holdings, effect.token, -effect.amount), vault: { ...next.vault, usedToday: next.vault.usedToday + effect.amount } };
+            next = { ...next, holdings: move(next.holdings, effect.token, -effect.amount), vault: { ...next.vault, usedToday: next.vault.usedToday + Math.round(effect.amount * price(effect.token)) } };
           } else if (effect.kind === "swap") {
-            const usdValue = effect.amountIn * price(effect.from);
-            next = {
-              ...next,
-              holdings: move(move(next.holdings, effect.from, -effect.amountIn), effect.to, effect.amountOut),
-              vault: { ...next.vault, usedToday: next.vault.usedToday + Math.round(usdValue) },
-            };
+            // Swaps and margin stay inside your own accounts, so they do not use the daily limit.
+            next = { ...next, holdings: move(move(next.holdings, effect.from, -effect.amountIn), effect.to, effect.amountOut) };
           } else if (effect.kind === "margin") {
             next = {
               ...next,
               holdings: move(next.holdings, "USDC", -effect.amount, "binance"),
               positions: next.positions.map((p) => (p.id === effect.positionId ? { ...p, margin: p.margin + effect.amount } : p)),
-              vault: { ...next.vault, usedToday: next.vault.usedToday + effect.amount },
             };
           } else if (effect.kind === "close") {
             const p = next.positions.find((q) => q.id === effect.positionId);
@@ -219,6 +217,8 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
                 vault: realized < 0 && cooldown ? { ...next.vault, cooldownUntil: Date.now() + (cooldown.value ?? 30) * MINUTE } : next.vault,
               };
             }
+          } else if (effect.kind === "revoke") {
+            next = { ...next, allowances: Math.max(0, next.allowances - 1) };
           } else if (effect.kind === "rule") {
             const rule: Rule = { ...effect.rule, id: uid(), status: "active", createdAt: Date.now(), blocked: 0, tx: receipt.hash };
             next = { ...next, rules: [rule, ...next.rules.filter((r) => r.kind !== rule.kind || r.builtin)] };

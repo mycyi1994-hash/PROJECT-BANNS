@@ -171,7 +171,7 @@ code { font-family: var(--mono); }
 .link:hover { text-decoration: underline; }
 .link-back { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-weight: 500; font-size: 14px; }
 .link-back:hover { color: var(--ink); }
-.mono-link { display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0; }
+.mono-link { white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 12px; color: var(--muted); letter-spacing: 0; }
 .mono-link:hover { color: var(--ink); }
 
 .toggle { width: 46px; height: 28px; border-radius: 999px; background: var(--soft-2); position: relative; flex: none; transition: background 0.2s; }
@@ -312,6 +312,9 @@ code { font-family: var(--mono); }
 .proposal span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .proposal.is-hot { background: var(--y-soft); box-shadow: inset 0 0 0 1px var(--y-line); }
 .proposal.is-hot .proposal-tag, .proposal.is-hot span { color: var(--gold-text); }
+.proposal.is-lab { background: var(--ink); color: var(--on-ink); max-width: 250px; }
+.proposal.is-lab .proposal-tag { color: var(--y); gap: 4px; }
+.proposal.is-lab span { color: rgba(255, 255, 255, 0.62); }
 .proposal-dot { width: 8px; height: 8px; border-radius: 2px; background: var(--y-deep); transform: rotate(45deg); flex: none; }
 
 /* ---------- Thread ---------- */
@@ -385,6 +388,9 @@ button.card-more:hover { color: var(--ink); }
 .approval-actions { display: flex; gap: 8px; }
 .approval-actions .btn { flex: 1; padding: 0 12px; }
 .approval-actions .btn.is-ghost { flex: 0 0 auto; padding: 0 16px; }
+.approval-expiry { display: flex; align-items: center; gap: 5px; margin: -6px 2px 12px; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.approval-expiry.is-soon { color: var(--warn); }
+.approval.is-expired { opacity: 0.72; }
 .approval-done { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; margin-top: 8px; }
 .approval-steps, .run-steps { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 4px; font-size: 14px; color: var(--faint); }
 .approval-steps li, .run-steps li { display: flex; align-items: center; gap: 10px; transition: color 0.2s; }
@@ -394,6 +400,7 @@ button.card-more:hover { color: var(--ink); }
 .approval-steps .is-done, .run-steps .is-done { color: var(--ink-2); }
 .approval-steps .is-done i, .run-steps .is-done .run-dot { background: var(--up); border-color: var(--up); animation: pop 0.25s ease; }
 .run-steps { align-self: stretch; text-align: left; padding: 4px 8px; font-size: 15px; gap: 14px; }
+.ob-done .run-steps { align-self: center; width: fit-content; margin-top: 22px; }
 .run-steps.in-sheet { padding: 18px 6px 14px; }
 .receipt { margin-top: 10px; border-radius: 16px; background: var(--up-soft); padding: 12px 14px 4px; animation: rise 0.25s ease; }
 .receipt-head { display: flex; align-items: center; gap: 8px; color: var(--up); font-weight: 600; margin-bottom: 4px; }
@@ -575,7 +582,7 @@ button.card-more:hover { color: var(--ink); }
 .rule-input:focus-within { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--y-deep); }
 .templates { display: flex; gap: 8px; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
 .templates::-webkit-scrollbar { display: none; }
-.templates button { flex: none; width: 190px; padding: 11px 14px; border-radius: 16px; background: var(--tint); display: flex; flex-direction: column; gap: 2px; line-height: 1.4; transition: background 0.15s; white-space: normal; }
+.templates button { flex: none; width: 172px; padding: 11px 14px; border-radius: 16px; background: var(--tint); display: flex; flex-direction: column; gap: 2px; line-height: 1.4; transition: background 0.15s; white-space: normal; }
 .templates button:hover { background: var(--y-soft); }
 .templates b { font-size: 14px; }
 .templates small { color: var(--muted); font-size: 12.5px; }
@@ -627,7 +634,7 @@ button.card-more:hover { color: var(--ink); }
 .step-you { background: var(--y-soft); margin-left: 28px; }
 .step-you .step-who { color: var(--gold-text); }
 .step-call { padding: 0; }
-.step-call code { display: block; background: var(--code-bg); color: #e9e9ee; font-size: 12px; letter-spacing: 0; border-radius: 12px; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+.step-call code { display: block; background: var(--code-bg); color: #e9e9ee; font-size: 12px; letter-spacing: 0; border-radius: 12px; padding: 10px 12px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .step-vault { background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--y-line), var(--shadow); }
 .step-vault .step-who { color: var(--gold-text); }
 .payload { display: block; margin-top: 8px; font-family: var(--font); font-size: 12.5px; padding: 8px 10px; border-radius: 10px; background: var(--bg); color: var(--down); box-shadow: inset 0 0 0 1px var(--down-line); white-space: pre-wrap; word-break: break-all; }
@@ -781,6 +788,7 @@ button.card-more:hover { color: var(--ink); }
 .ob-label { font-size: 14px; font-weight: 600; }
 .ob-input { height: 52px; padding: 0 16px; border-radius: 14px; border: 1.5px solid var(--line); outline: 0; font-size: 16px; background: var(--bg); transition: border-color 0.15s; }
 .ob-input:focus { border-color: var(--y-deep); }
+.ob-input:focus-visible, .ob-digit:focus-visible, .rule-input input:focus-visible { outline: none; }
 .ob-input.is-error { border-color: var(--down); }
 .ob-error { color: var(--down); font-size: 13.5px; margin: -4px 0 0; }
 .ob-link { color: var(--muted); font-size: 14px; padding: 6px; align-self: center; }

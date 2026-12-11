@@ -6,6 +6,7 @@ import {
   IconArrowUp,
   IconCheck,
   IconChevronRight,
+  IconClock,
   IconCopy,
   IconRefresh,
   IconShare,
@@ -244,6 +245,7 @@ function Calendar({ items }: { items: CalendarItem[] }) {
 
 function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () => void; onObject: () => void }) {
   const { go, toast } = useApp();
+  const s = useStore();
   // -1: waiting for the hold. 0..2: the three steps running. 3: done.
   const [step, setStep] = useState(-1);
   const steps = [t("기기 키로 서명", "Signed with your device key"), t("금고가 규칙 확인", "Vault checks your rules"), t("BNB Chain에 기록", "Recorded on BNB Chain")];
@@ -259,6 +261,31 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
   }, [step]);
 
   const running = step >= 0 && a.status === "pending";
+  const left = a.expiresAt ? a.expiresAt - s.now : Infinity;
+  const expired = a.status === "pending" && !running && left <= 0;
+  if (expired) {
+    return (
+      <div className="card approval is-expired">
+        <div className="card-head">
+          <span className="approval-title">
+            <IconShield size={18} /> {tx(a.title)}
+          </span>
+          <span className="pill pill-objected">{t("만료됨", "Expired")}</span>
+        </div>
+        <dl>
+          {a.rows.slice(0, 2).map(([k, v]) => (
+            <div key={tx(k)}>
+              <dt>{tx(k)}</dt>
+              <dd>{tx(v)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="approval-done">
+          <IconClock size={16} /> {t("승인 시간이 지나 닫혔어요. 다시 요청하면 새로 확인해요.", "The approval window closed. Ask again and I will re-check everything.")}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`card approval is-${a.status}${running ? " is-running" : ""}`}>
       <div className="card-head">
@@ -294,6 +321,11 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
             </ul>
           )}
           <p className="approval-reason">{tx(a.reason)}</p>
+          {left < Infinity && (
+            <p className={`approval-expiry${left < 60_000 ? " is-soon" : ""}`}>
+              <IconClock size={13} /> {t(`${mmss(left)} 안에 승인해야 해요`, `Approve within ${mmss(left)}`)}
+            </p>
+          )}
           <div className="approval-actions">
             <button className="btn is-ghost" onClick={onObject}>
               <IconX size={18} /> {t("취소", "Cancel")}

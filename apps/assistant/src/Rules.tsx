@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
 import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock, IconMoon, IconShield, IconTrend, IconUser, IconWallet } from "./icons";
-import { ago, mmss, num, t, tx } from "./i18n";
+import { ago, mmss, num, wait, t, tx } from "./i18n";
 import { short, type Rule } from "./model";
 import { cooldownLeft, useStore, vaultStatus } from "./store";
 import { Gem, HoldButton, Ring, Sheet, SheetHead } from "./ui";
@@ -59,7 +59,7 @@ export function Rules() {
                 toast(t("금고 주소를 복사했어요", "Vault address copied"));
               }}
             >
-              BNB Chain · {short(s.vault.address)} <IconCopy size={12} />
+              {short(s.vault.address)} <IconCopy size={12} />
             </button>
           </div>
           <span className={`status ${s.vault.paused ? "is-down" : left ? "is-warn" : "is-up"}`}>
@@ -71,7 +71,7 @@ export function Rules() {
             <b>{Math.round(used * 100)}%</b>
           </Ring>
           <div className="vault-limit">
-            <small>{t("오늘 쓴 금액", "Spent today")}</small>
+            <small>{t("오늘 보낸 금액", "Sent today")}</small>
             <b>
               {num(s.vault.usedToday)} <span>/ {num(s.vault.dailyLimit)} USDC</span>
             </b>
@@ -151,7 +151,7 @@ export function Rules() {
                   </b>
                   <small>
                     {r.status === "unlocking" && r.unlockAt
-                      ? t(`${mmss(r.unlockAt - s.now)} 뒤에 풀려요`, `Unlocks in ${mmss(r.unlockAt - s.now)}`)
+                      ? t(`${wait(r.unlockAt - s.now)} 뒤에 풀려요`, `Unlocks in ${wait(r.unlockAt - s.now)}`)
                       : r.blocked
                         ? t(`${r.blocked}번 막음 · ${ago(r.createdAt, s.now)} 서명`, `Refused ${r.blocked} · signed ${ago(r.createdAt, s.now)}`)
                         : t(`${ago(r.createdAt, s.now)} 서명`, `Signed ${ago(r.createdAt, s.now)}`)}
@@ -280,7 +280,7 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
       <dl className="kv">
         <div>
           <dt>{t("상태", "Status")}</dt>
-          <dd>{unlocking ? t(`해제 대기 · ${mmss(r.unlockAt! - s.now)}`, `Unlocking · ${mmss(r.unlockAt! - s.now)}`) : t("지키는 중", "In force")}</dd>
+          <dd>{unlocking ? t(`해제 대기 · ${wait(r.unlockAt! - s.now)}`, `Unlocking · ${wait(r.unlockAt! - s.now)}`) : t("지키는 중", "In force")}</dd>
         </div>
         <div>
           <dt>{t("막은 횟수", "Times refused")}</dt>

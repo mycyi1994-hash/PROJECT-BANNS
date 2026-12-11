@@ -38,7 +38,8 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
 export type RuleDraft = Extract<Effect, { kind: "rule" }>["rule"];
 
 const firstNumber = (s: string) => {
-  const m = s.replace(/,/g, "").match(/\d+(?:\.\d+)?/);
+  // Addresses contain digits ("0x52a1…") that must not be read as an amount.
+  const m = s.replace(/0x[0-9a-f…]+/gi, " ").replace(/,/g, "").match(/\d+(?:\.\d+)?/);
   return m ? +m[0] : null;
 };
 
@@ -135,8 +136,11 @@ const paused = (): Blocked => ({
   note: ["정지를 풀면 다시 실행할 수 있어요. 정지 해제는 본인만 할 수 있어요.", "Lift the freeze to continue. Only you can lift it."],
 });
 
-/** Would the vault let a new order through right now? */
-function checkOrder(s: Store, o: { usd: number; leverage?: number; what: Text }): Blocked | null {
+/**
+ * Would the vault let this through right now? The daily limit only counts money
+ * that leaves your accounts (`outgoing`); swaps and margin stay inside them.
+ */
+function checkOrder(s: Store, o: { usd: number; leverage?: number; what: Text; outgoing?: boolean }): Blocked | null {
   if (s.vault.paused) return paused();
   const left = cooldownLeft(s);
   if (left > 0) {
@@ -177,13 +181,13 @@ function checkOrder(s: Store, o: { usd: number; leverage?: number; what: Text })
       note: ["아침 7시부터 다시 주문할 수 있어요.", "Orders open again at 7 AM."],
     };
   }
-  if (o.usd > s.remaining) {
+  if (o.outgoing && o.usd > s.remaining) {
     return {
       title: ["금고가 막았어요", "The vault refused this"],
       rule: ["하루 한도", "Daily limit"],
       rows: [
         [["요청", "Request"], o.what],
-        [["오늘 쓴 금액", "Spent today"], `${num(s.vault.usedToday)} / ${num(s.vault.dailyLimit)} USDC`],
+        [["오늘 보낸 금액", "Sent today"], `${num(s.vault.usedToday)} / ${num(s.vault.dailyLimit)} USDC`],
         [["남은 한도", "Left today"], `${num(s.remaining)} USDC`],
       ],
       code: "OverDailyLimit",
@@ -193,8 +197,10 @@ function checkOrder(s: Store, o: { usd: number; leverage?: number; what: Text })
   return null;
 }
 
-const vaultChecks = (s: Store, usdValue: number): Text[] => [
-  [`하루 한도 안 (${num(s.vault.usedToday + Math.round(usdValue))} / ${num(s.vault.dailyLimit)} USDC)`, `Inside daily limit (${num(s.vault.usedToday + Math.round(usdValue))} / ${num(s.vault.dailyLimit)} USDC)`],
+const vaultChecks = (s: Store, usdValue: number, outgoing = false): Text[] => [
+  !outgoing
+    ? ["내 계정 안에서만 움직임 (하루 한도와 별개)", "Stays inside your own accounts (daily limit untouched)"]
+    : [`하루 한도 안 (${num(s.vault.usedToday + Math.round(usdValue))} / ${num(s.vault.dailyLimit)} USDC)`, `Inside daily limit (${num(s.vault.usedToday + Math.round(usdValue))} / ${num(s.vault.dailyLimit)} USDC)`],
   ["걸린 규칙 모두 통과", "Passes every active rule"],
 ];
 
@@ -322,6 +328,8 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
 
   /* --- token approvals --- */
   if (/권한|회수|revoke|allowance|approval/.test(q)) {
+    if (!s.allowances)
+      return out(t("열려 있는 무제한 권한은 없어요. 지갑에서 돈을 꺼내 갈 수 있는 곳은 내 금고뿐이에요.", "No unlimited permissions are open. The only thing that can move money from your wallet is your own vault."));
     return out(
       t(
         "어제 연결한 사이트에 USDT를 무제한으로 꺼내 갈 수 있는 권한이 열려 있어요. 쓰지 않는 권한은 닫아두는 게 안전해요.",
@@ -353,9 +361,9 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
   /* --- position actions --- */
   if (pos && /증거금.*(넣|추가|더)|add.{0,12}margin|topup/.test(q)) {
     const amount = n && n < 100000 ? n : 200;
-    const blocked = s.vault.paused ? paused() : amount > s.remaining ? checkOrder(s, { usd: amount, what: [`증거금 ${num(amount)} USDC 추가`, `Add ${num(amount)} USDC margin`] }) : null;
+    const blocked = s.vault.paused ? paused() : null;
     if (blocked) {
-      s.block("daily-limit", { title: blocked.title, detail: blocked.rule, amount: `${num(amount)} USDC`, code: blocked.code });
+      s.block(null, { title: blocked.title, detail: blocked.rule, amount: `${num(amount)} USDC`, code: blocked.code });
       return out(t("이 요청은 금고에서 막혔어요.", "The vault refused this request."), [{ type: "blocked", blocked }]);
     }
     const newLiq = liqPrice({ ...pos, margin: pos.margin + amount });
@@ -374,7 +382,6 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
               [["포지션", "Position"], [`${pos.symbol} 롱 ${pos.leverage}배`, `${pos.symbol} long ${pos.leverage}×`]],
               [["추가 금액", "Amount"], `${num(amount)} USDC`],
               [["새 청산가", "New liquidation"], `${usd(newLiq)} (${(((newLiq - mark) / mark) * 100).toFixed(1)}%)`],
-              [["오늘 한도", "Daily limit"], [`남은 금액 ${num(s.remaining - amount)} / ${num(s.vault.dailyLimit)} USDC`, `${num(s.remaining - amount)} of ${num(s.vault.dailyLimit)} USDC left after`]],
             ],
             checks: vaultChecks(s, amount),
             reason: ["이미 열려 있는 내 포지션이라 받는 곳 위험은 없어요.", "It goes to your own open position, so there is no payee risk."],
@@ -424,7 +431,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       ],
     );
   }
-  if (/청산|증거금|펀딩|포지션|liquidat|funding|position|mylong|ethlong/.test(q)) {
+  if (/청산|증거금|펀딩|포지션|liquidat|funding|position|mylong|ethlong/.test(q) && !/열어|진입|들어가|^(open|buy|sell|long|short|go)/.test(q)) {
     if (!pos) return out(t("지금 열려 있는 포지션이 없어요. 현물 자산은 자산 화면에서 볼 수 있어요.", "You have no open positions right now. Your spot holdings are on the Assets screen."), [{ type: "portfolio" }]);
     const mark = s.price(pos.symbol);
     const dist = liqDistance(pos, mark);
@@ -532,7 +539,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
               [["거래소", "Venue"], leverage ? "Binance Futures" : "PancakeSwap v3"],
             ],
             checks: vaultChecks(s, amount),
-            reason: ["한도와 규칙 안이라 승인하면 바로 실행돼요.", "It is inside your limit and rules, so it runs as soon as you approve."],
+            reason: ["걸어둔 규칙 안이라 승인하면 바로 실행돼요.", "It is inside your rules, so it runs as soon as you approve."],
             status: "pending",
             done: ["주문이 체결됐어요.", "Order filled."],
             effect: leverage ? { kind: "none" } : { kind: "swap", from: "USDC", to: token, amountIn: amount, amountOut: (amount / mark) * 0.9975 },
@@ -552,7 +559,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     const who: Text = contact ? contact.name : address ? short(address) : ["지민", "Jimin"];
     const target = contact ?? (address ? null : contacts[0]);
     const what: Text = [`${tx(who)}에게 ${num(amount)} ${token} 송금`, `Send ${num(amount)} ${token} to ${tx(who)}`];
-    const blocked = checkOrder({ ...s, vault: { ...s.vault, cooldownUntil: undefined } } as Store, { usd: usdValue, what });
+    const blocked = checkOrder({ ...s, vault: { ...s.vault, cooldownUntil: undefined } } as Store, { usd: usdValue, what, outgoing: true });
     if (blocked) {
       s.block(blocked.code === "OverDailyLimit" ? "daily-limit" : null, { title: blocked.title, detail: what, amount: `${num(amount)} ${token}`, code: blocked.code });
       return out(t("이 송금은 금고에서 막혔어요. 승인 단계까지 가지 않았어요.", "The vault refused this transfer before it reached approval."), [{ type: "blocked", blocked }]);
@@ -578,7 +585,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
               [["네트워크", "Network"], ["BNB Chain · 수수료 약 $0.03", "BNB Chain · fee about $0.03"]],
               [["오늘 한도", "Daily limit"], [`남은 금액 ${num(s.remaining - Math.round(usdValue))} / ${num(s.vault.dailyLimit)} USDC`, `${num(s.remaining - Math.round(usdValue))} of ${num(s.vault.dailyLimit)} USDC left after`]],
             ],
-            checks: [isNew ? ["새 주소: 따로 승인 필요", "New address: needs its own approval"] : ["보낸 적 있는 주소", "An address you have paid before"], ...vaultChecks(s, usdValue)],
+            checks: [isNew ? ["새 주소: 따로 승인 필요", "New address: needs its own approval"] : ["보낸 적 있는 주소", "An address you have paid before"], ...vaultChecks(s, usdValue, true)],
             reason: isNew
               ? ["받는 사람이 맞는지 다른 경로로 한 번 더 확인하는 걸 권해요.", "I suggest confirming the payee through another channel first."]
               : ["처음 보내는 주소가 아니고, 한도 안이라 위험 신호는 없어요.", "You have paid this address before and it is inside your limit. No warning signs."],
@@ -621,8 +628,8 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     const left = cooldownLeft(s);
     return out(
       t(
-        `금고는 지금 ${s.vault.paused ? "정지 상태" : left ? "주문 멈춤 상태" : "정상적으로 지키는 중"}이에요.\n\n## 지금 걸려 있는 것\n- 규칙 ${s.rules.length}개\n- 오늘 쓴 금액 ${num(s.vault.usedToday)} / ${num(s.vault.dailyLimit)} USDC\n- 지금까지 막은 요청 ${s.activity.filter((a) => a.kind === "blocked").length}건\n\n-> 손실 나면 30분 동안 주문 막아줘`,
-        `The vault is ${s.vault.paused ? "frozen" : left ? "pausing new orders" : "protecting normally"} right now.\n\n## What is in force\n- ${s.rules.length} rules\n- ${num(s.vault.usedToday)} of ${num(s.vault.dailyLimit)} USDC spent today\n- ${s.activity.filter((a) => a.kind === "blocked").length} requests refused so far\n\n-> Block orders for 30 minutes after a loss`,
+        `금고는 지금 ${s.vault.paused ? "정지 상태" : left ? "주문 멈춤 상태" : "정상적으로 지키는 중"}이에요.\n\n## 지금 걸려 있는 것\n- 규칙 ${s.rules.length}개\n- 오늘 보낸 금액 ${num(s.vault.usedToday)} / ${num(s.vault.dailyLimit)} USDC\n- 지금까지 막은 요청 ${s.activity.filter((a) => a.kind === "blocked").length}건\n\n-> 손실 나면 30분 동안 주문 막아줘`,
+        `The vault is ${s.vault.paused ? "frozen" : left ? "pausing new orders" : "protecting normally"} right now.\n\n## What is in force\n- ${s.rules.length} rules\n- ${num(s.vault.usedToday)} of ${num(s.vault.dailyLimit)} USDC sent today\n- ${s.activity.filter((a) => a.kind === "blocked").length} requests refused so far\n\n-> Block orders for 30 minutes after a loss`,
       ),
     );
   }
@@ -728,7 +735,7 @@ export function proposals(s: Store): Proposal[] {
   if (!s.hasRule("cooldown")) {
     list.push({ id: "habit", tag: t("습관", "Habit"), title: t("손실 후 바로 재진입 2번", "2 re-entries right after a loss"), sub: t("30분 멈춤 규칙 걸까요?", "Set a 30-minute pause?"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") });
   }
-  list.push({ id: "allow", tag: t("보안", "Security"), title: t("무제한 토큰 권한 1건", "1 unlimited token permission"), sub: t("어제 연결한 사이트예요", "From a site you connected yesterday"), prompt: t("열려 있는 무제한 토큰 권한 회수해줘", "Revoke the open unlimited token permission") });
+  if (s.allowances) list.push({ id: "allow", tag: t("보안", "Security"), title: t("무제한 토큰 권한 1건", "1 unlimited token permission"), sub: t("어제 연결한 사이트예요", "From a site you connected yesterday"), prompt: t("열려 있는 무제한 토큰 권한 회수해줘", "Revoke the open unlimited token permission") });
   if (!s.hasRule("night")) {
     list.push({ id: "night", tag: t("습관", "Habit"), title: t("새벽 거래 승률 29%", "29% win rate after 1 AM"), sub: t("새벽 주문을 막아둘까요?", "Block late-night orders?"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") });
   }
@@ -752,7 +759,7 @@ export function describeEffect(a: Approval): { title: Text; detail: Text; amount
     case "close":
       return { title: e.fraction >= 1 ? ["포지션 전부 정리", "Closed the position"] : ["포지션 절반 정리", "Closed half the position"], detail: ["시장가 · 정리 주문은 항상 허용", "Market · closing is always allowed"] };
     case "rule":
-      return { title: [`규칙 서명: ${tx(e.rule.title)}`, `Rule signed: ${typeof e.rule.title === "string" ? e.rule.title : e.rule.title[1]}`], detail: ["BNB Chain 금고에 저장", "Stored in the vault on BNB Chain"] };
+      return { title: [`규칙 서명: ${typeof e.rule.title === "string" ? e.rule.title : e.rule.title[0]}`, `Rule signed: ${typeof e.rule.title === "string" ? e.rule.title : e.rule.title[1]}`], detail: ["BNB Chain 금고에 저장", "Stored in the vault on BNB Chain"] };
     case "revoke":
       return { title: [`${e.token} 무제한 권한 회수`, `Revoked unlimited ${e.token} permission`], detail: [`받은 곳 ${e.spender}`, `Spender ${e.spender}`] };
     default:

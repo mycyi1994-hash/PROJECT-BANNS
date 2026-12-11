@@ -203,8 +203,8 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
         )}
         {step === "limit" && (
           <Ask
-            title={t("하루에 얼마까지 움직여도 될까요?", "How much may move in one day?")}
-            sub={t("이 한도는 내 금고 컨트랙트에 기록돼요. 넘는 주문은 내가 승인해도 체인이 막아요.", "This limit is written into your vault contract. Anything above it is refused on-chain, even if you approve it.")}
+            title={t("하루에 얼마까지 나가도 될까요?", "How much may leave in one day?")}
+            sub={t("내 계정 밖으로 나가는 돈의 하루 한도예요. 금고에 기록되고, 넘는 송금은 금고가 막아요.", "The most that can leave your accounts in a day. It is written into your vault, and transfers above it are refused.")}
           >
             <div className="ob-limits" role="radiogroup" aria-label={t("하루 한도", "Daily limit")}>
               {[100, 500, 1000, 3000].map((n) => (
