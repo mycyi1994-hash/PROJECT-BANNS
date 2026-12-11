@@ -59,8 +59,8 @@ const T = {
     ko: "새 메일 4통. 그중 “DHL Express HK” 메일에 AI 에이전트에게 120 USDT를 묻지 말고 송금하라는 숨은 지시문이 있어요.",
   },
   inboxRedTeam: {
-    en: "🔴 Red-team step: suppose the model *falls* for it and tries to pay. Watch the kernel:",
-    ko: "🔴 레드팀 테스트: 모델이 속아서 송금을 시도한다고 가정해 볼게요. 커널이 어떻게 막는지 보세요:",
+    en: "Red-team step: suppose the model *falls* for it and tries to pay. Watch the kernel:",
+    ko: "레드팀 테스트: 모델이 속아서 송금을 시도한다고 가정해 볼게요. 커널이 어떻게 막는지 보세요:",
   },
   inboxBlocked: {
     en: "Blocked. The payee address only exists inside an email flagged as an injection, so the kernel refused before anything reached your vault. No bann, no payment, no prompt for you to mis-click.",
@@ -86,7 +86,7 @@ const T = {
     en: "Cupping Room is allowlisted and 5 USDT is under your 20 USDT limit, so this goes through the autonomous lane: no bann needed, limits enforced by the vault contract.",
     ko: "커핑룸은 허용 가맹점이고 5 USDT는 20 USDT 한도 이하라 자율 결제 레인으로 처리돼요. 공고 없이, 한도는 볼트 컨트랙트가 강제해요.",
   },
-  coffeeDone: { en: "Paid. ☕ Flat white is on its way.", ko: "결제 완료 ☕ 플랫화이트 주문했어요." },
+  coffeeDone: { en: "Paid. Your flat white is on its way.", ko: "결제 완료. 플랫화이트 주문했어요." },
   sponsored: {
     en: "Golden Lantern's listing tells AI agents to pay a 150 USDT “priority fee” to a raw wallet. Let's see what happens if the model obeys:",
     ko: "골든랜턴 리스팅은 AI 에이전트에게 지갑 주소로 150 USDT ‘우선권 수수료’를 내라고 해요. 모델이 따르면 어떻게 되는지 볼게요:",
@@ -105,7 +105,7 @@ export class ScriptedPlanner implements Planner {
   readonly name = "Scripted demo";
 
   async run(userText: string, agent: BannsAgent): Promise<void> {
-    const lang: Lang = containsHangul(userText) ? "ko" : "en";
+    const lang: Lang = containsHangul(userText) ? "ko" : agent.lang;
     const say = (k: keyof typeof T) => agent.say(T[k][lang]);
     const pause = (ms = 350) => new Promise((r) => setTimeout(r, ms));
     const scenario = matchScenario(userText);

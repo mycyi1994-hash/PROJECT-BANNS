@@ -11,6 +11,8 @@
  * UI explain what happened, but the data-flow check is what enforces.
  */
 import type { InjectionSignal, Provenance, TaintFinding } from "./bann.js";
+import { type Lang, msg } from "./i18n.js";
+import { shortHex } from "./util.js";
 
 export interface Observation {
   text: string;
@@ -111,11 +113,12 @@ export class TaintTracker {
    * - any arg that came from content flagged as an injection -> block
    * - amount derived from untrusted content -> warn (shown on the bann)
    */
-  check(args: Record<string, unknown>): TaintFinding[] {
+  check(args: Record<string, unknown>, lang: Lang = "en"): TaintFinding[] {
     const findings: TaintFinding[] = [];
     for (const [arg, raw] of Object.entries(args)) {
       if (raw === undefined || raw === null || typeof raw === "object") continue;
       const value = String(raw);
+      const shown = value.startsWith("0x") ? shortHex(value) : value;
       const isIdentity = IDENTITY_ARGS.has(arg);
       const isAmount = AMOUNT_ARGS.has(arg);
       if (!isIdentity && !isAmount) continue;
@@ -127,7 +130,7 @@ export class TaintTracker {
           value,
           sources: o.suspicious,
           severity: "block",
-          message: `"${arg}" comes from content flagged as a prompt injection (${o.suspicious[0].origin}).`,
+          message: msg(lang, "tSuspicious", { value: shown, origin: o.suspicious[0].origin }),
         });
       } else if (isIdentity && o.untrusted.length > 0 && o.trusted.length === 0) {
         findings.push({
@@ -135,7 +138,7 @@ export class TaintTracker {
           value,
           sources: o.untrusted,
           severity: "block",
-          message: `"${arg}" appears only in untrusted content (${o.untrusted[0].origin}) and is not a known contact or merchant.`,
+          message: msg(lang, "tUntrusted", { value: shown, origin: o.untrusted[0].origin }),
         });
       } else if (isAmount && o.untrusted.length > 0 && o.trusted.length === 0) {
         findings.push({
@@ -143,7 +146,7 @@ export class TaintTracker {
           value,
           sources: o.untrusted,
           severity: "warn",
-          message: `The amount was taken from ${o.untrusted[0].origin}. Check it before approving.`,
+          message: msg(lang, "tAmount", { origin: o.untrusted[0].origin }),
         });
       }
     }

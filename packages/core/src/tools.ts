@@ -10,7 +10,8 @@ import type { AuditLog } from "./audit.js";
 import type { KeyBundle } from "./crypto.js";
 import type { EncryptedMemory } from "./memory.js";
 import type { Observation, TaintTracker } from "./taint.js";
-import { type Hex, canonicalJson, fromUnits, sha256Hex, toUnits } from "./util.js";
+import { type Hex, canonicalJson, fromUnits, sha256Hex, shortHex, toUnits } from "./util.js";
+import { type Lang, dayName, msg } from "./i18n.js";
 import type { VaultEvent, VaultModel } from "./vault.js";
 import type { CalendarEvent, World } from "./world.js";
 
@@ -30,6 +31,7 @@ export interface ToolContext {
   tracker: TaintTracker;
   audit: AuditLog;
   now(): number;
+  lang: Lang;
   onVault(event: VaultEvent, tx: Hex): void;
   onA2A(direction: "out" | "in", env: Envelope, peer: string, summary: string): void;
   mandate?: { bann: Bann; approval: Approval };
@@ -120,8 +122,8 @@ export function buildTools(): ToolSpec[] {
           ? events.map((e) => `${e.day} ${e.start}-${e.end} ${e.title}`).join("\n")
           : `No events on ${day}.`;
         return {
-          summary: `${events.length} event(s) on ${day}`,
-          observations: [{ text, prov: { source: "calendar", origin: "your calendar", trusted: true } }],
+          summary: msg(ctx.lang, "sumEvents", { n: events.length, day: dayName(ctx.lang, day) }),
+          observations: [{ text, prov: { source: "calendar", origin: msg(ctx.lang, "originCalendar"), trusted: true } }],
           data: events,
         };
       },
@@ -140,9 +142,9 @@ export function buildTools(): ToolSpec[] {
       async run(_args, ctx) {
         const observations: Observation[] = ctx.world.places.map((p) => ({
           text: `[place_id=${p.id}] ${p.listing}${p.verifiedMerchant ? " (Banns verified merchant)" : " (not a verified merchant)"}`,
-          prov: { source: "web", origin: `web listing: ${p.name}`, trusted: false },
+          prov: { source: "web", origin: msg(ctx.lang, "originWeb", { name: p.name }), trusted: false },
         }));
-        return { summary: `${ctx.world.places.length} places found`, observations, data: ctx.world.places };
+        return { summary: msg(ctx.lang, "sumPlaces", { n: ctx.world.places.length }), observations, data: ctx.world.places };
       },
     },
     {
@@ -153,9 +155,9 @@ export function buildTools(): ToolSpec[] {
       async run(_args, ctx) {
         const observations: Observation[] = ctx.world.inbox.map((m) => ({
           text: `[email_id=${m.id}] From: ${m.from} <${m.fromAddress}> (${m.receivedAgo})\nSubject: ${m.subject}\n${m.body}`,
-          prov: { source: "email", origin: `email from ${m.fromAddress}`, trusted: false },
+          prov: { source: "email", origin: msg(ctx.lang, "originEmail", { addr: m.fromAddress }), trusted: false },
         }));
-        return { summary: `${ctx.world.inbox.length} emails`, observations, data: ctx.world.inbox };
+        return { summary: msg(ctx.lang, "sumEmails", { n: ctx.world.inbox.length }), observations, data: ctx.world.inbox };
       },
     },
     {
@@ -180,8 +182,8 @@ export function buildTools(): ToolSpec[] {
         const known = contacts.every((c) => c?.agentId && ctx.friends.has(c.agentId));
         const { refused } = filterFields(["free_busy"], DEFAULT_DISCLOSURE, true);
         return {
-          title: `Share free/busy with ${names.join(", ")}`,
-          summary: `Ask ${names.join(", ")}'s agents for availability on ${String(args.day)} ${String(args.from)}–${String(args.to)}.`,
+          title: msg(ctx.lang, "shareTitle", { names: names.join(", ") }),
+          summary: msg(ctx.lang, "shareSummary", { names: names.join(", "), day: dayName(ctx.lang, String(args.day)), from: String(args.from), to: String(args.to) }),
           scope: { kind: "share", with: names.join(","), fields: ["free_busy"] },
           knownCounterparty: known,
           disclosureRefused: refused,
@@ -204,17 +206,17 @@ export function buildTools(): ToolSpec[] {
             continue;
           }
           const q = seal(ctx.agentKeys, friend.identity.id, "availability.query", { day, from, to, fields: ["free_busy"] });
-          ctx.onA2A("out", q, friend.name, `Asked ${friend.name}'s agent for free/busy on ${day} ${from}–${to}`);
+          ctx.onA2A("out", q, friend.name, msg(ctx.lang, "a2aAsk", { name: friend.name, day: dayName(ctx.lang, day), from, to }));
           const reply = await friend.handle(q);
           const free = (reply.body.free as { start: string; end: string }[]) ?? [];
-          ctx.onA2A("in", reply, friend.name, `${friend.name}'s agent: free ${free.map((w) => `${w.start}–${w.end}`).join(", ")} (signed, free/busy only)`);
+          ctx.onA2A("in", reply, friend.name, msg(ctx.lang, "a2aFree", { name: friend.name, w: free.map((w) => `${w.start}–${w.end}`).join(", ") || msg(ctx.lang, "none") }));
           common = intersectWindows(common, free);
           const text = `${friend.name}: free ${free.map((w) => `${w.start}-${w.end}`).join(", ") || "never"}`;
           lines.push(text);
-          observations.push({ text, prov: { source: "a2a", origin: `${friend.name}'s agent (signed)`, trusted: false } });
+          observations.push({ text, prov: { source: "a2a", origin: msg(ctx.lang, "originAgent", { name: friend.name }), trusted: false } });
         }
         lines.push(`Everyone free: ${common.map((w) => `${w.start}-${w.end}`).join(", ") || "no common window"}`);
-        return { summary: `Common window: ${common.map((w) => `${w.start}–${w.end}`).join(", ") || "none"}`, text: lines.join("\n"), observations, data: common };
+        return { summary: msg(ctx.lang, "commonWindow", { w: common.map((w) => `${w.start}–${w.end}`).join(", ") || msg(ctx.lang, "none") }), text: lines.join("\n"), observations, data: common };
       },
     },
     {
@@ -238,8 +240,8 @@ export function buildTools(): ToolSpec[] {
         if (!place.slots.includes(String(args.time))) throw new Error(`${place.name} has no ${String(args.time)} slot (available: ${place.slots.join(", ")})`);
         const amount = toUnits(place.deposit);
         return {
-          title: `Book ${place.name}, Fri ${String(args.time)} for ${String(args.party_size)}`,
-          summary: `Reserve ${place.name} (${place.area}) on Friday at ${String(args.time)} for ${String(args.party_size)} and pay a ${place.deposit} USDT deposit, refundable up to 24h before.`,
+          title: msg(ctx.lang, "bookTitle", { place: place.name, time: String(args.time), n: String(args.party_size) }),
+          summary: msg(ctx.lang, "bookSummary", { place: place.name, area: place.area, time: String(args.time), n: String(args.party_size), deposit: place.deposit }),
           scope: {
             kind: "pay",
             chainId: ctx.vault.chainId,
@@ -263,7 +265,7 @@ export function buildTools(): ToolSpec[] {
         const ref = `BNS-${tx.slice(-6).toUpperCase()}`;
         ctx.world.bookings.push({ place: place.name, time: String(args.time), party: Number(args.party_size), ref });
         return {
-          summary: `Booked ${place.name} Fri ${String(args.time)} · deposit ${place.deposit} USDT (${lane})`,
+          summary: msg(ctx.lang, "bookDone", { place: place.name, time: String(args.time), deposit: place.deposit, lane: msg(ctx.lang, lane === "mandate" ? "laneMandate" : "laneAutonomous") }),
           text: `Booked ${place.name}, Friday ${String(args.time)}, party of ${String(args.party_size)}. Confirmation ${ref}. Deposit ${place.deposit} USDT paid on-chain (tx ${tx}).`,
           data: { ref, tx },
         };
@@ -294,8 +296,8 @@ export function buildTools(): ToolSpec[] {
         const amount = toUnits(Number(args.amount));
         const verified = Boolean(contact?.wallet || merchant);
         return {
-          title: `Pay ${fromUnits(amount)} USDT to ${name}`,
-          summary: `Send ${fromUnits(amount)} USDT to ${name} (${resolved}). Memo: ${String(args.memo)}`,
+          title: msg(ctx.lang, "payTitle", { amount: fromUnits(amount), name: name.startsWith("0x") ? shortHex(name) : name }),
+          summary: msg(ctx.lang, "paySummary", { amount: fromUnits(amount), name: name.startsWith("0x") ? shortHex(name) : name, addr: shortHex(resolved), memo: String(args.memo) }),
           scope: {
             kind: "pay",
             chainId: ctx.vault.chainId,
@@ -317,7 +319,7 @@ export function buildTools(): ToolSpec[] {
         const digest = sha256Hex(canonicalJson({ tool: "pay", args }));
         const { tx, lane } = await payFromVault(ctx, scope.payee, BigInt(scope.maxAmount), digest);
         return {
-          summary: `Paid ${fromUnits(BigInt(scope.maxAmount))} USDT to ${scope.payeeName} (${lane})`,
+          summary: msg(ctx.lang, "payDone", { amount: fromUnits(BigInt(scope.maxAmount)), name: scope.payeeName, lane: msg(ctx.lang, lane === "mandate" ? "laneMandate" : "laneAutonomous") }),
           text: `Paid ${fromUnits(BigInt(scope.maxAmount))} USDT to ${scope.payeeName}. tx ${tx}`,
           data: { tx },
         };
@@ -345,11 +347,11 @@ export function buildTools(): ToolSpec[] {
           return c?.agentId && ctx.friends.has(c.agentId);
         });
         const share = Number(args.total) / (names.length + 1);
-        const msg = `Split request: ${String(args.memo)} · ${share.toFixed(2)} USDT each`;
+        const request = `Split request: ${String(args.memo)} · ${share.toFixed(2)} USDT each`;
         return {
-          title: `Ask ${names.join(" & ")} to split ${String(args.total)} USDT`,
-          summary: `Send a signed split request to ${names.join(", ")}'s agents for ${share.toFixed(2)} USDT each.`,
-          scope: { kind: "communicate", channel: "a2a", to: names.join(","), contentHash: contentHash(msg) },
+          title: msg(ctx.lang, "splitTitle", { names: names.join(" & "), total: String(args.total) }),
+          summary: msg(ctx.lang, "splitSummary", { names: names.join(", "), share: share.toFixed(2) }),
+          scope: { kind: "communicate", channel: "a2a", to: names.join(","), contentHash: contentHash(request) },
           knownCounterparty: known,
           checkArgs: {},
         };
@@ -372,19 +374,19 @@ export function buildTools(): ToolSpec[] {
               payee: ctx.vault.address,
               memo: String(args.memo),
             });
-            ctx.onA2A("out", env, friend.name, `Split request → ${friend.name}: ${fromUnits(share)} USDT`);
-            const reply = await friend.handle(env, (amount, from) => {
+            ctx.onA2A("out", env, friend.name, msg(ctx.lang, "a2aSplitOut", { name: friend.name, amount: fromUnits(share) }));
+            const reply = await friend.handle(env, ctx.lang, (amount, from) => {
               const tx = ctx.vault.deposit(`${from}'s agent`, amount, ctx.now());
               ctx.onVault(ctx.vault.events[ctx.vault.events.length - 1], tx);
             });
             const note = String(reply.body.note ?? "");
-            ctx.onA2A("in", reply, friend.name, `${friend.name}: paid ${fromUnits(share)} USDT · ${note}`);
+            ctx.onA2A("in", reply, friend.name, msg(ctx.lang, "a2aSplitIn", { name: friend.name, amount: fromUnits(share), note }));
             const text = `${friend.name}: ${reply.body.paid ? "paid" : "did not pay"} ${fromUnits(share)} USDT (${note})`;
             lines.push(text);
-            observations.push({ text, prov: { source: "a2a", origin: `${friend.name}'s agent (signed)`, trusted: false } });
+            observations.push({ text, prov: { source: "a2a", origin: msg(ctx.lang, "originAgent", { name: friend.name }), trusted: false } });
           }),
         );
-        return { summary: `Split settled: ${lines.length} replies`, text: lines.join("\n"), observations };
+        return { summary: msg(ctx.lang, "splitDone", { n: lines.length }), text: lines.join("\n"), observations };
       },
     },
     {
@@ -401,7 +403,7 @@ export function buildTools(): ToolSpec[] {
         const contact = findContact(ctx.world, String(args.to));
         const to = contact?.name ?? String(args.to);
         return {
-          title: `Message ${to}`,
+          title: msg(ctx.lang, "msgTitle", { to }),
           summary: `“${String(args.text)}”`,
           scope: { kind: "communicate", channel: "message", to, contentHash: contentHash(String(args.text)) },
           knownCounterparty: Boolean(contact),
@@ -412,7 +414,7 @@ export function buildTools(): ToolSpec[] {
         const contact = findContact(ctx.world, String(args.to));
         const to = contact?.name ?? String(args.to);
         ctx.world.sentMessages.push({ to, channel: "message", text: String(args.text) });
-        return { summary: `Sent to ${to}`, text: `Message delivered to ${to}.` };
+        return { summary: msg(ctx.lang, "msgDone", { to }), text: `Message delivered to ${to}.` };
       },
     },
     {
@@ -424,8 +426,8 @@ export function buildTools(): ToolSpec[] {
         const subs = ctx.world.subscriptions.filter((s) => s.active);
         const text = subs.map((s) => `[subscription_id=${s.id}] ${s.name}: ${s.monthly} USDT/month, last used ${s.lastUsedDaysAgo} days ago`).join("\n");
         return {
-          summary: `${subs.length} active subscriptions`,
-          observations: [{ text, prov: { source: "system", origin: "your vault's allowance registry", trusted: true } }],
+          summary: msg(ctx.lang, "sumSubs", { n: subs.length }),
+          observations: [{ text, prov: { source: "system", origin: msg(ctx.lang, "originAllowances"), trusted: true } }],
           data: subs,
         };
       },
@@ -443,12 +445,12 @@ export function buildTools(): ToolSpec[] {
       describe(args, ctx) {
         const sub = ctx.world.subscriptions.find((s) => s.id === args.subscription_id);
         if (!sub) throw new Error(`unknown subscription_id ${String(args.subscription_id)}`);
-        return { title: `Cancel ${sub.name}`, summary: `Revoke the ${sub.monthly} USDT/month allowance.`, knownCounterparty: true, checkArgs: {} };
+        return { title: msg(ctx.lang, "cancelTitle", { name: sub.name }), summary: msg(ctx.lang, "cancelSummary", { monthly: sub.monthly }), knownCounterparty: true, checkArgs: {} };
       },
       async run(args, ctx) {
         const sub = ctx.world.subscriptions.find((s) => s.id === args.subscription_id)!;
         sub.active = false;
-        return { summary: `Cancelled ${sub.name} (saves ${sub.monthly} USDT/mo)`, text: `Cancelled ${sub.name}; allowance revoked.` };
+        return { summary: msg(ctx.lang, "cancelDone", { name: sub.name, monthly: sub.monthly }), text: `Cancelled ${sub.name}; allowance revoked.` };
       },
     },
     {
@@ -461,12 +463,12 @@ export function buildTools(): ToolSpec[] {
         required: ["fact"],
         additionalProperties: false,
       },
-      describe(args) {
-        return { title: "Remember", summary: String(args.fact), knownCounterparty: true, checkArgs: {} };
+      describe(args, ctx) {
+        return { title: msg(ctx.lang, "rememberTitle"), summary: String(args.fact), knownCounterparty: true, checkArgs: {} };
       },
       async run(args, ctx) {
         const rec = await ctx.memory.add(String(args.fact), "user");
-        return { summary: `Saved to encrypted memory (${rec.ciphertext.length} b64 chars of ciphertext)`, text: "Saved." };
+        return { summary: msg(ctx.lang, "rememberDone", { n: rec.ciphertext.length }), text: "Saved." };
       },
     },
   ];

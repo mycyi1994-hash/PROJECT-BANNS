@@ -21,6 +21,7 @@ import { type Decision, type PolicySettings, DEFAULT_SETTINGS, decide } from "./
 import { TaintTracker, fenceUntrusted } from "./taint.js";
 import { type ToolContext, type ToolSpec, buildTools, validateArgs } from "./tools.js";
 import type { Hex } from "./util.js";
+import { type Lang, msg } from "./i18n.js";
 import { VaultError, type VaultEvent, type VaultModel } from "./vault.js";
 import type { World } from "./world.js";
 
@@ -40,6 +41,7 @@ export type AgentEvent =
       decision?: Decision;
       summary?: string;
       sources?: Provenance[];
+      bannId?: Hex;
       at: number;
     }
   | { type: "bann"; id: string; bann: Bann; state: BannState; approval?: Approval; result?: string; at: number }
@@ -78,6 +80,8 @@ export class BannsAgent {
   readonly audit: AuditLog;
   readonly tools: Map<string, ToolSpec>;
   settings: PolicySettings;
+  /** Language for user-facing kernel text (bann titles, reasons). */
+  lang: Lang = "en";
   private listeners = new Set<(e: AgentEvent) => void>();
   private seq = 0;
   private taskSources: Provenance[] = [];
@@ -145,6 +149,7 @@ export class BannsAgent {
       tracker: this.tracker,
       audit: this.audit,
       now: () => this.now(),
+      lang: this.lang,
       mandate,
       onVault: (event, tx) => {
         this.audit.append("vault.tx", { event: event.name, tx, ...serializeVaultEvent(event) });
@@ -177,7 +182,7 @@ export class BannsAgent {
     const valid = validateArgs(tool.input_schema, args);
     if (!valid.ok) return { ok: false, outcome: "error", text: `Invalid arguments for ${name}: ${valid.error}` };
 
-    const ev = this.emit({ type: "tool", tool: name, kind: tool.kind, args, state: "running" });
+    let ev = this.emit({ type: "tool", tool: name, kind: tool.kind, args, state: "running" });
 
     if (tool.kind === "read") {
       try {
@@ -202,7 +207,7 @@ export class BannsAgent {
     }
 
     // 2. Data-flow check + policy.
-    const findings = this.tracker.check(d.checkArgs ?? args);
+    const findings = this.tracker.check(d.checkArgs ?? args, this.lang);
     const decision = decide(
       {
         tool: name,
@@ -215,6 +220,7 @@ export class BannsAgent {
         payeeVerified: d.payeeVerified,
       },
       this.settings,
+      this.lang,
     );
 
     if (decision.kind === "deny") {
@@ -252,7 +258,7 @@ export class BannsAgent {
       risk: { level: decision.risk, reasons: decision.reasons },
     };
     this.audit.append("bann.created", { id: bann.id, intentHash: intentHash(bann), title: bann.title, risk: bann.risk.level });
-    this.update(ev, { decision, summary: "Waiting for your approval" } as Partial<AgentEvent>);
+    ev = this.update(ev, { decision, summary: msg(this.lang, "bannWaiting"), bannId: bann.id } as Partial<AgentEvent>);
     const bev = this.emit({ type: "bann", bann, state: "pending" });
 
     const approval = await this.deps.approve(bann);
@@ -266,12 +272,12 @@ export class BannsAgent {
     if (approval.decision === "objected") {
       this.audit.append("bann.objected", { id: bann.id });
       this.update(bev, { state: "objected", approval } as Partial<AgentEvent>);
-      this.update(ev, { state: "objected", summary: "You objected" } as Partial<AgentEvent>);
+      this.update(ev, { state: "objected", summary: msg(this.lang, "bannObjected") } as Partial<AgentEvent>);
       return { ok: false, outcome: "objected", text: "The user objected to this bann. Do not retry it; ask what they would like instead.", bann };
     }
     if (this.now() > bann.expiresAt) {
       this.update(bev, { state: "expired", approval } as Partial<AgentEvent>);
-      this.update(ev, { state: "blocked", summary: "Bann expired" } as Partial<AgentEvent>);
+      this.update(ev, { state: "blocked", summary: msg(this.lang, "bannExpired") } as Partial<AgentEvent>);
       return { ok: false, outcome: "blocked", text: "The bann expired before it was approved.", bann };
     }
     this.audit.append("bann.approved", { id: bann.id, intentHash: approval.intentHash, algs: approval.signature.parts.map((p) => p.alg) });

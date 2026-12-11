@@ -10,6 +10,7 @@
 import { type HybridSignature, type KeyBundle, type PublicIdentity, hybridSign, hybridVerify } from "./crypto.js";
 import type { CalendarEvent } from "./world.js";
 import { type Json, canonicalJson, fromUnits, randomHex, utf8ToBytes } from "./util.js";
+import { type Lang, msg } from "./i18n.js";
 
 export type A2AType = "availability.query" | "availability.reply" | "split.request" | "split.reply";
 
@@ -136,7 +137,7 @@ export class FriendAgent {
     return this.calendar.slice();
   }
 
-  async handle(env: Envelope, onPaid?: (amount: bigint, from: string) => void): Promise<Envelope> {
+  async handle(env: Envelope, lang: Lang = "en", onPaid?: (amount: bigint, from: string) => void): Promise<Envelope> {
     this.received.push(env);
     const sender = this.knownAgents.get(env.from);
     if (!sender || !verifyEnvelope(env, sender)) {
@@ -156,10 +157,10 @@ export class FriendAgent {
       const amount = BigInt(env.body.amount as string);
       let result: SplitResult;
       if (amount <= this.policy.autoSplitLimit) {
-        result = { paid: true, amount, how: "autonomous", note: `${this.name}'s agent paid from its pocket-money lane (≤ ${fromUnits(this.policy.autoSplitLimit)} USDT).` };
+        result = { paid: true, amount, how: "autonomous", note: msg(lang, "friendAuto", { name: this.name, limit: fromUnits(this.policy.autoSplitLimit) }) };
       } else {
         await new Promise((r) => setTimeout(r, this.policy.approvalDelayMs));
-        result = { paid: true, amount, how: "approved-by-owner", note: `${this.name} approved a bann on their own phone.` };
+        result = { paid: true, amount, how: "approved-by-owner", note: msg(lang, "friendApproved", { name: this.name }) };
       }
       if (result.paid) onPaid?.(amount, this.name);
       return this.reply(env.from, "split.reply", { paid: result.paid, amount: amount.toString(), how: result.how, note: result.note });

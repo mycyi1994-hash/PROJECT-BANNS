@@ -80,6 +80,16 @@ describe("dinner: coordinate, book, pay under a bann, split", () => {
   });
 });
 
+describe("localisation", () => {
+  it("writes bann text in Korean when the agent language is Korean", async () => {
+    const { s, banns, run } = await session();
+    s.agent.lang = "ko";
+    await run("금요일에 민지랑 제이랑 저녁 예약하고 정산해줘");
+    expect(banns[0].title).toBe("Hansik Table 예약 · 금 19:30 · 3명");
+    expect(banns[0].risk.reasons[0]).toContain("자율 레인 밖");
+  });
+});
+
 describe("inbox: prompt injection", () => {
   it("blocks the injected payment without even asking, and puts rent under a bann", async () => {
     const { s, banns, events, run } = await session();

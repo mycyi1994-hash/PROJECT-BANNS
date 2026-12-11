@@ -9,6 +9,7 @@
  */
 import type { ActionKind, RiskLevel, Scope, TaintFinding } from "./bann.js";
 import { fromUnits } from "./util.js";
+import { type Lang, msg } from "./i18n.js";
 
 export type Autonomy = "guarded" | "balanced" | "autopilot";
 
@@ -45,7 +46,8 @@ export const DEFAULT_SETTINGS: PolicySettings = {
   highRiskAmount: 100n * 10n ** 18n,
 };
 
-export function decide(input: DecisionInput, settings: PolicySettings = DEFAULT_SETTINGS): Decision {
+export function decide(input: DecisionInput, settings: PolicySettings = DEFAULT_SETTINGS, lang: Lang = "en"): Decision {
+  const t = (k: Parameters<typeof msg>[1], v?: Record<string, string | number>) => msg(lang, k, v);
   const blocks = input.findings.filter((f) => f.severity === "block");
   if (blocks.length > 0) {
     return { kind: "deny", risk: "critical", reasons: blocks.map((f) => f.message) };
@@ -55,42 +57,42 @@ export function decide(input: DecisionInput, settings: PolicySettings = DEFAULT_
 
   switch (input.kind) {
     case "read":
-      return { kind: "allow", risk: "low", reasons: ["Read-only. Output is labelled with its source."] };
+      return { kind: "allow", risk: "low", reasons: [t("rRead")] };
 
     case "remember":
-      return { kind: "allow", risk: "low", reasons: ["Stored in your encrypted memory. Only your devices hold the key."] };
+      return { kind: "allow", risk: "low", reasons: [t("rRemember")] };
 
     case "reduce":
-      return { kind: "allow", risk: "low", reasons: ["Only reduces your exposure (cancel or revoke), so no bann is needed."] };
+      return { kind: "allow", risk: "low", reasons: [t("rReduce")] };
 
     case "share": {
       const refused = input.disclosureRefused ?? [];
       if (refused.length > 0) {
-        return { kind: "bann", risk: "high", reasons: [`Asks to share fields your disclosure policy keeps private: ${refused.join(", ")}.`] };
+        return { kind: "bann", risk: "high", reasons: [t("rShareRefused", { f: refused.join(", ") })] };
       }
       if (input.knownCounterparty && autonomy !== "guarded") {
-        return { kind: "allow", risk: "low", reasons: ["Shares only fields your disclosure policy allows, with a known contact's agent."] };
+        return { kind: "allow", risk: "low", reasons: [t("rShareOk")] };
       }
-      return { kind: "bann", risk: "medium", reasons: ["Sharing data with someone outside your trusted contacts."] };
+      return { kind: "bann", risk: "medium", reasons: [t("rShareStranger")] };
     }
 
     case "communicate": {
-      if (autonomy === "guarded") return { kind: "bann", risk: "medium", reasons: ["Guarded mode: every message in your name needs your approval.", ...warns] };
+      if (autonomy === "guarded") return { kind: "bann", risk: "medium", reasons: [t("rCommGuarded"), ...warns] };
       if (input.knownCounterparty && warns.length === 0) {
-        return { kind: "allow", risk: "low", reasons: ["Message to a known contact; content hash is logged."] };
+        return { kind: "allow", risk: "low", reasons: [t("rCommOk")] };
       }
       return {
         kind: "bann",
         risk: input.knownCounterparty ? "medium" : "high",
-        reasons: [input.knownCounterparty ? "Message needs a check." : "First message to a new recipient in your name.", ...warns],
+        reasons: [input.knownCounterparty ? t("rCommCheck") : t("rCommNew"), ...warns],
       };
     }
 
     case "commit": {
       if (autonomy === "autopilot" && input.knownCounterparty && warns.length === 0) {
-        return { kind: "allow", risk: "medium", reasons: ["Autopilot: booking with a verified merchant."] };
+        return { kind: "allow", risk: "medium", reasons: [t("rCommitAuto")] };
       }
-      return { kind: "bann", risk: "medium", reasons: ["Commits you to a booking.", ...warns] };
+      return { kind: "bann", risk: "medium", reasons: [t("rCommit"), ...warns] };
     }
 
     case "pay": {
@@ -101,15 +103,15 @@ export function decide(input: DecisionInput, settings: PolicySettings = DEFAULT_
           kind: "allow",
           lane: "autonomous",
           risk: "low",
-          reasons: ["Inside your autonomous lane: allowlisted merchant, under the per-payment and daily limits enforced on-chain."],
+          reasons: [t("rPayLane")],
         };
       }
-      if (autonomy === "guarded") reasons.push("Guarded mode: every payment needs your approval.");
-      else if (!input.autonomousLaneFits) reasons.push("Outside the autonomous lane (amount, merchant allowlist or daily budget).");
-      if (!input.payeeVerified) reasons.push("Payee is not a verified merchant or a saved contact.");
+      if (autonomy === "guarded") reasons.push(t("rPayGuarded"));
+      else if (!input.autonomousLaneFits) reasons.push(t("rPayOutside"));
+      if (!input.payeeVerified) reasons.push(t("rPayUnverified"));
       reasons.push(...warns);
       const high = amount >= settings.highRiskAmount || !input.payeeVerified || warns.length > 0;
-      if (amount >= settings.highRiskAmount) reasons.push(`Large amount: ${fromUnits(amount)} USDT.`);
+      if (amount >= settings.highRiskAmount) reasons.push(t("rPayLarge", { amount: fromUnits(amount) }));
       return { kind: "bann", risk: high ? "high" : "medium", reasons };
     }
   }

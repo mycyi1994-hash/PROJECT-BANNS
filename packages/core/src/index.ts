@@ -1,4 +1,5 @@
 export * from "./util.js";
+export * from "./i18n.js";
 export * from "./crypto.js";
 export * from "./bann.js";
 export * from "./taint.js";
