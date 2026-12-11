@@ -12,7 +12,7 @@ import {
 import { Sidebar } from "./Sidebar";
 import { Thread } from "./Thread";
 import { Composer, VoiceDock } from "./Composer";
-import { Home } from "./Home";
+import { Home, Proposals } from "./Home";
 import { Briefing } from "./Briefing";
 import { TasksPage, CompanionsPage, SettingsModal } from "./Pages";
 import { CompanionView } from "./CompanionView";
@@ -295,7 +295,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
           <>
             <div className="scroll">
               {empty ? (
-                <Home name={profile.name} isPrivate={isPrivate} onPick={(s) => send(s)} onRemind={() => setToast("발표 10분 전에 알려드릴게요")} />
+                <Home isPrivate={isPrivate} />
               ) : (
                 <Thread
                   messages={messages}
@@ -317,6 +317,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
               )}
             </div>
             <div className="dock">
+              {empty && !isPrivate && !voice && <Proposals onPick={(q) => send(q)} />}
               {voice ? (
                 <VoiceDock
                   speech={speech}

@@ -1,15 +1,6 @@
-import { suggestions } from "./data";
-import { Character } from "./Character";
-import { IconAlarm, IconGhost } from "./icons";
+import { IconGhost } from "./icons";
 
-type Props = {
-  name: string;
-  isPrivate: boolean;
-  onPick: (s: string) => void;
-  onRemind: () => void;
-};
-
-export function Home({ name, isPrivate, onPick, onRemind }: Props) {
+export function Home({ isPrivate }: { isPrivate: boolean }) {
   if (isPrivate) {
     return (
       <div className="home">
@@ -21,45 +12,37 @@ export function Home({ name, isPrivate, onPick, onRemind }: Props) {
       </div>
     );
   }
-  const hour = new Date().getHours();
-  const greet = hour < 6 ? "늦은 밤이에요" : hour < 12 ? "좋은 아침이에요" : hour < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
   return (
     <div className="home">
-      <div className="home-bot">
-        <Character color="#f3ba2f" size={120} listening />
-        <h1>
-          {name}님, {greet}
-        </h1>
+      <div className="home-mark" aria-hidden="true">
+        <span />
       </div>
+    </div>
+  );
+}
 
-      {/* The bot speaks first: today's most important event, in plain words. */}
-      <div className="nudge">
-        <div className="nudge-head">
-          <span className="nudge-dot" /> 비비가 먼저 알려드려요
-          <span className="nudge-time">오늘 22:30</span>
-        </div>
-        <p>
-          오늘 밤 <b>미국 물가 발표</b>가 있어요. 예상보다 높게 나오면 코인과 주식이 같이 흔들릴 수 있어요.
-        </p>
-        <div className="nudge-actions">
-          <button className="btn-yellow" onClick={() => onPick("오늘 밤 중요한 경제 일정 알려줘")}>
-            쉽게 알려줘
-          </button>
-          <button className="btn-ghost" onClick={onRemind}>
-            <IconAlarm size={17} /> 10분 전 알림
-          </button>
-        </div>
-      </div>
+type Proposal = { title: string; sub: string; prompt: string; hot?: boolean };
 
-      <div className="suggestions">
-        {suggestions
-          .filter((s) => !s.includes("경제 일정"))
-          .map((s) => (
-            <button key={s} onClick={() => onPick(s)}>
-              {s}
-            </button>
-          ))}
-      </div>
+/** What the bot brings up first, shown as one row of short cards above the composer. */
+const proposals: Proposal[] = [
+  { title: "오늘 22:30 미국 물가 발표", sub: "쉽게 알려드릴까요?", prompt: "오늘 밤 중요한 경제 일정 알려줘", hot: true },
+  { title: "손실 후 바로 재진입 2번", sub: "규칙 걸어둘까요?", prompt: "내 최근 매매 습관 분석해줘" },
+  { title: "BTC 24시간 +2.4%", sub: "지금 어떤지 볼까요?", prompt: "BTC 지금 어때?" },
+  { title: "지민에게 보낼 50 USDC", sub: "지난주 약속한 금액이에요", prompt: "친구한테 50 USDC 보내줘" },
+];
+
+export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
+  return (
+    <div className="proposals" role="list" aria-label="먼저 드리는 제안">
+      {proposals.map((p) => (
+        <button key={p.title} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>
+          <b>
+            {p.hot && <i className="proposal-dot" aria-hidden="true" />}
+            {p.title}
+          </b>
+          <span>{p.sub}</span>
+        </button>
+      ))}
     </div>
   );
 }
