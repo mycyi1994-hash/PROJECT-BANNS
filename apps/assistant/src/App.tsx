@@ -14,6 +14,7 @@ import { Thread } from "./Thread";
 import { Composer, VoiceDock } from "./Composer";
 import { Home, Proposals } from "./Home";
 import { Briefing } from "./Briefing";
+import { ConnectPage, seedVenues, type Venue } from "./Connect";
 import { TasksPage, CompanionsPage, SettingsModal } from "./Pages";
 import { CompanionView } from "./CompanionView";
 import { IconCompose, IconGhost, IconMenu } from "./icons";
@@ -38,7 +39,7 @@ function saveProfile(p: Profile | null) {
   }
 }
 
-export type View = "chat" | "briefing" | "tasks" | "companions" | "companion";
+export type View = "chat" | "briefing" | "connect" | "tasks" | "companions" | "companion";
 
 export default function App() {
   const [profile, setProfile] = useState<Profile | null>(loadProfile);
@@ -68,6 +69,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
   const [activeId, setActiveId] = useState<string | null>(null);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
+  const [venues, setVenues] = useState<Venue[]>(seedVenues);
   const [companionId, setCompanionId] = useState(companions[0].id);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -273,6 +275,9 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
               <button className={view === "briefing" ? "on" : ""} onClick={() => setView("briefing")}>
                 브리핑
               </button>
+              <button className={view === "connect" ? "on" : ""} onClick={() => setView("connect")}>
+                연결
+              </button>
             </nav>
           )}
           {empty || isPrivate ? (
@@ -353,6 +358,12 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
         {view === "briefing" && (
           <div className="scroll">
             <Briefing onAsk={(q) => send(q)} />
+          </div>
+        )}
+
+        {view === "connect" && (
+          <div className="scroll">
+            <ConnectPage venues={venues} onChange={setVenues} onToast={setToast} />
           </div>
         )}
 
