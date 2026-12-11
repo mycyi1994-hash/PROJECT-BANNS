@@ -321,7 +321,7 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       detail: ["BNB Chain · 소유자는 내 기기 키", "BNB Chain · owned by your device key"],
     },
   ];
-  return rows.map((r, i) => ({ ...r, id: `a-${i}`, seq: 128 - i, hash: `0x${hex(64)}` }));
+  return rows.map((r, i) => ({ ...r, id: `a-${i}`, seq: rows.length - i, hash: `0x${hex(64)}` }));
 };
 
 export const contacts: Contact[] = [

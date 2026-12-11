@@ -193,6 +193,10 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
               <dd>BannsVault.sol</dd>
             </div>
             <div>
+              <dt>{t("데이터", "Data")}</dt>
+              <dd>{t("미리보기 빌드 · 모의 데이터", "Preview build · mock data")}</dd>
+            </div>
+            <div>
               <dt>{t("오픈소스", "Open source")}</dt>
               <dd>Pretendard (OFL) · web3icons (MIT)</dd>
             </div>

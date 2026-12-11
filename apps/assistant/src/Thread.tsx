@@ -54,7 +54,7 @@ export function Thread(p: Props) {
             </div>
           </div>
         ) : (
-          <Assistant key={m.id} m={m} {...p} />
+          <Assistant key={m.id} m={m} isLast={m.id === last?.id} {...p} />
         ),
       )}
       <div ref={end} />
@@ -62,7 +62,7 @@ export function Thread(p: Props) {
   );
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onFeedback, onAsk }: Props & { m: Msg }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onFeedback, onAsk, isLast }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const [vote, setVote] = useState<0 | 1 | -1>(0);
   const thinking = streaming && !m.text;
@@ -81,7 +81,7 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
       {m.cards?.map((c, i) => (
         <CardView key={i} card={c} onApprove={() => onApprove(m.id, i)} onObject={() => onObject(m.id, i)} />
       ))}
-      {!streaming && m.text && (
+      {!streaming && m.text && isLast && (
         <div className="msg-actions">
           <button aria-label={t("복사", "Copy")} onClick={() => onCopy(m)}>
             <IconCopy size={17} />

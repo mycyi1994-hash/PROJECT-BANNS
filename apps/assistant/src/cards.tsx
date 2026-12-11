@@ -65,7 +65,7 @@ export function PortfolioCard({ compact }: { compact?: boolean }) {
       </div>
       <AllocationBar parts={parts} />
       <div className="alloc-legend">
-        {parts.slice(0, compact ? 3 : 5).map((p) => (
+        {parts.slice(0, compact ? 3 : 6).map((p) => (
           <span key={p.key}>
             <i style={{ background: p.color }} />
             {p.label} {Math.round((p.value / s.total) * 100)}%

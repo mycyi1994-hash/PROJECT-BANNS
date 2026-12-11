@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { View } from "./app-context";
 import {
   IconAlarm,
+  IconBolt,
   IconChevron,
   IconChevronsLeft,
   IconCompose,
@@ -18,6 +19,7 @@ import {
 } from "./icons";
 import { ago, t, tx } from "./i18n";
 import type { Conversation } from "./model";
+import { loadDone } from "./Lab";
 import { useStore } from "./store";
 
 type Props = {
@@ -87,6 +89,7 @@ export function Sidebar(p: Props) {
   const nav: [View, React.ReactNode, string, string?][] = [
     ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
     ["rules", <IconShield key="i" />, t("내 규칙", "My rules"), String(s.rules.length)],
+    ["lab", <IconBolt key="i" />, t("방어 테스트", "Attack lab"), `${Object.values(loadDone()).filter(Boolean).length}/5`],
     ["activity", <IconList key="i" />, t("활동 기록", "Activity"), blockedCount ? t(`차단 ${blockedCount}`, `${blockedCount} blocked`) : undefined],
     ["tasks", <IconAlarm key="i" />, t("예약 작업", "Scheduled")],
     ["companions", <IconUsers key="i" />, t("컴패니언", "Companions")],
