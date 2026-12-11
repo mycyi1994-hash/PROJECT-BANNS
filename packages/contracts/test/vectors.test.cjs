@@ -50,13 +50,15 @@ describe("differential vectors", () => {
       }
     };
 
+    // Deterministic ids keep the generated vectors stable between runs.
+    let bannSeq = 0;
     const bann = (payee, max, { after = -5, until = 600 } = {}) => ({
-      id: ethers.hexlify(ethers.randomBytes(32)),
+      id: ethers.id(`vector-bann-${++bannSeq}`),
       payee,
       maxAmount: U(max),
       validAfter: ts + after,
       validUntil: ts + until,
-      intentHash: ethers.hexlify(ethers.randomBytes(32)),
+      intentHash: ethers.id(`vector-intent-${bannSeq}`),
     });
 
     async function autonomous(caller, payee, amount, expected) {

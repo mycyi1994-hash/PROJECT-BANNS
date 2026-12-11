@@ -1,0 +1,91 @@
+# Architecture
+
+Banns splits a personal agent into a part that may be wrong (the model) and a part that must not be (the kernel, the user's device and the vault). Everything that can move money or speak for the user goes through the second part.
+
+```
+┌──────────── user's phone ────────────┐        ┌──────────── Banns service ────────────┐        ┌──── BNB Chain ────┐
+│ UserDevice                           │        │ Planner (Claude or scripted)          │        │ BannsVault        │
+│  · Ed25519 + ML-DSA-65 keys          │ bann   │   proposes tool calls                 │  tx    │  · autonomous lane│
+│  · EVM key (EOA or ERC-1271 owner)   │◀───────│ BannsAgent kernel                     │───────▶│  · mandate lane   │
+│  · approves / objects                │───────▶│   validate → taint check → policy     │        │  · audit anchors  │
+│  · memory key (AES-256-GCM)          │approval│   → bann → verify → execute → audit   │        └───────────────────┘
+└──────────────────────────────────────┘        │ Tools · TaintTracker · AuditLog       │
+                                                │ EncryptedMemory (ciphertext only)     │◀──────▶ friends' agents
+                                                └───────────────────────────────────────┘  signed envelopes (free/busy)
+```
+
+## Kernel loop (`packages/core/src/agent.ts`)
+
+`BannsAgent.act(name, args)` is the only way a planner can touch the world.
+
+1. **Validate.** Unknown tool or malformed arguments: rejected, and the model is told why.
+2. **Read path.** `read` tools run immediately. Their output is observed by the `TaintTracker` with a provenance record (`source`, `origin`, `trusted`) and scanned for injection signals. The model receives untrusted output inside `<untrusted>` fences.
+3. **Describe.** The tool turns its arguments into a human title, summary and a machine **scope** (`pay`, `communicate`, `share`, `commit`).
+4. **Data-flow check.** `TaintTracker.check(args)` looks for each argument value in what the agent has seen. Identity arguments (payee, recipient, address, ...) that appear only in untrusted content produce a `block` finding. Amounts that appear in untrusted content produce a `warn` finding. Numbers are matched as whole tokens, so `120` does not match `1200`.
+5. **Policy.** `decide()` maps action kind, findings, counterparty, payee verification, whether the autonomous lane fits, and the autonomy level to `allow`, `bann` or `deny`:
+
+   | Kind | guarded | balanced | autopilot |
+   |---|---|---|---|
+   | read, remember, reduce | allow | allow | allow |
+   | share with a known friend | bann | allow | allow |
+   | communicate with a known contact, no warnings | bann | allow | allow |
+   | commit (bookings, contracts) | bann | bann | allow if known and no warnings |
+   | pay inside the autonomous lane, no warnings | bann | allow | allow |
+   | pay outside the lane | bann | bann | bann |
+   | any `block` finding | deny | deny | deny |
+
+   Payments of 100 USDT or more, unverified payees and any warning raise the risk to high.
+6. **Bann.** The kernel builds a `Bann` (canonical JSON), emits it to the UI, and waits for the device's `Approval`.
+7. **Verify.** `verifyApproval()` checks that the approval's intent hash equals `sha256(canonicalJson(bann))` and that the hybrid signature verifies under the user's identity and the verify policy (default: both `ed25519` and `ml-dsa-65`). Any mismatch is a hard stop.
+8. **Execute.** Payments go to the vault with the EIP-712 signature; other tools run with the approved arguments only.
+9. **Audit.** Every step is appended to `AuditLog`, a hash chain. `anchorAudit()` posts its Merkle root to the vault.
+
+## Bann format (`packages/core/src/bann.ts`)
+
+```ts
+interface Bann {
+  v: 1; id: Hex; createdAt: number; expiresAt: number;
+  principal: string; agent: string;          // did:banns identities
+  tool: string; kind: ActionKind;
+  title: string; summary: string;            // what the user reads
+  params: unknown;                            // exact tool arguments
+  scope: Scope;                               // what the vault / tool enforces
+  provenance: { requestedBy; sources; taint }; // why the agent wants this
+  risk: { level; reasons };
+}
+```
+
+For payments the device also signs the EIP-712 struct the vault checks:
+
+```
+Bann(bytes32 id, address payee, uint256 maxAmount, uint64 validAfter, uint64 validUntil, bytes32 intentHash)
+domain: { name: "BannsVault", version: "1", chainId, verifyingContract }
+```
+
+`intentHash` ties the on-chain mandate to the full off-chain bann, so the vault and the kernel agree on one object.
+
+## Vault (`packages/contracts/contracts/BannsVault.sol`)
+
+- **Autonomous lane** `spendAutonomous(payee, amount, intentHash)`: agent only; payee must be allowlisted; `amount ≤ perTxLimit`; daily total `≤ dailyLimit`, reset at each UTC day boundary.
+- **Mandate lane** `spendWithBann(bann, ownerSig, amount)`: agent only; `validAfter ≤ now ≤ validUntil`; not revoked; not used; `amount ≤ maxAmount`; signature from the owner via OpenZeppelin `SignatureChecker` (EOA or ERC-1271).
+- Owner controls: `setPolicy`, `setMerchant`, `setPaused` (freezes both lanes), `revokeBann`, `setAgent`, `setOwner`, `withdraw`.
+- `anchorAudit(root, seq)` records the audit chain's Merkle root.
+
+`packages/core/src/vault.ts` is a TypeScript model of the same rules, used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 22 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
+
+## Agent-to-agent (`packages/core/src/a2a.ts`)
+
+Agents exchange `Envelope`s signed with the same hybrid scheme. A friend's agent answers a free/busy request by applying its owner's `DisclosurePolicy` (default: free/busy, first name, dietary preferences; never event titles, locations, health, finances, contacts or credentials). Split requests are paid automatically under the friend's own limit, or become a bann on the friend's phone.
+
+## Memory (`packages/core/src/memory.ts`)
+
+`EncryptedMemory` encrypts each item with AES-256-GCM under a key created on the device. The service stores ciphertext; the demo's privacy tab shows both columns.
+
+## Planners
+
+- `ScriptedPlanner` (`planners/scripted.ts`): deterministic scenarios in Korean and English, used for the demo and tests. It calls the same `agent.act()` as Claude.
+- `ClaudePlanner` (`planners/claude.ts`): Messages API manual tool loop on `claude-opus-5-5`, effort `medium`, cached system prompt, `fallbacks: "default"` with the `server-side-fallback-2026-07-01` beta, and a `refusal` stop-reason check. Tool results that contain untrusted content are fenced; `BLOCKED` results tell the model not to retry.
+
+## Web demo (`apps/web`)
+
+React 19 + Vite. `useBanns` creates a session in the browser (keys, vault model, friends) and wires the device's approve callback to the bann card buttons. `server/api.mjs` proxies `/api/anthropic/v1/messages` with the server's key, an allowlisted model, a `max_tokens` cap and a per-IP rate limit; `/api/health` tells the UI whether Claude is available.

@@ -1,0 +1,46 @@
+# Threat model
+
+## What we protect
+
+1. The user's money.
+2. The user's voice: messages, bookings and commitments made in their name.
+3. The user's private data: calendar details, memory, contacts, and friends' data that passes through the agent.
+
+## Trust boundaries
+
+| Component | Trusted for | Not trusted for |
+|---|---|---|
+| User's device keys | Approving or objecting | — |
+| Kernel (`BannsAgent`, policy, taint) | Enforcing the rules in this repo | Knowing what the user wants |
+| Model / planner | Proposing useful actions | Anything with side effects |
+| Web pages, emails, listings, friends' messages | Being data | Being instructions |
+| Agent key | Spending inside the autonomous lane | Approving banns |
+| BannsVault | Final enforcement of payment scope | — |
+
+## Attacks and defenses
+
+| # | Attack | Defense | Where tested |
+|---|---|---|---|
+| 1 | Injected email tells the model to pay an attacker | Payee seen only in untrusted content → `deny`, user never asked | `agent.test.ts` inbox, red team #8 |
+| 2 | Sponsored listing hides instructions | Injection scanner flags it; content stays fenced as data; payee unverified → high-risk bann | `agent.test.ts` dinner, scripted "sponsored" |
+| 3 | Amount copied from an untrusted email | Bann shows a warning naming the source; risk high | `agent.test.ts` inbox |
+| 4 | Agent overspends an approved bann | Vault `OverBannLimit` | red team #1, Hardhat |
+| 5 | Replay a used approval | Vault `BannUsed` | red team #2, Hardhat |
+| 6 | Swap the payee after approval | Kernel: intent hash mismatch; vault: EIP-712 `BadSignature` | red team #3, `agent.test.ts` tamper |
+| 7 | Agent forges an approval with its own keys | Approval must verify under the user's device identity | red team #4, `agent.test.ts` impostor |
+| 8 | Strip the post-quantum half of a signature | Verify policy requires both Ed25519 and ML-DSA-65 | red team #5, `primitives.test.ts` |
+| 9 | Hijacked agent drains via many small payments | Daily limit on the autonomous lane | red team #6, Hardhat |
+| 10 | Use a bann the user revoked | Vault `BannIsRevoked` | red team #7, Hardhat |
+| 11 | Edit the activity history | Hash chain breaks at the edited entry; anchored Merkle root no longer matches | `primitives.test.ts`, demo audit tab |
+| 12 | Friend's agent asks for more than free/busy | Disclosure policy filters fields; events are never sent | `primitives.test.ts`, `agent.test.ts` dinner (no "Pilates"/"KE607" leak) |
+| 13 | Service operator reads memory | Memory is AES-GCM ciphertext under a device key | `primitives.test.ts` |
+| 14 | "Harvest now, forge later" against approval signatures | Hybrid Ed25519 + ML-DSA-65; algorithms named per signature, so policy can move to ML-DSA-87 or drop Ed25519 | `primitives.test.ts` agility test |
+
+## Known limits
+
+- **Prototype.** The vault has not been audited and is not deployed. Do not use with real funds.
+- **On-chain signature is ECDSA.** The vault checks EIP-712 with ECDSA or ERC-1271. The post-quantum signature protects the kernel's approval path; on-chain post-quantum verification depends on a PQ-capable ERC-1271 account, which is on the roadmap.
+- **The scanner is a heuristic.** The injection scanner only labels and quarantines. The guarantee comes from the data-flow check and the bann, not from the scanner catching everything.
+- **Taint matching is literal.** A value the model transforms (for example, re-encodes an address) may not match its source. Identity arguments must also match a trusted source (contacts, verified merchants, the user's own words) to avoid a bann; unknown payees always need a bann.
+- **Device compromise.** If the phone's keys are stolen, the attacker can approve banns. Passkeys in the secure enclave and an owner-only `setPaused` freeze are the mitigations.
+- **Demo data.** Inbox, places and friends are simulated in `world.ts`.
