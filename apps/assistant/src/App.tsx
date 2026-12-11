@@ -155,12 +155,13 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
   }
 
   function decide(msgId: string, status: "approved" | "objected") {
+    const done = messages.find((x) => x.id === msgId)?.approval?.done;
     writeMessages(
       (m) => m.map((x) => (x.id === msgId && x.approval ? { ...x, approval: { ...x.approval, status } } : x)),
       activeId,
       isPrivate,
     );
-    setToast(status === "approved" ? "지문으로 승인했어요. 50 USDC를 보냈어요." : "취소했어요. 아무것도 실행되지 않았어요.");
+    setToast(status === "approved" ? done ?? "승인했어요." : "취소했어요. 아무것도 실행되지 않았어요.");
   }
 
   function openConversation(id: string) {
@@ -312,6 +313,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
                     if (prev) send(prev.text);
                   }}
                   onDecide={decide}
+                  onAsk={(q) => send(q)}
                   onFeedback={(good) => setToast(good ? "좋은 답변으로 표시했어요" : "알려주셔서 고마워요")}
                 />
               )}

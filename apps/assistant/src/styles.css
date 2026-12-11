@@ -178,12 +178,30 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 }
 .bubble svg { flex: none; color: var(--muted); transform: translateY(2px); }
 .msg-ai { margin: 10px 0 26px; }
-.rich p { margin: 0 0 4px; }
-.rich > div { margin-bottom: 14px; }
-.rich > div:last-child { margin-bottom: 0; }
-.rich h3 { font-size: 15.5px; margin: 0 0 4px; font-weight: 700; }
-.rich ul { margin: 0; padding-left: 22px; }
-.rich li { margin: 2px 0; }
+.rich h3 { font-size: 13.5px; margin: 16px 0 6px; font-weight: 700; color: var(--gold-text); }
+.rich > :first-child { margin-top: 0; }
+.rich p { margin: 0 0 10px; }
+.rich ul.list {
+  list-style: none; margin: 0 0 12px; padding: 0; border-radius: 16px; overflow: hidden;
+  background: #fbfaf6; box-shadow: inset 0 0 0 1px var(--line);
+}
+.rich ul.list li { position: relative; padding: 11px 14px 11px 34px; color: var(--ink-2); font-size: 14.5px; line-height: 1.5; }
+.rich ul.list li + li { border-top: 1px solid var(--line); }
+.rich ul.list li::before {
+  content: ""; position: absolute; left: 15px; top: 18px; width: 7px; height: 7px; border-radius: 2px;
+  background: var(--y-deep); transform: rotate(45deg);
+}
+.rich .fig { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.rich .actions { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 6px; }
+.action-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; padding: 12px 14px;
+  border-radius: 16px; background: var(--y-soft); box-shadow: inset 0 0 0 1.5px #f3dc85; font-weight: 600; font-size: 14.5px; color: var(--y-ink);
+  transition: background 0.15s, transform 0.1s;
+}
+.action-row:hover:not(:disabled) { background: #fff1b8; }
+.action-row:active:not(:disabled) { transform: scale(0.99); }
+.action-row:disabled { cursor: default; opacity: 0.7; }
+.action-arrow { transform: rotate(90deg); flex: none; color: var(--gold-text); }
 .caret {
   display: inline-block; width: 9px; height: 9px; border-radius: 999px; background: var(--ink);
   margin-left: 4px; vertical-align: middle; animation: pulse 0.9s ease-in-out infinite;
@@ -233,7 +251,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .approval dd { margin: 0; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
 .approval-reason { margin: 10px 0 14px; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 14px; color: var(--ink-2); }
 .approval-actions { display: flex; gap: 8px; }
-.approval-actions button { flex: 1; }
+.approval-actions button { flex: 1; white-space: nowrap; padding: 0 12px; }
 .approval-done { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 14px; }
 .approval.is-approved .approval-done { color: var(--up); }
 
@@ -618,7 +636,9 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   background: var(--bg); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 1px; transition: transform 0.1s;
 }
 .proposal:active { transform: scale(0.98); }
-.proposal b { font-size: 14.5px; font-weight: 600; white-space: nowrap; display: flex; align-items: center; gap: 7px; }
+.proposal b { font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+.proposal-tag { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.proposal.is-hot .proposal-tag { color: var(--gold-text); }
 .proposal span { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .proposal.is-hot { background: var(--y-soft); box-shadow: inset 0 0 0 1px #f6e7a6; }
 .proposal.is-hot span { color: var(--gold-text); }

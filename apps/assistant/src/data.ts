@@ -3,6 +3,10 @@ export type Approval = {
   rows: [string, string][];
   reason: string;
   status: "pending" | "approved" | "objected";
+  /** What the toast says once approved. */
+  done: string;
+  /** Label on the approve button. */
+  cta?: string;
 };
 
 export type CalendarItem = { time: string; title: string; note: string; level: 1 | 2 | 3 };
@@ -126,6 +130,90 @@ export function replyFor(input: string, expert: boolean): Reply {
   const mode = expert ? "전문가" : "빠름";
   const seconds = +(expert ? 9 + Math.random() * 7 : 1.2 + Math.random() * 2).toFixed(2);
 
+  if (/규칙/.test(q)) {
+    return {
+      mode,
+      seconds,
+      text: "좋아요. 이렇게 걸어둘게요. 서명하면 제 말이 아니라 금고가 직접 막아요. 제가 실수하거나 누가 저를 속여도 못 풀어요.\n\n## 걸어둘 규칙\n- 손실로 끝난 거래 뒤 30분 동안 새 주문 막기\n- 이 30분 동안은 포지션 정리(청산)만 허용\n- 규칙을 풀려면 24시간 기다린 뒤 다시 서명",
+      approval: {
+        title: "규칙 서명 요청",
+        rows: [
+          ["규칙", "손실 후 30분 주문 금지"],
+          ["적용 범위", "현물 · 선물 전체"],
+          ["해제 조건", "24시간 대기 후 재서명"],
+          ["기록", "BNB Chain 금고에 저장"],
+        ],
+        reason: "최근 30일 동안 손실 직후 30분 안에 들어간 거래 9건 중 7건이 손실이었어요.",
+        status: "pending",
+        done: "규칙을 걸었어요. 이제 손실 직후 주문은 금고가 막아요.",
+        cta: "길게 눌러 서명",
+      },
+    };
+  }
+  if (/권한|회수/.test(q)) {
+    return {
+      mode,
+      seconds,
+      text: "어제 연결한 사이트에 USDT를 무제한으로 꺼내 갈 수 있는 권한이 열려 있어요. 쓰지 않는 권한은 닫아두는 게 안전해요.",
+      approval: {
+        title: "토큰 권한 회수",
+        rows: [
+          ["토큰", "USDT"],
+          ["열려 있는 권한", "무제한"],
+          ["받은 곳", "처음 보는 컨트랙트 (0x7c…e19b)"],
+          ["수수료", "약 $0.02"],
+        ],
+        reason: "이 컨트랙트는 만든 지 3일 됐고, 검증된 코드가 아니에요.",
+        status: "pending",
+        done: "권한을 닫았어요. 이제 이 사이트는 USDT를 꺼내 갈 수 없어요.",
+        cta: "길게 눌러 회수",
+      },
+    };
+  }
+  if (/증거금.*넣|절반/.test(q)) {
+    const half = /절반/.test(q);
+    return {
+      mode,
+      seconds,
+      text: half
+        ? "ETH 롱 절반을 시장가로 정리할게요. 승인 전에는 주문이 나가지 않아요."
+        : "증거금 200 USDC를 넣으면 청산가가 2,863달러에서 2,690달러로 내려가요. 승인 전에는 아무것도 옮기지 않아요.",
+      approval: half
+        ? {
+            title: "포지션 정리 승인",
+            rows: [
+              ["포지션", "ETH 롱 10배"],
+              ["정리할 양", "절반 (0.8 ETH)"],
+              ["예상 손익", "-54 USDC"],
+              ["주문 방식", "시장가"],
+            ],
+            reason: "정리 주문은 손실 직후 멈춤 규칙이 걸려 있어도 허용돼요.",
+            status: "pending",
+            done: "절반을 정리했어요. 남은 포지션의 청산가는 2,540달러예요.",
+            cta: "길게 눌러 정리",
+          }
+        : {
+            title: "증거금 추가 승인",
+            rows: [
+              ["포지션", "ETH 롱 10배"],
+              ["추가 금액", "200 USDC"],
+              ["새 청산가", "2,690달러 (지금보다 -14%)"],
+              ["오늘 한도", "남은 금액 300 / 500 USDC"],
+            ],
+            reason: "한도 안이고, 이미 열려 있는 내 포지션이라 받는 곳 위험은 없어요.",
+            status: "pending",
+            done: "증거금 200 USDC를 넣었어요. 청산가가 2,690달러로 내려갔어요.",
+            cta: "길게 눌러 승인",
+          },
+    };
+  }
+  if (/청산|증거금|펀딩/.test(q)) {
+    return {
+      mode,
+      seconds,
+      text: "ETH 롱 포지션 상태예요.\n\n## 지금 상황\n- 진입가 3,180달러, 지금 3,112달러\n- 청산가 2,863달러, 지금보다 8% 아래\n- 레버리지 10배, 펀딩비로 8시간마다 0.03%씩 나가요\n\n## 할 수 있는 것\n-> 증거금 200 USDC 넣어서 청산가 낮춰줘\n-> 절반만 정리해줘\n-> 손실 나면 30분 동안 주문 막는 규칙 걸어줘",
+    };
+  }
   if (/보내|송금|결제|구매|사줘|매수|매도/.test(q)) {
     return {
       mode,
@@ -141,6 +229,7 @@ export function replyFor(input: string, expert: boolean): Reply {
         ],
         reason: "처음 보내는 주소가 아니고, 한도 안이라 위험 신호는 없어요.",
         status: "pending",
+        done: "지문으로 승인했어요. 50 USDC를 보냈어요.",
       },
     };
   }
@@ -156,7 +245,7 @@ export function replyFor(input: string, expert: boolean): Reply {
     return {
       mode,
       seconds,
-      text: "최근 30일 거래 42건을 봤어요.\n\n## 잘하고 있는 점\n- 손절을 정해두고 지킨 비율이 81%예요.\n- 평일 낮 거래의 승률이 64%로 높아요.\n\n## 고치면 좋은 점\n- 손실 직후 30분 안에 다시 들어간 거래가 9건이고, 그중 7건이 손실이었어요.\n- 새벽 1시 이후 거래는 승률이 29%예요.\n\n손실 직후에는 제가 한 번 멈추고 물어보도록 규칙을 걸어둘까요?",
+      text: "최근 30일 거래 42건을 봤어요.\n\n## 잘하고 있는 점\n- 손절을 정해두고 지킨 비율이 81%예요.\n- 평일 낮 거래의 승률이 64%로 높아요.\n\n## 고치면 좋은 점\n- 손실 직후 30분 안에 다시 들어간 거래가 9건이고, 그중 7건이 손실이었어요.\n- 새벽 1시 이후 거래는 승률이 29%예요.\n\n손실 직후에는 주문이 막히도록 규칙을 걸어둘까요?\n\n-> 손실 나면 30분 동안 주문 막는 규칙 걸어줘",
     };
   }
   if (/금리|설명|뭐야|뭔지/.test(q)) {
@@ -169,7 +258,7 @@ export function replyFor(input: string, expert: boolean): Reply {
   return {
     mode,
     seconds,
-    text: "알겠어요. 조금 더 자세히 말해주시면 정확하게 도와드릴게요.\n\n예를 들면 이런 걸 할 수 있어요.\n- 오늘 경제 일정을 쉬운 말로 정리하기\n- 내 매매 기록에서 반복되는 실수 찾기\n- 송금이나 주문처럼 되돌릴 수 없는 일은 승인을 받고 실행하기",
+    text: "알겠어요. 조금 더 자세히 말해주시면 정확하게 도와드릴게요.\n\n예를 들면 이런 걸 할 수 있어요.\n-> 오늘 경제 일정 쉽게 알려줘\n-> 내 매매 기록에서 반복되는 실수 찾아줘\n-> 손실 나면 30분 동안 주문 막는 규칙 걸어줘",
   };
 }
 

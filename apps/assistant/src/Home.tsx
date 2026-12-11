@@ -21,14 +21,18 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
   );
 }
 
-type Proposal = { title: string; sub: string; prompt: string; hot?: boolean };
+type Proposal = { tag: string; title: string; sub: string; prompt: string; hot?: boolean };
 
-/** What the bot brings up first, shown as one row of short cards above the composer. */
+/**
+ * What the bot brings up first. Each one is about the person's own money or habits,
+ * not general news: an event that touches their position, a position near danger,
+ * a habit that costs them, and a door left open to their wallet.
+ */
 const proposals: Proposal[] = [
-  { title: "오늘 22:30 미국 물가 발표", sub: "쉽게 알려드릴까요?", prompt: "오늘 밤 중요한 경제 일정 알려줘", hot: true },
-  { title: "손실 후 바로 재진입 2번", sub: "규칙 걸어둘까요?", prompt: "내 최근 매매 습관 분석해줘" },
-  { title: "BTC 24시간 +2.4%", sub: "지금 어떤지 볼까요?", prompt: "BTC 지금 어때?" },
-  { title: "지민에게 보낼 50 USDC", sub: "지난주 약속한 금액이에요", prompt: "친구한테 50 USDC 보내줘" },
+  { tag: "일정", title: "22:30 미국 물가 발표", sub: "ETH 롱에 영향 있어요", prompt: "오늘 밤 물가 발표 일정 알려줘", hot: true },
+  { tag: "포지션", title: "ETH 롱 청산가까지 8%", sub: "증거금을 더 넣을까요?", prompt: "ETH 롱 청산 위험 알려줘" },
+  { tag: "습관", title: "손실 후 바로 재진입 2번", sub: "30분 멈춤 규칙 걸까요?", prompt: "손실 나면 30분 동안 주문 막는 규칙 걸어줘" },
+  { tag: "보안", title: "무제한 토큰 권한 1건", sub: "어제 연결한 사이트예요", prompt: "열려 있는 무제한 토큰 권한 회수해줘" },
 ];
 
 export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
@@ -36,10 +40,11 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
     <div className="proposals" role="list" aria-label="먼저 드리는 제안">
       {proposals.map((p) => (
         <button key={p.title} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>
-          <b>
+          <small className="proposal-tag">
             {p.hot && <i className="proposal-dot" aria-hidden="true" />}
-            {p.title}
-          </b>
+            {p.tag}
+          </small>
+          <b>{p.title}</b>
           <span>{p.sub}</span>
         </button>
       ))}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Approval, CalendarItem, Msg } from "./data";
 import {
+  IconArrowUp,
   IconCheck,
   IconCopy,
   IconFinger,
@@ -24,6 +25,7 @@ type Props = {
   onRetry: (m: Msg) => void;
   onDecide: (id: string, s: "approved" | "objected") => void;
   onFeedback: (good: boolean) => void;
+  onAsk: (q: string) => void;
 };
 
 export function Thread(p: Props) {
@@ -52,7 +54,7 @@ export function Thread(p: Props) {
   );
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDecide, onFeedback }: Props & { m: Msg }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDecide, onFeedback, onAsk }: Props & { m: Msg }) {
   const streaming = streamingId === m.id;
   const [vote, setVote] = useState<0 | 1 | -1>(0);
   const thinking = streaming && !m.text;
@@ -66,7 +68,7 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDec
           <span className="thinking-label">{m.mode === "전문가" ? "깊게 생각하는 중" : "생각하는 중"}</span>
         </div>
       ) : (
-        <Rich text={m.text} caret={streaming} />
+        <Rich text={m.text} caret={streaming} onAsk={streaming ? undefined : onAsk} />
       )}
       {m.calendar && <Calendar items={m.calendar} />}
       {m.approval && <ApprovalCard a={m.approval} onDecide={(s) => onDecide(m.id, s)} />}
@@ -118,41 +120,76 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDec
   );
 }
 
-function Rich({ text, caret }: { text: string; caret: boolean }) {
-  const blocks = text.split("\n\n");
+/** Bold the figures in a line: counts, percentages, prices. */
+function Figures({ text }: { text: string }) {
+  const parts = text.split(/(\d[\d,.]*\s?(?:%|건|배|분|시간|달러|USDC)?)/g);
+  return (
+    <>
+      {parts.map((p, i) => (i % 2 ? <b key={i} className="fig">{p}</b> : p))}
+    </>
+  );
+}
+
+type Block = { kind: "p" | "h" | "list" | "actions"; lines: string[] };
+
+function toBlocks(text: string): Block[] {
+  const out: Block[] = [];
+  for (const line of text.split("\n")) {
+    if (!line.trim()) {
+      out.push({ kind: "p", lines: [] });
+      continue;
+    }
+    const kind: Block["kind"] = line.startsWith("## ") ? "h" : line.startsWith("-> ") ? "actions" : line.startsWith("- ") ? "list" : "p";
+    const body = kind === "h" ? line.slice(3) : kind === "actions" ? line.slice(3) : kind === "list" ? line.slice(2) : line;
+    const last = out[out.length - 1];
+    if (last && last.kind === kind && (kind === "list" || kind === "actions")) last.lines.push(body);
+    else out.push({ kind, lines: [body] });
+  }
+  return out.filter((b) => b.lines.length);
+}
+
+function Rich({ text, caret, onAsk }: { text: string; caret: boolean; onAsk?: (q: string) => void }) {
+  const blocks = toBlocks(text);
+  const end = caret ? <span className="caret" /> : null;
   return (
     <div className="rich">
       {blocks.map((b, i) => {
-        const lines = b.split("\n");
-        const isLast = i === blocks.length - 1;
+        const tail = i === blocks.length - 1 ? end : null;
+        if (b.kind === "h")
+          return (
+            <h3 key={i}>
+              {b.lines[0]}
+              {tail}
+            </h3>
+          );
+        if (b.kind === "list")
+          return (
+            <ul key={i} className="list">
+              {b.lines.map((l, j) => (
+                <li key={j}>
+                  <Figures text={l} />
+                  {j === b.lines.length - 1 && tail}
+                </li>
+              ))}
+            </ul>
+          );
+        if (b.kind === "actions")
+          return (
+            <div key={i} className="actions">
+              {b.lines.map((l, j) => (
+                <button key={j} className="action-row" disabled={!onAsk} onClick={() => onAsk?.(l)}>
+                  <span>{l}</span>
+                  <IconArrowUp size={16} className="action-arrow" />
+                </button>
+              ))}
+              {tail}
+            </div>
+          );
         return (
-          <div key={i}>
-            {lines.map((l, j) => {
-              const end = isLast && j === lines.length - 1 && caret ? <span className="caret" /> : null;
-              if (l.startsWith("## "))
-                return (
-                  <h3 key={j}>
-                    {l.slice(3)}
-                    {end}
-                  </h3>
-                );
-              if (l.startsWith("- "))
-                return (
-                  <ul key={j}>
-                    <li>
-                      {l.slice(2)}
-                      {end}
-                    </li>
-                  </ul>
-                );
-              return (
-                <p key={j}>
-                  {l}
-                  {end}
-                </p>
-              );
-            })}
-          </div>
+          <p key={i}>
+            {b.lines[0]}
+            {tail}
+          </p>
         );
       })}
     </div>
@@ -237,7 +274,7 @@ function ApprovalCard({ a, onDecide }: { a: Approval; onDecide: (s: "approved" |
             }}
           >
             <span className="hold-fill" />
-            <IconFinger size={18} /> 길게 눌러 승인
+            <IconFinger size={18} /> {a.cta ?? "길게 눌러 승인"}
           </button>
         </div>
       ) : (
