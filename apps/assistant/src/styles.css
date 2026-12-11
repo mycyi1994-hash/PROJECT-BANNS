@@ -360,6 +360,12 @@ button.card { width: 100%; transition: transform 0.1s; }
 button.card:active { transform: scale(0.99); }
 .card-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; margin-bottom: 10px; gap: 10px; }
 .card-head .muted { font-weight: 400; font-size: 13px; }
+.link-card { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; text-align: left; transition: background 0.15s; }
+.link-card:hover { background: var(--tint); }
+.link-card span { display: flex; flex-direction: column; line-height: 1.4; min-width: 0; }
+.link-card b { font-size: 15px; }
+.link-card small { color: var(--muted); }
+.link-card svg { color: var(--faint); flex: none; }
 .card-note { color: var(--muted); font-size: 14px; }
 .card-more { width: 100%; display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13.5px; font-weight: 500; color: var(--muted); }
 button.card-more:hover { color: var(--ink); }
@@ -575,6 +581,9 @@ button.card-more:hover { color: var(--ink); }
 .banner div { display: flex; flex-direction: column; }
 .banner.is-warn { background: var(--warn-soft); color: var(--warn); }
 .banner.is-warn small { color: var(--ink-2); }
+.banner.in-sheet { margin: 0 0 14px; align-items: center; }
+.banner div { flex: 1; min-width: 0; }
+.banner-act { flex: none; padding: 7px 12px; border-radius: 999px; background: var(--bg); color: var(--ink); font-size: 13px; font-weight: 600; }
 .banner.is-down { background: var(--down-soft); color: var(--down); }
 .rule-input { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 18px; border-radius: 999px; background: var(--bg); box-shadow: var(--shadow), inset 0 0 0 1px var(--line); }
 .rule-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; height: 40px; }

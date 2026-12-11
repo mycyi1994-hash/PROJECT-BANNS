@@ -19,7 +19,7 @@ import {
   IconX,
 } from "./icons";
 import { mmss, num, t, tx } from "./i18n";
-import { short, type Approval, type Blocked, type CalendarItem, type Card, type Msg } from "./model";
+import { short, type Approval, type Blocked, type CalendarItem, type Card, type LinkTarget, type Msg } from "./model";
 import { useStore } from "./store";
 import { HoldButton, Stars } from "./ui";
 
@@ -139,6 +139,8 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
       return <QuoteCard token={card.token} />;
     case "portfolio":
       return <PortfolioCard />;
+    case "link":
+      return <LinkCard to={card.to} title={tx(card.title)} sub={card.sub ? tx(card.sub) : undefined} />;
     case "position": {
       const p = s.positions.find((x) => x.id === card.positionId);
       return p ? <PositionCard position={p} /> : <div className="card card-note">{t("이 포지션은 정리됐어요.", "This position has been closed.")}</div>;
@@ -240,6 +242,19 @@ function Calendar({ items }: { items: CalendarItem[] }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+function LinkCard({ to, title, sub }: { to: LinkTarget; title: string; sub?: string }) {
+  const { go } = useApp();
+  return (
+    <button className="card link-card" onClick={() => go(to)}>
+      <span>
+        <b>{title}</b>
+        {sub && <small>{sub}</small>}
+      </span>
+      <IconChevronRight size={18} />
+    </button>
   );
 }
 

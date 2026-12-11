@@ -67,6 +67,8 @@ export type Vault = {
   paused: boolean;
   /** New orders are refused until this time (set by the cooldown rule). */
   cooldownUntil?: number;
+  /** A higher daily limit waits out a timelock. Lowering it is instant. */
+  pendingLimit?: { value: number; at: number };
 };
 
 export type Contact = { name: Bi; address: string; trusted: boolean };
@@ -123,7 +125,11 @@ export type Card =
   | { type: "blocked"; blocked: Blocked }
   | { type: "quote"; token: TokenId }
   | { type: "position"; positionId: string }
-  | { type: "portfolio" };
+  | { type: "portfolio" }
+  | { type: "link"; to: LinkTarget; title: Text; sub?: Text };
+
+/** Screens an answer can point to. */
+export type LinkTarget = "portfolio" | "rules" | "lab" | "activity" | "tasks" | "settings" | "today" | "connect";
 
 export type Msg = {
   id: string;
@@ -232,7 +238,7 @@ export const seedRules = (dailyLimit: number, now = Date.now()): Rule[] => [
     id: "r-limit",
     kind: "daily-limit",
     title: ["하루 한도", "Daily limit"],
-    desc: ["하루에 이 금액을 넘는 송금과 주문은 승인해도 막혀요.", "Transfers and orders above this amount per day are refused, even if approved."],
+    desc: ["하루에 이 금액을 넘는 송금은 승인해도 막혀요. 내 계정 안에서 움직이는 스왑과 증거금은 세지 않아요.", "Transfers above this amount per day are refused, even if approved. Swaps and margin inside your own accounts do not count."],
     value: dailyLimit,
     status: "active",
     createdAt: now - 12 * DAY,

@@ -1,5 +1,6 @@
 import { getLang, mmss, num, t, tx, usd, type Bi, type Text } from "./i18n";
 import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocked, type CalendarItem, type Card, type Effect, type Msg, type Rule, type TokenId } from "./model";
+import { findTerm, type Term } from "./glossary";
 import { cooldownLeft, type Store } from "./store";
 
 /* ------------------------------------------------------------------ *
@@ -42,6 +43,9 @@ const firstNumber = (s: string) => {
   const m = s.replace(/0x[0-9a-f…]+/gi, " ").replace(/,/g, "").match(/\d+(?:\.\d+)?/);
   return m ? +m[0] : null;
 };
+
+/** Every number in a sentence, in order, with addresses ignored. */
+const allNumbers = (s: string) => (s.replace(/0x[0-9a-f…]+/gi, " ").replace(/,/g, "").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
 
 /** Turn a sentence into a rule the vault can hold. Returns null when it is not a rule. */
 export function parseRule(text: string): RuleDraft | null {
@@ -88,7 +92,7 @@ export function parseRule(text: string): RuleDraft | null {
     return {
       kind: "daily-limit",
       title: ["하루 한도", "Daily limit"],
-      desc: ["하루에 이 금액을 넘는 송금과 주문은 승인해도 막혀요.", "Transfers and orders above this amount per day are refused, even if approved."],
+      desc: ["하루에 이 금액을 넘는 송금은 승인해도 막혀요.", "Transfers above this amount per day are refused, even if approved."],
       value: n,
     };
   }
@@ -109,7 +113,26 @@ export const ruleTemplates = (): { prompt: string; hint: string }[] => [
   { prompt: t("하루 손실 100 USDC 넘으면 멈춰줘", "Stop me after losing 100 USDC in a day"), hint: t("하루 손실 상한", "Daily loss ceiling") },
 ];
 
-function ruleApproval(draft: RuleDraft, reason: Text): Approval {
+function ruleApproval(draft: RuleDraft, reason: Text, s?: Store): Approval {
+  if (draft.kind === "daily-limit" && draft.value && s) {
+    const raise = draft.value > s.vault.dailyLimit;
+    return {
+      title: ["하루 한도 변경 서명", "Sign a daily limit change"],
+      rows: [
+        [["지금 한도", "Current limit"], `${num(s.vault.dailyLimit)} USDC`],
+        [["바꿀 한도", "New limit"], `${num(draft.value)} USDC`],
+        [["적용 시점", "Takes effect"], raise ? ["24시간 뒤", "In 24 hours"] : ["서명 즉시", "As soon as you sign"]],
+        [["저장 위치", "Stored in"], ["BNB Chain 금고", "Vault on BNB Chain"]],
+      ],
+      reason: raise
+        ? ["한도를 올리는 건 규칙을 느슨하게 하는 일이라 24시간을 기다려요. 그 사이에 언제든 취소할 수 있어요.", "Raising the limit loosens a rule, so it waits 24 hours. You can cancel any time before then."]
+        : ["한도를 낮추는 건 더 안전해지는 변경이라 바로 적용돼요.", "Lowering the limit makes you safer, so it applies at once."],
+      status: "pending",
+      done: raise ? ["24시간 뒤에 한도가 올라가요. 그 전에는 지금 한도를 지켜요.", "The limit rises in 24 hours. The current one holds until then."] : [`하루 한도를 ${num(draft.value)} USDC로 낮췄어요.`, `Daily limit lowered to ${num(draft.value)} USDC.`],
+      cta: ["길게 눌러 서명", "Hold to sign"],
+      effect: { kind: "rule", rule: draft },
+    };
+  }
   return {
     title: ["규칙 서명 요청", "Sign a rule"],
     rows: [
@@ -207,11 +230,11 @@ const vaultChecks = (s: Store, usdValue: number, outgoing = false): Text[] => [
 /* ---------------------------- the brain ---------------------------- */
 
 const TOKEN_WORDS: [RegExp, TokenId][] = [
-  [/btc|비트/, "BTC"],
-  [/eth|이더/, "ETH"],
-  [/bnb|비앤비/, "BNB"],
-  [/sol|솔라나/, "SOL"],
-  [/usdt|테더/, "USDT"],
+  [/btc|비트|bitcoin/, "BTC"],
+  [/\beth\b|ethereum|ether\b|이더/, "ETH"],
+  [/bnb|비앤비|바이낸스코인/, "BNB"],
+  [/\bsol\b|솔라나|solana/, "SOL"],
+  [/usdt|테더|tether/, "USDT"],
   [/usdc/, "USDC"],
 ];
 const findTokens = (q: string) => {
@@ -298,8 +321,41 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     );
   }
 
+  /* --- "what is…" questions --- */
+  if (/뭐야|뭔지|뭐예요|뭔가요|뭐임|무슨뜻|뜻이|이란|설명해|알려줘$|whatis|whatare|whatdoes|whats|explain|meaning|define/.test(q)) {
+    const term = findTerm(q);
+    if (term && !/위험|상태|risk|status|close|얼마나/.test(q)) {
+      const mine = pos && ["liquidation", "margin", "leverage", "funding"].includes(term.id);
+      return out(explainTerm(term), mine ? [{ type: "position", positionId: pos.id }] : undefined);
+    }
+  }
+
+  /* --- small talk and what the assistant can do --- */
+  if (/^(고마|감사|땡큐|thanks|thankyou|thx)/.test(q)) {
+    return out(t("언제든요. 지켜보다가 챙길 게 생기면 먼저 말씀드릴게요.", "Any time. I will keep watching and speak up when something needs you."));
+  }
+  if (/^(ㅇㅋ|오케이|ok|okay|알겠어|알겠습니다|좋아|굿|good|great|nice|cool)[.!~]*$/.test(q)) {
+    return out(t("네. 필요한 게 생기면 말씀해 주세요.", "Got it. Tell me when you need something."));
+  }
+  if (/뭘할수|뭐할수|무엇을할|할수있어|할수있나|할수있는|도움말|whatcanyou|whatdoyoudo|^help|howdoiuse|어떻게써/.test(q)) {
+    return out(
+      t(
+        `세 가지를 해요.\n\n## 먼저 알려드려요\n- 오늘 챙길 일정과 내 포지션 위험\n- 열려 있는 위험한 권한, 반복되는 실수\n\n## 시키면 준비해요\n- 송금, 스왑, 주문, 증거금 추가를 승인 카드로 만들어요\n- 승인 전에는 아무것도 움직이지 않아요\n\n## 규칙은 금고가 지켜요\n- 말로 정한 규칙을 BNB Chain 금고에 걸어요\n- 제가 속거나 실수해도 금고가 거절해요\n\n-> 오늘 밤 중요한 경제 일정 알려줘\n-> 손실 나면 30분 동안 주문 막아줘`,
+        `Three things.\n\n## I tell you first\n- What matters today and how exposed your positions are\n- Risky open permissions and mistakes you keep repeating\n\n## I prepare what you ask\n- Transfers, swaps, orders and margin become an approval card\n- Nothing moves before you approve\n\n## The vault keeps your rules\n- A rule you say in plain words goes into your vault on BNB Chain\n- If I am fooled or wrong, the vault still refuses\n\n-> What matters on the calendar tonight?\n-> Block orders for 30 minutes after a loss`,
+      ),
+    );
+  }
+
   /* --- rules --- */
-  if (/규칙|rule|막아|멈춰줘|block|capleverage|까지만|stopme|stopafter/.test(q)) {
+  if (/내규칙|규칙보여|규칙목록|규칙뭐|어떤규칙|규칙확인|myrules|showrules|listrules|whatrules|whichrules|rulesdoihave/.test(q)) {
+    const lines = s.rules.map((r) => `- ${tx(r.title)}${r.kind === "daily-limit" && r.value ? ` ${num(r.value)} USDC` : ""}${r.blocked ? t(` · ${r.blocked}번 막음`, ` · refused ${r.blocked}`) : ""}`).join("\n");
+    return out(
+      t(`지금 금고가 지키는 규칙은 ${s.rules.length}개예요.\n\n## 지키고 있는 규칙\n${lines}\n\n새 규칙은 말로 하면 돼요.\n\n-> 손실 나면 30분 동안 주문 막아줘`, `Your vault is holding ${s.rules.length} rules.\n\n## Rules in force\n${lines}\n\nSay a new one in your own words.\n\n-> Block orders for 30 minutes after a loss`),
+      [{ type: "link", to: "rules", title: ["내 규칙 열기", "Open my rules"], sub: ["규칙 보기 · 한도 바꾸기 · 해제 요청", "See rules · change the limit · request removal"] }],
+    );
+  }
+  const limitChange = /한도|limit/.test(q) && n !== null && /낮춰|올려|바꿔|으로|로해|줄여|늘려|lower|raise|change|set|increase|decrease|reduce|to\d/.test(q) && !/보내|송금|send|transfer/.test(q);
+  if (limitChange || /규칙|rule|막아|멈춰줘|block|capleverage|caplev|capmy|까지만|넘지않게|넘으면|stopme|stopafter|stopif/.test(q)) {
     const draft = parseRule(raw);
     if (draft) {
       const reason: Text =
@@ -310,12 +366,21 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
             : draft.kind === "leverage"
               ? ["10배 이상으로 들어간 거래 6건 중 4건이 청산가 5% 안까지 갔어요.", "4 of your 6 trades at 10× or more came within 5% of liquidation."]
               : ["한 번 서명하면 제가 실수하거나 누가 저를 속여도 이 규칙은 못 풀어요.", "Once signed, the rule holds even if I make a mistake or someone tricks me."];
+      if (draft.kind === "daily-limit" && draft.value) {
+        if (draft.value === s.vault.dailyLimit) return out(t(`하루 한도는 이미 ${num(draft.value)} USDC예요.`, `Your daily limit is already ${num(draft.value)} USDC.`));
+        return out(
+          draft.value > s.vault.dailyLimit
+            ? t("한도를 올리는 변경이에요. 규칙을 느슨하게 하는 일이라 서명해도 24시간 뒤에 적용돼요.", "This raises the limit. Because it loosens a rule, it applies 24 hours after you sign.")
+            : t("한도를 낮추는 변경이에요. 서명하면 바로 적용돼요.", "This lowers the limit. It applies as soon as you sign."),
+          [{ type: "approval", approval: ruleApproval(draft, reason, s) }],
+        );
+      }
       return out(
         t(
           "좋아요. 이렇게 걸어둘게요. 서명하면 제 말이 아니라 금고가 직접 막아요. 제가 실수하거나 누가 저를 속여도 못 풀어요.",
           "Good call. Here is what I will set. Once you sign, the vault enforces it directly. I cannot lift it, even if I slip or someone tricks me.",
         ),
-        [{ type: "approval", approval: ruleApproval(draft, reason) }],
+        [{ type: "approval", approval: ruleApproval(draft, reason, s) }],
       );
     }
     return out(
@@ -502,8 +567,49 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     const token = tokens.find((x) => x !== "USDC" && x !== "USDT") ?? "ETH";
     const levMatch = raw.match(/(\d+)\s?(배|x)/);
     const leverage = levMatch ? +levMatch[1] : /롱|숏|long|short/.test(q) ? 5 : undefined;
-    const amount = n && !levMatch ? n : n && levMatch && +levMatch[1] !== n ? n : 100;
+    const nums = allNumbers(raw);
+    if (levMatch) nums.splice(nums.indexOf(+levMatch[1]), 1);
     const side = /숏|매도|팔아|short|sell/.test(q) ? "short" : "long";
+    // "1 BNB", "BNB 1개" mean coins; "100달러어치", "100 USDC of" mean money.
+    const inCoins = !leverage && nums.length > 0 && !/달러|usd|\$|어치|worth|dollars?/.test(raw) && new RegExp(`\\d\\s?(개|${token.toLowerCase()}\\b|coins?)`).test(raw);
+    const coins = inCoins ? nums[0] : !leverage && side === "short" && !nums.length ? +(s.balance(token) / 2).toFixed(4) : 0;
+    const amount = coins ? Math.round(coins * s.price(token) * 100) / 100 : (nums[0] ?? 100);
+    if (!leverage && side === "short") {
+      const sell = coins || amount / s.price(token);
+      const dp = sell < 1 ? 4 : 3;
+      if (sell > s.balance(token)) {
+        return out(t(`${token} 잔고가 부족해요. 지금 ${num(s.balance(token), 4)} ${token} 있어요.`, `Not enough ${token}. You have ${num(s.balance(token), 4)} ${token}.`));
+      }
+      const blockedSell = checkOrder(s, { usd: amount, what: [`${num(sell, dp)} ${token} 매도`, `Sell ${num(sell, dp)} ${token}`] });
+      if (blockedSell) {
+        s.block(blockedSell.code === "CooldownActive" ? "cooldown" : blockedSell.code === "QuietHours" ? "night" : null, { title: blockedSell.title, detail: blockedSell.rule, amount: `${num(sell, dp)} ${token}`, code: blockedSell.code });
+        return out(t("이 주문은 금고에서 막혔어요. 승인 단계까지 가지 않았어요.", "The vault refused this order before it reached approval."), [{ type: "blocked", blocked: blockedSell }]);
+      }
+      const got = sell * s.price(token) * 0.9975;
+      return out(t("매도 내용을 정리했어요. 승인 전에는 주문이 나가지 않아요.", "Here is the sell order. Nothing is sent until you approve."), [
+        {
+          type: "approval",
+          approval: {
+            title: ["매도 승인 요청", "Approve sell"],
+            rows: [
+              [["파는 것", "You sell"], `${num(sell, dp)} ${token}`],
+              [["받는 것", "You receive"], [`약 ${num(got, 2)} USDC`, `About ${num(got, 2)} USDC`]],
+              [["예상 체결가", "Est. fill"], usd(s.price(token))],
+              [["거래소", "Venue"], "PancakeSwap v3 · 0.25%"],
+            ],
+            checks: [["허용된 거래소 (PancakeSwap)", "Allowed venue (PancakeSwap)"], ...vaultChecks(s, amount)],
+            reason: ["걸어둔 규칙 안이라 승인하면 바로 실행돼요.", "It is inside your rules, so it runs as soon as you approve."],
+            status: "pending",
+            done: [`${num(sell, dp)} ${token}를 팔고 ${num(got, 2)} USDC를 받았어요.`, `Sold ${num(sell, dp)} ${token} for ${num(got, 2)} USDC.`],
+            cta: ["길게 눌러 매도", "Hold to sell"],
+            effect: { kind: "swap", from: token, to: "USDC", amountIn: sell, amountOut: got },
+          },
+        },
+      ]);
+    }
+    if (!leverage && amount > s.balance("USDC")) {
+      return out(t(`USDC 잔고가 부족해요. 지금 ${num(s.balance("USDC"))} USDC 있어요.`, `Not enough USDC. You have ${num(s.balance("USDC"))} USDC.`));
+    }
     const what: Text = leverage
       ? [`${token} ${side === "long" ? "롱" : "숏"} ${leverage}배 · ${num(amount)} USDC`, `${token} ${side} ${leverage}× · ${num(amount)} USDC`]
       : [`${token} ${num(amount)} USDC어치 ${side === "long" ? "매수" : "매도"}`, `${side === "long" ? "Buy" : "Sell"} ${num(amount)} USDC of ${token}`];
@@ -550,14 +656,26 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
   }
 
   /* --- transfers --- */
-  if (/보내|송금|이체|결제|send|transfer|pay/.test(q)) {
-    const amount = n ?? 50;
+  if (/보내|송금|이체|결제|send|transfer|pay/.test(q) && !/수수료|fee/.test(q)) {
     const token: TokenId = tokens[0] ?? "USDC";
+    const everything = /전재산|전부|모두|몽땅|다보내|everything|allmy|allof|entire/.test(q);
+    const amount = everything ? Math.floor(s.balance(token) * 100) / 100 : (n ?? 50);
     const contact = contacts.find((c) => raw.includes(c.name[0].toLowerCase()) || raw.includes(c.name[1].toLowerCase()));
     const address = raw.match(/0x[0-9a-f]{6,40}/)?.[0];
+    const named = raw.match(/([가-힣a-z]{2,12})\s?(?:한테|에게|께)/)?.[1] ?? raw.match(/\bto\s+(?:my\s+)?([a-z]{2,14})\b/)?.[1];
+    if (!contact && !address) {
+      const known = contacts.map((c) => tx(c.name)).join(", ");
+      const stranger = named && !/^(usdc|usdt|bnb|eth|btc|sol|me|the|a|an|my)$/.test(named);
+      const shown = named ? (input.match(new RegExp(named, "i"))?.[0] ?? named) : "";
+      return out(
+        stranger
+          ? t(`${shown}님은 주소록에 없어요. 받는 주소를 알려주시면 승인 카드로 준비할게요. 처음 보내는 주소는 한 번 더 확인해요.\n\n보낸 적 있는 사람: ${known}`, `${shown} is not in your contacts. Give me the address and I will prepare an approval card. A new address always gets a second look.\n\nPeople you have paid before: ${known}`)
+          : t(`누구에게 보낼까요? 이름이나 주소를 같이 말해 주세요.\n\n-> 지민한테 ${num(amount)} ${token} 보내줘`, `Who should it go to? Say a name or an address with it.\n\n-> Send ${num(amount)} ${token} to Jimin`),
+      );
+    }
     const usdValue = amount * s.price(token);
-    const who: Text = contact ? contact.name : address ? short(address) : ["지민", "Jimin"];
-    const target = contact ?? (address ? null : contacts[0]);
+    const who: Text = contact ? contact.name : short(address!);
+    const target = contact ?? null;
     const what: Text = [`${tx(who)}에게 ${num(amount)} ${token} 송금`, `Send ${num(amount)} ${token} to ${tx(who)}`];
     const blocked = checkOrder({ ...s, vault: { ...s.vault, cooldownUntil: undefined } } as Store, { usd: usdValue, what, outgoing: true });
     if (blocked) {
@@ -599,18 +717,20 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
   }
 
   /* --- information --- */
-  if (/전에알려|remindme|알림걸|알림.*(해|줘)|pricealert|alertfor|alertme/.test(q)) {
+  if (/전에알려|remindme|알림걸|알림.*(해|줘)|pricealert|alertfor|alertme|(아래|이하|밑으로|위로|이상|넘으면|넘어가면|돌파|도달|되면|가면|찍으면).*알려|(below|above|under|over|drops?|falls?|hits?|reach|cross).*|(tellme|notifyme|letmeknow)(if|when)/.test(q) && /알려|알림|remind|alert|notify|letmeknow|tellme(if|when)/.test(q)) {
     const token = tokens.find((x) => x !== "USDC" && x !== "USDT");
+    const wanted = token ? allNumbers(raw).find((x) => x > 0 && Math.abs(Math.log10(x / s.price(token))) < 1) : undefined;
+    const down = wanted !== undefined ? wanted < s.price(token!) : /아래|이하|밑|떨어|below|under|drop|fall/.test(q);
     const title: Text = token
       ? [`${token} 가격 알림`, `${token} price alert`]
       : /30/.test(q)
         ? ["금리 발표 30분 전 알림", "Heads-up 30 min before the rate decision"]
         : ["물가 발표 10분 전 알림", "Heads-up 10 min before inflation"];
-    const level = token ? Math.round((s.price(token) * 1.03) / (s.price(token) > 1000 ? 100 : 1)) * (s.price(token) > 1000 ? 100 : 1) : 0;
+    const level = !token ? 0 : (wanted ?? Math.round((s.price(token) * (down ? 0.97 : 1.03)) / (s.price(token) > 1000 ? 100 : 1)) * (s.price(token) > 1000 ? 100 : 1));
     s.setTasks((ts) => [
       {
         id: `t-${Date.now()}`,
-        title: token ? [`${token} ${usd(level, 0)} 돌파 시 알림`, `Alert when ${token} crosses ${usd(level, 0)}`] : title,
+        title: token ? (down ? [`${token} ${usd(level, 0)} 아래로 가면 알림`, `Alert when ${token} falls below ${usd(level, 0)}`] : [`${token} ${usd(level, 0)} 돌파 시 알림`, `Alert when ${token} crosses ${usd(level, 0)}`]) : title,
         schedule: token ? ["조건 충족 시", "When the condition is met"] : /30/.test(q) ? ["12월 17일 오전 3:30", "Dec 17, 3:30 AM"] : ["오늘 22:20", "Today 10:20 PM"],
         next: token ? ["감시 중", "Watching"] : ["오늘 밤", "Tonight"],
         on: true,
@@ -620,8 +740,65 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     ]);
     return out(
       token
-        ? t(`알겠어요. ${token}가 ${usd(level, 0)}를 넘으면 바로 알려드릴게요. 예약 작업에서 가격을 바꾸거나 끌 수 있어요.`, `Done. I will tell you the moment ${token} crosses ${usd(level, 0)}. You can change the level or turn it off under Scheduled.`)
-        : t("알겠어요. 예약해 뒀어요. 예약 작업에서 언제든 끌 수 있어요.", "Done, it is scheduled. You can turn it off any time under Scheduled."),
+        ? down
+          ? t(`알겠어요. ${token}가 ${usd(level, 0)} 아래로 내려가면 바로 알려드릴게요. 지금은 ${usd(s.price(token), 0)}예요.`, `Done. I will tell you the moment ${token} falls below ${usd(level, 0)}. It is at ${usd(s.price(token), 0)} now.`)
+          : t(`알겠어요. ${token}가 ${usd(level, 0)}를 넘으면 바로 알려드릴게요. 지금은 ${usd(s.price(token), 0)}예요.`, `Done. I will tell you the moment ${token} crosses ${usd(level, 0)}. It is at ${usd(s.price(token), 0)} now.`)
+        : t("알겠어요. 예약해 뒀어요.", "Done, it is scheduled."),
+      [{ type: "link", to: "tasks", title: ["예약 작업 열기", "Open Scheduled"], sub: ["알림을 바꾸거나 끌 수 있어요", "Change or turn off alerts"] }],
+    );
+  }
+  if (/방어테스트|공격해|해킹|털리|속으면|속았|뚫리|attacklab|hacked|hack|fooled|tricked|isitsafe|안전한가|안전해\??$|믿어도|canitrust|whytrust|promptinjection/.test(q)) {
+    const refused = s.activity.filter((a) => a.kind === "blocked").length;
+    return out(
+      t(
+        `제가 속거나 제 키가 털려도 돈이 나가지 않게, 막는 일은 제가 아니라 금고가 해요.\n\n## 세 겹으로 막아요\n- 저는 금고에 부탁만 할 수 있어요. 허용된 주소와 한도 밖이면 금고가 거절해요\n- 큰 일은 내 기기 키의 서명이 있어야 해요. 서명한 내용과 한 글자만 달라도 거절돼요\n- 규칙을 바꾸거나 돈을 꺼내는 건 소유자인 내 기기만 할 수 있어요\n\n지금까지 금고가 거절한 요청은 ${refused}건이에요. 말로 듣는 것보다 직접 공격해 보는 게 빨라요.`,
+        `If I am fooled or my key is stolen, money still does not leave, because the refusing is done by the vault, not by me.\n\n## Three layers\n- I can only ask the vault. Outside the allowed payees and limits, it refuses\n- Anything large needs a signature from your device key. Change one character of what you signed and it is rejected\n- Only your device, the owner, can change rules or withdraw\n\nThe vault has refused ${refused} requests so far. Attacking it yourself is faster than taking my word.`,
+      ),
+      [{ type: "link", to: "lab", title: ["방어 테스트 열기", "Open the attack lab"], sub: ["다섯 가지 공격을 내 금고에 직접 해보기", "Run five attacks against your own vault"] }],
+    );
+  }
+  if (/수수료|fees?$|fee[sd]?(this|last|did|have|i)|paidinfees|howmuch.*fee/.test(q)) {
+    const txs = s.activity.filter((a) => a.kind === "approved").length;
+    const net = txs * 0.03;
+    const funding = pos ? 4.5 : 0;
+    const swap = 1.62;
+    return out(
+      t(
+        `이번 달에 낸 비용은 약 ${usd(net + funding + swap)}예요.\n\n## 어디에 나갔나\n- 스왑 수수료 ${usd(swap)} (PancakeSwap 0.25%)\n- 네트워크 수수료 ${usd(net)} (${txs}건)\n${pos ? `- 펀딩비 ${usd(funding)} (${pos.symbol} 롱, 8시간마다)\n` : ""}\n${pos ? "가장 큰 건 펀딩비예요. 포지션을 오래 들고 있을수록 쌓여요." : "지금은 열린 포지션이 없어서 펀딩비는 나가지 않아요."}`,
+        `You have paid about ${usd(net + funding + swap)} in costs this month.\n\n## Where it went\n- Swap fees ${usd(swap)} (PancakeSwap 0.25%)\n- Network fees ${usd(net)} (${txs} transactions)\n${pos ? `- Funding ${usd(funding)} (${pos.symbol} long, every 8 hours)\n` : ""}\n${pos ? "Funding is the largest part. It grows the longer you hold the position." : "You have no open position, so no funding is being charged."}`,
+      ),
+      [{ type: "link", to: "activity", title: ["활동 기록 열기", "Open Activity"], sub: ["거래마다 낸 수수료 보기", "See the fee on each transaction"] }],
+    );
+  }
+  if (/뉴스|소식|시장요약|시황|요약|무슨일|news|headline|marketsummary|whathappened|whatsgoingon|recap|summar/.test(q) && !/매매|거래|trade|trading/.test(q)) {
+    const movers = (["BTC", "ETH", "BNB", "SOL"] as TokenId[]).map((k) => `- ${k} ${usd(s.market[k].price, s.market[k].price > 1000 ? 0 : 2)} (${s.market[k].change >= 0 ? "+" : ""}${s.market[k].change.toFixed(1)}%)`).join("\n");
+    return out(
+      t(
+        `오늘 시장을 짧게 정리했어요.\n\n## 가격\n${movers}\n\n## 오늘의 변수\n- 밤 10시 30분 미국 물가 발표를 앞두고 관망하는 분위기예요\n- 선물 시장은 롱이 많아서 펀딩비가 롱에게 불리해요\n\n${pos ? `${pos.symbol} 롱이 열려 있어서 발표 직후 변동을 조심해야 해요.` : "지금은 열린 포지션이 없어서 발표를 편하게 볼 수 있어요."}\n\n-> 발표 10분 전에 알려줘`,
+        `Here is today's market in a few lines.\n\n## Prices\n${movers}\n\n## What drives today\n- Traders are waiting for US inflation at 10:30 PM KST\n- Futures are crowded long, so funding runs against longs\n\n${pos ? `Your ${pos.symbol} long is open, so watch the minutes after the release.` : "You have no open position, so you can watch the release calmly."}\n\n-> Remind me 10 minutes before`,
+      ),
+      [{ type: "calendar", items: calendar() }],
+    );
+  }
+  if (/지난주|이번주|주간|lastweek|thisweek|weekly/.test(q)) {
+    return out(
+      t(
+        "지난주에는 11번 거래했고, 그중 6번을 이겼어요.\n\n## 잘한 점\n- 승률 55%로 그 전 주보다 6%p 올랐어요\n- 손절을 정해둔 거래는 전부 지켰어요\n\n## 아쉬운 점\n- 손실 직후 30분 안에 다시 들어간 거래가 2번 있었고, 둘 다 손실이었어요\n- 수요일에 3번 연속으로 졌어요\n\n같은 실수가 반복되면 의지보다 규칙이 잘 막아요.\n\n-> 손실 나면 30분 동안 주문 막아줘",
+        "Last week you made 11 trades and won 6 of them.\n\n## What went well\n- A 55% win rate, 6 points above the week before\n- You kept every stop-loss you set\n\n## What cost you\n- 2 trades were opened within 30 minutes of a loss, and both lost\n- You lost 3 in a row on Wednesday\n\nWhen a mistake repeats, a rule holds better than willpower.\n\n-> Block orders for 30 minutes after a loss",
+      ),
+      [{ type: "link", to: "today", title: ["브리핑에서 주간 그래프 보기", "See the weekly chart in Today"] }],
+    );
+  }
+  if (tokens.length && /왜|이유|때문|why|reason|whatmoved/.test(q)) {
+    const token = tokens[0];
+    const m = s.market[token];
+    const dir = m.change >= 0;
+    return out(
+      t(
+        `${token}는 24시간 동안 ${dir ? "+" : ""}${m.change.toFixed(1)}% 움직였어요. 이유를 하나로 단정할 수는 없지만, 지금 보이는 건 이래요.\n\n## 지금 보이는 것\n- 밤 10시 30분 미국 물가 발표를 앞두고 ${dir ? "기대 매수가 들어왔어요" : "포지션을 줄이는 움직임이 있어요"}\n- 선물 시장에 롱이 많아서 ${dir ? "오를 때 더 빨리 오르기 쉬워요" : "내릴 때 청산이 겹치기 쉬워요"}\n- 비트코인이 움직이면 다른 코인도 같은 방향으로 따라가는 편이에요\n\n가격이 어디로 갈지는 저도 몰라요. 대신 선을 정해두면 그때 알려드릴게요.\n\n-> ${token} 가격 알림 걸어줘`,
+        `${token} moved ${dir ? "+" : ""}${m.change.toFixed(1)}% over 24 hours. No single cause can be pinned down, but here is what shows right now.\n\n## What shows right now\n- Ahead of US inflation at 10:30 PM KST, ${dir ? "some buyers are positioning early" : "traders are cutting exposure"}\n- Futures are crowded long, so ${dir ? "rallies can speed up" : "drops can trigger liquidations in a row"}\n- When Bitcoin moves, other coins tend to follow\n\nI cannot tell you where the price goes. I can watch a level for you.\n\n-> Set a price alert for ${token}`,
+      ),
+      [{ type: "quote", token }],
     );
   }
   if (/금고|vault/.test(q)) {
@@ -658,7 +835,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       ),
     );
   }
-  if (/자산|잔고|포트폴리오|얼마있|portfolio|balance|networth|holdings|howmuch/.test(q)) {
+  if (/자산|잔고|포트폴리오|얼마있|portfolio|balance|networth|holdings|howmuch/.test(q) && !(tokens.length && /howmuchis|price|얼마야|가격|시세/.test(q))) {
     return out(
       t(
         `지금 총자산은 ${usd(s.total)}예요. 오늘 ${s.dayChange.usd >= 0 ? "+" : ""}${num(s.dayChange.usd)}달러 움직였어요.`,
@@ -667,7 +844,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       [{ type: "portfolio" }],
     );
   }
-  if (tokens.length && /어때|가격|시세|얼마|전망|price|howis|doing|chart|worth/.test(q)) {
+  if (tokens.length && /어때|가격|시세|얼마|전망|price|howis|howmuch|doing|chart|worth/.test(q)) {
     const token = tokens[0];
     const m = s.market[token];
     return out(
@@ -699,6 +876,13 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       ? "조금 더 자세히 말해주시면 정확하게 도와드릴게요.\n\n예를 들면 이런 걸 할 수 있어요.\n-> 내 자산 보여줘\n-> BNB 0.5개 USDC로 바꿔줘\n-> 지민한테 50 USDC 보내줘\n-> 손실 나면 30분 동안 주문 막아줘"
       : "Tell me a little more and I can help precisely.\n\nHere are some things I can do.\n-> Show my portfolio\n-> Swap 0.5 BNB to USDC\n-> Send 50 USDC to Jimin\n-> Block orders for 30 minutes after a loss",
   );
+}
+
+/** A glossary entry as an answer. */
+function explainTerm(g: Term): string {
+  const head = t("알아둘 점", "Good to know");
+  const body = `${tx(g.short)}\n\n## ${head}\n${g.points.map((p) => `- ${tx(p)}`).join("\n")}`;
+  return g.next ? `${body}\n\n-> ${tx(g.next)}` : body;
 }
 
 /** What the assistant brings up first, built from the person's own state. */

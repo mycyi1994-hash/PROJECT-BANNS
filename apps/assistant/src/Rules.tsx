@@ -150,7 +150,9 @@ export function Rules() {
                     {r.kind === "daily-limit" && r.value ? ` ${num(r.value)} USDC` : ""}
                   </b>
                   <small>
-                    {r.status === "unlocking" && r.unlockAt
+                    {r.kind === "daily-limit" && s.vault.pendingLimit
+                      ? t(`${wait(s.vault.pendingLimit.at - s.now)} 뒤 ${num(s.vault.pendingLimit.value)} USDC로 올라가요`, `Rises to ${num(s.vault.pendingLimit.value)} USDC in ${wait(s.vault.pendingLimit.at - s.now)}`)
+                      : r.status === "unlocking" && r.unlockAt
                       ? t(`${wait(r.unlockAt - s.now)} 뒤에 풀려요`, `Unlocks in ${wait(r.unlockAt - s.now)}`)
                       : r.blocked
                         ? t(`${r.blocked}번 막음 · ${ago(r.createdAt, s.now)} 서명`, `Refused ${r.blocked} · signed ${ago(r.createdAt, s.now)}`)
@@ -203,7 +205,8 @@ function NewRuleSheet({ draft, onClose, onDone }: { draft: RuleDraft; onClose: (
     if (step < 0) return;
     const id = window.setTimeout(() => {
       if (step === 2) {
-        s.addRule(draft);
+        if (draft.kind === "daily-limit" && draft.value) s.changeLimit(draft.value);
+        else s.addRule(draft);
         onDone();
       } else setStep(step + 1);
     }, 620);
@@ -259,6 +262,7 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
   const { toast } = useApp();
   const [limit, setLimit] = useState(r.value ?? 0);
   const unlocking = r.status === "unlocking" && r.unlockAt;
+  const pending = r.kind === "daily-limit" ? s.vault.pendingLimit : undefined;
   return (
     <Sheet label={tx(r.title)} onClose={onClose}>
       <SheetHead lead={<span className="rule-icon">{ruleIcon(r.kind)}</span>} title={tx(r.title)} onClose={onClose} />
@@ -305,15 +309,36 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
           </dd>
         </div>
       </dl>
+      {pending && (
+        <div className="banner is-warn in-sheet">
+          <IconClock size={18} />
+          <div>
+            <b>{t(`${wait(pending.at - s.now)} 뒤 ${num(pending.value)} USDC로 올라가요`, `Rises to ${num(pending.value)} USDC in ${wait(pending.at - s.now)}`)}</b>
+            <small>{t("그 전에는 지금 한도를 그대로 지켜요.", "The current limit holds until then.")}</small>
+          </div>
+          <button
+            className="banner-act"
+            onClick={() => {
+              s.cancelLimitChange();
+              toast(t("한도 올리기를 취소했어요", "The increase was cancelled"));
+            }}
+          >
+            {t("취소", "Cancel")}
+          </button>
+        </div>
+      )}
       {r.kind === "daily-limit" && limit !== r.value && (
         <>
-          {limit > (r.value ?? 0) && <p className="hint">{t("한도를 올리는 건 위험을 키우는 일이라 서명이 필요해요.", "Raising the limit increases risk, so it needs your signature.")}</p>}
+          <p className="hint">
+            {limit > (r.value ?? 0)
+              ? t("한도를 올리는 건 규칙을 느슨하게 하는 일이라 24시간 뒤에 적용돼요.", "Raising the limit loosens a rule, so it applies after 24 hours.")
+              : t("한도를 낮추는 건 바로 적용돼요.", "Lowering the limit applies at once.")}
+          </p>
           <HoldButton
             label={t(`길게 눌러 ${num(limit)} USDC로 변경`, `Hold to set ${num(limit)} USDC`)}
             onDone={() => {
-              s.setDailyLimit(limit);
-              s.log({ kind: "rule", title: [`하루 한도 ${num(limit)} USDC로 변경`, `Daily limit set to ${num(limit)} USDC`], detail: ["기기 키로 서명", "Signed with your device key"] });
-              toast(t("하루 한도를 바꿨어요", "Daily limit updated"));
+              const when = s.changeLimit(limit);
+              toast(when === "later" ? t("24시간 뒤에 올라가요. 그 전에는 지금 한도를 지켜요.", "It rises in 24 hours. The current limit holds until then.") : t("하루 한도를 낮췄어요", "Daily limit lowered"));
               onClose();
             }}
           />

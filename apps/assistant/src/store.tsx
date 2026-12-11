@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { t, type Text } from "./i18n";
+import { num, t, type Text } from "./i18n";
 import {
   DAY_MS,
   MINUTE,
@@ -96,7 +96,9 @@ export type Store = Persisted & {
   addRule: (rule: Extract<Effect, { kind: "rule" }>["rule"]) => Rule;
   requestUnlock: (id: string) => void;
   cancelUnlock: (id: string) => void;
-  setDailyLimit: (n: number) => void;
+  /** Lowering the daily limit applies at once. Raising it waits 24 hours. Returns "now" or "later". */
+  changeLimit: (n: number) => "now" | "later";
+  cancelLimitChange: () => void;
   setPaused: (paused: boolean) => void;
   setVenues: (v: Venue[]) => void;
   setTasks: (fn: (t: Task[]) => Task[]) => void;
@@ -149,6 +151,14 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
       const n = Date.now();
       setNow(n);
       const s = stateRef.current;
+      const pending = s.vault.pendingLimit;
+      if (pending && pending.at <= n) {
+        setState((x) => ({
+          ...x,
+          vault: { ...x.vault, dailyLimit: pending.value, pendingLimit: undefined },
+          rules: x.rules.map((r) => (r.kind === "daily-limit" ? { ...r, value: pending.value } : r)),
+        }));
+      }
       if (s.rules.some((r) => r.status === "unlocking" && r.unlockAt && r.unlockAt <= n)) {
         setState((x) => ({ ...x, rules: x.rules.filter((r) => !(r.status === "unlocking" && r.unlockAt && r.unlockAt <= n)) }));
       }
@@ -219,10 +229,11 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
             }
           } else if (effect.kind === "revoke") {
             next = { ...next, allowances: Math.max(0, next.allowances - 1) };
+          } else if (effect.kind === "rule" && effect.rule.kind === "daily-limit" && effect.rule.value) {
+            next = applyLimit(next, effect.rule.value);
           } else if (effect.kind === "rule") {
             const rule: Rule = { ...effect.rule, id: uid(), status: "active", createdAt: Date.now(), blocked: 0, tx: receipt.hash };
             next = { ...next, rules: [rule, ...next.rules.filter((r) => r.kind !== rule.kind || r.builtin)] };
-            if (rule.kind === "daily-limit" && rule.value) next = { ...next, vault: { ...next.vault, dailyLimit: rule.value } };
           }
           const kind: ActivityKind = effect.kind === "rule" ? "rule" : "approved";
           const seq = (next.activity[0]?.seq ?? 0) + 1;
@@ -242,8 +253,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
       addRule(draft) {
         const rule: Rule = { ...draft, id: uid(), status: "active", createdAt: Date.now(), blocked: 0, tx: txHash() };
         setState((x) => {
-          let next: Persisted = { ...x, rules: [rule, ...x.rules.filter((r) => r.kind !== rule.kind || r.builtin)] };
-          if (rule.kind === "daily-limit" && rule.value) next = { ...next, vault: { ...next.vault, dailyLimit: rule.value } };
+          const next: Persisted = { ...x, rules: [rule, ...x.rules.filter((r) => r.kind !== rule.kind || r.builtin)] };
           return push(next, {
             kind: "rule",
             title: [`규칙 서명: ${typeof rule.title === "string" ? rule.title : rule.title[0]}`, `Rule signed: ${typeof rule.title === "string" ? rule.title : rule.title[1]}`],
@@ -263,12 +273,20 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
       cancelUnlock(id) {
         setState((x) => ({ ...x, rules: x.rules.map((r) => (r.id === id ? { ...r, status: "active", unlockAt: undefined } : r)) }));
       },
-      setDailyLimit(nLimit) {
-        setState((x) => ({
-          ...x,
-          vault: { ...x.vault, dailyLimit: nLimit },
-          rules: x.rules.map((r) => (r.kind === "daily-limit" ? { ...r, value: nLimit } : r)),
-        }));
+      changeLimit(nLimit) {
+        const later = nLimit > state.vault.dailyLimit;
+        setState((x) =>
+          push(
+            applyLimit(x, nLimit),
+            later
+              ? { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 올리기 요청`, `Requested a higher daily limit: ${num(nLimit)} USDC`], detail: ["24시간 뒤에 적용돼요. 그 전에는 지금 한도를 지켜요.", "Applies in 24 hours. The current limit holds until then."] }
+              : { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 낮춤`, `Daily limit lowered to ${num(nLimit)} USDC`], detail: ["기기 키로 서명 · 바로 적용", "Signed with your device key · applied at once"] },
+          ),
+        );
+        return later ? "later" : "now";
+      },
+      cancelLimitChange() {
+        setState((x) => ({ ...x, vault: { ...x.vault, pendingLimit: undefined } }));
       },
       setPaused(paused) {
         setState((x) =>
@@ -302,6 +320,16 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
 
 /** Short pseudo address for a spender or payee that is not in contacts. */
 export const randomAddress = () => `0x${hex(40)}`;
+
+/** Tightening the limit is instant; loosening it waits out the timelock. */
+function applyLimit(x: Persisted, value: number): Persisted {
+  if (value > x.vault.dailyLimit) return { ...x, vault: { ...x.vault, pendingLimit: { value, at: Date.now() + DAY_MS } } };
+  return {
+    ...x,
+    vault: { ...x.vault, dailyLimit: value, pendingLimit: undefined },
+    rules: x.rules.map((r) => (r.kind === "daily-limit" ? { ...r, value } : r)),
+  };
+}
 
 export const cooldownLeft = (s: Store) => (s.vault.cooldownUntil && s.vault.cooldownUntil > s.now ? s.vault.cooldownUntil - s.now : 0);
 
