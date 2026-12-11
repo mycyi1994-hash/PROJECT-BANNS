@@ -1,46 +1,32 @@
 import { useEffect, useState } from "react";
-import { IconCheck, IconChevronLeft, IconShield, IconX } from "./icons";
+import { IconCheck, IconChevronLeft, IconPlus, IconShield, IconX } from "./icons";
+import { logos, type LogoId } from "./logos";
 
 type Kind = "cex" | "wallet" | "dex";
 type Access = "read" | "trade";
 
 export type Venue = {
-  id: string;
+  id: LogoId;
   name: string;
   kind: Kind;
   note: string;
-  mark: string;
-  tint: string;
   connected?: { access: Access; detail: string; synced: string };
 };
 
 export const seedVenues: Venue[] = [
-  {
-    id: "binance",
-    name: "Binance",
-    kind: "cex",
-    note: "현물 · 선물",
-    mark: "B",
-    tint: "#fcd535",
-    connected: { access: "read", detail: "잔고 · 포지션 · 체결 90일", synced: "2분 전" },
-  },
-  { id: "bybit", name: "Bybit", kind: "cex", note: "현물 · 선물", mark: "By", tint: "#ffe9b0" },
-  { id: "okx", name: "OKX", kind: "cex", note: "현물 · 선물", mark: "O", tint: "#e9eaec" },
-  { id: "upbit", name: "업비트", kind: "cex", note: "원화 현물", mark: "U", tint: "#dbe7ff" },
-  { id: "bithumb", name: "빗썸", kind: "cex", note: "원화 현물", mark: "빗", tint: "#ffe2cf" },
-  {
-    id: "wallet",
-    name: "내 지갑",
-    kind: "wallet",
-    note: "MetaMask · Trust Wallet · WalletConnect",
-    mark: "W",
-    tint: "#e9eaec",
-    connected: { access: "trade", detail: "0x3f…9a2c · BNB Chain", synced: "방금" },
-  },
-  { id: "pancake", name: "PancakeSwap", kind: "dex", note: "BNB Chain 스왑", mark: "P", tint: "#e8f3ef" },
-  { id: "aster", name: "Aster", kind: "dex", note: "BNB Chain 선물", mark: "A", tint: "#f1ebff" },
-  { id: "hyperliquid", name: "Hyperliquid", kind: "dex", note: "선물", mark: "H", tint: "#e3f7f3" },
+  { id: "binance", name: "Binance", kind: "cex", note: "현물 · 선물", connected: { access: "read", detail: "", synced: "2분 전" } },
+  { id: "metamask", name: "MetaMask", kind: "wallet", note: "BNB Chain", connected: { access: "trade", detail: "0x3f…9a2c", synced: "방금" } },
+  { id: "bybit", name: "Bybit", kind: "cex", note: "현물 · 선물" },
+  { id: "okx", name: "OKX", kind: "cex", note: "현물 · 선물" },
+  { id: "upbit", name: "업비트", kind: "cex", note: "원화 현물" },
+  { id: "bithumb", name: "빗썸", kind: "cex", note: "원화 현물" },
+  { id: "pancake", name: "PancakeSwap", kind: "dex", note: "BNB Chain" },
+  { id: "hyperliquid", name: "Hyperliquid", kind: "dex", note: "선물" },
 ];
+
+function Logo({ id, size = 40 }: { id: LogoId; size?: number }) {
+  return <img className="logo" src={logos[id]} width={size} height={size} alt="" />;
+}
 
 type Props = {
   venues: Venue[];
@@ -50,90 +36,63 @@ type Props = {
 
 export function ConnectPage({ venues, onChange, onToast }: Props) {
   const [open, setOpen] = useState<Venue | null>(null);
-  const count = venues.filter((v) => v.connected).length;
+  const [vault, setVault] = useState(false);
+  const mine = venues.filter((v) => v.connected);
+  const rest = (kinds: Kind[]) => venues.filter((v) => !v.connected && kinds.includes(v.kind));
 
-  const groups: [Kind, string, string][] = [
-    ["cex", "거래소", "API 키로 연결해요. 출금 권한이 있는 키는 받지 않아요."],
-    ["wallet", "지갑", "서명 한 번으로 연결해요. 개인 키는 기기 밖으로 나가지 않아요."],
-    ["dex", "탈중앙 거래소", "연결한 지갑으로 거래해요. 주문은 Banns 금고의 규칙을 거쳐요."],
+  const row = (v: Venue) => (
+    <li key={v.id}>
+      <button className="venue" onClick={() => setOpen(v)}>
+        <Logo id={v.id} />
+        <span className="venue-text">
+          <b>{v.name}</b>
+          {v.connected ? (
+            <small className="synced">
+              {v.connected.detail && `${v.connected.detail} · `}
+              {v.connected.synced} 동기화
+            </small>
+          ) : (
+            <small>{v.note}</small>
+          )}
+        </span>
+        {v.connected ? (
+          <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? "읽기 전용" : "주문 가능"}</span>
+        ) : (
+          <span className="add" aria-hidden="true">
+            <IconPlus size={16} />
+          </span>
+        )}
+      </button>
+    </li>
+  );
+
+  const groups: [string, Venue[]][] = [
+    ["내 계정", mine],
+    ["거래소", rest(["cex"])],
+    ["탈중앙 거래소 · 지갑", rest(["dex", "wallet"])],
   ];
 
   return (
     <div className="page">
-      <div className="page-head">
+      <div className="connect-head">
         <h1>연결</h1>
-        <p className="muted">연결하면 내 포지션과 매매 습관을 보고 먼저 알려드려요.</p>
+        <button className="vault-chip" onClick={() => setVault(true)}>
+          <span className="vault-gem" aria-hidden="true" />
+          금고
+          <i aria-hidden="true" />
+        </button>
       </div>
 
-      <section className="vault">
-        <div className="vault-top">
-          <span className="vault-mark" aria-hidden="true" />
-          <div>
-            <b>Banns 금고</b>
-            <small>BNB Chain · 내 규칙을 체인이 지켜요</small>
-          </div>
-          <span className="pill pill-approved">켜짐</span>
-        </div>
-        <div className="vault-stats">
-          <div>
-            <b>{count}</b>
-            <span>연결됨</span>
-          </div>
-          <div>
-            <b>500</b>
-            <span>하루 한도 USDC</span>
-          </div>
-          <div>
-            <b>2</b>
-            <span>걸린 규칙</span>
-          </div>
-        </div>
-      </section>
-
-      <ul className="promises">
-        <li>
-          <IconShield size={17} /> 출금 권한은 어떤 경우에도 받지 않아요
-        </li>
-        <li>
-          <IconCheck size={17} /> 주문은 매번 승인을 받고, 한도와 규칙을 넘으면 금고가 막아요
-        </li>
-      </ul>
-
-      {groups.map(([kind, label, sub]) => (
-        <section key={kind} className="venue-group">
-          <div className="venue-head">
+      {groups
+        .filter(([, list]) => list.length)
+        .map(([label, list]) => (
+          <section key={label} className="venue-group">
             <h2>{label}</h2>
-            <p>{sub}</p>
-          </div>
-          <ul className="venues">
-            {venues
-              .filter((v) => v.kind === kind)
-              .map((v) => (
-                <li key={v.id}>
-                  <button className="venue" onClick={() => setOpen(v)}>
-                    <span className="venue-mark" style={{ background: v.tint }}>
-                      {v.mark}
-                    </span>
-                    <span className="venue-text">
-                      <b>{v.name}</b>
-                      <small>{v.connected ? `${v.connected.detail} · ${v.connected.synced}` : v.note}</small>
-                    </span>
-                    {v.connected ? (
-                      <span className={`access access-${v.connected.access}`}>
-                        {v.connected.access === "read" ? "읽기 전용" : "주문 가능"}
-                      </span>
-                    ) : (
-                      <span className="connect-btn">연결</span>
-                    )}
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </section>
-      ))}
+            <ul className="venues">{list.map(row)}</ul>
+          </section>
+        ))}
 
-      <p className="fine">연결 정보는 이 기기에 암호화해서 보관해요. 데모라 실제 계정에는 연결되지 않아요.</p>
-
+      {vault && <VaultSheet connected={mine.length} onClose={() => setVault(false)} />}
       {open && (
         <ConnectSheet
           venue={open}
@@ -145,6 +104,72 @@ export function ConnectPage({ venues, onChange, onToast }: Props) {
           }}
         />
       )}
+    </div>
+  );
+}
+
+function useEscape(onClose: () => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+}
+
+function VaultSheet({ connected, onClose }: { connected: number; onClose: () => void }) {
+  useEscape(onClose);
+  return (
+    <div className="sheet-scrim" onClick={onClose}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label="Banns 금고" onClick={(e) => e.stopPropagation()}>
+        <div className="sheet-grip" aria-hidden="true" />
+        <div className="vault-hero">
+          <span className="vault-gem big" aria-hidden="true" />
+          <b>Banns 금고</b>
+          <small>
+            <i className="dot-on" aria-hidden="true" /> BNB Chain에서 지키는 중
+          </small>
+        </div>
+        <div className="vault-stats">
+          <div>
+            <b>500</b>
+            <span>하루 한도 USDC</span>
+          </div>
+          <div>
+            <b>2</b>
+            <span>내 규칙</span>
+          </div>
+          <div>
+            <b>{connected}</b>
+            <span>연결된 계정</span>
+          </div>
+        </div>
+        <ul className="promises">
+          <li>
+            <span><IconShield size={18} /></span>
+            <div>
+              <b>출금 권한은 받지 않아요</b>
+              <small>어떤 경우에도 돈이 밖으로 나가지 않아요.</small>
+            </div>
+          </li>
+          <li>
+            <span><IconCheck size={18} /></span>
+            <div>
+              <b>주문은 매번 내 승인을 받아요</b>
+              <small>되돌릴 수 없는 일은 길게 눌러 확인해야 실행돼요.</small>
+            </div>
+          </li>
+          <li>
+            <span><i className="vault-gem tiny" /></span>
+            <div>
+              <b>한도와 규칙은 체인이 지켜요</b>
+              <small>AI가 속거나 해킹당해도 금고가 주문을 막아요.</small>
+            </div>
+          </li>
+        </ul>
+        <button className="btn-dark wide" onClick={onClose}>
+          확인
+        </button>
+      </div>
     </div>
   );
 }
@@ -165,11 +190,7 @@ function ConnectSheet({
   const [withdraw, setWithdraw] = useState(false);
   const isCex = venue.kind === "cex";
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscape(onClose);
 
   const finish = () => {
     setStep("checking");
@@ -179,11 +200,11 @@ function ConnectSheet({
           ...venue,
           connected: {
             access,
-            detail: isCex ? (venue.note.includes("선물") ? "잔고 · 포지션 · 체결 90일" : "잔고 · 체결 90일") : "0x3f…9a2c · BNB Chain",
+            detail: isCex ? "" : "0x3f…9a2c",
             synced: "방금",
           },
         },
-        `${venue.name}을 연결했어요. 매매 기록을 불러오는 중이에요.`,
+        `${venue.name} 연결 완료. 최근 90일 기록을 불러오고 있어요.`,
       );
     }, 1400);
   };
@@ -198,9 +219,7 @@ function ConnectSheet({
               <IconChevronLeft size={18} />
             </button>
           ) : (
-            <span className="venue-mark" style={{ background: venue.tint }}>
-              {venue.mark}
-            </span>
+            <Logo id={venue.id} size={36} />
           )}
           <b>{venue.connected ? `${venue.name} 관리` : `${venue.name} 연결`}</b>
           <button className="round-btn small" aria-label="닫기" onClick={onClose}>
@@ -212,18 +231,18 @@ function ConnectSheet({
           <div className="sheet-checking">
             <span className="spinner" aria-hidden="true" />
             <b>{isCex ? "키 권한을 확인하는 중" : "지갑 서명을 확인하는 중"}</b>
-            <small>{isCex ? "출금 권한이 꺼져 있는지 먼저 확인해요" : "BNB Chain 금고와 연결하고 있어요"}</small>
+            <small>{isCex ? "출금 권한이 꺼져 있는지 확인해요" : "BNB Chain 금고와 연결하고 있어요"}</small>
           </div>
         )}
 
         {step === "access" && (
           <>
-            <p className="sheet-sub">Banns가 이 계정에서 무엇을 할 수 있을지 골라주세요.</p>
+            <p className="sheet-sub">Banns에 줄 권한을 골라주세요</p>
             <div className="ob-choices" role="radiogroup">
               {(
                 [
-                  ["read", "읽기만", "잔고, 포지션, 체결 기록만 봐요. 브리핑과 습관 분석에 써요."],
-                  ["trade", "주문까지", "말로 주문할 수 있어요. 매번 승인을 받고, 규칙을 넘으면 막혀요."],
+                  ["read", "읽기만", "잔고·포지션·체결 기록을 봐요"],
+                  ["trade", "주문까지", "말로 주문하고, 매번 승인해요"],
                 ] as [Access, string, string][]
               ).map(([a, label, note]) => (
                 <button
@@ -246,7 +265,7 @@ function ConnectSheet({
               <div className="ob-choice is-locked" aria-disabled="true">
                 <span>
                   <b>출금</b>
-                  <small>항상 막혀 있어요. 해킹당해도 돈이 밖으로 나가지 않게요.</small>
+                  <small>항상 꺼져 있어요</small>
                 </span>
                 <span className="lock">잠김</span>
               </div>
@@ -265,7 +284,7 @@ function ConnectSheet({
               </div>
             ) : (
               <button className="btn-dark wide" onClick={() => (isCex ? setStep("key") : finish())}>
-                {isCex ? "다음" : "지갑으로 서명하기"}
+                {isCex ? "다음" : `${venue.kind === "wallet" ? venue.name : "지갑"}으로 서명하기`}
               </button>
             )}
           </>
@@ -302,7 +321,7 @@ function ConnectSheet({
             />
             <label className="check">
               <input type="checkbox" checked={withdraw} onChange={(e) => setWithdraw(e.target.checked)} />
-              <span>출금 권한을 끈 키예요. 켜져 있으면 연결이 거절돼요.</span>
+              <span>출금 권한을 끈 키예요</span>
             </label>
             <button className="btn-dark wide" disabled={!key || !secret || !withdraw}>
               연결하기
