@@ -16,6 +16,8 @@ import {
 } from "./icons";
 
 type Props = {
+  name: string;
+  email: string;
   open: boolean;
   onClose: () => void;
   conversations: Conversation[];
@@ -85,10 +87,10 @@ export function Sidebar(p: Props) {
     <aside className={`sidebar${p.open ? " is-open" : ""}`} inert={!p.open}>
       <div className="side-head">
         <div className="profile">
-          <div className="avatar">나</div>
+          <div className="avatar">{p.name.slice(0, 1) || "나"}</div>
           <div>
-            <div className="profile-name">내 계정</div>
-            <div className="profile-plan">Banns Plus</div>
+            <div className="profile-name">{p.name}</div>
+            <div className="profile-plan">{p.email || "Banns Plus"}</div>
           </div>
         </div>
         <button className="round-btn" aria-label="사이드바 닫기" onClick={p.onClose}>

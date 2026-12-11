@@ -18,10 +18,51 @@ import { TasksPage, CompanionsPage, SettingsModal } from "./Pages";
 import { CompanionView } from "./CompanionView";
 import { IconCompose, IconGhost, IconMenu } from "./icons";
 import { useSpeech } from "./speech";
+import { Onboarding, type Profile } from "./Onboarding";
+
+const KEY = "banns.profile.v1";
+function loadProfile(): Profile | null {
+  try {
+    const raw = localStorage.getItem(KEY);
+    return raw ? (JSON.parse(raw) as Profile) : null;
+  } catch {
+    return null;
+  }
+}
+function saveProfile(p: Profile | null) {
+  try {
+    if (p) localStorage.setItem(KEY, JSON.stringify(p));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable: keep it in memory only */
+  }
+}
 
 export type View = "chat" | "briefing" | "tasks" | "companions" | "companion";
 
 export default function App() {
+  const [profile, setProfile] = useState<Profile | null>(loadProfile);
+  if (!profile)
+    return (
+      <Onboarding
+        onDone={(p) => {
+          saveProfile(p);
+          setProfile(p);
+        }}
+      />
+    );
+  return (
+    <Main
+      profile={profile}
+      onRestart={() => {
+        saveProfile(null);
+        setProfile(null);
+      }}
+    />
+  );
+}
+
+function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void }) {
   const [view, setView] = useState<View>("chat");
   const [conversations, setConversations] = useState<Conversation[]>(seedConversations);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -183,7 +224,7 @@ export default function App() {
         onSwitch={(id) => setCompanionId(id)}
         onSettings={() => setSettingsOpen(true)}
         settings={
-          settingsOpen ? <SettingsModal onClose={() => setSettingsOpen(false)} /> : null
+          settingsOpen ? <SettingsModal profile={profile} onRestart={onRestart} onClose={() => setSettingsOpen(false)} /> : null
         }
       />
     );
@@ -192,6 +233,8 @@ export default function App() {
   return (
     <div className={`app${sidebarOpen ? " sidebar-open" : ""}${isPrivate ? " is-private" : ""}`}>
       <Sidebar
+        name={profile.name}
+        email={profile.email}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
         conversations={conversations}
@@ -251,7 +294,7 @@ export default function App() {
           <>
             <div className="scroll">
               {empty ? (
-                <Home isPrivate={isPrivate} onPick={(s) => send(s)} />
+                <Home name={profile.name} isPrivate={isPrivate} onPick={(s) => send(s)} />
               ) : (
                 <Thread
                   messages={messages}
@@ -334,7 +377,7 @@ export default function App() {
         )}
       </main>
 
-      {settingsOpen && <SettingsModal onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <SettingsModal profile={profile} onRestart={onRestart} onClose={() => setSettingsOpen(false)} />}
       {toast && (
         <div className="toast" role="status">
           {toast}

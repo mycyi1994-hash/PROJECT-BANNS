@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { companions, type Task } from "./data";
+import type { Profile } from "./Onboarding";
 import { Character } from "./Character";
 import { IconPlus, IconTrash, IconX } from "./icons";
 
@@ -96,10 +97,10 @@ type Settings = {
   proactive: boolean;
 };
 
-export function SettingsModal({ onClose }: { onClose: () => void }) {
+export function SettingsModal({ onClose, profile, onRestart }: { onClose: () => void; profile?: Profile; onRestart?: () => void }) {
   const [s, setS] = useState<Settings>({
     voice: "차분한",
-    dailyLimit: 500,
+    dailyLimit: profile?.dailyLimit ?? 500,
     alwaysNew: true,
     cooldown: true,
     history: true,
@@ -152,6 +153,15 @@ export function SettingsModal({ onClose }: { onClose: () => void }) {
                 <Row title="언어" sub="한국어">
                   <span className="muted">한국어</span>
                 </Row>
+                {profile && (
+                  <Row title="투자 성향" sub={`${profile.experience || "미설정"} · ${profile.assets.join(", ") || "자산 미설정"} · 브리핑 ${profile.briefing}`}>
+                    {onRestart && (
+                      <button className="btn-ghost small" onClick={onRestart}>
+                        처음부터 다시
+                      </button>
+                    )}
+                  </Row>
+                )}
               </>
             )}
             {tab === "approval" && (

@@ -1,7 +1,7 @@
 import { suggestions } from "./data";
 import { IconGhost } from "./icons";
 
-export function Home({ isPrivate, onPick }: { isPrivate: boolean; onPick: (s: string) => void }) {
+export function Home({ name, isPrivate, onPick }: { name: string; isPrivate: boolean; onPick: (s: string) => void }) {
   if (isPrivate) {
     return (
       <div className="home">
@@ -20,7 +20,9 @@ export function Home({ isPrivate, onPick }: { isPrivate: boolean; onPick: (s: st
       <div className="logo-mark" aria-hidden="true">
         <span />
       </div>
-      <h1>{greet}</h1>
+      <h1>
+        {name}님, {greet}
+      </h1>
       <p className="home-sub">무엇을 도와드릴까요? 돈이 움직이는 일은 꼭 먼저 물어볼게요.</p>
       <div className="suggestions">
         {suggestions.map((s) => (

@@ -10,6 +10,7 @@ npm run dev:assistant
 
 | Screen | What it shows |
 | --- | --- |
+| Onboarding | Splash, sign-in choices, email, 6-digit code, then name, experience, assets, risk, briefing time and daily approval limit |
 | Home | Greeting, suggested prompts, composer with Expert mode and Speak button |
 | Chat | Streamed answers, action row (copy, share, rate, read aloud, retry), mode and time |
 | Approval card | Anything that moves money waits for a press-and-hold approval |
