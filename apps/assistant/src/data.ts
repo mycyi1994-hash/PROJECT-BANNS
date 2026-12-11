@@ -49,27 +49,27 @@ export const uid = () => `${Date.now().toString(36)}-${(n++).toString(36)}`;
 
 export const companions: Companion[] = [
   {
-    id: "mori",
-    name: "모리",
+    id: "bibi",
+    name: "비비",
     role: "투자 선생님 · 쉽게 설명해요",
-    color: "#ffffff",
-    bg: ["#dff1ff", "#f7fbff"],
+    color: "#f3ba2f",
+    bg: ["#fff1c2", "#fffdf6"],
     greeting: "안녕! 오늘은 뭐가 궁금해?",
   },
   {
-    id: "dot",
-    name: "닷",
+    id: "dodo",
+    name: "도도",
     role: "일정 비서 · 먼저 알려줘요",
-    color: "#ffd9b8",
-    bg: ["#fff1e4", "#fffaf5"],
+    color: "#ffd66b",
+    bg: ["#ffeedd", "#fffaf4"],
     greeting: "오늘 일정 세 개 있어요. 들어볼래요?",
   },
   {
     id: "kai",
     name: "카이",
     role: "리스크 매니저 · 냉정하게 말해요",
-    color: "#d8dcff",
-    bg: ["#eceeff", "#f8f8ff"],
+    color: "#d5d8de",
+    bg: ["#eceef2", "#fafafb"],
     greeting: "포지션부터 봅시다.",
   },
 ];

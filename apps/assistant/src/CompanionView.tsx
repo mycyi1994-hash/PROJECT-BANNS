@@ -19,7 +19,7 @@ import {
   IconX,
 } from "./icons";
 
-const OUTFITS = ["#ffffff", "#ffd9b8", "#d8dcff", "#c9f0d9", "#ffe3ef"];
+const OUTFITS = ["#f3ba2f", "#ffd66b", "#f8a01c", "#d5d8de", "#ffe9a8"];
 
 type Line = { id: string; who: "me" | "ai"; text: string };
 
@@ -191,7 +191,7 @@ export function CompanionView({
       </div>
 
       <div className="comp-stage-full" onClick={() => setTurned((t) => !t)}>
-        <Character color={color} talking={talking} listening={!talking && !muted} size={340} turned={turned} />
+        <Character color={color} talking={talking} listening={!talking && !muted} size={300} turned={turned} />
         <div className={`caption${caption ? " is-on" : ""}`}>
           {!caption && !muted && (
             <>

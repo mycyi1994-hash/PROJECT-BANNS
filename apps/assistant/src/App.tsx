@@ -69,7 +69,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
   const [tasks, setTasks] = useState<Task[]>(seedTasks);
   const [companionId, setCompanionId] = useState(companions[0].id);
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 900);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [expert, setExpert] = useState(false);
   const [voice, setVoice] = useState(false);
@@ -88,9 +88,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  const closeOnMobile = () => {
-    if (window.innerWidth <= 900) setSidebarOpen(false);
-  };
+  const closeOnMobile = () => setSidebarOpen(false);
 
   function writeMessages(fn: (m: Msg[]) => Msg[], convId: string | null, priv: boolean) {
     if (priv) {
@@ -250,7 +248,10 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
           setView("companions");
           closeOnMobile();
         }}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => {
+          setSidebarOpen(false);
+          setSettingsOpen(true);
+        }}
         onDelete={deleteConversation}
         onPin={togglePin}
       />
@@ -294,7 +295,7 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
           <>
             <div className="scroll">
               {empty ? (
-                <Home name={profile.name} isPrivate={isPrivate} onPick={(s) => send(s)} />
+                <Home name={profile.name} isPrivate={isPrivate} onPick={(s) => send(s)} onRemind={() => setToast("발표 10분 전에 알려드릴게요")} />
               ) : (
                 <Thread
                   messages={messages}

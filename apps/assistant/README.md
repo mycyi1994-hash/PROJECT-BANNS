@@ -1,6 +1,6 @@
 # Banns assistant (UI prototype)
 
-A white, minimal web UI for the Banns personal assistant. Runs on mock data in the browser; no API key or backend.
+A phone-size web UI for the Banns personal assistant: white with BNB-style yellow, and a gold diamond mascot. On wide screens it renders inside a phone frame. Runs on mock data in the browser; no API key or backend.
 
 ```bash
 npm run dev:assistant

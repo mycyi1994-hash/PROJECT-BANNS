@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Character } from "./Character";
 import { IconArrowUp, IconCheck, IconChevronLeft, IconFinger, IconShield } from "./icons";
 
 export type Profile = {
@@ -252,9 +253,7 @@ function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => v
   return (
     <div className="ob-welcome">
       <div className="ob-hero">
-        <div className="logo-mark big" aria-hidden="true">
-          <span />
-        </div>
+        <Character color="#f3ba2f" size={168} listening />
         <h1>Banns</h1>
         <p>먼저 알려주고, 실행 전엔 꼭 물어보는 AI 비서</p>
       </div>
