@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { num, t, type Text } from "./i18n";
+import { addTrade } from "./journal";
 import {
   DAY_MS,
   MINUTE,
@@ -200,6 +201,11 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
       hasRule: (kind) => state.rules.find((r) => r.kind === kind && r.status === "active"),
       execute(effect, title, detail, amount) {
         const receipt: Receipt = { hash: txHash(), block: 46_218_000 + Math.floor(Math.random() * 9000), fee: "$0.03", at: Date.now() };
+        // A closed position writes its own journal entry.
+        if (effect.kind === "close") {
+          const p = state.positions.find((q) => q.id === effect.positionId);
+          if (p) addTrade({ symbol: p.symbol, side: p.side, leverage: p.leverage, entry: p.entry, exit: price(p.symbol), size: p.size * effect.fraction, openedAt: receipt.at - 2 * DAY_MS, closedAt: receipt.at });
+        }
         setState((x) => {
           let next = x;
           if (effect.kind === "send") {
@@ -227,6 +233,8 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
                 vault: realized < 0 && cooldown ? { ...next.vault, cooldownUntil: Date.now() + (cooldown.value ?? 30) * MINUTE } : next.vault,
               };
             }
+          } else if (effect.kind === "freeze") {
+            next = { ...next, vault: { ...next.vault, paused: effect.on } };
           } else if (effect.kind === "revoke") {
             next = { ...next, allowances: Math.max(0, next.allowances - 1) };
           } else if (effect.kind === "rule" && effect.rule.kind === "daily-limit" && effect.rule.value) {
@@ -235,7 +243,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
             const rule: Rule = { ...effect.rule, id: uid(), status: "active", createdAt: Date.now(), blocked: 0, tx: receipt.hash };
             next = { ...next, rules: [rule, ...next.rules.filter((r) => r.kind !== rule.kind || r.builtin)] };
           }
-          const kind: ActivityKind = effect.kind === "rule" ? "rule" : "approved";
+          const kind: ActivityKind = effect.kind === "rule" ? "rule" : effect.kind === "freeze" ? "freeze" : "approved";
           const seq = (next.activity[0]?.seq ?? 0) + 1;
           return { ...next, activity: [{ id: uid(), seq, at: receipt.at, kind, title, detail, amount, hash: receipt.hash }, ...next.activity] };
         });

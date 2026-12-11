@@ -6,6 +6,7 @@ import { num, pct, t, tx, usd } from "./i18n";
 import { TOKENS, liqPrice, pnl, type Position, type TokenId } from "./model";
 import { useStore } from "./store";
 import { AreaChart, Chips, Donut, Empty, Logo, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
+import { WhatIf } from "./WhatIf";
 
 type Range = "1D" | "1W" | "1M";
 
@@ -129,6 +130,18 @@ export function Portfolio() {
         ) : (
           <Empty title={t("열린 포지션이 없어요", "No open positions")} sub={t("선물 포지션을 열면 청산 위험을 여기서 지켜봐요.", "Open a futures position and its liquidation risk shows up here.")} />
         )}
+      </section>
+
+      <section className="section">
+        <div className="section-row">
+          <h2 className="section-title">{t("만약에", "What if")}</h2>
+          <button className="link" onClick={() => go("journal")}>
+            {t("매매 일지", "Journal")}
+          </button>
+        </div>
+        <div className="card">
+          <WhatIf />
+        </div>
       </section>
 
       <section className="section">

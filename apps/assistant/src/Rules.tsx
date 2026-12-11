@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
-import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock, IconMoon, IconShield, IconTrend, IconUser, IconWallet } from "./icons";
+import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock, IconMoon, IconShield, IconSnow, IconTrend, IconUser, IconWallet } from "./icons";
 import { ago, mmss, num, wait, t, tx } from "./i18n";
 import { short, type Rule } from "./model";
 import { cooldownLeft, useStore, vaultStatus } from "./store";
@@ -31,6 +31,8 @@ export function Rules() {
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [miss, setMiss] = useState(false);
   const [open, setOpen] = useState<Rule | null>(null);
+  const [freeze, setFreeze] = useState(false);
+  const [pack, setPack] = useState<Pack | null>(null);
   const left = cooldownLeft(s);
   const blockedTotal = s.activity.filter((a) => a.kind === "blocked").length;
   const used = s.vault.usedToday / s.vault.dailyLimit;
@@ -92,7 +94,13 @@ export function Rules() {
             <span>{t("잃은 돈", "Lost")}</span>
           </div>
         </div>
+        <button className={`freeze-btn${s.vault.paused ? " is-on" : ""}`} onClick={() => setFreeze(true)}>
+          <IconSnow size={17} />
+          <span>{s.vault.paused ? t("정지 상태예요. 눌러서 해제하기", "Frozen. Tap to lift") : t("긴급 정지", "Emergency freeze")}</span>
+          <small>{s.vault.paused ? "" : t("전부 멈추기", "Stop everything")}</small>
+        </button>
       </section>
+      {freeze && <FreezeSheet onClose={() => setFreeze(false)} />}
 
       {left > 0 && (
         <div className="banner is-warn">
@@ -138,7 +146,25 @@ export function Rules() {
       </section>
 
       <section className="section">
-        <h2 className="section-title">{t("지키고 있는 규칙", "Rules in force")}</h2>
+        <h2 className="section-title">{t("추천 묶음", "Rule packs")}</h2>
+        <div className="packs">
+          {rulePacks().map((p) => (
+            <button key={p.id} onClick={() => setPack(p)}>
+              <b>{p.name}</b>
+              <small>{p.sub}</small>
+              <em>{t(`규칙 ${p.prompts.length}개`, `${p.prompts.length} rules`)}</em>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-row">
+          <h2 className="section-title">{t("지키고 있는 규칙", "Rules in force")}</h2>
+          <button className="link" onClick={() => go("checkup")}>
+            {t("보안 점검", "Security checkup")}
+          </button>
+        </div>
         <ul className="rule-list">
           {s.rules.map((r) => (
             <li key={r.id}>
@@ -190,8 +216,140 @@ export function Rules() {
           }}
         />
       )}
+      {pack && (
+        <PackSheet
+          pack={pack}
+          onClose={() => setPack(null)}
+          onDone={(n) => {
+            setPack(null);
+            toast(t(`규칙 ${n}개를 걸었어요. 이제 금고가 직접 지켜요.`, `${n} rules set. The vault enforces them from now on.`));
+          }}
+        />
+      )}
       {open && <RuleSheet rule={s.rules.find((r) => r.id === open.id) ?? open} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+function FreezeSheet({ onClose }: { onClose: () => void }) {
+  const s = useStore();
+  const { toast } = useApp();
+  const on = s.vault.paused;
+  return (
+    <Sheet label={on ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")} onClose={onClose}>
+      <SheetHead lead={<span className={`rule-icon${on ? "" : " is-danger"}`}><IconSnow size={20} /></span>} title={on ? t("정지를 풀까요?", "Lift the freeze?") : t("금고를 통째로 멈출까요?", "Freeze the whole vault?")} onClose={onClose} />
+      <p className="sheet-sub">
+        {on
+          ? t("풀고 나면 규칙과 한도 안에서 송금과 주문이 다시 돼요. 정지한 이유가 해결됐는지 먼저 확인해 주세요.", "After lifting, transfers and orders work again inside your rules and limit. Check that the reason you froze it is resolved.")
+          : t("기기를 잃어버렸거나 이상한 승인 요청이 뜰 때 쓰세요. 멈춘 동안에는 AI의 요청도, 내 승인도 금고가 전부 거절해요.", "Use it when a device is lost or an approval looks wrong. While frozen, the vault refuses everything: the AI's requests and your own approvals.")}
+      </p>
+      <dl className="kv">
+        <div>
+          <dt>{on ? t("다시 되는 것", "Resumes") : t("멈추는 것", "Stops")}</dt>
+          <dd>{t("송금 · 스왑 · 주문", "Transfers · swaps · orders")}</dd>
+        </div>
+        <div>
+          <dt>{t("그대로인 것", "Unchanged")}</dt>
+          <dd>{t("내 자산, 걸어둔 규칙", "Your assets and rules")}</dd>
+        </div>
+        <div>
+          <dt>{t("컨트랙트 호출", "Contract call")}</dt>
+          <dd>
+            <code>setPaused({on ? "false" : "true"})</code>
+          </dd>
+        </div>
+      </dl>
+      <HoldButton
+        tone={on ? undefined : "danger"}
+        icon={false}
+        label={on ? t("길게 눌러 해제", "Hold to lift") : t("길게 눌러 정지", "Hold to freeze")}
+        onDone={() => {
+          s.setPaused(!on);
+          toast(on ? t("정지를 풀었어요", "Freeze lifted") : t("금고를 멈췄어요. 아무것도 나가지 않아요.", "Vault frozen. Nothing leaves."));
+          onClose();
+        }}
+      />
+      <p className="fine">{t("정지와 해제는 소유자인 내 기기만 할 수 있어요.", "Only your device, the owner, can freeze or lift.")}</p>
+    </Sheet>
+  );
+}
+
+type Pack = { id: string; name: string; sub: string; prompts: string[] };
+
+/** Rules that belong together, signed in one go. Each line goes through the same parser as typed rules. */
+const rulePacks = (): Pack[] => [
+  {
+    id: "starter",
+    name: t("처음이라면", "Starter"),
+    sub: t("과한 레버리지와 충동 매매부터 막아요", "Stops heavy leverage and impulse trades first"),
+    prompts: [t("레버리지는 5배까지만", "Cap leverage at 5x"), t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"), t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM")],
+  },
+  {
+    id: "perp",
+    name: t("선물 트레이더", "Futures trader"),
+    sub: t("크게 잃는 날을 없애는 조합이에요", "Built to take away the big losing day"),
+    prompts: [t("레버리지는 10배까지만", "Cap leverage at 10x"), t("손실 나면 60분 동안 주문 막아줘", "Block orders for 60 minutes after a loss"), t("하루 손실 300 USDC 넘으면 멈춰줘", "Stop me after losing 300 USDC in a day")],
+  },
+  {
+    id: "sleep",
+    name: t("잠은 자야죠", "Sleep first"),
+    sub: t("밤과 연속 손실에서 나를 떼어놔요", "Keeps you away from nights and losing streaks"),
+    prompts: [t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM"), t("하루 손실 200 USDC 넘으면 멈춰줘", "Stop me after losing 200 USDC in a day")],
+  },
+];
+
+function PackSheet({ pack, onClose, onDone }: { pack: Pack; onClose: () => void; onDone: (n: number) => void }) {
+  const s = useStore();
+  const [step, setStep] = useState(-1);
+  const drafts = pack.prompts.map(parseRule).filter((d): d is RuleDraft => !!d);
+  const steps = [t("기기 키로 한 번에 서명", "One signature from your device key"), t(`금고에 규칙 ${drafts.length}개 저장`, `${drafts.length} rules stored in the vault`), t("BNB Chain에 기록", "Recorded on BNB Chain")];
+
+  useEffect(() => {
+    if (step < 0) return;
+    const id = window.setTimeout(() => {
+      if (step === 2) {
+        drafts.forEach((d) => s.addRule(d));
+        onDone(drafts.length);
+      } else setStep(step + 1);
+    }, 620);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  return (
+    <Sheet label={pack.name} onClose={onClose} tall>
+      <SheetHead lead={<span className="rule-icon">{<IconShield size={19} />}</span>} title={pack.name} onClose={onClose} />
+      <p className="sheet-sub">{pack.sub}</p>
+      <ul className="rule-list">
+        {drafts.map((d) => {
+          const has = s.rules.find((r) => r.kind === d.kind && !r.builtin);
+          return (
+            <li key={d.kind}>
+              <div className="rule">
+                <span className="rule-icon">{ruleIcon(d.kind)}</span>
+                <span className="rule-text">
+                  <b>{tx(d.title)}</b>
+                  <small>{has ? t(`지금 규칙을 바꿔요: ${tx(has.title)}`, `Replaces: ${tx(has.title)}`) : tx(d.desc)}</small>
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {step < 0 ? (
+        <HoldButton label={t(`길게 눌러 ${drafts.length}개 서명`, `Hold to sign all ${drafts.length}`)} onDone={() => setStep(0)} />
+      ) : (
+        <ol className="approval-steps">
+          {steps.map((label, i) => (
+            <li key={label} className={i < step ? "is-done" : i === step ? "is-now" : ""}>
+              <i>{i < step ? <IconCheck size={13} /> : null}</i>
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="fine">{t("하나씩 풀 수 있어요. 푸는 데는 규칙마다 24시간이 걸려요.", "Each can be removed on its own. Removing one takes 24 hours.")}</p>
+    </Sheet>
   );
 }
 

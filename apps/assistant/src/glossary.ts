@@ -91,7 +91,7 @@ export const GLOSSARY: Term[] = [
   {
     id: "longshort",
     match: /롱이뭐|숏이뭐|롱숏|공매도|whatisalong|whatisashort|longvsshort|goinglong|goingshort/,
-    words: [["롱", "숏"], ["long", "short"]],
+    words: [[], []],
     term: ["롱과 숏", "Long and short"],
     short: ["롱은 오르면 버는 쪽, 숏은 내리면 버는 쪽이에요.", "A long profits when the price rises. A short profits when it falls."],
     points: [
@@ -114,7 +114,7 @@ export const GLOSSARY: Term[] = [
   {
     id: "vault",
     match: /금고가뭐|금고는뭐|금고란|whatisthevault|whatisavault|howdoesthevault/,
-    words: [["금고"], ["vault"]],
+    words: [[], []],
     term: ["금고", "Vault"],
     short: ["BNB Chain 위에 있는 내 컨트랙트예요. 정해둔 한도와 규칙을 넘는 요청은 AI가 보내도 거절해요.", "Your own contract on BNB Chain. It refuses anything beyond the limits and rules you set, even when the AI asks."],
     points: [
@@ -173,6 +173,33 @@ export const GLOSSARY: Term[] = [
     ],
   },
 ];
+
+/** Splits a sentence around glossary words. Each term is marked once; `seen` carries that across paragraphs. */
+export function markTerms(text: string, lang: 0 | 1, seen: Set<string>): (string | { term: Term; word: string })[] {
+  const out: (string | { term: Term; word: string })[] = [];
+  let rest = text;
+  for (let guard = 0; guard < 3 && rest; guard++) {
+    let best: { at: number; word: string; term: Term } | null = null;
+    const hay = rest.toLowerCase();
+    for (const g of GLOSSARY) {
+      if (seen.has(g.id)) continue;
+      for (const w of g.words[lang]) {
+        const at = hay.indexOf(w.toLowerCase());
+        if (at < 0) continue;
+        // English words must stand alone: "margin" should not light up inside "marginal".
+        if (lang === 1 && (/[a-z]/i.test(rest[at - 1] ?? "") || /[a-z]/i.test(rest[at + w.length] ?? ""))) continue;
+        if (!best || at < best.at || (at === best.at && w.length > best.word.length)) best = { at, word: rest.slice(at, at + w.length), term: g };
+      }
+    }
+    if (!best) break;
+    seen.add(best.term.id);
+    if (best.at) out.push(rest.slice(0, best.at));
+    out.push({ term: best.term, word: best.word });
+    rest = rest.slice(best.at + best.word.length);
+  }
+  if (rest) out.push(rest);
+  return out;
+}
 
 /** The term a question is asking about, if it is a "what is…" kind of question. */
 export function findTerm(q: string): Term | null {

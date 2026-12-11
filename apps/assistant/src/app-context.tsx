@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 
 export type Tab = "chat" | "today" | "connect";
-export type Page = "portfolio" | "rules" | "lab" | "activity" | "tasks" | "companions" | "settings";
+export type Page = "portfolio" | "rules" | "lab" | "activity" | "tasks" | "companions" | "settings" | "inbox" | "journal" | "report" | "checkup";
 export type View = Tab | Page | "companion";
 
 export type AppApi = {
@@ -12,6 +12,10 @@ export type AppApi = {
   /** Send a message to the assistant from anywhere and jump to the chat. */
   ask: (text: string) => void;
   name: string;
+  /** Underline terms in answers and explain them on tap. Off for experienced traders. */
+  explain: boolean;
+  /** Start the guided tour from the first step. */
+  startTour: () => void;
 };
 
 export const AppCtx = createContext<AppApi | null>(null);

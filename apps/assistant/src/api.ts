@@ -1,6 +1,7 @@
 import { getLang, mmss, num, t, tx, usd, type Bi, type Text } from "./i18n";
 import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocked, type CalendarItem, type Card, type Effect, type Msg, type Rule, type TokenId } from "./model";
 import { findTerm, type Term } from "./glossary";
+import { simulate } from "./whatif";
 import { cooldownLeft, type Store } from "./store";
 
 /* ------------------------------------------------------------------ *
@@ -318,6 +319,72 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
           },
         },
       ],
+    );
+  }
+
+  /* --- emergency stop --- */
+  if (/긴급정지|금고멈춰|금고정지|금고잠가|다멈춰|전부멈춰|모두멈춰|동결|얼려|freeze|panic|stopeverything|lockdown|pausethevault|pauseeverything|killswitch/.test(q) && !/해제|풀어|unfreeze|lift|resume|unpause/.test(q)) {
+    if (s.vault.paused) return out(t("금고는 이미 정지 상태예요. 정지를 풀기 전에는 아무것도 나가지 않아요.\n\n-> 금고 정지 풀어줘", "The vault is already frozen. Nothing leaves until you lift it.\n\n-> Unfreeze the vault"));
+    return out(t("금고를 통째로 멈출게요. 서명하면 송금과 주문이 전부 거절돼요. 제가 하는 요청도 마찬가지예요.", "I will stop the whole vault. Once you sign, every transfer and order is refused, including anything I ask for."), [
+      {
+        type: "approval",
+        approval: {
+          title: ["긴급 정지", "Emergency freeze"],
+          warning: ["정지 중에는 포지션 정리도 금고를 거치지 않으면 할 수 없어요.", "While frozen, even closing a position cannot go through the vault."],
+          rows: [
+            [["멈추는 것", "Stops"], ["송금 · 스왑 · 주문 · AI 요청", "Transfers · swaps · orders · AI requests"]],
+            [["그대로인 것", "Unchanged"], ["내 자산, 걸어둔 규칙", "Your assets and your rules"]],
+            [["푸는 방법", "To lift"], ["내 기기에서 길게 눌러 서명", "A long-press signature on your device"]],
+          ],
+          reason: ["기기를 잃어버렸거나 이상한 승인 요청이 뜰 때 먼저 멈추고 확인하세요.", "Use it when a device is lost or an approval looks wrong: stop first, check after."],
+          status: "pending",
+          done: ["금고를 멈췄어요. 정지를 풀기 전에는 아무것도 나가지 않아요.", "The vault is frozen. Nothing leaves until you lift it."],
+          cta: ["길게 눌러 정지", "Hold to freeze"],
+          effect: { kind: "freeze", on: true },
+        },
+      },
+    ]);
+  }
+  if (/정지.*(해제|풀)|금고.*(풀어|다시켜|재개)|unfreeze|liftthefreeze|unpause|resumethevault/.test(q)) {
+    if (!s.vault.paused) return out(t("금고는 지금 정지 상태가 아니에요. 정상적으로 지키는 중이에요.", "The vault is not frozen. It is protecting normally."));
+    return out(t("정지를 풀게요. 풀고 나면 규칙과 한도 안에서 다시 움직일 수 있어요.", "I will lift the freeze. After that, things can move again inside your rules and limit."), [
+      {
+        type: "approval",
+        approval: {
+          title: ["정지 해제", "Lift the freeze"],
+          rows: [
+            [["다시 되는 것", "Resumes"], ["송금 · 스왑 · 주문", "Transfers · swaps · orders"]],
+            [["그대로인 것", "Unchanged"], ["걸어둔 규칙과 하루 한도", "Your rules and daily limit"]],
+          ],
+          reason: ["정지한 이유가 해결됐는지 먼저 확인해 주세요.", "Check that the reason you froze it is resolved first."],
+          status: "pending",
+          done: ["정지를 풀었어요. 금고가 다시 움직여요.", "Freeze lifted. The vault is active again."],
+          cta: ["길게 눌러 해제", "Hold to lift"],
+          effect: { kind: "freeze", on: false },
+        },
+      },
+    ]);
+  }
+
+  /* --- "what if the market moves" --- */
+  const fallWords = /떨어지|빠지면|빠진다면|내리면|내려가면|하락|폭락|급락|반토막|drop|fall|fell|crash|dip|dump|goesdown|isdown|down\d/.test(q);
+  const riseWords = /오르면|오른다면|올라가면|상승|급등|폭등|rise|rose|pump|rall|goesup|isup|up\d|moon/.test(q);
+  const hasPct = /\d(%|퍼센트|프로|percent)/.test(q) || /반토막|halves|inhalf/.test(q);
+  if (/시뮬레이|시뮬|스트레스테스트|만약에|whatif|simulat|stresstest/.test(q) || (hasPct && (fallWords || riseWords) && /면|if|what|때|would|happen/.test(q))) {
+    const size = /반토막|halves|inhalf/.test(q) ? 50 : n && n <= 90 ? n : 10;
+    const move = (riseWords && !fallWords ? 1 : -1) * Math.min(50, size);
+    const scope = tokens.find((x) => x !== "USDC" && x !== "USDT") ?? "all";
+    const o = simulate(s, scope, move);
+    const hit = o.positions.find((p) => p.liquidated);
+    const who = scope === "all" ? t("시장 전체가", "the whole market") : scope;
+    const moveText = `${Math.abs(move)}%`;
+    const deltaText = `${o.delta >= 0 ? "+" : "-"}$${num(Math.abs(o.delta))}`;
+    return out(
+      t(
+        `${who}${scope === "all" ? "" : "가"} ${moveText} ${move < 0 ? "떨어지면" : "오르면"} 총자산은 ${usd(o.after, 0)}가 돼요. 지금보다 ${deltaText}예요.\n\n${hit ? `그 전에 ${hit.position.symbol} 포지션이 먼저 청산돼요. ${Math.abs(hit.liqAt).toFixed(1)}%만 움직여도 증거금 ${num(hit.position.margin)} USDC를 전부 잃어요.` : pos ? `${pos.symbol} 포지션은 이 정도 움직임을 버텨요.` : "열린 포지션이 없어서 청산 위험은 없어요."}\n\n아래에서 직접 움직여 보세요.`,
+        `If ${who} ${move < 0 ? "drops" : "rises"} ${moveText}, your total becomes ${usd(o.after, 0)}. That is ${deltaText} from now.\n\n${hit ? `Your ${hit.position.symbol} position is liquidated before that. A ${Math.abs(hit.liqAt).toFixed(1)}% move already takes the full ${num(hit.position.margin)} USDC margin.` : pos ? `Your ${pos.symbol} position survives a move this size.` : "With no open positions, nothing can be liquidated."}\n\nDrag the slider below to try other moves.`,
+      ),
+      [{ type: "whatif", move, scope }],
     );
   }
 
@@ -780,13 +847,22 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       [{ type: "calendar", items: calendar() }],
     );
   }
+  if (/매매일지|일지|저널|journal|tradelog|mytrades|tradehistory/.test(q)) {
+    return out(
+      t(
+        "매매 일지는 포지션을 정리할 때마다 자동으로 쌓여요. 왜 들어갔는지 표시해 두면, 계획한 매매와 아닌 매매의 차이를 제가 계산해 드려요.",
+        "The journal fills itself each time you close a position. Mark why you took a trade, and I work out how planned and off-plan trades compare.",
+      ),
+      [{ type: "link", to: "journal", title: ["매매 일지 열기", "Open the journal"] }],
+    );
+  }
   if (/지난주|이번주|주간|lastweek|thisweek|weekly/.test(q)) {
     return out(
       t(
-        "지난주에는 11번 거래했고, 그중 6번을 이겼어요.\n\n## 잘한 점\n- 승률 55%로 그 전 주보다 6%p 올랐어요\n- 손절을 정해둔 거래는 전부 지켰어요\n\n## 아쉬운 점\n- 손실 직후 30분 안에 다시 들어간 거래가 2번 있었고, 둘 다 손실이었어요\n- 수요일에 3번 연속으로 졌어요\n\n같은 실수가 반복되면 의지보다 규칙이 잘 막아요.\n\n-> 손실 나면 30분 동안 주문 막아줘",
-        "Last week you made 11 trades and won 6 of them.\n\n## What went well\n- A 55% win rate, 6 points above the week before\n- You kept every stop-loss you set\n\n## What cost you\n- 2 trades were opened within 30 minutes of a loss, and both lost\n- You lost 3 in a row on Wednesday\n\nWhen a mistake repeats, a rule holds better than willpower.\n\n-> Block orders for 30 minutes after a loss",
+        "지난주에는 11번 거래했고, 그중 6번을 이겼어요.\n\n## 잘한 점\n- 승률 55%로 그 전 주보다 6%p 올랐어요\n- 손절을 정해둔 거래는 전부 지켰어요\n\n## 아쉬운 점\n- 손실 직후 30분 안에 다시 들어간 거래가 2번 있었고, 둘 다 손실이었어요\n- 화요일 밤부터 수요일 새벽까지 3번 연속으로 졌어요\n\n같은 실수가 반복되면 의지보다 규칙이 잘 막아요.\n\n-> 손실 나면 30분 동안 주문 막아줘",
+        "Last week you made 11 trades and won 6 of them.\n\n## What went well\n- A 55% win rate, 6 points above the week before\n- You kept every stop-loss you set\n\n## What cost you\n- 2 trades were opened within 30 minutes of a loss, and both lost\n- You lost 3 in a row from Tuesday night into Wednesday\n\nWhen a mistake repeats, a rule holds better than willpower.\n\n-> Block orders for 30 minutes after a loss",
       ),
-      [{ type: "link", to: "today", title: ["브리핑에서 주간 그래프 보기", "See the weekly chart in Today"] }],
+      [{ type: "link", to: "report", title: ["주간 리포트 열기", "Open the weekly report"], sub: ["다섯 장으로 정리했어요", "Five cards, one week"] }],
     );
   }
   if (tokens.length && /왜|이유|때문|why|reason|whatmoved/.test(q)) {
@@ -944,6 +1020,10 @@ export function describeEffect(a: Approval): { title: Text; detail: Text; amount
       return { title: e.fraction >= 1 ? ["포지션 전부 정리", "Closed the position"] : ["포지션 절반 정리", "Closed half the position"], detail: ["시장가 · 정리 주문은 항상 허용", "Market · closing is always allowed"] };
     case "rule":
       return { title: [`규칙 서명: ${typeof e.rule.title === "string" ? e.rule.title : e.rule.title[0]}`, `Rule signed: ${typeof e.rule.title === "string" ? e.rule.title : e.rule.title[1]}`], detail: ["BNB Chain 금고에 저장", "Stored in the vault on BNB Chain"] };
+    case "freeze":
+      return e.on
+        ? { title: ["긴급 정지", "Emergency freeze"], detail: ["모든 송금과 주문을 멈췄어요.", "All transfers and orders are stopped."] }
+        : { title: ["정지 해제", "Freeze lifted"], detail: ["금고가 다시 움직여요.", "The vault is active again."] };
     case "revoke":
       return { title: [`${e.token} 무제한 권한 회수`, `Revoked unlimited ${e.token} permission`], detail: [`받은 곳 ${e.spender}`, `Spender ${e.spender}`] };
     default:

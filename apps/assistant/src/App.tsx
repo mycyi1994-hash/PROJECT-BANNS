@@ -7,6 +7,13 @@ import { CompanionsPage } from "./Companions";
 import { Composer, VoiceDock } from "./Composer";
 import { ConnectPage } from "./Connect";
 import { Home, Proposals } from "./Home";
+import { BellButton, Inbox } from "./Inbox";
+import { resetInbox } from "./inbox";
+import { Journal } from "./Journal";
+import { resetJournal } from "./journal";
+import { Checkup } from "./Checkup";
+import { Tour, markTourSeen, resetTour } from "./Tour";
+import { Report } from "./Report";
 import { IconChevronLeft, IconCompose, IconGhost, IconMenu } from "./icons";
 import { t, tx, useLang } from "./i18n";
 import { Lab } from "./Lab";
@@ -74,6 +81,7 @@ export default function App() {
 
 const TABS: Tab[] = ["chat", "today", "connect"];
 const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
+const VIEWS: View[] = ["chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
@@ -81,7 +89,12 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const storeRef = useRef(store);
   storeRef.current = store;
 
-  const [stack, setStack] = useState<View[]>(["chat"]);
+  // Home-screen shortcuts open a screen directly (?view=today).
+  const [stack, setStack] = useState<View[]>(() => {
+    const v = new URLSearchParams(window.location.search).get("view") as View | null;
+    return v && v !== "companion" && v !== "chat" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["chat", v]) : ["chat"];
+  });
+  const [tour, setTour] = useState<number | null>(null);
   const view = stack[stack.length - 1];
   const [conversations, setConversations] = useState<Conversation[]>(() => read<Conversation[]>(CHATS_KEY) ?? seedConversations());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -126,12 +139,13 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setStreamingId(null);
   }
 
-  async function send(text: string, opts: { voice?: boolean; into?: string } = {}) {
+  async function send(text: string, opts: { voice?: boolean; into?: string; fresh?: boolean } = {}) {
     const trimmed = text.trim();
     if (!trimmed || streamingId) return;
     const mine = ++run.current;
-    let convId = opts.into ?? activeId;
-    const priv = isPrivate && !opts.into;
+    // "fresh" starts a new conversation no matter which one was open when the caller was created.
+    let convId = opts.fresh ? null : (opts.into ?? activeId);
+    const priv = isPrivate && !opts.into && !opts.fresh;
     if (!priv && !convId) {
       convId = uid();
       const title = trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
@@ -232,12 +246,14 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       ask: (text: string) => {
         setPrivateMsgs(null);
         setActiveId(null);
-        window.setTimeout(() => void send(text), 0);
+        window.setTimeout(() => void send(text, { fresh: true }), 0);
       },
       name: profile.name,
+      explain: profile.experience !== "pro",
+      startTour: () => setTour(0),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, profile.name, streamingId, activeId, isPrivate, expert],
+    [view, profile.name, profile.experience, streamingId, activeId, isPrivate, expert],
   );
 
   const companion = companions.find((c) => c.id === companionId)!;
@@ -251,6 +267,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     tasks: t("예약 작업", "Scheduled"),
     companions: t("컴패니언", "Companions"),
     settings: t("설정", "Settings"),
+    inbox: t("알림", "Notifications"),
+    journal: t("매매 일지", "Trade journal"),
+    report: t("주간 리포트", "Weekly report"),
+    checkup: t("보안 점검", "Security checkup"),
   };
 
   if (view === "companion") {
@@ -320,6 +340,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               >
                 <IconGhost />
               </button>
+            ) : view === "today" ? (
+              <BellButton />
             ) : tab ? (
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
                 <IconCompose />
@@ -328,6 +350,16 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               <span className="round-spacer" />
             )}
           </header>
+          {tour !== null && (
+            <Tour
+              step={tour}
+              onStep={setTour}
+              onEnd={() => {
+                markTourSeen();
+                setTour(null);
+              }}
+            />
+          )}
 
           {view === "chat" && (
             <>
@@ -397,6 +429,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               {view === "lab" && <Lab />}
               {view === "activity" && <Activity />}
               {view === "tasks" && <TasksPage />}
+              {view === "inbox" && <Inbox />}
+              {view === "journal" && <Journal />}
+              {view === "report" && <Report />}
+              {view === "checkup" && <Checkup />}
               {view === "companions" && (
                 <CompanionsPage
                   onOpen={(id) => {
@@ -411,6 +447,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                   onProfile={onProfile}
                   onRestart={() => {
                     store.reset();
+                    resetJournal();
+                    resetInbox();
+                    resetTour();
                     onRestart();
                   }}
                   onClearChats={() => {

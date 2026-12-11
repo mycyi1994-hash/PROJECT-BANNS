@@ -1,9 +1,11 @@
 import { proposals } from "./api";
 import { useApp } from "./app-context";
-import { IconBolt, IconChevronRight, IconGhost } from "./icons";
+import { IconBolt, IconChevronRight, IconGhost, IconSnow } from "./icons";
+import { BellButton } from "./Inbox";
 import { loadDone } from "./Lab";
 import { num, pct, t, usd } from "./i18n";
 import { useStore, vaultStatus } from "./store";
+import { tourSeen } from "./Tour";
 import { Gem, useCountUp } from "./ui";
 
 function greeting(name: string) {
@@ -31,7 +33,10 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
   const frozen = s.vault.paused;
   return (
     <div className="home">
-      <p className="home-hi">{greeting(name)}</p>
+      <div className="home-top">
+        <p className="home-hi">{greeting(name)}</p>
+        <BellButton className="round-btn small" />
+      </div>
       <div className="glance">
         <button className="glance-row" onClick={() => go("portfolio")}>
           <span className="glance-label">{t("총자산", "Total")}</span>
@@ -50,13 +55,20 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
           <IconChevronRight size={16} />
         </button>
       </div>
+      {frozen && (
+        <button className="home-frozen" onClick={() => go("rules")}>
+          <IconSnow size={18} />
+          <span>{t("금고가 정지 상태예요. 지금은 아무것도 나가지 않아요.", "The vault is frozen. Nothing can leave right now.")}</span>
+          <IconChevronRight size={16} />
+        </button>
+      )}
     </div>
   );
 }
 
 export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
   const s = useStore();
-  const { go } = useApp();
+  const { go, startTour } = useApp();
   const list = proposals(s);
   // Until the first attack has been run, the lab is the thing most worth a tap.
   const labFresh = !Object.keys(loadDone()).length;
@@ -69,8 +81,16 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
       <span>{t("가짜 메일로 직접 공격해 보기", "Attack your own vault with a fake email")}</span>
     </button>
   );
+  const tour = !tourSeen() && (
+    <button key="tour" role="listitem" className="proposal is-tour" onClick={startTour}>
+      <small className="proposal-tag">{t("처음이세요?", "New here?")}</small>
+      <b>{t("3분 둘러보기", "Take the 3-minute tour")}</b>
+      <span>{t("승인, 차단, 규칙을 직접 해봐요", "Approve, get refused, set a rule")}</span>
+    </button>
+  );
   return (
     <div className="proposals" role="list" aria-label={t("먼저 드리는 제안", "Suggestions for you")}>
+      {tour}
       {list.map((p, i) => [
         i === 1 && labFresh ? lab : null,
         <button key={p.id} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>

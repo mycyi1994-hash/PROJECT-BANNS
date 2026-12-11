@@ -4,7 +4,9 @@ import { PortfolioCard, PositionCard, QuoteCard } from "./cards";
 import {
   IconAlert,
   IconArrowUp,
+  IconBolt,
   IconCheck,
+  IconChevron,
   IconChevronRight,
   IconClock,
   IconCopy,
@@ -12,16 +14,19 @@ import {
   IconShare,
   IconShield,
   IconShieldX,
+  IconSnow,
   IconSpeaker,
   IconThumbDown,
   IconThumbUp,
   IconWave,
   IconX,
 } from "./icons";
-import { mmss, num, t, tx } from "./i18n";
-import { short, type Approval, type Blocked, type CalendarItem, type Card, type LinkTarget, type Msg } from "./model";
+import { GLOSSARY, markTerms, type Term } from "./glossary";
+import { WhatIf } from "./WhatIf";
+import { getLang, mmss, num, t, tx, usd } from "./i18n";
+import { liqDistance, liqPrice, pnl, short, type Approval, type Blocked, type CalendarItem, type Card, type LinkTarget, type Msg } from "./model";
 import { useStore } from "./store";
-import { HoldButton, Stars } from "./ui";
+import { HoldButton, Sheet, SheetHead, Stars } from "./ui";
 
 type Props = {
   messages: Msg[];
@@ -139,6 +144,12 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
       return <QuoteCard token={card.token} />;
     case "portfolio":
       return <PortfolioCard />;
+    case "whatif":
+      return (
+        <div className="card">
+          <WhatIf move={card.move} scope={card.scope} />
+        </div>
+      );
     case "link":
       return <LinkCard to={card.to} title={tx(card.title)} sub={card.sub ? tx(card.sub) : undefined} />;
     case "position": {
@@ -173,10 +184,51 @@ function toBlocks(text: string): Block[] {
 }
 
 function Rich({ text, caret, onAsk }: { text: string; caret: boolean; onAsk?: (q: string) => void }) {
+  const { explain } = useApp();
+  const [term, setTerm] = useState<Term | null>(null);
   const blocks = toBlocks(text);
   const end = caret ? <span className="caret" /> : null;
+  // The answer to "what is X" already explains X, so do not underline it there.
+  const seen = new Set<string>();
+  const own = GLOSSARY.find((g) => text.startsWith(tx(g.short)));
+  if (own) seen.add(own.id);
+  const marked = (line: string) =>
+    !explain || caret
+      ? line
+      : markTerms(line, getLang() === "ko" ? 0 : 1, seen).map((part, k) =>
+          typeof part === "string" ? (
+            part
+          ) : (
+            <button key={k} className="term" onClick={() => setTerm(part.term)}>
+              {part.word}
+            </button>
+          ),
+        );
   return (
     <div className="rich">
+      {term && (
+        <Sheet label={tx(term.term)} onClose={() => setTerm(null)}>
+          <SheetHead title={tx(term.term)} onClose={() => setTerm(null)} />
+          <p className="term-short">{tx(term.short)}</p>
+          <ul className="list term-points">
+            {term.points.map((pt) => (
+              <li key={tx(pt)}>{tx(pt)}</li>
+            ))}
+          </ul>
+          {onAsk && (
+            <button
+              className="btn is-soft wide"
+              onClick={() => {
+                const q = term.next ? tx(term.next) : t(`${tx(term.term)} 더 자세히 알려줘`, `Tell me more about ${tx(term.term).toLowerCase()}`);
+                setTerm(null);
+                onAsk(q);
+              }}
+            >
+              {term.next ? tx(term.next) : t("더 자세히 물어보기", "Ask for more")}
+            </button>
+          )}
+        </Sheet>
+      )}
       {blocks.map((b, i) => {
         const tail = i === blocks.length - 1 ? end : null;
         if (b.kind === "h")
@@ -211,7 +263,7 @@ function Rich({ text, caret, onAsk }: { text: string; caret: boolean; onAsk?: (q
           );
         return (
           <p key={i}>
-            {b.lines[0]}
+            {marked(b.lines[0])}
             {tail}
           </p>
         );
@@ -255,6 +307,60 @@ function LinkCard({ to, title, sub }: { to: LinkTarget; title: string; sub?: str
       </span>
       <IconChevronRight size={18} />
     </button>
+  );
+}
+
+/** What signing would change, worked out before the signature: balances, the daily limit, the liquidation price. */
+function Preview({ effect }: { effect: Approval["effect"] }) {
+  const s = useStore();
+  const rows: [string, string, string][] = [];
+  const amount = (n: number, token: string) => `${num(n, n >= 100 || Number.isInteger(n) ? 0 : n >= 1 ? 2 : 4)} ${token}`;
+  if (effect.kind === "send") {
+    const bal = s.balance(effect.token);
+    const cost = Math.round(effect.amount * s.price(effect.token));
+    rows.push([t(`${effect.token} 잔고`, `${effect.token} balance`), amount(bal, effect.token), amount(Math.max(0, bal - effect.amount), effect.token)]);
+    rows.push([t("오늘 남은 한도", "Left today"), `${num(s.remaining)} USDC`, `${num(Math.max(0, s.remaining - cost))} USDC`]);
+  } else if (effect.kind === "swap") {
+    rows.push([t(`${effect.from} 잔고`, `${effect.from} balance`), amount(s.balance(effect.from), effect.from), amount(Math.max(0, s.balance(effect.from) - effect.amountIn), effect.from)]);
+    rows.push([t(`${effect.to} 잔고`, `${effect.to} balance`), amount(s.balance(effect.to), effect.to), amount(s.balance(effect.to) + effect.amountOut, effect.to)]);
+  } else if (effect.kind === "margin") {
+    const p = s.positions.find((x) => x.id === effect.positionId);
+    if (p) {
+      const next = { ...p, margin: p.margin + effect.amount };
+      const mark = s.price(p.symbol);
+      rows.push([t("청산가", "Liquidation price"), usd(liqPrice(p), 0), usd(liqPrice(next), 0)]);
+      rows.push([t("청산까지", "Distance to liquidation"), `${liqDistance(p, mark).toFixed(1)}%`, `${liqDistance(next, mark).toFixed(1)}%`]);
+      rows.push([t("USDC 잔고", "USDC balance"), amount(s.balance("USDC"), "USDC"), amount(Math.max(0, s.balance("USDC") - effect.amount), "USDC")]);
+    }
+  } else if (effect.kind === "close") {
+    const p = s.positions.find((x) => x.id === effect.positionId);
+    if (p) {
+      const freed = (p.margin + pnl(p, s.price(p.symbol))) * effect.fraction;
+      rows.push([t("포지션 크기", "Position size"), amount(p.size, p.symbol), amount(p.size * (1 - effect.fraction), p.symbol)]);
+      rows.push([t("USDC 잔고", "USDC balance"), amount(s.balance("USDC"), "USDC"), amount(s.balance("USDC") + freed, "USDC")]);
+    }
+  }
+  if (!rows.length) return null;
+  return (
+    <details className="preview">
+      <summary>
+        <IconBolt size={14} />
+        <span>{t("서명 전에 미리 실행해 봤어요", "Simulated before you sign")}</span>
+        <IconChevron size={15} />
+      </summary>
+      <dl>
+        {rows.map(([label, before, after]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <s>{before}</s>
+              <b>{after}</b>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p>{t("지금 잔고와 규칙으로 계산한 결과예요. 서명한 내용과 다르게 실행되면 금고가 거절해요.", "Worked out from your current balances and rules. If what runs differs from what you sign, the vault refuses it.")}</p>
+    </details>
   );
 }
 
@@ -324,7 +430,12 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
           </div>
         ))}
       </dl>
-      {a.status === "pending" && !running && (
+      {a.status === "pending" && !running && s.vault.paused && a.effect.kind !== "freeze" && (
+        <div className="approval-done is-frozen">
+          <IconSnow size={16} /> {t("금고가 정지돼 있어요. 정지를 풀어야 승인할 수 있어요.", "The vault is frozen. Lift the freeze to approve this.")}
+        </div>
+      )}
+      {a.status === "pending" && !running && !(s.vault.paused && a.effect.kind !== "freeze") && (
         <>
           {a.checks && (
             <ul className="approval-checks">
@@ -335,6 +446,7 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
               ))}
             </ul>
           )}
+          <Preview effect={a.effect} />
           <p className="approval-reason">{tx(a.reason)}</p>
           {left < Infinity && (
             <p className={`approval-expiry${left < 60_000 ? " is-soon" : ""}`}>

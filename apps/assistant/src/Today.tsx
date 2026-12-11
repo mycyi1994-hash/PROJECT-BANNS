@@ -3,6 +3,7 @@ import { Change, PortfolioCard } from "./cards";
 import { IconAlarm, IconChevronRight, IconLock, IconShield, IconTrend } from "./icons";
 import { locale, t, tx, usd, type Bi } from "./i18n";
 import { TOKENS, liqDistance, type TokenId } from "./model";
+import { DAY_NAMES, useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
 import { Spark, Stars, TokenIcon } from "./ui";
 
@@ -33,15 +34,6 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; plain: B
   },
 ];
 
-const week = [
-  { d: ["월", "M"], win: 2, loss: 0 },
-  { d: ["화", "T"], win: 1, loss: 1 },
-  { d: ["수", "W"], win: 0, loss: 2 },
-  { d: ["목", "T"], win: 2, loss: 1 },
-  { d: ["금", "F"], win: 1, loss: 0 },
-  { d: ["토", "S"], win: 0, loss: 1 },
-  { d: ["일", "S"], win: 0, loss: 0 },
-] as const;
 
 function inTime(h: number) {
   if (h < 24) return t(`${h}시간 후`, `in ${h}h`);
@@ -83,6 +75,8 @@ export function Today() {
   const pos = s.positions[0];
   const date = new Date().toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "long" });
   const watch: TokenId[] = ["BTC", "ETH", "BNB", "SOL"];
+  const stats = weekStats(useJournal());
+  const week = stats.days.map((d, i) => ({ ...d, d: DAY_NAMES[i] }));
   const maxDay = Math.max(...week.map((w) => w.win + w.loss), 1);
 
   const todo: { icon: React.ReactNode; title: string; sub: string; onClick: () => void; hot?: boolean }[] = [
@@ -217,22 +211,22 @@ export function Today() {
       <section className="section">
         <div className="section-row">
           <h2 className="section-title">{t("지난주 나의 매매", "Your trading last week")}</h2>
-          <button className="link" onClick={() => ask(t("내 최근 매매 습관 분석해줘", "Analyze my recent trading habits"))}>
-            {t("자세히", "Details")}
+          <button className="link" onClick={() => go("report")}>
+            {t("주간 리포트", "Weekly report")}
           </button>
         </div>
         <div className="card flat">
           <div className="stats">
             <div>
-              <b>11</b>
+              <b>{stats.trades.length}</b>
               <span>{t("거래", "Trades")}</span>
             </div>
             <div>
-              <b>55%</b>
+              <b>{stats.winRate}%</b>
               <span>{t("승률", "Win rate")}</span>
             </div>
             <div>
-              <b className="down">2</b>
+              <b className="down">{stats.revenge}</b>
               <span>{t("손실 직후 재진입", "Revenge entries")}</span>
             </div>
           </div>
@@ -243,7 +237,7 @@ export function Today() {
                   <i className="loss" style={{ height: `${(w.loss / maxDay) * 100}%` }} />
                   <i className="win" style={{ height: `${(w.win / maxDay) * 100}%` }} />
                 </div>
-                <span>{tx(w.d)}</span>
+                <span>{tx(w.d).slice(0, 1)}</span>
               </div>
             ))}
           </div>

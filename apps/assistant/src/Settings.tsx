@@ -1,10 +1,13 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { IconBell, IconChevronRight, IconClock, IconGlobe, IconInfo, IconKey, IconLogout, IconShield, IconSpeaker, IconTrash, IconUser } from "./icons";
+import { IconBell, IconBolt, IconPlus, IconShieldCheck, IconChevronRight, IconClock, IconGlobe, IconInfo, IconKey, IconLogout, IconMoon, IconShield, IconSnow, IconSpeaker, IconTrash, IconUser } from "./icons";
 import { getLang, num, setLang, t, type Lang } from "./i18n";
 import { short } from "./model";
 import { timeLabel, type Profile } from "./Onboarding";
+import { checks, checkupScore } from "./Checkup";
+import { platform, promptInstall, useInstall } from "./install";
 import { useStore, vaultStatus } from "./store";
+import { setTheme, useTheme, type Theme } from "./theme";
 import { Sheet, SheetHead, Toggle } from "./ui";
 
 type Props = { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void; onClearChats: () => void };
@@ -13,13 +16,16 @@ const NOTIFY_DEFAULT = { briefing: true, risk: true, blocked: true, weekly: true
 
 export function Settings({ profile, onProfile, onRestart, onClearChats }: Props) {
   const s = useStore();
-  const { go, toast } = useApp();
-  const [sheet, setSheet] = useState<null | "name" | "time" | "level" | "reset" | "clear" | "about">(null);
+  const { go, toast, startTour } = useApp();
+  const [sheet, setSheet] = useState<null | "name" | "time" | "level" | "reset" | "clear" | "about" | "install">(null);
+  const install = useInstall();
+  const score = checkupScore(checks(s));
   const [name, setName] = useState(profile.name);
   const notify = profile.notify ?? NOTIFY_DEFAULT;
   const set = (patch: Partial<Profile>) => onProfile({ ...profile, ...patch });
   const flip = (k: keyof typeof NOTIFY_DEFAULT) => set({ notify: { ...notify, [k]: !notify[k] } });
   const status = vaultStatus(s);
+  const theme = useTheme();
   const level = { "": t("정하지 않음", "Not set"), new: t("처음이에요", "New"), mid: t("1~3년", "1 to 3 years"), pro: t("3년 이상", "Over 3 years") }[profile.experience];
 
   return (
@@ -39,6 +45,21 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
             {(["ko", "en"] as Lang[]).map((l) => (
               <button key={l} role="radio" aria-checked={getLang() === l} className={getLang() === l ? "on" : ""} onClick={() => setLang(l)}>
                 {l === "ko" ? "한국어" : "English"}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <Row icon={<IconMoon size={19} />} label={t("화면", "Appearance")}>
+          <div className="mini-seg" role="radiogroup" aria-label={t("화면", "Appearance")}>
+            {(
+              [
+                ["system", t("자동", "Auto")],
+                ["light", t("밝게", "Light")],
+                ["dark", t("어둡게", "Dark")],
+              ] as [Theme, string][]
+            ).map(([id, label]) => (
+              <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? "on" : ""} onClick={() => setTheme(id)}>
+                {label}
               </button>
             ))}
           </div>
@@ -66,8 +87,10 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       </Group>
 
       <Group title={t("보안", "Security")}>
+        <Row icon={<IconShieldCheck size={19} />} label={t("보안 점검", "Security checkup")} onClick={() => go("checkup")} value={t(`${score}점`, `${score} / 100`)} />
         <Row icon={<IconShield size={19} />} label={t("내 금고", "My vault")} onClick={() => go("rules")} value={`${status.label} · ${short(s.vault.address)}`} />
         <Row icon={<IconShield size={19} />} label={t("하루 한도", "Daily limit")} onClick={() => go("rules")} value={`${num(s.vault.dailyLimit)} USDC`} />
+        <Row icon={<IconSnow size={19} />} label={t("긴급 정지", "Emergency freeze")} onClick={() => go("rules")} value={s.vault.paused ? t("정지됨", "Frozen") : t("꺼짐", "Off")} />
         <Row icon={<IconKey size={19} />} label={t("이 기기의 서명 키", "This device's signing key")} value={t("안전 영역에 보관", "In secure enclave")} />
         <Row icon={<IconShield size={19} />} label={t("방어 테스트", "Attack lab")} onClick={() => go("lab")} value={t("직접 공격해 보기", "Try to break it")} />
       </Group>
@@ -75,6 +98,23 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       <Group title={t("데이터", "Data")}>
         <Row icon={<IconTrash size={19} />} label={t("모든 대화 지우기", "Delete all chats")} onClick={() => setSheet("clear")} />
         <Row icon={<IconLogout size={19} />} label={t("처음부터 다시 설정", "Start over")} onClick={() => setSheet("reset")} danger />
+      </Group>
+
+      <Group title={t("앱", "App")}>
+        <Row
+          icon={<IconPlus size={19} />}
+          label={t("홈 화면에 추가", "Add to Home Screen")}
+          value={install === "installed" ? t("설치됨", "Installed") : t("앱처럼 열기", "Open like an app")}
+          onClick={
+            install === "installed"
+              ? undefined
+              : () => {
+                  if (install === "ready") void promptInstall().then((ok) => ok && toast(t("홈 화면에 추가했어요", "Added to your Home Screen")));
+                  else setSheet("install");
+                }
+          }
+        />
+        <Row icon={<IconBolt size={19} />} label={t("3분 둘러보기", "3-minute tour")} onClick={startTour} value={t("다시 보기", "Replay")} />
       </Group>
 
       <Group title={t("정보", "About")}>
@@ -175,6 +215,29 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
           onYes={onRestart}
         />
       )}
+      {sheet === "install" && (
+        <Sheet label={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)}>
+          <SheetHead title={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />
+          <p className="sheet-sub">{t("주소창 없이 앱처럼 열리고, 한 번 연 화면은 오프라인에서도 떠요.", "Opens full screen like an app, and screens you have opened load offline.")}</p>
+          <ol className="steps-list">
+            {(platform() === "ios"
+              ? [t("Safari 아래쪽의 공유 버튼을 눌러요", "Tap the Share button at the bottom of Safari"), t("‘홈 화면에 추가’를 골라요", "Choose “Add to Home Screen”"), t("오른쪽 위 ‘추가’를 눌러요", "Tap “Add” in the top right")]
+              : platform() === "android"
+                ? [t("Chrome 오른쪽 위 메뉴(⋮)를 열어요", "Open the Chrome menu (⋮) in the top right"), t("‘앱 설치’ 또는 ‘홈 화면에 추가’를 골라요", "Choose “Install app” or “Add to Home screen”"), t("‘설치’를 눌러요", "Tap “Install”")]
+                : [t("주소창 오른쪽의 설치 아이콘을 눌러요", "Click the install icon at the right of the address bar"), t("‘설치’를 눌러요", "Click “Install”"), t("아이콘이 안 보이면 브라우저 메뉴의 ‘앱 설치’를 찾아요", "No icon? Look for “Install app” in the browser menu")]
+            ).map((line, i) => (
+              <li key={line}>
+                <i>{i + 1}</i>
+                {line}
+              </li>
+            ))}
+          </ol>
+          <button className="btn is-yellow wide" onClick={() => setSheet(null)}>
+            {t("알겠어요", "Got it")}
+          </button>
+        </Sheet>
+      )}
+
       {sheet === "about" && (
         <Sheet label={t("Banns 정보", "About Banns")} onClose={() => setSheet(null)}>
           <SheetHead title="Banns" onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />

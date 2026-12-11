@@ -83,6 +83,8 @@ export type Effect =
   | { kind: "close"; positionId: string; fraction: number }
   | { kind: "rule"; rule: Omit<Rule, "id" | "createdAt" | "blocked" | "tx" | "status"> }
   | { kind: "revoke"; token: TokenId; spender: string }
+  /** Emergency stop: pauses or resumes both lanes of the vault. */
+  | { kind: "freeze"; on: boolean }
   | { kind: "none" };
 
 export type Approval = {
@@ -126,10 +128,12 @@ export type Card =
   | { type: "quote"; token: TokenId }
   | { type: "position"; positionId: string }
   | { type: "portfolio" }
-  | { type: "link"; to: LinkTarget; title: Text; sub?: Text };
+  | { type: "link"; to: LinkTarget; title: Text; sub?: Text }
+  /** A market move to play with: percent change, for one coin or all of them. */
+  | { type: "whatif"; move: number; scope: "all" | TokenId };
 
 /** Screens an answer can point to. */
-export type LinkTarget = "portfolio" | "rules" | "lab" | "activity" | "tasks" | "settings" | "today" | "connect";
+export type LinkTarget = "portfolio" | "rules" | "lab" | "activity" | "tasks" | "settings" | "today" | "connect" | "journal" | "report" | "inbox" | "checkup";
 
 export type Msg = {
   id: string;
