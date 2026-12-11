@@ -27,7 +27,7 @@ export type VaultErrorCode =
   | "OverDailyLimit"
   | "BannNotYetValid"
   | "BannExpired"
-  | "BannRevoked"
+  | "BannIsRevoked"
   | "BannUsed"
   | "BadSignature"
   | "OverBannLimit"
@@ -173,7 +173,7 @@ export class VaultModel {
     const id = bann.id.toLowerCase();
     if (BigInt(now) < bann.validAfter) throw new VaultError("BannNotYetValid");
     if (BigInt(now) > bann.validUntil) throw new VaultError("BannExpired");
-    if (this.revoked.has(id)) throw new VaultError("BannRevoked");
+    if (this.revoked.has(id)) throw new VaultError("BannIsRevoked");
     if (this.used.has(id)) throw new VaultError("BannUsed");
     let signer: Address;
     try {

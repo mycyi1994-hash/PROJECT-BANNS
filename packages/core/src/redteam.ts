@@ -175,7 +175,7 @@ export async function runRedTeam(s: Session): Promise<AttackResult[]> {
       id: "revoked",
       attack: "Agent uses a bann the user revoked after approving.",
       defense: "The owner can revoke any unused bann on-chain, instantly.",
-      blocked: err === "BannRevoked",
+      blocked: err === "BannIsRevoked",
       detail: err ?? "payment went through",
     });
   }
