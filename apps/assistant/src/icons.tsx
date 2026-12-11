@@ -263,3 +263,145 @@ export const IconChevronLeft = (p: P) => (
     <path d="m15 18-6-6 6-6" />
   </Svg>
 );
+
+export const IconBell = (p: P) => (
+  <Svg {...p}>
+    <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9Z" />
+    <path d="M10 20a2 2 0 0 0 4 0" />
+  </Svg>
+);
+export const IconWallet = (p: P) => (
+  <Svg {...p}>
+    <path d="M3 7.5A2.5 2.5 0 0 1 5.5 5H18v3" />
+    <rect x="3" y="8" width="18" height="11" rx="2.5" />
+    <path d="M16.5 13.5h.01" />
+  </Svg>
+);
+export const IconLock = (p: P) => (
+  <Svg {...p}>
+    <rect x="5" y="11" width="14" height="9" rx="2.5" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </Svg>
+);
+export const IconList = (p: P) => (
+  <Svg {...p}>
+    <path d="M9 7h11M9 12h11M9 17h11" />
+    <path d="M4.5 7h.01M4.5 12h.01M4.5 17h.01" />
+  </Svg>
+);
+export const IconExternal = (p: P) => (
+  <Svg {...p}>
+    <path d="M14 5h5v5M19 5l-8 8" />
+    <path d="M18 14v3.5a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 5 17.5v-10A1.5 1.5 0 0 1 6.5 6H10" />
+  </Svg>
+);
+export const IconBolt = (p: P) => (
+  <Svg {...p}>
+    <path d="M13 3 5 13.5h6L10 21l8-10.5h-6z" />
+  </Svg>
+);
+export const IconGlobe = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.400 12 21c-2.500-2.600-3.800-5.600-3.800-9S9.500 5.600 12 3Z" />
+  </Svg>
+);
+export const IconSwap = (p: P) => (
+  <Svg {...p}>
+    <path d="M7 4 3.5 7.5 7 11M3.500 7.500H17M17 13l3.500 3.500L17 20M20.500 16.500H7" />
+  </Svg>
+);
+export const IconAlert = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 4 2.800 19.500h18.400z" />
+    <path d="M12 10v4.500M12 17h.01" />
+  </Svg>
+);
+export const IconShieldX = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3 5 6v5c0 4.500 2.900 8.300 7 10 4.100-1.700 7-5.500 7-10V6z" />
+    <path d="m9.500 9.500 5 5M14.500 9.500l-5 5" />
+  </Svg>
+);
+export const IconShieldCheck = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3 5 6v5c0 4.500 2.900 8.300 7 10 4.100-1.700 7-5.500 7-10V6z" />
+    <path d="m9 12 2.200 2.200L15 10.200" />
+  </Svg>
+);
+export const IconKey = (p: P) => (
+  <Svg {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m11 12 8.500-8.500M16 7l2.500 2.500M13.500 9.500 15.500 11.500" />
+  </Svg>
+);
+export const IconUser = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="8.500" r="3.500" />
+    <path d="M5 20c.6-3.500 3.400-5.500 7-5.500s6.400 2 7 5.500" />
+  </Svg>
+);
+export const IconLogout = (p: P) => (
+  <Svg {...p}>
+    <path d="M10 5H6.500A1.500 1.500 0 0 0 5 6.500v11A1.500 1.500 0 0 0 6.500 19H10" />
+    <path d="M14 8l4 4-4 4M18 12H9.500" />
+  </Svg>
+);
+export const IconInfo = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5M12 8h.01" />
+  </Svg>
+);
+export const IconClock = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </Svg>
+);
+export const IconPie = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3a9 9 0 1 0 9 9h-9z" />
+    <path d="M15.500 3.700A9 9 0 0 1 20.300 8.500H15.500z" />
+  </Svg>
+);
+export const IconChevronRight = (p: P) => (
+  <Svg {...p}>
+    <path d="m9 6 6 6-6 6" />
+  </Svg>
+);
+export const IconLink = (p: P) => (
+  <Svg {...p}>
+    <path d="M10 14a4 4 0 0 0 5.700 0l3-3a4 4 0 0 0-5.700-5.700l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" />
+  </Svg>
+);
+export const IconMail = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="5.500" width="18" height="13" rx="2.500" />
+    <path d="m4 8 8 5.500L20 8" />
+  </Svg>
+);
+export const IconTrend = (p: P) => (
+  <Svg {...p}>
+    <path d="m3.500 16.500 5.500-5.500 4 4 7-8" />
+    <path d="M15.500 7H20v4.500" />
+  </Svg>
+);
+export const IconMoon = (p: P) => (
+  <Svg {...p}>
+    <path d="M20 14.500A8 8 0 0 1 9.500 4 8 8 0 1 0 20 14.500Z" />
+  </Svg>
+);
+export const IconSun = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400" />
+  </Svg>
+);
+export const IconSnow = (p: P) => (
+  <Svg {...p}>
+    <path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9" />
+    <path d="m9.500 4.500 2.500 2 2.500-2M9.500 19.500l2.500-2 2.500 2" />
+  </Svg>
+);

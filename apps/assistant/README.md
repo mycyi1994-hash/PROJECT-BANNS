@@ -1,25 +1,54 @@
-# Banns assistant (UI prototype)
+# Banns assistant
 
-A phone-size web UI for the Banns personal assistant: white with BNB-style yellow, and a gold diamond mascot. On wide screens it renders inside a phone frame. Runs on mock data in the browser; no API key or backend.
+The phone app for Banns: an AI trading assistant whose rules are kept by an on-chain vault, not by the AI. You say a rule in plain words, sign it once, and the vault refuses anything that breaks it, even when the AI is fooled or a key is stolen.
+
+White with BNB yellow, Korean and English. On wide screens it renders inside a phone frame.
 
 ```bash
 npm run dev:assistant
 ```
 
+## What is real and what is mock
+
+This app runs entirely in the browser on mock data. Nothing here touches a real exchange, wallet or chain yet.
+
+| Part | State |
+| --- | --- |
+| Screens, flows, both languages | Built |
+| Assistant replies | A local rule-based brain in `src/api.ts`. Set `VITE_BANNS_API_URL` and the same `ask()` call posts to `${url}/chat` instead |
+| Prices, balances, positions | Seeded in `src/model.ts`, moved by a random walk in `src/store.tsx` |
+| Approvals, receipts, tx hashes | Simulated. Hashes are random |
+| Vault refusals | Simulated in the UI. `PayeeNotAllowed`, `OverDailyLimit`, `BadSignature`, `BannUsed`, `NotOwner` and `Paused` are real error names from `packages/contracts/contracts/BannsVault.sol`. `CooldownActive`, `OverLeverage`, `QuietHours` and `SecretRequest` are UI-only: the contract does not enforce those rules yet |
+| Exchange keys | The connect form never stores or sends what is typed |
+
 ## Screens
 
 | Screen | What it shows |
 | --- | --- |
-| Onboarding | Splash, sign-in choices, email, 6-digit code, then name, experience, assets, risk, briefing time and daily approval limit |
-| Home | Greeting, suggested prompts, composer with Expert mode and Speak button |
-| Chat | Streamed answers, action row (copy, share, rate, read aloud, retry), mode and time |
-| Approval card | Anything that moves money waits for a press-and-hold approval |
-| Read aloud | Player with pause, ±15 s, speed and time |
-| Voice mode | Listening status, camera / mute / speaker / settings controls, Stop |
-| Briefing | Upcoming economic events in plain language, watchlist, last week's trading |
-| Scheduled tasks | Proactive briefings and alerts with on/off switches |
-| Companions | Character picker, then a full-screen companion with side menu and transcript |
-| Private chat | Not saved to history; dark composer |
-| Settings | General, approval rules (daily limit, new-address approval, post-loss pause), privacy |
+| Onboarding | Sign-in, name, experience, assets, risk, briefing time, daily limit, then the vault being created |
+| Ask (home and chat) | Total and vault status at a glance, proposals built from your state, streamed answers with tappable next steps |
+| Approval card | Hold to approve, then device signature, vault rule check and on-chain record, ending in a receipt |
+| Refusal card | What was attempted, which rule stopped it and the contract error it reverted with |
+| Today | What needs attention, upcoming events, watchlist, market mood, funding, last week's trading |
+| Connect | Exchanges, wallets and DEXs with read-only or trade access. Withdrawal is always locked |
+| Assets | Balance history, allocation, open positions with liquidation distance, holdings, by account |
+| My rules | The vault, rules made from a sentence, a 24-hour timelock to remove one |
+| Attack lab | Five attacks you can run against your own vault: poisoned email, stolen agent key, swap after approval, replay, revenge trade |
+| Activity | Hash-linked log of approvals, refusals and rule changes, with a verify pass |
+| Scheduled | Things the assistant will bring up on a time or a price |
+| Companions | A full-screen character to talk to |
+| Settings | Language, briefing time, notifications, security, data |
 
-Voice uses the browser's speech recognition and synthesis where available (Korean). Where the microphone is unavailable, voice mode plays a scripted utterance so the flow can be seen.
+## Code map
+
+| File | Role |
+| --- | --- |
+| `src/model.ts` | Domain types and seed data. A backend only has to return these shapes |
+| `src/store.tsx` | App state, persistence, and what an approved action does to balances and rules |
+| `src/api.ts` | The single place the app asks the assistant anything |
+| `src/i18n.ts` | Korean and English, number and time formatting |
+| `src/ui.tsx`, `src/cards.tsx` | Shared parts: sheets, charts, hold button, position and portfolio cards |
+
+## Credits
+
+Typeface: [Pretendard](https://github.com/orioncactus/pretendard) (SIL OFL). Exchange, wallet and token marks: [web3icons](https://github.com/0xa3k5/web3icons) (MIT); each mark belongs to its owner.

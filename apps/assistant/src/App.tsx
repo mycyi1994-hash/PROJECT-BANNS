@@ -1,96 +1,117 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  companions,
-  replyFor,
-  seedConversations,
-  seedTasks,
-  uid,
-  type Conversation,
-  type Msg,
-  type Task,
-} from "./data";
-import { Sidebar } from "./Sidebar";
-import { Thread } from "./Thread";
-import { Composer, VoiceDock } from "./Composer";
-import { Home, Proposals } from "./Home";
-import { Briefing } from "./Briefing";
-import { ConnectPage, seedVenues, type Venue } from "./Connect";
-import { TasksPage, CompanionsPage, SettingsModal } from "./Pages";
+import { ask, describeEffect } from "./api";
+import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
+import { Activity } from "./Activity";
 import { CompanionView } from "./CompanionView";
-import { IconCompose, IconGhost, IconMenu } from "./icons";
-import { useSpeech } from "./speech";
+import { CompanionsPage } from "./Companions";
+import { Composer, VoiceDock } from "./Composer";
+import { ConnectPage } from "./Connect";
+import { Home, Proposals } from "./Home";
+import { IconChevronLeft, IconCompose, IconGhost, IconMenu } from "./icons";
+import { t, tx, useLang } from "./i18n";
+import { Lab } from "./Lab";
+import { companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
 import { Onboarding, type Profile } from "./Onboarding";
+import { Portfolio } from "./Portfolio";
+import { Rules } from "./Rules";
+import { Settings } from "./Settings";
+import { Sidebar } from "./Sidebar";
+import { useSpeech } from "./speech";
+import { StoreProvider, useStore } from "./store";
+import { TasksPage } from "./Tasks";
+import { Thread } from "./Thread";
+import { Today } from "./Today";
 
-const KEY = "banns.profile.v1";
-function loadProfile(): Profile | null {
+const PROFILE_KEY = "banns.profile.v2";
+const CHATS_KEY = "banns.chats.v3";
+
+function read<T>(key: string): T | null {
   try {
-    const raw = localStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as Profile) : null;
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
   } catch {
     return null;
   }
 }
-function saveProfile(p: Profile | null) {
+function write(key: string, value: unknown) {
   try {
-    if (p) localStorage.setItem(KEY, JSON.stringify(p));
-    else localStorage.removeItem(KEY);
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
   } catch {
     /* storage unavailable: keep it in memory only */
   }
 }
 
-export type View = "chat" | "briefing" | "connect" | "tasks" | "companions" | "companion";
-
 export default function App() {
-  const [profile, setProfile] = useState<Profile | null>(loadProfile);
+  useLang();
+  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY));
   if (!profile)
     return (
       <Onboarding
         onDone={(p) => {
-          saveProfile(p);
+          write(PROFILE_KEY, p);
           setProfile(p);
         }}
       />
     );
   return (
-    <Main
-      profile={profile}
-      onRestart={() => {
-        saveProfile(null);
-        setProfile(null);
-      }}
-    />
+    <StoreProvider dailyLimit={profile.dailyLimit}>
+      <Main
+        profile={profile}
+        onProfile={(p) => {
+          write(PROFILE_KEY, p);
+          setProfile(p);
+        }}
+        onRestart={() => {
+          write(PROFILE_KEY, null);
+          write(CHATS_KEY, null);
+          setProfile(null);
+        }}
+      />
+    </StoreProvider>
   );
 }
 
-function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void }) {
-  const [view, setView] = useState<View>("chat");
-  const [conversations, setConversations] = useState<Conversation[]>(seedConversations);
+const TABS: Tab[] = ["chat", "today", "connect"];
+const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
+function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
+  const store = useStore();
+  const storeRef = useRef(store);
+  storeRef.current = store;
+
+  const [stack, setStack] = useState<View[]>(["chat"]);
+  const view = stack[stack.length - 1];
+  const [conversations, setConversations] = useState<Conversation[]>(() => read<Conversation[]>(CHATS_KEY) ?? seedConversations());
   const [activeId, setActiveId] = useState<string | null>(null);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
-  const [tasks, setTasks] = useState<Task[]>(seedTasks);
-  const [venues, setVenues] = useState<Venue[]>(seedVenues);
   const [companionId, setCompanionId] = useState(companions[0].id);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [expert, setExpert] = useState(false);
   const [voice, setVoice] = useState(false);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const timer = useRef<number | null>(null);
+  const run = useRef(0);
   const speech = useSpeech();
 
   const isPrivate = privateMsgs !== null;
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = isPrivate ? privateMsgs : active?.messages ?? [];
 
+  useEffect(() => write(CHATS_KEY, conversations), [conversations]);
+
   useEffect(() => {
     if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2200);
-    return () => window.clearTimeout(t);
+    const id = window.setTimeout(() => setToast(null), 2400);
+    return () => window.clearTimeout(id);
   }, [toast]);
 
-  const closeOnMobile = () => setSidebarOpen(false);
+  const go = (v: View) => {
+    setSidebarOpen(false);
+    setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
+  };
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["chat"]));
 
   function writeMessages(fn: (m: Msg[]) => Msg[], convId: string | null, priv: boolean) {
     if (priv) {
@@ -101,69 +122,73 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
   }
 
   function stop() {
-    if (timer.current) window.clearInterval(timer.current);
-    timer.current = null;
+    run.current += 1;
     setStreamingId(null);
   }
 
-  function send(text: string, opts: { voice?: boolean } = {}) {
+  async function send(text: string, opts: { voice?: boolean; into?: string } = {}) {
     const trimmed = text.trim();
     if (!trimmed || streamingId) return;
-    stop();
-    let convId = activeId;
-    const priv = isPrivate;
+    const mine = ++run.current;
+    let convId = opts.into ?? activeId;
+    const priv = isPrivate && !opts.into;
     if (!priv && !convId) {
       convId = uid();
-      const title = trimmed.length > 22 ? `${trimmed.slice(0, 22)}…` : trimmed;
-      setConversations((list) => [{ id: convId!, title, when: "방금", voice: opts.voice, messages: [] }, ...list]);
+      const title = trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
+      setConversations((list) => [{ id: convId!, title, at: Date.now(), voice: opts.voice, messages: [] }, ...list]);
       setActiveId(convId);
     }
-    setView("chat");
-    const reply = replyFor(trimmed, expert);
+    setStack(["chat"]);
+    setSidebarOpen(false);
     const replyId = uid();
-    const full = reply.text;
+    const mode = expert ? "expert" : "fast";
     writeMessages(
-      (m) => [
-        ...m,
-        { id: uid(), role: "user", text: trimmed, voice: opts.voice },
-        { ...reply, id: replyId, role: "assistant", text: "", approval: undefined, calendar: undefined },
-      ],
+      (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode }],
       convId,
       priv,
     );
     setStreamingId(replyId);
-    let i = 0;
-    const startDelay = expert ? 700 : 250;
-    window.setTimeout(() => {
-      timer.current = window.setInterval(() => {
-        i = Math.min(full.length, i + 3);
-        const done = i >= full.length;
-        writeMessages(
-          (m) =>
-            m.map((x) =>
-              x.id === replyId
-                ? { ...x, text: full.slice(0, i), ...(done ? { approval: reply.approval, calendar: reply.calendar } : {}) }
-                : x,
-            ),
-          convId,
-          priv,
-        );
-        if (done) {
-          stop();
-          if (opts.voice && speech.speakerOn) speech.say(replyId, full);
-        }
-      }, 18);
-    }, startDelay);
+    const [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name }), sleep(expert ? 1100 : 450)]);
+    if (run.current !== mine) return;
+    const full = reply.text;
+    for (let i = 0; i < full.length; ) {
+      i = Math.min(full.length, i + 4);
+      const part = full.slice(0, i);
+      writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: part, seconds: reply.seconds } : x)), convId, priv);
+      await sleep(16);
+      if (run.current !== mine) return;
+    }
+    writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, id: replyId, role: "assistant" } : x)), convId, priv);
+    setStreamingId(null);
+    if (opts.voice && speech.speakerOn) speech.say(replyId, full);
   }
 
-  function decide(msgId: string, status: "approved" | "objected") {
-    const done = messages.find((x) => x.id === msgId)?.approval?.done;
+  function setCard(msgId: string, index: number, fn: (a: Extract<NonNullable<Msg["cards"]>[number], { type: "approval" }>["approval"]) => typeof a) {
     writeMessages(
-      (m) => m.map((x) => (x.id === msgId && x.approval ? { ...x, approval: { ...x.approval, status } } : x)),
+      (m) =>
+        m.map((x) =>
+          x.id === msgId && x.cards
+            ? { ...x, cards: x.cards.map((c, i) => (i === index && c.type === "approval" ? { ...c, approval: fn(c.approval) } : c)) }
+            : x,
+        ),
       activeId,
       isPrivate,
     );
-    setToast(status === "approved" ? done ?? "승인했어요." : "취소했어요. 아무것도 실행되지 않았어요.");
+  }
+
+  function approve(msgId: string, index: number) {
+    const card = messages.find((x) => x.id === msgId)?.cards?.[index];
+    if (!card || card.type !== "approval" || card.approval.status !== "pending") return;
+    const a = card.approval;
+    const d = describeEffect(a);
+    const receipt = store.execute(a.effect, d.title, d.detail, d.amount);
+    setCard(msgId, index, (x) => ({ ...x, status: "approved", receipt }));
+    setToast(tx(a.done));
+  }
+
+  function object(msgId: string, index: number) {
+    setCard(msgId, index, (x) => ({ ...x, status: "objected" }));
+    setToast(t("취소했어요. 아무것도 실행되지 않았어요.", "Cancelled. Nothing was executed."));
   }
 
   function openConversation(id: string) {
@@ -171,16 +196,12 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
     speech.stop();
     setPrivateMsgs(null);
     setVoice(false);
-    setConversations((list) =>
-      list.map((c) => {
-        if (c.id !== id || c.messages.length) return c;
-        const r = replyFor(c.title, false);
-        return { ...c, messages: [{ id: uid(), role: "user", text: c.title }, { ...r, id: uid(), role: "assistant" }] };
-      }),
-    );
     setActiveId(id);
-    setView("chat");
-    closeOnMobile();
+    setStack(["chat"]);
+    setSidebarOpen(false);
+    const c = conversations.find((x) => x.id === id);
+    const prompt = seedPrompts[id];
+    if (c && !c.messages.length && prompt) window.setTimeout(() => void send(tx(prompt), { into: id }), 0);
   }
 
   function newChat() {
@@ -189,8 +210,8 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
     setPrivateMsgs(null);
     setActiveId(null);
     setVoice(false);
-    setView("chat");
-    closeOnMobile();
+    setStack(["chat"]);
+    setSidebarOpen(false);
   }
 
   function togglePrivate() {
@@ -199,205 +220,213 @@ function Main({ profile, onRestart }: { profile: Profile; onRestart: () => void 
     setPrivateMsgs((p) => (p === null ? [] : null));
   }
 
-  function deleteConversation(id: string) {
-    setConversations((list) => list.filter((c) => c.id !== id));
-    if (activeId === id) setActiveId(null);
-  }
-
-  function togglePin(id: string) {
-    setConversations((list) => list.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)));
-  }
+  const app: AppApi = useMemo(
+    () => ({
+      view,
+      go,
+      back,
+      toast: setToast,
+      ask: (text: string) => {
+        setPrivateMsgs(null);
+        setActiveId(null);
+        window.setTimeout(() => void send(text), 0);
+      },
+      name: profile.name,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, profile.name, streamingId, activeId, isPrivate, expert],
+  );
 
   const companion = companions.find((c) => c.id === companionId)!;
   const empty = view === "chat" && messages.length === 0;
 
-  const title = useMemo(() => {
-    if (view === "tasks") return "예약 작업";
-    if (view === "companions") return "컴패니언";
-    return null;
-  }, [view]);
+  const pageTitle: Record<Page, string> = {
+    portfolio: t("자산", "Assets"),
+    rules: t("내 규칙", "My rules"),
+    lab: t("방어 테스트", "Attack lab"),
+    activity: t("활동 기록", "Activity"),
+    tasks: t("예약 작업", "Scheduled"),
+    companions: t("컴패니언", "Companions"),
+    settings: t("설정", "Settings"),
+  };
 
   if (view === "companion") {
     return (
-      <CompanionView
-        companion={companion}
-        onClose={() => setView("companions")}
-        onSwitch={(id) => setCompanionId(id)}
-        onSettings={() => setSettingsOpen(true)}
-        settings={
-          settingsOpen ? <SettingsModal profile={profile} onRestart={onRestart} onClose={() => setSettingsOpen(false)} /> : null
-        }
-      />
+      <AppCtx.Provider value={app}>
+        <CompanionView companion={companion} onClose={back} onSwitch={(id) => setCompanionId(id)} onSettings={() => go("settings")} />
+      </AppCtx.Provider>
     );
   }
 
+  const tab = isTab(view);
+
   return (
-    <div className={`app${sidebarOpen ? " sidebar-open" : ""}${isPrivate ? " is-private" : ""}`}>
-      <Sidebar
-        name={profile.name}
-        email={profile.email}
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        conversations={conversations}
-        activeId={isPrivate ? null : activeId}
-        view={view}
-        onOpen={openConversation}
-        onNew={newChat}
-        onTasks={() => {
-          setView("tasks");
-          closeOnMobile();
-        }}
-        onCompanions={() => {
-          setView("companions");
-          closeOnMobile();
-        }}
-        onSettings={() => {
-          setSidebarOpen(false);
-          setSettingsOpen(true);
-        }}
-        onDelete={deleteConversation}
-        onPin={togglePin}
-      />
-      {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
+    <AppCtx.Provider value={app}>
+      <div className={`app${sidebarOpen ? " sidebar-open" : ""}${isPrivate ? " is-private" : ""}`}>
+        <Sidebar
+          name={profile.name}
+          email={profile.email}
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          conversations={conversations}
+          activeId={isPrivate ? null : activeId}
+          view={view}
+          onOpen={openConversation}
+          onNew={newChat}
+          onGo={go}
+          onDelete={(id) => {
+            setConversations((list) => list.filter((c) => c.id !== id));
+            if (activeId === id) setActiveId(null);
+          }}
+          onPin={(id) => setConversations((list) => list.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)))}
+        />
+        {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
 
-      <main className="main">
-        <header className="topbar">
-          <button className="round-btn" aria-label="메뉴" onClick={() => setSidebarOpen((o) => !o)}>
-            <IconMenu />
-          </button>
-          {title ? (
-            <div className="topbar-title">{title}</div>
-          ) : (
-            <nav className="seg" aria-label="모드">
-              <button className={view === "chat" ? "on" : ""} onClick={() => setView("chat")}>
-                질문
+        <main className="main">
+          <header className="topbar">
+            {tab ? (
+              <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
+                <IconMenu />
               </button>
-              <button className={view === "briefing" ? "on" : ""} onClick={() => setView("briefing")}>
-                브리핑
+            ) : (
+              <button className="round-btn" aria-label={t("뒤로", "Back")} onClick={back}>
+                <IconChevronLeft />
               </button>
-              <button className={view === "connect" ? "on" : ""} onClick={() => setView("connect")}>
-                연결
+            )}
+            {tab ? (
+              <nav className="seg" aria-label={t("화면", "Screens")}>
+                <button className={view === "chat" ? "on" : ""} onClick={() => go("chat")}>
+                  {t("질문", "Ask")}
+                </button>
+                <button className={view === "today" ? "on" : ""} onClick={() => go("today")}>
+                  {t("브리핑", "Today")}
+                </button>
+                <button className={view === "connect" ? "on" : ""} onClick={() => go("connect")}>
+                  {t("연결", "Connect")}
+                </button>
+              </nav>
+            ) : (
+              <div className="topbar-title">{pageTitle[view as Page]}</div>
+            )}
+            {view === "chat" && (empty || isPrivate) ? (
+              <button
+                className={`round-btn${isPrivate ? " is-on" : ""}`}
+                aria-label={isPrivate ? t("비공개 채팅 끄기", "Leave private chat") : t("비공개 채팅", "Private chat")}
+                aria-pressed={isPrivate}
+                onClick={togglePrivate}
+              >
+                <IconGhost />
               </button>
-            </nav>
-          )}
-          {empty || isPrivate ? (
-            <button
-              className={`round-btn${isPrivate ? " is-on" : ""}`}
-              aria-label={isPrivate ? "비공개 채팅 끄기" : "비공개 채팅"}
-              aria-pressed={isPrivate}
-              onClick={togglePrivate}
-              title="비공개 채팅"
-            >
-              <IconGhost />
-            </button>
-          ) : (
-            <button className="round-btn" aria-label="새 대화" onClick={newChat}>
-              <IconCompose />
-            </button>
-          )}
-        </header>
+            ) : tab ? (
+              <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
+                <IconCompose />
+              </button>
+            ) : (
+              <span className="round-spacer" />
+            )}
+          </header>
 
-        {view === "chat" && (
-          <>
-            <div className="scroll">
-              {empty ? (
-                <Home isPrivate={isPrivate} />
-              ) : (
-                <Thread
-                  messages={messages}
-                  streamingId={streamingId}
-                  speakingId={speech.currentId}
-                  onSpeak={(m) => speech.say(m.id, m.text)}
-                  onCopy={(m) => {
-                    navigator.clipboard?.writeText(m.text).catch(() => {});
-                    setToast("복사했어요");
+          {view === "chat" && (
+            <>
+              <div className="scroll">
+                {empty ? (
+                  <Home isPrivate={isPrivate} />
+                ) : (
+                  <Thread
+                    messages={messages}
+                    streamingId={streamingId}
+                    speakingId={speech.currentId}
+                    onSpeak={(m) => speech.say(m.id, m.text)}
+                    onCopy={(m) => {
+                      navigator.clipboard?.writeText(m.text).catch(() => {});
+                      setToast(t("복사했어요", "Copied"));
+                    }}
+                    onRetry={(m) => {
+                      const idx = messages.findIndex((x) => x.id === m.id);
+                      const prev = messages[idx - 1];
+                      if (prev) void send(prev.text);
+                    }}
+                    onApprove={approve}
+                    onObject={object}
+                    onAsk={(q) => void send(q)}
+                    onFeedback={(good) => setToast(good ? t("좋은 답변으로 표시했어요", "Marked as helpful") : t("알려주셔서 고마워요", "Thanks for telling us"))}
+                  />
+                )}
+              </div>
+              <div className="dock">
+                {empty && !isPrivate && !voice && <Proposals onPick={(q) => void send(q)} />}
+                {voice ? (
+                  <VoiceDock
+                    speech={speech}
+                    busy={!!streamingId}
+                    onUtterance={(x) => void send(x, { voice: true })}
+                    onExit={() => {
+                      setVoice(false);
+                      speech.stop();
+                      stop();
+                    }}
+                    onSend={(x) => void send(x, { voice: true })}
+                  />
+                ) : (
+                  <Composer
+                    dark={isPrivate}
+                    expert={expert}
+                    busy={!!streamingId}
+                    speech={speech}
+                    onToggleExpert={() => setExpert((e) => !e)}
+                    onSend={(x) => void send(x)}
+                    onStop={stop}
+                    onVoice={() => setVoice(true)}
+                    onAttach={() => setToast(t("사진과 파일 첨부는 곧 열려요", "Photo and file upload is coming soon"))}
+                  />
+                )}
+                <p className="fineprint">{t("돈이 움직이는 일은 항상 승인을 받고, 금고가 한 번 더 확인해요.", "Money moves only after you approve and the vault agrees.")}</p>
+              </div>
+            </>
+          )}
+
+          {view !== "chat" && (
+            <div className="scroll" key={view}>
+              {view === "today" && <Today />}
+              {view === "connect" && <ConnectPage />}
+              {view === "portfolio" && <Portfolio />}
+              {view === "rules" && <Rules />}
+              {view === "lab" && <Lab />}
+              {view === "activity" && <Activity />}
+              {view === "tasks" && <TasksPage />}
+              {view === "companions" && (
+                <CompanionsPage
+                  onOpen={(id) => {
+                    setCompanionId(id);
+                    go("companion");
                   }}
-                  onRetry={(m) => {
-                    const idx = messages.findIndex((x) => x.id === m.id);
-                    const prev = messages[idx - 1];
-                    if (prev) send(prev.text);
+                />
+              )}
+              {view === "settings" && (
+                <Settings
+                  profile={profile}
+                  onProfile={onProfile}
+                  onRestart={() => {
+                    store.reset();
+                    onRestart();
                   }}
-                  onDecide={decide}
-                  onAsk={(q) => send(q)}
-                  onFeedback={(good) => setToast(good ? "좋은 답변으로 표시했어요" : "알려주셔서 고마워요")}
+                  onClearChats={() => {
+                    setConversations([]);
+                    setActiveId(null);
+                    setToast(t("모든 대화를 지웠어요", "All chats deleted"));
+                  }}
                 />
               )}
             </div>
-            <div className="dock">
-              {empty && !isPrivate && !voice && <Proposals onPick={(q) => send(q)} />}
-              {voice ? (
-                <VoiceDock
-                  speech={speech}
-                  busy={!!streamingId}
-                  onUtterance={(t) => send(t, { voice: true })}
-                  onExit={() => {
-                    setVoice(false);
-                    speech.stop();
-                    stop();
-                  }}
-                  onSend={(t) => send(t, { voice: true })}
-                />
-              ) : (
-                <Composer
-                  dark={isPrivate}
-                  expert={expert}
-                  busy={!!streamingId}
-                  speech={speech}
-                  onToggleExpert={() => setExpert((e) => !e)}
-                  onSend={(t) => send(t)}
-                  onStop={stop}
-                  onVoice={() => setVoice(true)}
-                  onAttach={() => setToast("파일 첨부는 데모에서 막혀 있어요")}
-                />
-              )}
-              <p className="fineprint">Banns는 돈이 움직이는 일은 항상 승인을 받고 실행해요.</p>
-            </div>
-          </>
-        )}
+          )}
+        </main>
 
-        {view === "briefing" && (
-          <div className="scroll">
-            <Briefing onAsk={(q) => send(q)} />
+        {toast && (
+          <div className="toast" role="status">
+            {toast}
           </div>
         )}
-
-        {view === "connect" && (
-          <div className="scroll">
-            <ConnectPage venues={venues} onChange={setVenues} onToast={setToast} />
-          </div>
-        )}
-
-        {view === "tasks" && (
-          <div className="scroll">
-            <TasksPage
-              tasks={tasks}
-              onToggle={(id) => setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, on: !t.on } : t)))}
-              onAdd={(title) =>
-                setTasks((ts) => [...ts, { id: uid(), title, schedule: "매일 오전 9:00", next: "내일 오전 9:00", on: true }])
-              }
-              onDelete={(id) => setTasks((ts) => ts.filter((t) => t.id !== id))}
-            />
-          </div>
-        )}
-
-        {view === "companions" && (
-          <div className="scroll">
-            <CompanionsPage
-              onOpen={(id) => {
-                setCompanionId(id);
-                setView("companion");
-              }}
-            />
-          </div>
-        )}
-      </main>
-
-      {settingsOpen && <SettingsModal profile={profile} onRestart={onRestart} onClose={() => setSettingsOpen(false)} />}
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
-    </div>
+      </div>
+    </AppCtx.Provider>
   );
 }

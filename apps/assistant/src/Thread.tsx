@@ -1,20 +1,26 @@
 import { useEffect, useRef, useState } from "react";
-import type { Approval, CalendarItem, Msg } from "./data";
+import { useApp } from "./app-context";
+import { PortfolioCard, PositionCard, QuoteCard } from "./cards";
 import {
+  IconAlert,
   IconArrowUp,
   IconCheck,
+  IconChevronRight,
   IconCopy,
-  IconFinger,
-  IconMore,
   IconRefresh,
   IconShare,
   IconShield,
+  IconShieldX,
   IconSpeaker,
   IconThumbDown,
   IconThumbUp,
   IconWave,
   IconX,
 } from "./icons";
+import { mmss, num, t, tx } from "./i18n";
+import { short, type Approval, type Blocked, type CalendarItem, type Card, type Msg } from "./model";
+import { useStore } from "./store";
+import { HoldButton, Stars } from "./ui";
 
 type Props = {
   messages: Msg[];
@@ -23,7 +29,8 @@ type Props = {
   onSpeak: (m: Msg) => void;
   onCopy: (m: Msg) => void;
   onRetry: (m: Msg) => void;
-  onDecide: (id: string, s: "approved" | "objected") => void;
+  onApprove: (msgId: string, card: number) => void;
+  onObject: (msgId: string, card: number) => void;
   onFeedback: (good: boolean) => void;
   onAsk: (q: string) => void;
 };
@@ -33,7 +40,7 @@ export function Thread(p: Props) {
   const last = p.messages[p.messages.length - 1];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [p.messages.length, last?.text.length, last?.approval, last?.calendar]);
+  }, [p.messages.length, last?.text.length, last?.cards?.length]);
 
   return (
     <div className="thread">
@@ -54,7 +61,7 @@ export function Thread(p: Props) {
   );
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDecide, onFeedback, onAsk }: Props & { m: Msg }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onFeedback, onAsk }: Props & { m: Msg }) {
   const streaming = streamingId === m.id;
   const [vote, setVote] = useState<0 | 1 | -1>(0);
   const thinking = streaming && !m.text;
@@ -65,23 +72,24 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDec
           <span className="dot" />
           <span className="dot" />
           <span className="dot" />
-          <span className="thinking-label">{m.mode === "전문가" ? "깊게 생각하는 중" : "생각하는 중"}</span>
+          <span className="thinking-label">{m.mode === "expert" ? t("깊게 생각하는 중", "Thinking it through") : t("생각하는 중", "Thinking")}</span>
         </div>
       ) : (
         <Rich text={m.text} caret={streaming} onAsk={streaming ? undefined : onAsk} />
       )}
-      {m.calendar && <Calendar items={m.calendar} />}
-      {m.approval && <ApprovalCard a={m.approval} onDecide={(s) => onDecide(m.id, s)} />}
+      {m.cards?.map((c, i) => (
+        <CardView key={i} card={c} onApprove={() => onApprove(m.id, i)} onObject={() => onObject(m.id, i)} />
+      ))}
       {!streaming && m.text && (
         <div className="msg-actions">
-          <button aria-label="복사" onClick={() => onCopy(m)}>
+          <button aria-label={t("복사", "Copy")} onClick={() => onCopy(m)}>
             <IconCopy size={17} />
           </button>
-          <button aria-label="공유" onClick={() => onCopy(m)}>
+          <button aria-label={t("공유", "Share")} onClick={() => onCopy(m)}>
             <IconShare size={17} />
           </button>
           <button
-            aria-label="좋아요"
+            aria-label={t("좋아요", "Good answer")}
             className={vote === 1 ? "is-on" : ""}
             onClick={() => {
               setVote(1);
@@ -91,7 +99,7 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDec
             <IconThumbUp size={17} />
           </button>
           <button
-            aria-label="싫어요"
+            aria-label={t("싫어요", "Bad answer")}
             className={vote === -1 ? "is-on" : ""}
             onClick={() => {
               setVote(-1);
@@ -100,18 +108,15 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDec
           >
             <IconThumbDown size={17} />
           </button>
-          <button aria-label="읽어주기" className={speakingId === m.id ? "is-on" : ""} onClick={() => onSpeak(m)}>
+          <button aria-label={t("읽어주기", "Read aloud")} className={speakingId === m.id ? "is-on" : ""} onClick={() => onSpeak(m)}>
             <IconSpeaker size={17} />
           </button>
-          <button aria-label="다시 생성" onClick={() => onRetry(m)}>
+          <button aria-label={t("다시 생성", "Regenerate")} onClick={() => onRetry(m)}>
             <IconRefresh size={17} />
-          </button>
-          <button aria-label="더보기">
-            <IconMore size={17} />
           </button>
           {m.mode && (
             <span className="msg-meta">
-              {m.mode} · {m.seconds}s
+              {m.mode === "expert" ? t("전문가", "Expert") : t("빠름", "Fast")} · {m.seconds}s
             </span>
           )}
         </div>
@@ -120,14 +125,30 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onDec
   );
 }
 
+function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => void; onObject: () => void }) {
+  const s = useStore();
+  switch (card.type) {
+    case "calendar":
+      return <Calendar items={card.items} />;
+    case "approval":
+      return <ApprovalCard a={card.approval} onApprove={onApprove} onObject={onObject} />;
+    case "blocked":
+      return <BlockedCard b={card.blocked} />;
+    case "quote":
+      return <QuoteCard token={card.token} />;
+    case "portfolio":
+      return <PortfolioCard />;
+    case "position": {
+      const p = s.positions.find((x) => x.id === card.positionId);
+      return p ? <PositionCard position={p} /> : <div className="card card-note">{t("이 포지션은 정리됐어요.", "This position has been closed.")}</div>;
+    }
+  }
+}
+
 /** Bold the figures in a line: counts, percentages, prices. */
 function Figures({ text }: { text: string }) {
-  const parts = text.split(/(\d[\d,.]*\s?(?:%|건|배|분|시간|달러|USDC)?)/g);
-  return (
-    <>
-      {parts.map((p, i) => (i % 2 ? <b key={i} className="fig">{p}</b> : p))}
-    </>
-  );
+  const parts = text.split(/(-?\$?\d[\d,.]*\s?(?:%|건|배|분|시간|달러|USDC|×)?)/g);
+  return <>{parts.map((p, i) => (i % 2 ? <b key={i} className="fig">{p}</b> : p))}</>;
 }
 
 type Block = { kind: "p" | "h" | "list" | "actions"; lines: string[] };
@@ -140,7 +161,7 @@ function toBlocks(text: string): Block[] {
       continue;
     }
     const kind: Block["kind"] = line.startsWith("## ") ? "h" : line.startsWith("-> ") ? "actions" : line.startsWith("- ") ? "list" : "p";
-    const body = kind === "h" ? line.slice(3) : kind === "actions" ? line.slice(3) : kind === "list" ? line.slice(2) : line;
+    const body = kind === "h" || kind === "actions" ? line.slice(3) : kind === "list" ? line.slice(2) : line;
     const last = out[out.length - 1];
     if (last && last.kind === kind && (kind === "list" || kind === "actions")) last.lines.push(body);
     else out.push({ kind, lines: [body] });
@@ -200,22 +221,19 @@ function Calendar({ items }: { items: CalendarItem[] }) {
   return (
     <div className="card calendar">
       <div className="card-head">
-        <span>오늘 밤 경제 일정</span>
-        <span className="muted">한국 시간</span>
+        <span>{t("오늘 밤 경제 일정", "Tonight on the calendar")}</span>
+        <span className="muted">{t("한국 시간", "KST")}</span>
       </div>
       <ul>
         {items.map((it) => (
-          <li key={it.title}>
+          <li key={tx(it.title)}>
             <span className="cal-time">{it.time}</span>
             <div>
               <div className="cal-title">
-                {it.title}
-                <span className="stars" aria-label={`중요도 ${it.level}`}>
-                  {"★".repeat(it.level)}
-                  <span className="stars-off">{"★".repeat(3 - it.level)}</span>
-                </span>
+                {tx(it.title)}
+                <Stars level={it.level} />
               </div>
-              <div className="cal-note">{it.note}</div>
+              <div className="cal-note">{tx(it.note)}</div>
             </div>
           </li>
         ))}
@@ -224,65 +242,152 @@ function Calendar({ items }: { items: CalendarItem[] }) {
   );
 }
 
-function ApprovalCard({ a, onDecide }: { a: Approval; onDecide: (s: "approved" | "objected") => void }) {
-  const [holding, setHolding] = useState(false);
-  const holdTimer = useRef<number | null>(null);
+function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () => void; onObject: () => void }) {
+  const { go, toast } = useApp();
+  // -1: waiting for the hold. 0..2: the three steps running. 3: done.
+  const [step, setStep] = useState(-1);
+  const steps = [t("기기 키로 서명", "Signed with your device key"), t("금고가 규칙 확인", "Vault checks your rules"), t("BNB Chain에 기록", "Recorded on BNB Chain")];
 
-  const startHold = () => {
-    setHolding(true);
-    holdTimer.current = window.setTimeout(() => {
-      setHolding(false);
-      onDecide("approved");
-    }, 900);
-  };
-  const cancelHold = () => {
-    setHolding(false);
-    if (holdTimer.current) window.clearTimeout(holdTimer.current);
-  };
+  useEffect(() => {
+    if (step < 0 || step > 2) return;
+    const id = window.setTimeout(() => {
+      if (step === 2) onApprove();
+      setStep(step + 1);
+    }, 620);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
 
+  const running = step >= 0 && a.status === "pending";
   return (
-    <div className={`card approval is-${a.status}`}>
+    <div className={`card approval is-${a.status}${running ? " is-running" : ""}`}>
       <div className="card-head">
         <span className="approval-title">
-          <IconShield size={18} /> {a.title}
+          <IconShield size={18} /> {tx(a.title)}
         </span>
-        <span className={`pill pill-${a.status}`}>
-          {a.status === "pending" ? "승인 대기" : a.status === "approved" ? "실행됨" : "취소됨"}
+        <span className={`pill pill-${running ? "running" : a.status}`}>
+          {running ? t("실행 중", "Running") : a.status === "pending" ? t("승인 대기", "Needs approval") : a.status === "approved" ? t("실행됨", "Done") : t("취소됨", "Cancelled")}
         </span>
       </div>
+      {a.warning && a.status === "pending" && (
+        <p className="approval-warning">
+          <IconAlert size={16} /> <span>{tx(a.warning)}</span>
+        </p>
+      )}
       <dl>
         {a.rows.map(([k, v]) => (
-          <div key={k}>
-            <dt>{k}</dt>
-            <dd>{v}</dd>
+          <div key={tx(k)}>
+            <dt>{tx(k)}</dt>
+            <dd>{tx(v)}</dd>
           </div>
         ))}
       </dl>
-      <p className="approval-reason">{a.reason}</p>
-      {a.status === "pending" ? (
-        <div className="approval-actions">
-          <button className="btn-ghost" onClick={() => onDecide("objected")}>
-            <IconX size={18} /> 취소
+      {a.status === "pending" && !running && (
+        <>
+          {a.checks && (
+            <ul className="approval-checks">
+              {a.checks.map((c) => (
+                <li key={tx(c)}>
+                  <IconCheck size={14} /> {tx(c)}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="approval-reason">{tx(a.reason)}</p>
+          <div className="approval-actions">
+            <button className="btn is-ghost" onClick={onObject}>
+              <IconX size={18} /> {t("취소", "Cancel")}
+            </button>
+            <HoldButton label={a.cta ? tx(a.cta) : t("길게 눌러 승인", "Hold to approve")} onDone={() => setStep(0)} />
+          </div>
+        </>
+      )}
+      {running && (
+        <ol className="approval-steps">
+          {steps.map((label, i) => (
+            <li key={label} className={i < step ? "is-done" : i === step ? "is-now" : ""}>
+              <i>{i < step ? <IconCheck size={13} /> : null}</i>
+              {label}
+            </li>
+          ))}
+        </ol>
+      )}
+      {a.status === "approved" && (
+        <div className="receipt">
+          <div className="receipt-head">
+            <IconCheck size={16} /> <span>{tx(a.done)}</span>
+          </div>
+          {a.receipt && (
+            <dl>
+              <div>
+                <dt>{t("거래 해시", "Tx hash")}</dt>
+                <dd>
+                  <button
+                    className="mono-link"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(a.receipt!.hash).catch(() => {});
+                      toast(t("해시를 복사했어요", "Hash copied"));
+                    }}
+                  >
+                    {short(a.receipt.hash, 8, 6)} <IconCopy size={13} />
+                  </button>
+                </dd>
+              </div>
+              <div>
+                <dt>{t("블록", "Block")}</dt>
+                <dd>#{num(a.receipt.block)}</dd>
+              </div>
+              <div>
+                <dt>{t("수수료", "Fee")}</dt>
+                <dd>{a.receipt.fee}</dd>
+              </div>
+            </dl>
+          )}
+          <button className="card-more" onClick={() => go("activity")}>
+            {t("활동 기록에서 보기", "See it in Activity")} <IconChevronRight size={15} />
           </button>
-          <button
-            className={`btn-dark hold${holding ? " is-holding" : ""}`}
-            onPointerDown={startHold}
-            onPointerUp={cancelHold}
-            onPointerLeave={cancelHold}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") onDecide("approved");
-            }}
-          >
-            <span className="hold-fill" />
-            <IconFinger size={18} /> {a.cta ?? "길게 눌러 승인"}
-          </button>
-        </div>
-      ) : (
-        <div className="approval-done">
-          {a.status === "approved" ? <IconCheck size={16} /> : <IconX size={16} />}
-          {a.status === "approved" ? "서명 기록이 감사 로그에 남았어요" : "아무것도 실행되지 않았어요"}
         </div>
       )}
+      {a.status === "objected" && (
+        <div className="approval-done">
+          <IconX size={16} /> {t("아무것도 실행되지 않았어요", "Nothing was executed")}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function BlockedCard({ b }: { b: Blocked }) {
+  const s = useStore();
+  const { go } = useApp();
+  const left = b.until ? b.until - s.now : 0;
+  return (
+    <div className="card blocked">
+      <div className="blocked-head">
+        <span className="blocked-icon">
+          <IconShieldX size={20} />
+        </span>
+        <div>
+          <b>{tx(b.title)}</b>
+          <small>{tx(b.rule)}</small>
+        </div>
+        {b.until && left > 0 ? <span className="blocked-timer">{mmss(left)}</span> : <span className="blocked-zero">{t("이동 0", "0 moved")}</span>}
+      </div>
+      <dl>
+        {b.rows
+          .filter(([k]) => !(b.until && /남은|left/i.test(tx(k))))
+          .map(([k, v]) => (
+            <div key={tx(k)}>
+              <dt>{tx(k)}</dt>
+              <dd>{tx(v)}</dd>
+            </div>
+          ))}
+      </dl>
+      <code className="revert">revert {b.code}()</code>
+      <p className="blocked-note">{tx(b.note)}</p>
+      <button className="card-more" onClick={() => go("rules")}>
+        {t("내 규칙 보기", "See my rules")} <IconChevronRight size={15} />
+      </button>
     </div>
   );
 }

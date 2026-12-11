@@ -5,38 +5,36 @@ import {
   IconBulb,
   IconClip,
   IconFwd15,
-  IconGear,
   IconMic,
   IconMicOff,
   IconPause,
   IconPlay,
-  IconSmile,
   IconSpeaker,
   IconStop,
-  IconVideo,
   IconWave,
   IconX,
 } from "./icons";
+import { t } from "./i18n";
 import { fmtTime, type Speech } from "./speech";
 
 export function Player({ speech }: { speech: Speech }) {
   if (!speech.currentId) return null;
   return (
-    <div className="player" role="group" aria-label="읽어주기">
-      <button aria-label={speech.playing ? "일시정지" : "재생"} onClick={speech.playing ? speech.pause : speech.resume}>
+    <div className="player" role="group" aria-label={t("읽어주기", "Read aloud")}>
+      <button aria-label={speech.playing ? t("일시정지", "Pause") : t("재생", "Play")} onClick={speech.playing ? speech.pause : speech.resume}>
         {speech.playing ? <IconPause size={18} /> : <IconPlay size={18} />}
       </button>
-      <button aria-label="15초 뒤로" onClick={() => speech.skip(-15)}>
+      <button aria-label={t("15초 뒤로", "Back 15 seconds")} onClick={() => speech.skip(-15)}>
         <IconBack15 size={20} />
       </button>
-      <button aria-label="15초 앞으로" onClick={() => speech.skip(15)}>
+      <button aria-label={t("15초 앞으로", "Forward 15 seconds")} onClick={() => speech.skip(15)}>
         <IconFwd15 size={20} />
       </button>
-      <button className="rate" aria-label="재생 속도" onClick={speech.cycleRate}>
+      <button className="rate" aria-label={t("재생 속도", "Playback speed")} onClick={speech.cycleRate}>
         {speech.rate}x
       </button>
       <span className="time">{fmtTime(speech.elapsed)}</span>
-      <button aria-label="닫기" onClick={speech.stop}>
+      <button aria-label={t("닫기", "Close")} onClick={speech.stop}>
         <IconX size={18} />
       </button>
     </div>
@@ -49,7 +47,7 @@ type ComposerProps = {
   busy: boolean;
   speech: Speech;
   onToggleExpert: () => void;
-  onSend: (t: string) => void;
+  onSend: (text: string) => void;
   onStop: () => void;
   onVoice: () => void;
   onAttach: () => void;
@@ -81,14 +79,14 @@ export function Composer(p: ComposerProps) {
       return;
     }
     const stopFn = p.speech.listen(
-      (t) => setText(t),
+      (heard) => setText(heard),
       () => setDictating(false),
     );
     if (stopFn) {
       stopDictation.current = stopFn;
       setDictating(true);
     } else {
-      setText("오늘 밤 중요한 경제 일정 알려줘");
+      setText(t("오늘 밤 중요한 경제 일정 알려줘", "What matters on the calendar tonight?"));
     }
   };
 
@@ -100,7 +98,7 @@ export function Composer(p: ComposerProps) {
           ref={ref}
           rows={1}
           value={text}
-          placeholder={dictating ? "듣고 있어요…" : "무엇이든 물어보세요"}
+          placeholder={dictating ? t("듣고 있어요…", "Listening…") : t("물어보거나, 시키거나, 규칙을 말해 보세요", "Ask, tell me what to do, or set a rule")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -108,34 +106,34 @@ export function Composer(p: ComposerProps) {
               submit();
             }
           }}
-          aria-label="메시지"
+          aria-label={t("메시지", "Message")}
         />
         <div className="composer-row">
-          <button className="icon-btn" aria-label="파일 첨부" onClick={p.onAttach}>
+          <button className="icon-btn" aria-label={t("파일 첨부", "Attach a file")} onClick={p.onAttach}>
             <IconClip size={19} />
           </button>
           <button className={`chip${p.expert ? " is-on" : ""}`} onClick={p.onToggleExpert} aria-pressed={p.expert}>
-            <IconBulb size={17} /> 전문가
+            <IconBulb size={17} /> {t("전문가", "Expert")}
           </button>
           <span className="grow" />
           <button
             className={`icon-btn${dictating ? " is-rec" : ""}`}
-            aria-label={dictating ? "받아쓰기 중지" : "받아쓰기"}
+            aria-label={dictating ? t("받아쓰기 중지", "Stop dictation") : t("받아쓰기", "Dictate")}
             onClick={dictate}
           >
             <IconMic size={19} />
           </button>
           {p.busy ? (
-            <button className="send-btn" aria-label="중지" onClick={p.onStop}>
+            <button className="send-btn" aria-label={t("중지", "Stop")} onClick={p.onStop}>
               <IconStop size={16} />
             </button>
           ) : text.trim() ? (
-            <button className="send-btn" aria-label="보내기" onClick={submit}>
+            <button className="send-btn" aria-label={t("보내기", "Send")} onClick={submit}>
               <IconArrowUp size={18} />
             </button>
           ) : (
             <button className="speak-btn" onClick={p.onVoice}>
-              <IconWave size={17} /> 말하기
+              <IconWave size={17} /> {t("말하기", "Talk")}
             </button>
           )}
         </div>
@@ -147,12 +145,16 @@ export function Composer(p: ComposerProps) {
 type VoiceProps = {
   speech: Speech;
   busy: boolean;
-  onUtterance: (t: string) => void;
-  onSend: (t: string) => void;
+  onUtterance: (text: string) => void;
+  onSend: (text: string) => void;
   onExit: () => void;
 };
 
-const DEMO_UTTERANCES = ["오늘 밤 중요한 일정 있어?", "금리 인하가 뭔지 쉽게 설명해줘", "내 매매 습관 분석해줘"];
+const utterances = () => [
+  t("오늘 밤 중요한 일정 있어?", "Anything important tonight?"),
+  t("ETH 롱 청산 위험 알려줘", "How close is my ETH long to liquidation?"),
+  t("손절하면 1시간 동안 새 주문 막아줘", "Block new orders for 1 hour after a stop-loss"),
+];
 
 export function VoiceDock(p: VoiceProps) {
   const [muted, setMuted] = useState(false);
@@ -170,8 +172,9 @@ export function VoiceDock(p: VoiceProps) {
     let cancelled = false;
     let demoTimer: number | null = null;
     const runDemo = () => {
-      if (cancelled || demoIdx.current >= DEMO_UTTERANCES.length) return;
-      const line = DEMO_UTTERANCES[demoIdx.current];
+      const all = utterances();
+      if (cancelled || demoIdx.current >= all.length) return;
+      const line = all[demoIdx.current];
       let i = 0;
       demoTimer = window.setInterval(() => {
         i += 1;
@@ -189,12 +192,12 @@ export function VoiceDock(p: VoiceProps) {
     };
     let gotSpeech = false;
     const stopFn = p.speech.listen(
-      (t, final) => {
+      (said, final) => {
         gotSpeech = true;
-        setHeard(t);
-        if (final && t.trim()) {
+        setHeard(said);
+        if (final && said.trim()) {
           setHeard("");
-          p.onUtterance(t);
+          p.onUtterance(said);
         }
       },
       () => {
@@ -215,7 +218,7 @@ export function VoiceDock(p: VoiceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening, round]);
 
-  const status = muted ? "마이크 꺼짐" : p.busy ? "생각하는 중" : speaking ? "말하는 중" : heard || "말씀하세요";
+  const status = muted ? t("마이크 꺼짐", "Mic off") : p.busy ? t("생각하는 중", "Thinking") : speaking ? t("말하는 중", "Speaking") : heard || t("말씀하세요", "Go ahead");
 
   return (
     <div className="composer-wrap">
@@ -230,12 +233,9 @@ export function VoiceDock(p: VoiceProps) {
         <span>{status}</span>
       </div>
       <div className="voice-controls">
-        <button className="pill-btn" aria-label="카메라">
-          <IconVideo />
-        </button>
-        <button
+                <button
           className={`pill-btn${muted ? " is-alert" : ""}`}
-          aria-label={muted ? "마이크 켜기" : "마이크 끄기"}
+          aria-label={muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
           aria-pressed={muted}
           onClick={() => setMuted((m) => !m)}
         >
@@ -243,7 +243,7 @@ export function VoiceDock(p: VoiceProps) {
         </button>
         <button
           className={`pill-btn${p.speech.speakerOn ? "" : " is-off"}`}
-          aria-label={p.speech.speakerOn ? "스피커 끄기" : "스피커 켜기"}
+          aria-label={p.speech.speakerOn ? t("스피커 끄기", "Speaker off") : t("스피커 켜기", "Speaker on")}
           onClick={() => {
             if (p.speech.speakerOn) p.speech.stop();
             p.speech.setSpeakerOn(!p.speech.speakerOn);
@@ -251,17 +251,8 @@ export function VoiceDock(p: VoiceProps) {
         >
           <IconSpeaker />
         </button>
-        <button className="pill-btn" aria-label="음성 설정">
-          <IconGear />
-        </button>
-        <button className="mood-btn" aria-label="목소리 분위기">
-          <IconSmile size={18} />
-        </button>
       </div>
       <div className="composer composer-voice">
-        <button className="icon-btn" aria-label="파일 첨부">
-          <IconClip size={19} />
-        </button>
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -271,11 +262,11 @@ export function VoiceDock(p: VoiceProps) {
               setText("");
             }
           }}
-          placeholder="무엇이든 물어보세요"
-          aria-label="메시지"
+          placeholder={t("글로 써도 돼요", "Or type it")}
+          aria-label={t("메시지", "Message")}
         />
         <button className="speak-btn" onClick={p.onExit}>
-          <IconStop size={14} /> 종료
+          <IconStop size={14} /> {t("종료", "End")}
         </button>
       </div>
     </div>

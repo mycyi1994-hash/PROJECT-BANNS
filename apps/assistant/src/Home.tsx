@@ -1,45 +1,65 @@
-import { IconGhost } from "./icons";
+import { proposals } from "./api";
+import { useApp } from "./app-context";
+import { IconChevronRight, IconGhost } from "./icons";
+import { num, pct, t, usd } from "./i18n";
+import { useStore, vaultStatus } from "./store";
+import { Gem, useCountUp } from "./ui";
+
+function greeting(name: string) {
+  const h = new Date().getHours();
+  const ko = h < 5 ? "늦은 밤이에요" : h < 12 ? "좋은 아침이에요" : h < 18 ? "좋은 오후예요" : "좋은 저녁이에요";
+  const en = h < 5 ? "Up late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+  return t(`${ko}, ${name}님`, `${en}, ${name}`);
+}
 
 export function Home({ isPrivate }: { isPrivate: boolean }) {
+  const s = useStore();
+  const { go, name } = useApp();
+  const total = useCountUp(s.total);
   if (isPrivate) {
     return (
       <div className="home">
         <div className="private-hero">
           <IconGhost size={30} />
-          <h1>비공개 채팅</h1>
-          <p>이 대화는 기록에 남지 않고 창을 닫으면 완전히 지워져요.</p>
+          <h1>{t("비공개 채팅", "Private chat")}</h1>
+          <p>{t("이 대화는 기록에 남지 않고 창을 닫으면 완전히 지워져요.", "This chat is not saved and disappears when you close it.")}</p>
         </div>
       </div>
     );
   }
+  const frozen = s.vault.paused;
   return (
     <div className="home">
-      <div className="home-mark" aria-hidden="true">
-        <span />
+      <p className="home-hi">{greeting(name)}</p>
+      <div className="glance">
+        <button className="glance-row" onClick={() => go("portfolio")}>
+          <span className="glance-label">{t("총자산", "Total")}</span>
+          <b>{usd(total, 0)}</b>
+          <span className={`glance-chg ${s.dayChange.usd >= 0 ? "up" : "down"}`}>{pct(s.dayChange.pct)}</span>
+          <IconChevronRight size={16} />
+        </button>
+        <button className={`glance-row${frozen ? " is-frozen" : ""}`} onClick={() => go("rules")}>
+          <span className="glance-label">
+            <Gem size={10} /> {t("금고", "Vault")}
+          </span>
+          <b>{vaultStatus(s).label}</b>
+          <span className="glance-sub">
+            {t(`규칙 ${s.rules.length}개 · 오늘 ${num(s.remaining)} 남음`, `${s.rules.length} rules · ${num(s.remaining)} left today`)}
+          </span>
+          <IconChevronRight size={16} />
+        </button>
       </div>
     </div>
   );
 }
 
-type Proposal = { tag: string; title: string; sub: string; prompt: string; hot?: boolean };
-
-/**
- * What the bot brings up first. Each one is about the person's own money or habits,
- * not general news: an event that touches their position, a position near danger,
- * a habit that costs them, and a door left open to their wallet.
- */
-const proposals: Proposal[] = [
-  { tag: "일정", title: "22:30 미국 물가 발표", sub: "ETH 롱에 영향 있어요", prompt: "오늘 밤 물가 발표 일정 알려줘", hot: true },
-  { tag: "포지션", title: "ETH 롱 청산가까지 8%", sub: "증거금을 더 넣을까요?", prompt: "ETH 롱 청산 위험 알려줘" },
-  { tag: "습관", title: "손실 후 바로 재진입 2번", sub: "30분 멈춤 규칙 걸까요?", prompt: "손실 나면 30분 동안 주문 막는 규칙 걸어줘" },
-  { tag: "보안", title: "무제한 토큰 권한 1건", sub: "어제 연결한 사이트예요", prompt: "열려 있는 무제한 토큰 권한 회수해줘" },
-];
-
 export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
+  const s = useStore();
+  const list = proposals(s);
   return (
-    <div className="proposals" role="list" aria-label="먼저 드리는 제안">
-      {proposals.map((p) => (
-        <button key={p.title} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>
+    <div className="proposals" role="list" aria-label={t("먼저 드리는 제안", "Suggestions for you")}>
+      {list.map((p) => (
+        <button key={p.id} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>
           <small className="proposal-tag">
             {p.hot && <i className="proposal-dot" aria-hidden="true" />}
             {p.tag}

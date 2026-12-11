@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Character } from "./Character";
-import { companionLines, companions, uid, type Companion } from "./data";
+import { locale, t, tx } from "./i18n";
+import { companionLines, companions, uid, type Companion } from "./model";
 import {
   IconArrowUp,
   IconCapture,
   IconChevron,
-  IconClip,
   IconGear,
   IconGrid,
   IconHanger,
@@ -14,7 +14,6 @@ import {
   IconSpeaker,
   IconText,
   IconTrash,
-  IconVideo,
   IconWave,
   IconX,
 } from "./icons";
@@ -28,13 +27,11 @@ export function CompanionView({
   onClose,
   onSwitch,
   onSettings,
-  settings,
 }: {
   companion: Companion;
   onClose: () => void;
   onSwitch: (id: string) => void;
   onSettings: () => void;
-  settings: ReactNode;
 }) {
   const [color, setColor] = useState(companion.color);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -58,7 +55,7 @@ export function CompanionView({
   useEffect(() => {
     setColor(companion.color);
     setLines([]);
-    say(companion.greeting);
+    say(tx(companion.greeting));
     return () => {
       timers.current.forEach(clearTimeout);
       timers.current = [];
@@ -73,8 +70,8 @@ export function CompanionView({
 
   useEffect(() => {
     if (!notice) return;
-    const t = window.setTimeout(() => setNotice(null), 1800);
-    return () => clearTimeout(t);
+    const id = window.setTimeout(() => setNotice(null), 1800);
+    return () => clearTimeout(id);
   }, [notice]);
 
   function say(text: string) {
@@ -84,7 +81,7 @@ export function CompanionView({
     if (speaker && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = "ko-KR";
+      u.lang = locale();
       window.speechSynthesis.speak(u);
     }
     const ms = Math.max(1200, text.length * 120);
@@ -99,60 +96,60 @@ export function CompanionView({
     later(() => {
       const reply = companionLines[idx.current % companionLines.length];
       idx.current += 1;
-      say(reply);
+      say(tx(reply));
     }, 700);
   }
 
   const menu = [
     {
       key: "capture",
-      label: "캡처",
+      label: t("캡처", "Capture"),
       icon: <IconCapture size={18} />,
       run: () => {
         setFlash(true);
         later(() => setFlash(false), 250);
-        setNotice("사진을 저장했어요");
+        setNotice(t("사진을 저장했어요", "Photo saved"));
       },
     },
     {
       key: "outfit",
-      label: "옷 바꾸기",
+      label: t("옷 바꾸기", "Change outfit"),
       icon: <IconHanger size={18} />,
       run: () => setColor((c) => OUTFITS[(OUTFITS.indexOf(c) + 1) % OUTFITS.length]),
     },
     {
       key: "erase",
-      label: "대화 지우기",
+      label: t("대화 지우기", "Clear chat"),
       icon: <IconTrash size={18} />,
       run: () => {
         setLines([]);
         setCaption(null);
-        setNotice("대화를 지웠어요");
+        setNotice(t("대화를 지웠어요", "Chat cleared"));
       },
     },
     {
       key: "speaker",
-      label: speaker ? "스피커 끄기" : "스피커 켜기",
+      label: speaker ? t("스피커 끄기", "Speaker off") : t("스피커 켜기", "Speaker on"),
       icon: <IconSpeaker size={18} />,
       run: () => {
         if (speaker && "speechSynthesis" in window) window.speechSynthesis.cancel();
         setSpeaker((s) => !s);
       },
     },
-    { key: "settings", label: "설정", icon: <IconGear size={18} />, run: onSettings },
+    { key: "settings", label: t("설정", "Settings"), icon: <IconGear size={18} />, run: onSettings },
   ];
 
   return (
     <div className="companion" style={{ background: `linear-gradient(180deg, ${companion.bg[0]} 0%, ${companion.bg[1]} 70%)` }}>
       {flash && <div className="flash" />}
       <div className="comp-top">
-        <button className="glass-btn" aria-label="닫기" onClick={onClose}>
+        <button className="glass-btn" aria-label={t("닫기", "Close")} onClick={onClose}>
           <IconX />
         </button>
         <button className="comp-name" onClick={() => setPicker((p) => !p)} aria-expanded={picker}>
-          {companion.name} <IconChevron size={16} />
+          {tx(companion.name)} <IconChevron size={16} />
         </button>
-        <button className="glass-btn" aria-label="메뉴" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+        <button className="glass-btn" aria-label={t("메뉴", "Menu")} aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
           <IconGrid />
         </button>
       </div>
@@ -168,8 +165,8 @@ export function CompanionView({
                 setPicker(false);
               }}
             >
-              <b>{c.name}</b>
-              <span>{c.role}</span>
+              <b>{tx(c.name)}</b>
+              <span>{tx(c.role)}</span>
             </button>
           ))}
         </div>
@@ -182,28 +179,28 @@ export function CompanionView({
             <span className="glass-btn small">{m.icon}</span>
           </button>
         ))}
-        <button onClick={() => setMenuOpen((o) => !o)} aria-label={menuOpen ? "접기" : "펼치기"}>
-          <span className="comp-menu-label">접기</span>
+        <button onClick={() => setMenuOpen((o) => !o)} aria-label={menuOpen ? t("접기", "Collapse") : t("펼치기", "Expand")}>
+          <span className="comp-menu-label">{t("접기", "Collapse")}</span>
           <span className="glass-btn small">
             <IconChevron size={18} className={menuOpen ? "flip" : ""} />
           </span>
         </button>
       </div>
 
-      <div className="comp-stage-full" onClick={() => setTurned((t) => !t)}>
+      <div className="comp-stage-full" onClick={() => setTurned((x) => !x)}>
         <Character color={color} talking={talking} listening={!talking && !muted} size={300} turned={turned} />
         <div className={`caption${caption ? " is-on" : ""}`}>
           {!caption && !muted && (
             <>
-              <IconWave size={14} /> 말해 보세요
+              <IconWave size={14} /> {t("말해 보세요", "Say something")}
             </>
           )}
           {caption}
         </div>
       </div>
 
-      <aside className="transcript" aria-label="대화 기록">
-        <div className="transcript-head">대화</div>
+      <aside className="transcript" aria-label={t("대화 기록", "Transcript")}>
+        <div className="transcript-head">{t("대화", "Chat")}</div>
         <ul>
           {lines.map((l) => (
             <li key={l.id} className={l.who}>
@@ -225,14 +222,11 @@ export function CompanionView({
               setDraft("");
             }}
           >
-            <button type="button" className="icon-btn" aria-label="파일 첨부">
-              <IconClip size={19} />
-            </button>
-            <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="무엇이든 물어보세요" aria-label="메시지" />
-            <button type="submit" className="send-btn light" aria-label="보내기" disabled={!draft.trim()}>
+                        <input ref={inputRef} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("무엇이든 물어보세요", "Ask anything")} aria-label={t("메시지", "Message")} />
+            <button type="submit" className="send-btn light" aria-label={t("보내기", "Send")} disabled={!draft.trim()}>
               <IconArrowUp size={18} />
             </button>
-            <button type="button" className="icon-btn" aria-label="음성으로" onClick={() => setTextMode(false)}>
+            <button type="button" className="icon-btn" aria-label={t("음성으로", "Use voice")} onClick={() => setTextMode(false)}>
               <IconMic size={19} />
             </button>
           </form>
@@ -240,25 +234,21 @@ export function CompanionView({
           <>
             <button
               className={`glass-btn${muted ? " is-alert" : ""}`}
-              aria-label={muted ? "마이크 켜기" : "마이크 끄기"}
+              aria-label={muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
               onClick={() => setMuted((m) => !m)}
             >
               {muted ? <IconMicOff /> : <IconMic />}
             </button>
-            <button className="glass-btn" aria-label="카메라" onClick={() => setNotice("카메라는 데모에서 꺼져 있어요")}>
-              <IconVideo />
-            </button>
-            <button className="glass-pill" onClick={() => hear("오늘 밤에 뭐 중요한 거 있어?")}>
-              <IconClip size={18} />
-              <span>무엇이든 물어보세요</span>
+            <button className="glass-pill" onClick={() => hear(t("오늘 밤에 뭐 중요한 거 있어?", "Anything important tonight?"))}>
+              <IconWave size={18} />
+              <span>{t("눌러서 말하기", "Tap to talk")}</span>
             </button>
             <button className="text-btn" onClick={() => setTextMode(true)}>
-              <IconText size={17} /> 텍스트
+              <IconText size={17} /> {t("텍스트", "Text")}
             </button>
           </>
         )}
       </div>
-      {settings}
     </div>
   );
 }

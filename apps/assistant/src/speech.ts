@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { locale } from "./i18n";
 
 const RATES = [1, 1.25, 1.5, 2, 0.75];
 const CHARS_PER_SEC = 7; // rough Korean speaking pace at 1x
@@ -47,7 +48,7 @@ export function useSpeech() {
       setPlaying(true);
       if (canSpeak && rest) {
         const u = new SpeechSynthesisUtterance(rest);
-        u.lang = "ko-KR";
+        u.lang = locale();
         u.rate = r;
         window.speechSynthesis.speak(u);
       }
@@ -69,7 +70,7 @@ export function useSpeech() {
 
   const say = useCallback(
     (id: string, t: string) => {
-      text.current = t.replace(/^## /gm, "").replace(/^- /gm, "");
+      text.current = t.replace(/^## /gm, "").replace(/^-> /gm, "").replace(/^- /gm, "").replace(/\*\*/g, "");
       setCurrentId(id);
       setDuration(text.current.length / CHARS_PER_SEC);
       startAt(0, rate);
@@ -114,7 +115,7 @@ export function useSpeech() {
     const R = getRecognition();
     if (!R) return null;
     const r = new R();
-    r.lang = "ko-KR";
+    r.lang = locale();
     r.interimResults = true;
     r.continuous = false;
     r.onresult = (e) => {
