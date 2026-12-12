@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Character } from "./Character";
+import { useBackDepth } from "./back";
 import { IconArrowUp, IconCheck, IconChevronLeft, IconGlobe } from "./icons";
 import { getLang, num, setLang, t, useLang } from "./i18n";
 
@@ -62,6 +63,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
     setStep(prev);
   };
   const skip = () => onDone({ ...p, name: p.name || guest });
+  useBackDepth(step === "done" || step === "creating" ? 0 : history.length, back);
 
   if (step === "splash") {
     return (

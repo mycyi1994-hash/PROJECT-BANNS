@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from "react";
+import { useBack } from "./back";
 import { IconFinger, IconX } from "./icons";
 import { t } from "./i18n";
 import { logos, tokenLogos, type LogoId } from "./logos";
@@ -33,6 +34,34 @@ export function useEscape(onClose: () => void) {
   }, [onClose]);
 }
 
+/** Leaves a copy of the element behind for a moment when it unmounts, so it can animate out
+    (styled by `.is-leaving`). Callers do not have to delay their own state for an exit animation. */
+export function useLeave(ref: RefObject<HTMLElement | null>, ms = 260) {
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    return () => {
+      const parent = node.parentNode;
+      if (!parent || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      const ghost = node.cloneNode(true) as HTMLElement;
+      const tops = [...node.querySelectorAll<HTMLElement>("*")].map((el) => el.scrollTop);
+      const next = node.nextSibling;
+      // Only once the original is really gone (a development double-mount keeps it).
+      queueMicrotask(() => {
+        if (node.isConnected || !parent.isConnected) return;
+        ghost.classList.add("is-leaving");
+        ghost.setAttribute("aria-hidden", "true");
+        ghost.inert = true;
+        parent.insertBefore(ghost, next && next.parentNode === parent ? next : null);
+        ghost.querySelectorAll<HTMLElement>("*").forEach((el, i) => tops[i] && (el.scrollTop = tops[i]));
+        window.setTimeout(() => ghost.remove(), ms);
+      });
+    };
+  }, [ref, ms]);
+}
+
+const FOCUSABLE = 'button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
+
 export function Sheet({
   label,
   onClose,
@@ -44,13 +73,108 @@ export function Sheet({
   children: ReactNode;
   tall?: boolean;
 }) {
+  const scrim = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
   useEscape(onClose);
+  useBack(true, onClose);
+  useLeave(scrim);
+
+  // Keyboard focus moves into the sheet and returns to where it was.
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    const el = sheet.current;
+    if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected) before.focus({ preventScroll: true });
+    };
+  }, []);
+
+  const onKeyDown = (e: RKeyboardEvent) => {
+    if (e.key !== "Tab" || !sheet.current) return;
+    const items = [...sheet.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.offsetParent !== null);
+    if (!items.length) return e.preventDefault();
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === sheet.current)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (at === last || !sheet.current.contains(at))) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  // Drag the handle or the header down to close.
+  const onPointerDown = (e: RPointerEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    if (!target.closest(".sheet-handle, .sheet-head") || target.closest("button, a, input, textarea, select")) return;
+    drag.current = { y: e.clientY, t: performance.now(), dy: 0 };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.currentTarget.style.transition = "none";
+  };
+  const onPointerMove = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    d.dy = Math.max(0, e.clientY - d.y);
+    e.currentTarget.style.transform = `translateY(${d.dy}px)`;
+  };
+  const onPointerEnd = (e: RPointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    const el = e.currentTarget;
+    const speed = d.dy / Math.max(1, performance.now() - d.t);
+    const settle = () => {
+      el.style.transition = "";
+      el.style.transform = "";
+    };
+    if (e.type !== "pointercancel" && (d.dy > 90 || (d.dy > 24 && speed > 0.5))) {
+      onClose();
+      window.setTimeout(() => el.isConnected && settle(), 80);
+    } else settle();
+  };
+
   return (
-    <div className="sheet-scrim" onClick={onClose}>
-      <div className={`sheet${tall ? " is-tall" : ""}`} role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-grip" aria-hidden="true" />
+    <div className="sheet-scrim" ref={scrim} onClick={onClose}>
+      <div
+        className={`sheet${tall ? " is-tall" : ""}`}
+        ref={sheet}
+        role="dialog"
+        aria-modal="true"
+        aria-label={label}
+        tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+      >
+        <div className="sheet-handle" aria-hidden="true">
+          <i className="sheet-grip" />
+        </div>
         {children}
       </div>
+    </div>
+  );
+}
+
+/** The dim layer behind the side menu. Fades out when it goes. */
+export function Scrim({ onClick }: { onClick: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLeave(ref, 220);
+  return <div className="scrim" ref={ref} onClick={onClick} />;
+}
+
+/** A short message at the bottom. Fades out when it goes. */
+export function Toast({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLeave(ref, 220);
+  return (
+    <div className="toast" role="status" ref={ref}>
+      {children}
     </div>
   );
 }
@@ -210,11 +334,16 @@ export function HoldButton({
   icon?: boolean;
 }) {
   const [holding, setHolding] = useState(false);
+  const [nudge, setNudge] = useState(false);
   const timer = useRef<number | null>(null);
+  const since = useRef(0);
   const start = () => {
     if (disabled) return;
     setHolding(true);
+    setNudge(false);
+    since.current = performance.now();
     timer.current = window.setTimeout(() => {
+      timer.current = null;
       setHolding(false);
       navigator.vibrate?.(18);
       onDone();
@@ -222,17 +351,30 @@ export function HoldButton({
   };
   const cancel = () => {
     setHolding(false);
-    if (timer.current) window.clearTimeout(timer.current);
+    if (!timer.current) return;
+    window.clearTimeout(timer.current);
+    timer.current = null;
+    // Let go too early: show that it wants a longer press.
+    if (performance.now() - since.current < ms) {
+      setNudge(true);
+      navigator.vibrate?.([8, 40, 8]);
+    }
   };
-  useEffect(() => cancel, []);
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    },
+    [],
+  );
   return (
     <button
-      className={`btn hold is-${tone}${holding ? " is-holding" : ""}`}
+      className={`btn hold is-${tone}${holding ? " is-holding" : ""}${nudge ? " is-nudge" : ""}`}
       disabled={disabled}
       onPointerDown={start}
       onPointerUp={cancel}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
+      onAnimationEnd={(e) => e.animationName === "nudge" && setNudge(false)}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={(e) => {
         if ((e.key === "Enter" || e.key === " ") && !e.repeat) {
@@ -241,7 +383,7 @@ export function HoldButton({
         }
       }}
     >
-      <span className="hold-fill" style={{ transitionDuration: holding ? `${ms}ms` : "0.2s" }} />
+      <span className="hold-fill" style={{ transitionDuration: holding ? `${ms}ms` : undefined }} />
       {icon && <IconFinger size={18} />}
       <span>{label}</span>
     </button>

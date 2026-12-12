@@ -49,6 +49,15 @@
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --side: min(304px, 84%);
   --frame: #f4f3ef;
+
+  /* Motion: three speeds and three curves. Anything that reacts to a finger uses --ui. */
+  --t-1: 120ms;
+  --t-2: 200ms;
+  --t-3: 280ms;
+  --out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --in: cubic-bezier(0.4, 0, 1, 1);
+  --spring: cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  --ui: background-color var(--t-1) var(--out), color var(--t-1) var(--out), border-color var(--t-1) var(--out), box-shadow var(--t-1) var(--out), opacity var(--t-1) var(--out), transform var(--t-1) var(--out);
   color-scheme: light;
 }
 
@@ -128,6 +137,14 @@ code { font-family: var(--mono); }
 .wide { width: 100%; }
 
 @keyframes fade { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes scrim-out { to { background-color: transparent; } }
+@keyframes sheet-out { to { transform: translateY(100%); } }
+@keyframes toast-out { to { opacity: 0; transform: translateY(8px); } }
+@keyframes nudge { 20% { transform: translateX(-6px); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+@keyframes nudge-fill { 35% { transform: scaleX(0.3); } }
+@keyframes page-in { from { opacity: 0; transform: translateX(var(--from, 28px)); } }
+@keyframes page-out { to { opacity: 0; transform: translateX(var(--to, -16px)); } }
 @keyframes rise { from { opacity: 0; transform: translateY(10.4px); } }
 @keyframes up { from { transform: translateY(52px); opacity: 0; } }
 @keyframes pop { from { transform: scale(0.48); opacity: 0; } }
@@ -168,8 +185,9 @@ code { font-family: var(--mono); }
 .toast {
   position: fixed; left: 16px; right: 16px; bottom: 124px; margin: 0 auto; width: fit-content; z-index: 70;
   background: var(--night); color: var(--on-night); padding: 10px 18px; border-radius: 999px; font-size: 14px; font-weight: 500;
-  box-shadow: var(--shadow-lg); animation: rise 0.2s ease; text-align: center;
+  box-shadow: var(--shadow-lg); animation: rise var(--t-2) var(--out); text-align: center;
 }
+.toast.is-leaving { animation: toast-out var(--t-2) var(--in) forwards; }
 
 /* ---------- Buttons ---------- */
 .btn, .btn-dark, .btn-ghost, .btn-outline {
@@ -200,6 +218,8 @@ code { font-family: var(--mono); }
 .hold.is-danger .hold-fill { background: #b92d32; }
 .hold.is-dark .hold-fill { background: #000; }
 .hold.is-holding .hold-fill { transform: scaleX(1); transition-timing-function: linear; }
+.hold.is-nudge { animation: nudge 0.42s var(--out); }
+.hold.is-nudge .hold-fill { animation: nudge-fill 0.42s var(--out); }
 
 .icon-btn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 999px; color: var(--ink-2); transition: background 0.15s; flex: none; }
 .icon-btn:hover { background: var(--soft); }
@@ -285,7 +305,8 @@ code { font-family: var(--mono); }
   display: flex; flex-direction: column; transform: translateX(-100%); transition: transform 0.25s ease;
 }
 .sidebar.is-open { transform: none; box-shadow: var(--shadow-lg); }
-.scrim { position: fixed; inset: 0; z-index: 15; background: var(--scrim); animation: fade 0.2s; }
+.scrim { position: fixed; inset: 0; z-index: 15; background: var(--scrim); animation: fade var(--t-2) var(--out); }
+.scrim.is-leaving { pointer-events: none; animation: fade-out var(--t-2) var(--in) forwards; }
 .side-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 14px 10px 14px; }
 .profile { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px 8px 4px 4px; border-radius: 999px; }
 .profile:hover { background: var(--soft); }
@@ -518,7 +539,19 @@ button.card:active { transform: scale(0.987); }
 .composer-voice input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
 
 /* ---------- Pages ---------- */
-.page { padding: 6px 16px 56px; display: flex; flex-direction: column; animation: rise 0.22s ease; }
+.page { padding: 6px 16px 56px; display: flex; flex-direction: column; animation: rise var(--t-3) var(--out); }
+/* Changing screens: the old one slips away toward where it came from, the new one comes in from the other side. */
+:root[data-nav] .main > .scroll { view-transition-name: screen; }
+:root[data-nav] .main > .dock { view-transition-name: dock; }
+:root[data-nav] .page, :root[data-nav] .home, :root[data-nav] .thread { animation: none; }
+::view-transition-old(root) { display: none; }
+::view-transition-new(root) { animation: none; }
+::view-transition-group(screen), ::view-transition-group(dock) { animation: none; }
+::view-transition-old(screen) { animation: page-out var(--t-1) var(--in) both; }
+::view-transition-new(screen) { animation: page-in var(--t-3) var(--out) both; }
+::view-transition-old(dock) { animation: fade-out var(--t-1) var(--in) both; }
+::view-transition-new(dock) { animation: fade var(--t-2) var(--out) both; }
+:root[data-nav="back"] { --from: -28px; --to: 16px; }
 .page-head { margin: 6px 4px 16px; }
 .page-head h1, .connect-head h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.03em; line-height: 1.28; }
 .page-head p { margin-top: 6px; font-size: 14px; line-height: 1.5; }
@@ -754,11 +787,16 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .access-trade { background: var(--up-soft); color: var(--up); }
 
 /* ---------- Sheets ---------- */
-.sheet-scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; align-items: flex-end; animation: fade 0.15s; }
-.sheet { width: 100%; max-height: 88%; overflow-y: auto; background: var(--bg); border-radius: 20px 20px 0 0; padding: 8px 18px 26px; display: flex; flex-direction: column; gap: 14px; animation: up 0.24s cubic-bezier(0.2, 0.9, 0.3, 1); scrollbar-width: none; }
+.sheet-scrim { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; align-items: flex-end; animation: fade var(--t-2) var(--out); }
+.sheet { width: 100%; max-height: 88%; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-radius: 20px 20px 0 0; padding: 0 18px 26px; display: flex; flex-direction: column; gap: 14px; animation: up var(--t-3) var(--out); transition: transform var(--t-2) var(--out); scrollbar-width: none; outline: none; }
+.sheet::-webkit-scrollbar { display: none; }
 .sheet.is-tall { max-height: 94%; }
-.sheet-grip { width: 40px; height: 5px; border-radius: 12px; background: var(--soft-2); align-self: center; flex: none; }
-.sheet-head { display: flex; align-items: center; gap: 10px; }
+.sheet-handle { flex: none; height: 24px; margin: 0 -18px -10px; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.sheet-grip { width: 40px; height: 5px; border-radius: 12px; background: var(--soft-2); }
+.sheet-head { display: flex; align-items: center; gap: 10px; touch-action: none; }
+.sheet-scrim.is-leaving { pointer-events: none; animation: scrim-out var(--t-2) var(--in) forwards; }
+.sheet-scrim.is-leaving * { animation: none !important; }
+.sheet-scrim.is-leaving .sheet { animation: sheet-out var(--t-2) var(--in) forwards !important; }
 .sheet-head > b { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; }
 .sheet-actions { display: flex; gap: 8px; }
 .sheet-actions > button { flex: 1; height: 50px; }

@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { ask, describeEffect } from "./api";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
+import { useBack, useBackDepth } from "./back";
 import { Activity } from "./Activity";
 import { CompanionView } from "./CompanionView";
 import { CompanionsPage } from "./Companions";
@@ -29,6 +31,7 @@ import { StoreProvider, useStore } from "./store";
 import { TasksPage } from "./Tasks";
 import { Thread } from "./Thread";
 import { Today } from "./Today";
+import { Scrim, Toast } from "./ui";
 
 const PROFILE_KEY = "banns.profile.v2";
 const CHATS_KEY = "banns.chats.v3";
@@ -85,6 +88,23 @@ const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
 const VIEWS: View[] = ["overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
+type Nav = "fwd" | "back";
+type Transition = { finished: Promise<unknown> };
+/** Changes the screen with the old one fading out toward where it came from. Falls back to a plain change. */
+function withTransition(dir: Nav, change: () => void) {
+  const doc = document as Document & { startViewTransition?: (cb: () => void) => Transition };
+  const root = document.documentElement;
+  if (!doc.startViewTransition || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || root.dataset.nav) return change();
+  root.dataset.nav = dir;
+  const done = () => delete root.dataset.nav;
+  try {
+    doc.startViewTransition(() => flushSync(change)).finished.then(done, done);
+  } catch {
+    done();
+    change();
+  }
+}
+
 function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
   const store = useStore();
   const storeRef = useRef(store);
@@ -121,11 +141,33 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     return () => window.clearTimeout(id);
   }, [toast]);
 
+  // Where each screen was scrolled to, so a tab or the page behind comes back where it was left.
+  const scrollAt = useRef<Partial<Record<View, number>>>({});
+  const scroller = useRef<HTMLDivElement>(null);
+
   const go = (v: View) => {
-    setSidebarOpen(false);
-    setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
+    if (v === view) return setSidebarOpen(false);
+    if (!isTab(v)) delete scrollAt.current[v];
+    const dir: Nav = isTab(v) && isTab(view) && TABS.indexOf(v) < TABS.indexOf(view) ? "back" : "fwd";
+    withTransition(dir, () => {
+      setSidebarOpen(false);
+      setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
+    });
   };
-  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["overview"]));
+  const back = () => withTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["overview"])));
+
+  // The phone's back button: pages first, then a tab returns to the first one, then it leaves the app.
+  useBackDepth(stack.length - 1 + (stack[0] === "overview" ? 0 : 1), back);
+  useBack(sidebarOpen, () => setSidebarOpen(false));
+  useBack(voice, () => {
+    setVoice(false);
+    speech.stop();
+    stop();
+  });
+
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = scrollAt.current[view] ?? 0;
+  }, [view]);
 
   function writeMessages(fn: (m: Msg[]) => Msg[], convId: string | null, priv: boolean) {
     if (priv) {
@@ -304,7 +346,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           }}
           onPin={(id) => setConversations((list) => list.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)))}
         />
-        {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
+        {sidebarOpen && <Scrim onClick={() => setSidebarOpen(false)} />}
 
         <main className="main">
           <header className="topbar">
@@ -424,7 +466,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           )}
 
           {view !== "chat" && (
-            <div className="scroll" key={view}>
+            <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view === "overview" && <Overview />}
               {view === "today" && <Today />}
               {view === "connect" && <ConnectPage />}
@@ -467,11 +509,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           )}
         </main>
 
-        {toast && (
-          <div className="toast" role="status">
-            {toast}
-          </div>
-        )}
+        {toast && <Toast key={toast}>{toast}</Toast>}
       </div>
     </AppCtx.Provider>
   );
