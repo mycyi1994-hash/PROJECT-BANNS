@@ -10,7 +10,9 @@ import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol
 /// @notice What the vault needs from a trading venue (or an adapter in front of one).
 interface IBannsVenue {
     /// @dev Pull up to `margin` of the vault's token, which the vault has approved, and open the position.
-    function open(bytes32 id, uint256 margin, uint16 leverage, bytes calldata data) external;
+    ///      Every argument is typed and comes from the vault: there is no free-form calldata, and no
+    ///      recipient to name. `limit` is the worst price the agent accepts, in the venue's own units.
+    function open(bytes32 id, bytes32 market, bool long, uint256 margin, uint16 leverage, uint256 limit) external;
 
     /// @dev Close the position and send whatever is left of it back to the vault.
     function close(bytes32 id) external;
@@ -37,6 +39,13 @@ interface IBannsVenue {
 ///            measures each loss itself, from what the venue sends back. Tightening a rule
 ///            is instant; loosening one waits `RULE_DELAY`, so a rule set with a clear head
 ///            still holds two minutes after a loss.
+///
+///         The same holds for money leaving. Raising a spending limit waits; lowering one is
+///         instant. The owner can set a withdrawal delay, and while it is set the owner key
+///         alone cannot move more than the daily pocket money out in less than that delay.
+///
+///         The agent can send any of its calls through `attempt`, which records a refusal as
+///         an event instead of reverting, so what the vault stopped can be counted on-chain.
 /// @dev    packages/core/src/vault.ts mirrors this contract; the differential test vectors
 ///         in packages/core/test/vectors keep the two in lock-step.
 contract BannsVault is EIP712, ReentrancyGuard {
@@ -67,8 +76,26 @@ contract BannsVault is EIP712, ReentrancyGuard {
         bool open;
     }
 
+    /// @notice What the agent asks for when it opens a position. Nothing here is free-form.
+    struct OrderRequest {
+        bytes32 id;
+        address venue;
+        bytes32 market; // must be allowlisted for this venue
+        bool long;
+        uint256 margin;
+        uint16 leverage;
+        uint256 limit; // worst acceptable price, passed to the venue unchanged
+    }
+
+    struct Withdrawal {
+        address to;
+        uint256 amount;
+        uint64 readyAt;
+    }
+
     /// @notice How long a looser set of rules waits before it can take effect.
     uint64 public constant RULE_DELAY = 1 days;
+    uint64 public constant MAX_WITHDRAW_DELAY = 30 days;
 
     bytes32 public constant BANN_TYPEHASH =
         keccak256("Bann(bytes32 id,address payee,uint256 maxAmount,uint64 validAfter,uint64 validUntil,bytes32 intentHash)");
@@ -91,8 +118,29 @@ contract BannsVault is EIP712, ReentrancyGuard {
     uint64 public pendingRulesAt;
     uint64 public cooldownUntil;
     uint256 public lossToday;
-    mapping(address => bool) public isVenue;
+    /// @notice When a venue becomes usable; zero if it is not allowlisted.
+    mapping(address => uint64) public venueSince;
+    mapping(address => mapping(bytes32 => bool)) public isMarket;
     mapping(bytes32 => Order) public orders;
+
+    uint256 public pendingPerTxLimit;
+    uint256 public pendingDailyLimit;
+    uint64 public pendingPolicyAt;
+
+    /// @notice How long money leaving on the owner's word has to wait. Zero means no wait.
+    uint64 public withdrawDelay;
+    uint64 public pendingWithdrawDelay;
+    uint64 public pendingWithdrawDelayAt;
+    /// @notice When the delay was last switched on or lengthened. Nothing lined up before then counts.
+    uint64 public lockedSince;
+    Withdrawal public pendingWithdrawal;
+    /// @notice When a signed bann was first shown to the vault, by its digest.
+    mapping(bytes32 => uint64) public announcedAt;
+
+    /// @notice How many of the agent's calls through `attempt` the vault refused.
+    uint64 public refusals;
+    /// @dev The caller on whose behalf `attempt` is running a call; zero otherwise.
+    address private _acting;
 
     event AutonomousSpend(address indexed payee, uint256 amount, bytes32 intentHash);
     event BannExecuted(bytes32 indexed id, address indexed payee, uint256 amount, bytes32 intentHash);
@@ -104,11 +152,22 @@ contract BannsVault is EIP712, ReentrancyGuard {
     event OwnerSet(address indexed owner);
     event AuditAnchored(bytes32 indexed root, uint64 seq);
     event Withdrawn(address indexed to, uint256 amount);
-    event VenueSet(address indexed venue, bool allowed);
+    event VenueSet(address indexed venue, bool allowed, uint64 usableFrom);
+    event MarketSet(address indexed venue, bytes32 indexed market, bool allowed);
+    event PolicyQueued(uint256 perTxLimit, uint256 dailyLimit, uint64 effectiveAt);
+    event PolicyCancelled();
+    event WithdrawDelaySet(uint64 delay);
+    event WithdrawDelayQueued(uint64 delay, uint64 effectiveAt);
+    event WithdrawRequested(address indexed to, uint256 amount, uint64 readyAt);
+    event WithdrawCancelled();
+    event BannAnnounced(bytes32 indexed id, bytes32 digest, uint64 usableFrom);
+    /// @notice A call the agent sent through `attempt` that the vault refused. `reason` is the
+    ///         selector of the custom error; `callHash` is the hash of the refused calldata.
+    event Refused(address indexed caller, bytes4 indexed selector, bytes4 indexed reason, bytes32 callHash);
     event RulesSet(Rules rules);
     event RulesQueued(Rules rules, uint64 effectiveAt);
     event RulesCancelled();
-    event OrderOpened(bytes32 indexed id, address indexed venue, uint256 margin, uint16 leverage);
+    event OrderOpened(bytes32 indexed id, address indexed venue, bytes32 indexed market, bool long, uint256 margin, uint16 leverage);
     event OrderClosed(bytes32 indexed id, uint256 returned, uint256 loss);
 
     error NotOwner();
@@ -136,14 +195,22 @@ contract BannsVault is EIP712, ReentrancyGuard {
     error BadRules();
     error NoPendingRules();
     error RulesLocked();
+    error MarketNotAllowed();
+    error NoPendingPolicy();
+    error PolicyLocked();
+    error BadDelay();
+    error NoPendingDelay();
+    error DelayLocked();
+    error WithdrawNotRequested();
+    error WithdrawLocked();
 
     modifier onlyOwner() {
-        if (msg.sender != owner) revert NotOwner();
+        if (_sender() != owner) revert NotOwner();
         _;
     }
 
     modifier onlyAgent() {
-        if (msg.sender != agent) revert NotAgent();
+        if (_sender() != agent) revert NotAgent();
         _;
     }
 
@@ -181,7 +248,13 @@ contract BannsVault is EIP712, ReentrancyGuard {
         if (block.timestamp > b.validUntil) revert BannExpired();
         if (revoked[b.id]) revert BannIsRevoked();
         if (used[b.id]) revert BannUsed();
-        if (!SignatureChecker.isValidSignatureNow(owner, bannDigest(b), ownerSig)) revert BadSignature();
+        bytes32 digest = bannDigest(b);
+        if (!SignatureChecker.isValidSignatureNow(owner, digest, ownerSig)) revert BadSignature();
+        if (withdrawDelay != 0) {
+            // A signed payment is money leaving on the owner's word, so it waits like a withdrawal.
+            uint64 seen = announcedAt[digest];
+            if (seen <= lockedSince || block.timestamp < seen + withdrawDelay) revert WithdrawLocked();
+        }
         if (amount > b.maxAmount) revert OverBannLimit();
         if (amount > token.balanceOf(address(this))) revert InsufficientBalance();
         used[b.id] = true;
@@ -189,32 +262,42 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit BannExecuted(b.id, b.payee, amount, b.intentHash);
     }
 
-    /// @notice Open a position at an allowlisted venue, inside the owner's trading rules.
-    function openOrder(bytes32 id, address venue, uint256 margin, uint16 leverage, bytes calldata data)
-        external
-        onlyAgent
-        nonReentrant
-    {
+    /// @notice Show the vault a signed bann, which starts its wait under a withdrawal delay.
+    ///         Anyone may call it; only a bann the owner signed is recorded.
+    function announceBann(Bann calldata b, bytes calldata ownerSig) external {
+        bytes32 digest = bannDigest(b);
+        if (!SignatureChecker.isValidSignatureNow(owner, digest, ownerSig)) revert BadSignature();
+        if (announcedAt[digest] <= lockedSince) {
+            announcedAt[digest] = uint64(block.timestamp);
+            emit BannAnnounced(b.id, digest, uint64(block.timestamp) + withdrawDelay);
+        }
+    }
+
+    /// @notice Open a position at an allowlisted venue and market, inside the owner's trading rules.
+    /// @dev    The venue receives only the typed fields of the request. It can pull at most
+    ///         `margin`, and whatever it sends back later comes to the vault and nowhere else.
+    function openOrder(OrderRequest calldata o) external onlyAgent nonReentrant {
         if (paused) revert Paused();
-        if (!isVenue[venue]) revert VenueNotAllowed();
-        if (orders[id].venue != address(0)) revert OrderExists();
+        if (!isVenue(o.venue)) revert VenueNotAllowed();
+        if (!isMarket[o.venue][o.market]) revert MarketNotAllowed();
+        if (orders[o.id].venue != address(0)) revert OrderExists();
         _rollDay();
         Rules memory r = rules;
         if (block.timestamp < cooldownUntil) revert CooldownActive();
         if (_quiet(r)) revert QuietHours();
-        if (leverage == 0 || (r.maxLeverage != 0 && leverage > r.maxLeverage)) revert OverLeverage();
-        if (r.maxMargin != 0 && margin > r.maxMargin) revert OverMargin();
+        if (o.leverage == 0 || (r.maxLeverage != 0 && o.leverage > r.maxLeverage)) revert OverLeverage();
+        if (r.maxMargin != 0 && o.margin > r.maxMargin) revert OverMargin();
         if (r.dailyLoss != 0 && lossToday >= r.dailyLoss) revert OverDailyLoss();
         uint256 before = token.balanceOf(address(this));
-        if (margin > before) revert InsufficientBalance();
+        if (o.margin > before) revert InsufficientBalance();
 
-        orders[id] = Order(venue, margin, true);
-        token.forceApprove(venue, margin);
-        IBannsVenue(venue).open(id, margin, leverage, data);
-        token.forceApprove(venue, 0);
+        orders[o.id] = Order(o.venue, o.margin, true);
+        token.forceApprove(o.venue, o.margin);
+        IBannsVenue(o.venue).open(o.id, o.market, o.long, o.margin, o.leverage, o.limit);
+        token.forceApprove(o.venue, 0);
         uint256 pulled = before - token.balanceOf(address(this));
-        orders[id].margin = pulled;
-        emit OrderOpened(id, venue, pulled, leverage);
+        orders[o.id].margin = pulled;
+        emit OrderOpened(o.id, o.venue, o.market, o.long, pulled, o.leverage);
     }
 
     /// @notice Close a position. The vault works out the loss from what the venue sends back,
@@ -224,7 +307,8 @@ contract BannsVault is EIP712, ReentrancyGuard {
     function closeOrder(bytes32 id) external nonReentrant {
         Order memory o = orders[id];
         if (!o.open) revert OrderNotOpen();
-        if (msg.sender != agent && msg.sender != owner && msg.sender != o.venue) revert NotAgent();
+        address caller = _sender();
+        if (caller != agent && caller != owner && caller != o.venue) revert NotAgent();
         orders[id].open = false;
 
         uint256 before = token.balanceOf(address(this));
@@ -241,8 +325,28 @@ contract BannsVault is EIP712, ReentrancyGuard {
 
     /// @notice Commit the Merkle root of the agent's tamper-evident activity log.
     function anchorAudit(bytes32 root, uint64 seq) external {
-        if (msg.sender != agent && msg.sender != owner) revert NotAgent();
+        address caller = _sender();
+        if (caller != agent && caller != owner) revert NotAgent();
         emit AuditAnchored(root, seq);
+    }
+
+    /// @notice Run one of the agent's calls and, if the vault refuses it, record the refusal as an
+    ///         event instead of reverting. The call is checked exactly as if the agent had sent it
+    ///         directly, and a refused call changes nothing.
+    /// @dev    A reverted transaction leaves no log. Routing the agent's calls through here makes
+    ///         every refusal countable on-chain. A thief with the key can still call directly and
+    ///         simply revert; that changes what is logged, never what is allowed.
+    function attempt(bytes calldata call) external returns (bool ok) {
+        // Only the agent, so a nested `attempt` (which the vault itself would be calling) is refused too.
+        if (msg.sender != agent) revert NotAgent();
+        _acting = msg.sender;
+        bytes memory answer;
+        (ok, answer) = address(this).call(call);
+        _acting = address(0);
+        if (!ok) {
+            refusals += 1;
+            emit Refused(msg.sender, bytes4(call), bytes4(answer), keccak256(call));
+        }
     }
 
     // ---------------------------------------------------------------- owner
@@ -252,10 +356,36 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit BannRevoked(id);
     }
 
+    /// @notice Change the pocket-money limits. Lowering them applies at once. Raising either one
+    ///         is queued, like loosening a trading rule.
     function setPolicy(uint256 perTxLimit_, uint256 dailyLimit_) external onlyOwner {
-        perTxLimit = perTxLimit_;
-        dailyLimit = dailyLimit_;
-        emit PolicyUpdated(perTxLimit_, dailyLimit_);
+        if (perTxLimit_ <= perTxLimit && dailyLimit_ <= dailyLimit) {
+            perTxLimit = perTxLimit_;
+            dailyLimit = dailyLimit_;
+            pendingPolicyAt = 0;
+            emit PolicyUpdated(perTxLimit_, dailyLimit_);
+        } else {
+            pendingPerTxLimit = perTxLimit_;
+            pendingDailyLimit = dailyLimit_;
+            pendingPolicyAt = uint64(block.timestamp) + _loosenDelay();
+            emit PolicyQueued(perTxLimit_, dailyLimit_, pendingPolicyAt);
+        }
+    }
+
+    /// @notice Put queued limits into force once their delay has passed. Anyone may call it.
+    function applyPolicy() external {
+        if (pendingPolicyAt == 0) revert NoPendingPolicy();
+        if (block.timestamp < pendingPolicyAt) revert PolicyLocked();
+        perTxLimit = pendingPerTxLimit;
+        dailyLimit = pendingDailyLimit;
+        pendingPolicyAt = 0;
+        emit PolicyUpdated(perTxLimit, dailyLimit);
+    }
+
+    function cancelPolicy() external onlyOwner {
+        if (pendingPolicyAt == 0) revert NoPendingPolicy();
+        pendingPolicyAt = 0;
+        emit PolicyCancelled();
     }
 
     function setMerchant(address merchant, bool allowed) external onlyOwner {
@@ -263,9 +393,18 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit MerchantSet(merchant, allowed);
     }
 
+    /// @notice Allowlist or remove a venue. Under a withdrawal delay a new venue becomes usable
+    ///         only after that delay, since a venue is somewhere money can go.
     function setVenue(address venue, bool allowed) external onlyOwner {
-        isVenue[venue] = allowed;
-        emit VenueSet(venue, allowed);
+        if (!allowed) venueSince[venue] = 0;
+        else if (venueSince[venue] == 0) venueSince[venue] = uint64(block.timestamp) + withdrawDelay;
+        emit VenueSet(venue, allowed, venueSince[venue]);
+    }
+
+    /// @notice Allowlist or remove one market at a venue. Orders in any other market are refused.
+    function setMarket(address venue, bytes32 market, bool allowed) external onlyOwner {
+        isMarket[venue][market] = allowed;
+        emit MarketSet(venue, market, allowed);
     }
 
     /// @notice Change the trading rules. Rules that are at least as strict as the current ones
@@ -317,7 +456,55 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit OwnerSet(owner_);
     }
 
+    /// @notice Set how long withdrawals wait. Lengthening applies at once and drops anything
+    ///         lined up beforehand. Shortening waits for the current delay, and a day at least.
+    function setWithdrawDelay(uint64 delay) external onlyOwner {
+        if (delay > MAX_WITHDRAW_DELAY) revert BadDelay();
+        if (delay >= withdrawDelay) {
+            if (delay > withdrawDelay) {
+                lockedSince = uint64(block.timestamp);
+                delete pendingWithdrawal;
+            }
+            withdrawDelay = delay;
+            pendingWithdrawDelayAt = 0;
+            emit WithdrawDelaySet(delay);
+        } else {
+            pendingWithdrawDelay = delay;
+            pendingWithdrawDelayAt = uint64(block.timestamp) + _loosenDelay();
+            emit WithdrawDelayQueued(delay, pendingWithdrawDelayAt);
+        }
+    }
+
+    /// @notice Put a queued, shorter delay into force once its wait has passed. Anyone may call it.
+    function applyWithdrawDelay() external {
+        if (pendingWithdrawDelayAt == 0) revert NoPendingDelay();
+        if (block.timestamp < pendingWithdrawDelayAt) revert DelayLocked();
+        withdrawDelay = pendingWithdrawDelay;
+        pendingWithdrawDelayAt = 0;
+        emit WithdrawDelaySet(withdrawDelay);
+    }
+
+    /// @notice Line up a withdrawal. It can be carried out once the withdrawal delay has passed.
+    function requestWithdraw(address to, uint256 amount) external onlyOwner {
+        pendingWithdrawal = Withdrawal(to, amount, uint64(block.timestamp) + withdrawDelay);
+        emit WithdrawRequested(to, amount, pendingWithdrawal.readyAt);
+    }
+
+    function cancelWithdraw() external onlyOwner {
+        if (pendingWithdrawal.readyAt == 0) revert WithdrawNotRequested();
+        delete pendingWithdrawal;
+        emit WithdrawCancelled();
+    }
+
+    /// @notice Take money out. With no withdrawal delay it leaves at once. With one, it must be
+    ///         the withdrawal that was requested, and its wait must be over.
     function withdraw(address to, uint256 amount) external onlyOwner {
+        if (withdrawDelay != 0) {
+            Withdrawal memory w = pendingWithdrawal;
+            if (w.readyAt == 0 || w.to != to || w.amount != amount) revert WithdrawNotRequested();
+            if (block.timestamp < w.readyAt) revert WithdrawLocked();
+            delete pendingWithdrawal;
+        }
         token.safeTransfer(to, amount);
         emit Withdrawn(to, amount);
     }
@@ -337,6 +524,21 @@ contract BannsVault is EIP712, ReentrancyGuard {
 
     function domainSeparator() external view returns (bytes32) {
         return _domainSeparatorV4();
+    }
+
+    function isVenue(address venue) public view returns (bool) {
+        uint64 from = venueSince[venue];
+        return from != 0 && block.timestamp >= from;
+    }
+
+    /// @dev Who is really calling: the agent when `attempt` is running a call for it.
+    function _sender() private view returns (address) {
+        return msg.sender == address(this) ? _acting : msg.sender;
+    }
+
+    /// @dev How long anything that lets more money out has to wait.
+    function _loosenDelay() private view returns (uint64) {
+        return withdrawDelay > RULE_DELAY ? withdrawDelay : RULE_DELAY;
     }
 
     function _rollDay() private {

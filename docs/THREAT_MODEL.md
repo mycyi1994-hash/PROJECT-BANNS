@@ -40,13 +40,20 @@
 | 15 | The owner re-enters right after a loss | Vault `CooldownActive`; the loss is measured from what the venue returned, not reported by anyone | Hardhat order gate |
 | 16 | The owner (or a thief with the agent key) switches a trading rule off to get an order through | Agent: `NotOwner`. Owner: a looser rule is queued for 24 hours, `RulesLocked` until then | Hardhat order gate |
 | 17 | Hijacked agent opens an oversized or over-leveraged position, or trades at an unknown venue | Vault `OverMargin`, `OverLeverage`, `VenueNotAllowed`; `OverDailyLoss` stops new orders after the day's limit | Hardhat order gate |
+| 18 | Hijacked agent trades a market the owner never chose, or passes a venue crafted calldata or a recipient | Vault `MarketNotAllowed`; an order is typed fields only, and proceeds can only return to the vault | Hardhat order gate |
+| 19 | The owner raises a spending limit in the heat of the moment | Raising waits 24 hours (`PolicyLocked`); lowering is instant | Hardhat limits, differential vectors |
+| 20 | A stolen or phished owner key empties the vault at once (with a withdrawal delay set) | `withdraw` needs a request that has waited; a signed approval, a new venue and a higher limit wait as well; making itself the agent does not help | Hardhat limits |
+| 21 | Refusals disappear because reverted calls leave no log | The agent routes calls through `attempt`; each refusal is a `Refused` event and a count | Hardhat attempt |
 
 ## Known limits
 
 - **Prototype.** The vault has not been audited and is deployed on testnet only. Do not use with real funds.
 - **A venue is trusted once allowlisted.** The order gate limits what the agent can ask a venue to do; it cannot limit what the venue does with the margin. Only a mock venue exists so far.
 - **Centralized exchanges are outside the vault.** An order placed with an exchange API key never reaches the contract. The mitigation there is trade-only keys with withdrawals off.
-- **The owner can always withdraw.** Trading rules guard orders through the vault. They are a commitment device, not a lock on the owner's money.
+- **Without a withdrawal delay the owner can always withdraw.** Trading rules guard orders through the vault. They are a commitment device, not a lock on the owner's money.
+- **The withdrawal delay holds against the owner key alone.** It gives time to notice and cancel, not a second key: whoever holds the owner key can still wait the delay out. Venues, markets, payees and limits set before the delay was switched on stay as they were.
+- **The price limit of an order is not checked.** The vault passes it to the venue. A slippage rule against an oracle price is not built.
+- **`attempt` records only what is sent through it.** A thief with the agent key can call the vault directly and revert without an event. That changes what is logged, never what is allowed.
 - **On-chain signature is ECDSA.** The vault checks EIP-712 with ECDSA or ERC-1271. The post-quantum signature protects the kernel's approval path; on-chain post-quantum verification depends on a PQ-capable ERC-1271 account, which is on the roadmap.
 - **The scanner is a heuristic.** The injection scanner only labels and quarantines. The guarantee comes from the data-flow check and the bann, not from the scanner catching everything.
 - **Taint matching is literal.** A value the model transforms (for example, re-encodes an address) may not match its source. Identity arguments must also match a trusted source (contacts, verified merchants, the user's own words) to avoid a bann; unknown payees always need a bann.

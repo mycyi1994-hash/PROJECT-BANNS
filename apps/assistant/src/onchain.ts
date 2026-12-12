@@ -42,7 +42,8 @@ const VAULT = parseAbi([
   "function setRules(Rules r)",
   "function rules() view returns (uint32 cooldown, uint16 maxLeverage, uint16 quietStart, uint16 quietEnd, uint256 maxMargin, uint256 dailyLoss)",
   "function cooldownUntil() view returns (uint64)",
-  "function openOrder(bytes32 id, address venue, uint256 margin, uint16 leverage, bytes data)",
+  "struct OrderRequest { bytes32 id; address venue; bytes32 market; bool long; uint256 margin; uint16 leverage; uint256 limit; }",
+  "function openOrder(OrderRequest o)",
   "function closeOrder(bytes32 id)",
   "error NotOwner()",
   "error NotAgent()",
@@ -66,6 +67,10 @@ const VAULT = parseAbi([
   "error OverMargin()",
   "error OverDailyLoss()",
   "error BadRules()",
+  "error MarketNotAllowed()",
+  "error PolicyLocked()",
+  "error WithdrawNotRequested()",
+  "error WithdrawLocked()",
 ]);
 const VENUE = parseAbi(["function settle(bytes32 id, uint256 worth)"]);
 const BANN_TYPES = {
@@ -82,7 +87,11 @@ const BANN_TYPES = {
 const U = (n: number) => parseUnits(String(n), 18);
 /** What the visitor sends along so the agent key can pay for its own transactions. */
 const AGENT_GAS = parseEther("0.002");
+/** Fixed, so a refused call is still mined. Orders touch the venue as well and need more room. */
 const GAS_LIMIT = 300_000n;
+const ORDER_GAS_LIMIT = 600_000n;
+/** The one market the factory allowlists at the mock venue. */
+const MARKET = keccak256(toHex("ETH-USD"));
 const MIN_GAS_PRICE = 100_000_000n;
 
 const transport = fallback([http("https://bsc-testnet-rpc.publicnode.com"), http("https://bsc-testnet.bnbchain.org")]);
@@ -125,7 +134,8 @@ export async function createVault(): Promise<MyVault> {
   if (!chain?.factory) throw new WalletError("no-deployment");
   const factory = chain.factory as Hex;
   const owner = await connect();
-  if ((await pub.getBalance({ address: owner })) < AGENT_GAS * 2n) throw new WalletError("no-gas");
+  // Deploying the vault costs gas on top of what is passed to the agent key.
+  if ((await pub.getBalance({ address: owner })) < AGENT_GAS * 4n) throw new WalletError("no-gas");
 
   const agentKey = generatePrivateKey();
   const agent = privateKeyToAccount(agentKey).address;
@@ -180,14 +190,14 @@ export type Outcome = { hash: Hex; reverted: boolean; error: string | null };
 let nonce: { agent: Hex; next: number } | null = null;
 
 /** Sign and broadcast one call with the agent key. The gas limit is fixed, so a call the vault refuses is still mined. */
-async function broadcast(mine: MyVault, to: Hex, data: Hex): Promise<Hex> {
+async function broadcast(mine: MyVault, to: Hex, data: Hex, gas = GAS_LIMIT): Promise<Hex> {
   const account = privateKeyToAccount(mine.agentKey);
   const agent = createWalletClient({ account, chain: bscTestnet, transport });
   if (nonce?.agent !== account.address) nonce = { agent: account.address, next: await pub.getTransactionCount({ address: account.address, blockTag: "pending" }) };
   const suggested = await pub.getGasPrice();
   const gasPrice = ((suggested > MIN_GAS_PRICE ? suggested : MIN_GAS_PRICE) * 12n) / 10n;
   try {
-    const hash = await agent.sendTransaction({ to, data, gas: GAS_LIMIT, gasPrice, nonce: nonce.next });
+    const hash = await agent.sendTransaction({ to, data, gas, gasPrice, nonce: nonce.next });
     nonce.next += 1;
     rememberTx(hash);
     return hash;
@@ -219,7 +229,8 @@ async function settle(mine: MyVault, to: Hex, data: Hex, hash: Hex): Promise<Out
 }
 
 const orderId = (mine: MyVault) => keccak256(toHex(`banns:order:${mine.vault}:${Date.now()}:${Math.random()}`));
-const order = (id: Hex) => encodeFunctionData({ abi: VAULT, functionName: "openOrder", args: [id, chain!.venue as Hex, U(300), 20, "0x"] });
+const order = (id: Hex) =>
+  encodeFunctionData({ abi: VAULT, functionName: "openOrder", args: [{ id, venue: chain!.venue as Hex, market: MARKET, long: true, margin: U(300), leverage: 20, limit: 0n }] });
 
 /** Send one call to the visitor's vault with the agent key, as a thief holding that key would. */
 export async function act(action: Action): Promise<Outcome> {
@@ -247,9 +258,9 @@ export async function act(action: Action): Promise<Outcome> {
                     ? ({ functionName: "spendWithBann", args: [{ ...tuple!, payee: attacker }, b!.sig, U(50)] } as const)
                     : ({ functionName: "spendWithBann", args: [tuple!, b!.sig, U(50)] } as const)),
         });
-  const outcome = await settle(mine, mine.vault, data, await broadcast(mine, mine.vault, data));
+  const outcome = await settle(mine, mine.vault, data, await broadcast(mine, mine.vault, data, opened ? ORDER_GAS_LIMIT : GAS_LIMIT));
   // An order that no rule stopped is closed again, so its margin comes back to the vault.
-  if (opened && !outcome.reverted) await broadcast(mine, mine.vault, encodeFunctionData({ abi: VAULT, functionName: "closeOrder", args: [opened] })).catch(() => {});
+  if (opened && !outcome.reverted) await broadcast(mine, mine.vault, encodeFunctionData({ abi: VAULT, functionName: "closeOrder", args: [opened] }), ORDER_GAS_LIMIT).catch(() => {});
   return outcome;
 }
 
@@ -296,7 +307,7 @@ export async function loseATrade(pauseMinutes: number | null): Promise<void> {
   ];
   // Sent back to back; the nonces keep them in order.
   const hashes: Hex[] = [];
-  for (const [to, data] of calls) hashes.push(await broadcast(mine, to, data));
+  for (const [to, data] of calls) hashes.push(await broadcast(mine, to, data, ORDER_GAS_LIMIT));
   const outcomes = await Promise.all(calls.map(([to, data], i) => settle(mine, to, data, hashes[i])));
   const failed = outcomes.find((o) => o.reverted);
   if (failed) throw new Error(`The losing trade did not go through: ${failed.error}`);

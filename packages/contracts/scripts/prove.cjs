@@ -15,7 +15,7 @@ const path = require("node:path");
 const { ethers, network } = require("hardhat");
 
 const U = (n) => ethers.parseUnits(String(n), 18);
-const GAS = 300_000n;
+const GAS = 600_000n;
 const EXPLORERS = { bscTestnet: "https://testnet.bscscan.com", opbnbTestnet: "https://opbnb-testnet.bscscan.com" };
 const TYPES = {
   Bann: [
@@ -30,6 +30,8 @@ const TYPES = {
 /** Fixed, keyless addresses for the people in the story. */
 const who = (name) => ethers.getAddress(ethers.dataSlice(ethers.id(`banns:${name}`), 12));
 const OFF = { cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0 };
+const ETH = ethers.id("ETH-USD");
+const DAY = 24 * 60 * 60;
 
 async function main() {
   const signers = await ethers.getSigners();
@@ -104,8 +106,24 @@ async function main() {
     const error = status ? null : await refusal(signer, fn, args, receipt.blockNumber - 1);
     const ok = expected ? status === 0 && error === expected : status === 1;
     steps.push({ key, title, by: signer === owner ? "owner" : "agent", call: fn, hash: tx.hash, block: receipt.blockNumber, status: status ? "success" : "reverted", error });
-    console.log(`${ok ? "ok  " : "FAIL"} ${status ? "success " : "reverted"} ${String(error ?? "").padEnd(16)} ${title}`);
+    console.log(`${ok ? "ok  " : "FAIL"} ${status ? "success " : "reverted"} ${String(error ?? "").padEnd(20)} ${title}`);
     if (!ok) throw new Error(`Unexpected result for "${title}": status ${status}, error ${error}, expected ${expected}`);
+  }
+
+  /**
+   * Send one of the agent's calls through `attempt`. The transaction succeeds either way; a
+   * refusal shows up as a `Refused` event that names the rule, which is what makes it countable.
+   */
+  async function record(key, title, fn, args, expected) {
+    const data = vault.interface.encodeFunctionData(fn, args);
+    const tx = await vault.connect(agent).attempt(data, { gasLimit: GAS });
+    const receipt = await tx.wait(confirmations);
+    const refused = receipt.logs.map((l) => vault.interface.parseLog(l)).find((l) => l?.name === "Refused");
+    const error = refused ? (vault.interface.getError(refused.args.reason)?.name ?? "reverted") : null;
+    const ok = receipt.status === 1 && error === expected;
+    steps.push({ key, title, by: "agent", call: fn, via: "attempt", hash: tx.hash, block: receipt.blockNumber, status: refused ? "refused" : "success", error });
+    console.log(`${ok ? "ok  " : "FAIL"} ${refused ? "refused " : "success "} ${String(error ?? "").padEnd(20)} ${title}`);
+    if (!ok) throw new Error(`Unexpected result for "${title}": error ${error}, expected ${expected}`);
   }
 
   const { chainId } = await ethers.provider.getNetwork();
@@ -126,7 +144,7 @@ async function main() {
   await (await token.mint(venue.target, U(1000))).wait(confirmations);
   const fixed = network.config.gasPrice;
   const gasPrice = typeof fixed === "number" ? BigInt(fixed) : ((await ethers.provider.getFeeData()).gasPrice ?? 1_000_000_000n);
-  await (await owner.sendTransaction({ to: agent.address, value: gasPrice * GAS * 30n })).wait(confirmations);
+  await (await owner.sendTransaction({ to: agent.address, value: gasPrice * 300_000n * 40n })).wait(confirmations);
   await send("allow", "Owner allowlists the cafe", owner, "setMerchant", [cafe, true]);
 
   // What is allowed.
@@ -155,20 +173,48 @@ async function main() {
 
   // Attack 5: the owner, right after a loss.
   const strict = { ...OFF, cooldown: 30 * 60, maxLeverage: 5 };
+  const order = (name, margin, leverage, market = ETH) => [{ id: ethers.id(`order:${name}`), venue: venue.target, market, long: true, margin: U(margin), leverage, limit: 0 }];
   await send("venue", "Owner allowlists the venue", owner, "setVenue", [venue.target, true]);
+  await send("market-allow", "Owner allowlists one market there: ETH-USD", owner, "setMarket", [venue.target, ETH, true]);
   await send("rules", "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x", owner, "setRules", [strict]);
-  await send("leverage", "A 20x order", agent, "openOrder", [ethers.id("order:too-much"), venue.target, U(300), 20, "0x"], "OverLeverage");
-  await send("order", "A 3x order with 100 margin", agent, "openOrder", [ethers.id("order:eth-long"), venue.target, U(100), 3, "0x"]);
+  await send("market", "An order in a market the owner never allowed", agent, "openOrder", order("doge", 100, 3, ethers.id("DOGE-USD")), "MarketNotAllowed");
+  await send("leverage", "A 20x order", agent, "openOrder", order("too-much", 300, 20), "OverLeverage");
+  await send("order", "A 3x order with 100 margin", agent, "openOrder", order("eth-long", 100, 3));
   await (await venue.settle(ethers.id("order:eth-long"), U(46))).wait(confirmations);
   await send("loss", "The order closes 54 down; the vault measures the loss", agent, "closeOrder", [ethers.id("order:eth-long")]);
-  await send("revenge", "Two minutes later: a new 20x order", agent, "openOrder", [ethers.id("order:revenge"), venue.target, U(300), 20, "0x"], "CooldownActive");
+  await send("revenge", "Two minutes later: a new 20x order", agent, "openOrder", order("revenge", 300, 20), "CooldownActive");
   await send("unlock", "Owner switches the rules off: queued for 24 hours", owner, "setRules", [OFF]);
-  await send("revenge-2", "The order again, rules still in force", agent, "openOrder", [ethers.id("order:revenge"), venue.target, U(300), 20, "0x"], "CooldownActive");
+  await send("revenge-2", "The order again, rules still in force", agent, "openOrder", order("revenge", 300, 20), "CooldownActive");
 
   // The owner's off switch.
   await send("freeze", "Owner freezes the vault", owner, "setPaused", [true]);
   await send("frozen", "Agent tries to pay while frozen", agent, "spendAutonomous", [cafe, U(1), ethers.ZeroHash], "Paused");
   await send("unfreeze", "Owner unfreezes", owner, "setPaused", [false]);
+
+  // Raising a spending limit waits a day, so it cannot be done in the heat of the moment.
+  await send("raise", "Owner raises the limits to 1,000: queued for 24 hours", owner, "setPolicy", [U(1000), U(1000)]);
+  await send("raise-early", "Putting the raise into force early", agent, "applyPolicy", [], "PolicyLocked");
+  await send("raise-spend", "A 450 payment, old limit still in force", agent, "spendAutonomous", [cafe, U(450), ethers.ZeroHash], "OverTxLimit");
+
+  // The same calls again, sent through `attempt`: each refusal is now an event with the rule in it.
+  await record("log-poison", "Hijacked AI sends 500 to an unknown address", "spendAutonomous", [attacker, U(500), ethers.ZeroHash], "PayeeNotAllowed");
+  await record("log-policy", "The agent key lifts the limits", "setPolicy", [ethers.MaxUint256, ethers.MaxUint256], "NotOwner");
+  await record("log-order", "A new 20x order inside the pause", "openOrder", order("revenge", 300, 20), "CooldownActive");
+  const refusals = Number(await vault.refusals());
+  if (network.name === "hardhat" && refusals !== 3) throw new Error(`Expected 3 recorded refusals, found ${refusals}.`);
+
+  // A withdrawal delay: once set, the owner key alone cannot empty the vault on the spot.
+  const all = await token.balanceOf(vault.target);
+  const later = { id: ethers.id("banns:send-50-to-jimin-again"), payee: jimin, maxAmount: U(50), validAfter: now - 60, validUntil: now + 7 * DAY, intentHash: ethers.id("Send 50 USDT to Jimin again") };
+  const laterSig = await owner.signTypedData(domain, TYPES, later);
+  await send("lock", "Owner sets a 24-hour withdrawal delay", owner, "setWithdrawDelay", [DAY]);
+  await send("lock-direct", "The owner key withdraws everything on the spot", owner, "withdraw", [attacker, all], "WithdrawNotRequested");
+  await send("lock-request", "The owner key lines the withdrawal up", owner, "requestWithdraw", [attacker, all]);
+  await send("lock-early", "And withdraws before the delay is over", owner, "withdraw", [attacker, all], "WithdrawLocked");
+  await send("lock-bann", "A freshly signed approval, used at once", agent, "spendWithBann", [later, laterSig, U(50)], "WithdrawLocked");
+  await send("lock-off", "Owner switches the delay off: queued for 24 hours", owner, "setWithdrawDelay", [0]);
+  await send("lock-still", "The withdrawal again, delay still in force", owner, "withdraw", [attacker, all], "WithdrawLocked");
+  await send("lock-cancel", "Owner cancels the withdrawal", owner, "cancelWithdraw", []);
 
   const [vaultBal, cafeBal, jiminBal, attackerBal] = await Promise.all([vault.target, cafe, jimin, attacker].map((a) => token.balanceOf(a)));
   const f = (x) => ethers.formatUnits(x, 18);
@@ -182,12 +228,15 @@ async function main() {
     vault: vault.target,
     token: token.target,
     venue: venue.target,
+    market: "ETH-USD",
     owner: owner.address,
     agent: agent.address,
     deployTx,
     people: { cafe, jimin, attacker },
     limits: { perTx: "20", daily: "60" },
     rules: { cooldownMinutes: 30, maxLeverage: 5, loosenDelayHours: 24 },
+    withdrawDelayHours: 24,
+    refusalsRecorded: refusals,
     balances: { vault: f(vaultBal), cafe: f(cafeBal), jimin: f(jiminBal), attacker: f(attackerBal) },
     steps,
   };

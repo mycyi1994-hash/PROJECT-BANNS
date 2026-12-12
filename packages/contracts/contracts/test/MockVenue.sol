@@ -12,8 +12,11 @@ interface IVaultOrders {
 contract MockVenue is IBannsVenue {
     struct Position {
         address vault;
+        bytes32 market;
+        bool long;
         uint256 margin;
         uint16 leverage;
+        uint256 limit;
         bool open;
     }
 
@@ -25,9 +28,9 @@ contract MockVenue is IBannsVenue {
         token = token_;
     }
 
-    function open(bytes32 id, uint256 margin, uint16 leverage, bytes calldata) external {
+    function open(bytes32 id, bytes32 market, bool long, uint256 margin, uint16 leverage, uint256 limit) external {
         token.transferFrom(msg.sender, address(this), margin);
-        positions[id] = Position(msg.sender, margin, leverage, true);
+        positions[id] = Position(msg.sender, market, long, margin, leverage, limit, true);
         payout[id] = margin;
     }
 

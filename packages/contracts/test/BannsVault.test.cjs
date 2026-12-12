@@ -139,31 +139,50 @@ describe("BannsVault", () => {
     const rules = (r) => ({ ...OFF, ...r });
     const oid = (name) => ethers.id(`order:${name}`);
     const DAY = 24 * 60 * 60;
+    const ETH = ethers.id("ETH-USD");
 
     async function withVenue() {
       const f = await deploy();
       const venue = await ethers.deployContract("MockVenue", [f.token.target]);
       await f.token.mint(venue.target, U(1000));
       await f.vault.connect(f.owner).setVenue(venue.target, true);
-      const open = (name, margin, leverage) => f.vault.connect(f.agent).openOrder(oid(name), venue.target, U(margin), leverage, "0x");
+      await f.vault.connect(f.owner).setMarket(venue.target, ETH, true);
+      const order = (name, margin, leverage, more = {}) => ({ id: oid(name), venue: venue.target, market: ETH, long: true, margin: U(margin), leverage, limit: 0, ...more });
+      const open = (name, margin, leverage, more) => f.vault.connect(f.agent).openOrder(order(name, margin, leverage, more));
       /** Close an order after the market left it worth `worth`. */
       const close = async (name, worth) => {
         await venue.settle(oid(name), U(worth));
         return f.vault.connect(f.agent).closeOrder(oid(name));
       };
-      return { ...f, venue, open, close };
+      return { ...f, venue, order, open, close };
     }
 
     it("opens only for the agent, at an allowlisted venue, once per id", async () => {
-      const { vault, owner, agent, attacker, venue, token, open } = await loadFixture(withVenue);
-      await expect(open("a", 100, 3)).to.emit(vault, "OrderOpened").withArgs(oid("a"), venue.target, U(100), 3);
+      const { vault, owner, agent, attacker, venue, token, order, open } = await loadFixture(withVenue);
+      await expect(open("a", 100, 3)).to.emit(vault, "OrderOpened").withArgs(oid("a"), venue.target, ETH, true, U(100), 3);
       expect(await token.balanceOf(venue.target)).to.equal(U(1100));
       expect(await token.allowance(vault.target, venue.target)).to.equal(0);
       await expect(open("a", 100, 3)).to.be.revertedWithCustomError(vault, "OrderExists");
-      await expect(vault.connect(owner).openOrder(oid("b"), venue.target, U(1), 1, "0x")).to.be.revertedWithCustomError(vault, "NotAgent");
-      await expect(vault.connect(agent).openOrder(oid("b"), attacker.address, U(1), 1, "0x")).to.be.revertedWithCustomError(vault, "VenueNotAllowed");
+      await expect(vault.connect(owner).openOrder(order("b", 1, 1))).to.be.revertedWithCustomError(vault, "NotAgent");
+      await expect(open("b", 1, 1, { venue: attacker.address })).to.be.revertedWithCustomError(vault, "VenueNotAllowed");
       await expect(vault.connect(agent).setVenue(attacker.address, true)).to.be.revertedWithCustomError(vault, "NotOwner");
       await expect(open("c", 5000, 1)).to.be.revertedWithCustomError(vault, "InsufficientBalance");
+    });
+
+    it("takes orders only in allowlisted markets, and hands the venue nothing but typed fields", async () => {
+      const { vault, owner, agent, venue, open } = await loadFixture(withVenue);
+      const DOGE = ethers.id("DOGE-USD");
+      await expect(open("a", 100, 3, { market: DOGE })).to.be.revertedWithCustomError(vault, "MarketNotAllowed");
+      await expect(vault.connect(agent).setMarket(venue.target, DOGE, true)).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).setMarket(venue.target, DOGE, true)).to.emit(vault, "MarketSet").withArgs(venue.target, DOGE, true);
+
+      await open("a", 100, 3, { market: DOGE, long: false, limit: 1234 });
+      const p = await venue.positions(oid("a"));
+      expect([p.vault, p.market, p.long, p.margin, p.leverage, p.limit]).to.deep.equal([vault.target, DOGE, false, U(100), 3n, 1234n]);
+
+      // A market is allowlisted per venue, and can be taken away again.
+      await vault.connect(owner).setMarket(venue.target, DOGE, false);
+      await expect(open("b", 100, 3, { market: DOGE })).to.be.revertedWithCustomError(vault, "MarketNotAllowed");
     });
 
     it("caps leverage and margin", async () => {
@@ -304,6 +323,7 @@ describe("BannsVault", () => {
       expect(await vault.owner()).to.equal(user.address);
       expect(await vault.agent()).to.equal(agentKey.address);
       expect(await vault.isVenue(venue.target)).to.equal(true);
+      expect(await vault.isMarket(venue.target, await factory.MARKET())).to.equal(true);
       expect(await token.balanceOf(vault.target)).to.equal(U(1000));
       expect((await ethers.provider.getBalance(agentKey.address)) - before).to.equal(gas);
 
@@ -313,6 +333,199 @@ describe("BannsVault", () => {
       await expect(vault.connect(agentKey).withdraw(attacker.address, U(1000))).to.be.revertedWithCustomError(vault, "NotOwner");
       await vault.connect(user).withdraw(user.address, U(10));
       expect(await token.balanceOf(user.address)).to.equal(U(10));
+    });
+  });
+
+  describe("limits on money leaving", () => {
+    const DAY = 24 * 60 * 60;
+
+    it("lowers a spending limit at once and makes raising one wait a day", async () => {
+      const { vault, owner, agent, cafe, stranger } = await loadFixture(deploy);
+      await expect(vault.connect(owner).setPolicy(U(10), U(60))).to.emit(vault, "PolicyUpdated").withArgs(U(10), U(60));
+      await expect(vault.connect(agent).spendAutonomous(cafe.address, U(15), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
+
+      // One limit up, one down: the whole change waits.
+      await expect(vault.connect(owner).setPolicy(U(500), U(50))).to.emit(vault, "PolicyQueued");
+      expect(await vault.perTxLimit()).to.equal(U(10));
+      expect(await vault.dailyLimit()).to.equal(U(60));
+      await expect(vault.connect(agent).spendAutonomous(cafe.address, U(15), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
+      await expect(vault.connect(stranger).applyPolicy()).to.be.revertedWithCustomError(vault, "PolicyLocked");
+
+      await time.increase(DAY);
+      await expect(vault.connect(stranger).applyPolicy()).to.emit(vault, "PolicyUpdated").withArgs(U(500), U(50));
+      await expect(vault.connect(agent).spendAutonomous(cafe.address, U(15), ethers.ZeroHash)).to.emit(vault, "AutonomousSpend");
+      await expect(vault.connect(stranger).applyPolicy()).to.be.revertedWithCustomError(vault, "NoPendingPolicy");
+    });
+
+    it("lets the owner cancel a queued raise, and lowering clears the queue", async () => {
+      const { vault, owner, agent } = await loadFixture(deploy);
+      await vault.connect(owner).setPolicy(U(500), U(500));
+      await expect(vault.connect(agent).cancelPolicy()).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).cancelPolicy()).to.emit(vault, "PolicyCancelled");
+      await expect(vault.connect(owner).cancelPolicy()).to.be.revertedWithCustomError(vault, "NoPendingPolicy");
+
+      await vault.connect(owner).setPolicy(U(500), U(500));
+      await vault.connect(owner).setPolicy(U(5), U(5));
+      await time.increase(DAY);
+      await expect(vault.applyPolicy()).to.be.revertedWithCustomError(vault, "NoPendingPolicy");
+      expect(await vault.perTxLimit()).to.equal(U(5));
+    });
+
+    it("makes a withdrawal wait once the owner sets a delay", async () => {
+      const { vault, owner, agent, stranger, token } = await loadFixture(deploy);
+      await expect(vault.connect(agent).setWithdrawDelay(DAY)).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).setWithdrawDelay(31 * DAY)).to.be.revertedWithCustomError(vault, "BadDelay");
+      await expect(vault.connect(owner).setWithdrawDelay(2 * DAY)).to.emit(vault, "WithdrawDelaySet").withArgs(2 * DAY);
+
+      await expect(vault.connect(owner).withdraw(owner.address, U(100))).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+      await expect(vault.connect(agent).requestWithdraw(agent.address, U(100))).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).requestWithdraw(owner.address, U(100))).to.emit(vault, "WithdrawRequested");
+      await expect(vault.connect(owner).withdraw(owner.address, U(100))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      // Only the withdrawal that was requested.
+      await time.increase(2 * DAY);
+      await expect(vault.connect(owner).withdraw(stranger.address, U(100))).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+      await expect(vault.connect(owner).withdraw(owner.address, U(101))).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+      await vault.connect(owner).withdraw(owner.address, U(100));
+      expect(await token.balanceOf(owner.address)).to.equal(U(100));
+      // A request is used up by its withdrawal.
+      await expect(vault.connect(owner).withdraw(owner.address, U(100))).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+
+      await vault.connect(owner).requestWithdraw(owner.address, U(50));
+      await expect(vault.connect(owner).cancelWithdraw()).to.emit(vault, "WithdrawCancelled");
+      await expect(vault.connect(owner).cancelWithdraw()).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+    });
+
+    it("lengthens the delay at once, drops what was lined up before, and makes shortening wait", async () => {
+      const { vault, owner, stranger } = await loadFixture(deploy);
+      // A request made while there was no delay must not become a way round one.
+      await vault.connect(owner).requestWithdraw(owner.address, U(1000));
+      await vault.connect(owner).setWithdrawDelay(3 * DAY);
+      await expect(vault.connect(owner).withdraw(owner.address, U(1000))).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+
+      // Shortening waits for the delay itself, not just a day.
+      await expect(vault.connect(owner).setWithdrawDelay(0)).to.emit(vault, "WithdrawDelayQueued");
+      expect(await vault.withdrawDelay()).to.equal(3 * DAY);
+      await time.increase(2 * DAY);
+      await expect(vault.connect(stranger).applyWithdrawDelay()).to.be.revertedWithCustomError(vault, "DelayLocked");
+      await time.increase(DAY);
+      await expect(vault.connect(stranger).applyWithdrawDelay()).to.emit(vault, "WithdrawDelaySet").withArgs(0);
+      await vault.connect(owner).withdraw(owner.address, U(1000));
+      await expect(vault.applyWithdrawDelay()).to.be.revertedWithCustomError(vault, "NoPendingDelay");
+    });
+
+    it("gives the owner key no way round the delay: not by an approval, a new agent, a new venue or a higher limit", async () => {
+      const { vault, owner, agent, attacker, cafe, token, domain } = await loadFixture(deploy);
+      const venue = await ethers.deployContract("MockVenue", [token.target]);
+      const ETH = ethers.id("ETH-USD");
+      // Signed and shown to the vault before the delay existed: it must not count.
+      const early = await makeBann({ payee: attacker.address, max: 900, ttl: 30 * DAY });
+      const earlySig = await owner.signTypedData(domain, TYPES, early);
+      await vault.announceBann(early, earlySig);
+      await vault.connect(owner).setWithdrawDelay(2 * DAY);
+
+      // The owner makes itself the agent, which is instant by design (a leaked agent key must be replaceable at once).
+      await vault.connect(owner).setAgent(owner.address);
+      await expect(vault.connect(owner).spendWithBann(early, earlySig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      const bann = await makeBann({ payee: attacker.address, max: 900, ttl: 30 * DAY });
+      const sig = await owner.signTypedData(domain, TYPES, bann);
+      await expect(vault.connect(owner).spendWithBann(bann, sig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      await expect(vault.announceBann({ ...bann, payee: cafe.address }, sig)).to.be.revertedWithCustomError(vault, "BadSignature");
+      await expect(vault.announceBann(bann, sig)).to.emit(vault, "BannAnnounced");
+      await expect(vault.connect(owner).spendWithBann(bann, sig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+
+      // A venue of the owner's own making is somewhere money could go: it waits too.
+      await vault.connect(owner).setVenue(venue.target, true);
+      await vault.connect(owner).setMarket(venue.target, ETH, true);
+      const order = { id: ethers.id("order:out"), venue: venue.target, market: ETH, long: true, margin: U(900), leverage: 1, limit: 0 };
+      expect(await vault.isVenue(venue.target)).to.equal(false);
+      await expect(vault.connect(owner).openOrder(order)).to.be.revertedWithCustomError(vault, "VenueNotAllowed");
+
+      // Raising the pocket money waits for the withdrawal delay, not just a day.
+      await vault.connect(owner).setPolicy(U(900), U(900));
+      await time.increase(DAY);
+      await expect(vault.applyPolicy()).to.be.revertedWithCustomError(vault, "PolicyLocked");
+
+      // What is left is the pocket money: 20 at a time, 60 a day, to an allowlisted payee.
+      await expect(vault.connect(owner).spendAutonomous(cafe.address, U(21), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
+      expect(await token.balanceOf(attacker.address)).to.equal(0);
+
+      // After the delay, each of them goes through.
+      await time.increase(DAY);
+      await expect(vault.connect(owner).spendWithBann(bann, sig, U(900))).to.emit(vault, "BannExecuted");
+      expect(await vault.isVenue(venue.target)).to.equal(true);
+      await expect(vault.applyPolicy()).to.emit(vault, "PolicyUpdated");
+    });
+  });
+
+  describe("refusals on the record (attempt)", () => {
+    const sel = (vault, name) => vault.interface.getError(name).selector;
+
+    it("records a refused call as an event and a count, and changes nothing else", async () => {
+      const { vault, agent, attacker, token } = await loadFixture(deploy);
+      const call = vault.interface.encodeFunctionData("spendAutonomous", [attacker.address, U(500), ethers.ZeroHash]);
+      await expect(vault.connect(agent).attempt(call))
+        .to.emit(vault, "Refused")
+        .withArgs(agent.address, call.slice(0, 10), sel(vault, "PayeeNotAllowed"), ethers.keccak256(call));
+      expect(await vault.refusals()).to.equal(1);
+      expect(await token.balanceOf(attacker.address)).to.equal(0);
+      expect(await token.balanceOf(vault.target)).to.equal(U(1000));
+    });
+
+    it("checks the call exactly as if the agent had sent it directly", async () => {
+      const { vault, agent, owner, cafe, attacker, token } = await loadFixture(deploy);
+      const through = (fn, args) => vault.connect(agent).attempt(vault.interface.encodeFunctionData(fn, args));
+
+      // An allowed call goes through and is not counted.
+      await expect(through("spendAutonomous", [cafe.address, U(15), ethers.id("coffee")])).to.emit(vault, "AutonomousSpend").withArgs(cafe.address, U(15), ethers.id("coffee"));
+      expect(await token.balanceOf(cafe.address)).to.equal(U(15));
+      expect(await vault.refusals()).to.equal(0);
+
+      // The agent is still only the agent: owner calls are refused, whichever way they arrive.
+      for (const [fn, args] of [
+        ["setPolicy", [ethers.MaxUint256, ethers.MaxUint256]],
+        ["withdraw", [attacker.address, U(985)]],
+        ["setMerchant", [attacker.address, true]],
+        ["setAgent", [attacker.address]],
+        ["setOwner", [attacker.address]],
+        ["setWithdrawDelay", [0]],
+      ]) {
+        const data = vault.interface.encodeFunctionData(fn, args);
+        await expect(vault.connect(agent).attempt(data)).to.emit(vault, "Refused").withArgs(agent.address, data.slice(0, 10), sel(vault, "NotOwner"), ethers.keccak256(data));
+      }
+      expect(await vault.refusals()).to.equal(6);
+      expect(await vault.owner()).to.equal(owner.address);
+      expect(await vault.agent()).to.equal(agent.address);
+      expect(await token.balanceOf(attacker.address)).to.equal(0);
+    });
+
+    it("is for the agent only, and cannot be nested", async () => {
+      const { vault, agent, owner, stranger, cafe } = await loadFixture(deploy);
+      const pay = vault.interface.encodeFunctionData("spendAutonomous", [cafe.address, U(1), ethers.ZeroHash]);
+      await expect(vault.connect(stranger).attempt(pay)).to.be.revertedWithCustomError(vault, "NotAgent");
+      await expect(vault.connect(owner).attempt(pay)).to.be.revertedWithCustomError(vault, "NotAgent");
+
+      const nested = vault.interface.encodeFunctionData("attempt", [pay]);
+      await expect(vault.connect(agent).attempt(nested)).to.emit(vault, "Refused").withArgs(agent.address, nested.slice(0, 10), sel(vault, "NotAgent"), ethers.keccak256(nested));
+      // After a refused call the vault is back to taking direct calls as before.
+      await expect(vault.connect(agent).spendAutonomous(cafe.address, U(1), ethers.ZeroHash)).to.emit(vault, "AutonomousSpend");
+      await expect(vault.connect(stranger).spendAutonomous(cafe.address, U(1), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "NotAgent");
+    });
+
+    it("records a refused order with the rule that stopped it", async () => {
+      const { vault, agent, owner, token } = await loadFixture(deploy);
+      const venue = await ethers.deployContract("MockVenue", [token.target]);
+      const ETH = ethers.id("ETH-USD");
+      await vault.connect(owner).setVenue(venue.target, true);
+      await vault.connect(owner).setMarket(venue.target, ETH, true);
+      await vault.connect(owner).setRules({ cooldown: 1800, maxLeverage: 5, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0 });
+      const order = (name, leverage) => vault.interface.encodeFunctionData("openOrder", [{ id: ethers.id(name), venue: venue.target, market: ETH, long: true, margin: U(100), leverage, limit: 0 }]);
+
+      await expect(vault.connect(agent).attempt(order("a", 20))).to.emit(vault, "Refused").withArgs(agent.address, order("a", 20).slice(0, 10), sel(vault, "OverLeverage"), ethers.keccak256(order("a", 20)));
+      await expect(vault.connect(agent).attempt(order("a", 3))).to.emit(vault, "OrderOpened");
+      await venue.settle(ethers.id("a"), U(46));
+      await expect(vault.connect(agent).attempt(vault.interface.encodeFunctionData("closeOrder", [ethers.id("a")]))).to.emit(vault, "OrderClosed").withArgs(ethers.id("a"), U(46), U(54));
+      await expect(vault.connect(agent).attempt(order("b", 3))).to.emit(vault, "Refused").withArgs(agent.address, order("b", 3).slice(0, 10), sel(vault, "CooldownActive"), ethers.keccak256(order("b", 3)));
+      expect(await vault.refusals()).to.equal(2);
     });
   });
 

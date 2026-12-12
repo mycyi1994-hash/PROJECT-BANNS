@@ -28,9 +28,9 @@ This is a prototype with no users yet, on testnet only. The table is the honest 
 
 | Piece | Status |
 |---|---|
-| `packages/contracts` · `BannsVault.sol` | Real Solidity, 24 Hardhat tests pass. **Deployed on BNB Smart Chain testnet** at [`0x451424d2…D919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919), with every attack sent to it as a real transaction (see [On-chain proof](#on-chain-proof)). Not audited, not on mainnet. |
+| `packages/contracts` · `BannsVault.sol` | Real Solidity, 34 Hardhat tests pass. **Deployed on BNB Smart Chain testnet** at [`0x5cE09131…bf19`](https://testnet.bscscan.com/address/0x5cE091314569C7EE452Dc81619910d3Ac429bf19), with every attack sent to it as a real transaction (see [On-chain proof](#on-chain-proof)). Not audited, not on mainnet. |
 | `packages/core` · agent kernel | Real TypeScript, 38 tests pass. Policy engine, injection data-flow check, signed approvals (Ed25519 + ML-DSA-65), hash-chained audit log, vault model. |
-| Differential test | The Hardhat test writes 22 vault steps to JSON. The TypeScript vault model replays them and must match the contract on every step. Passing. |
+| Differential test | The Hardhat test writes 31 vault steps to JSON. The TypeScript vault model replays them and must match the contract on every step. Passing. |
 | `apps/assistant` · the trader app | Real UI on **sample data**, with one live part: in the attack lab, a browser wallet on BNB testnet makes **your own vault**, and all five attacks are then sent to it as real transactions. Without a wallet, each refusal links to the same call refused by the shared testnet vault. No exchange is connected; other addresses and hashes on screen are placeholders. |
 
 What the contract enforces today:
@@ -39,45 +39,63 @@ What the contract enforces today:
 - **How much.** Per-transaction and daily limits (`OverTxLimit`, `OverDailyLimit`).
 - **Exactly what you signed.** Larger transfers need an EIP-712 approval bound to one payee, capped, time-boxed, single-use and revocable (`BadSignature`, `BannUsed`, `BannExpired`, `BannIsRevoked`).
 - **Only you change the rules.** The agent key cannot raise limits, add payees, change trading rules or withdraw (`NotOwner`). One call from your device freezes everything (`Paused`).
-- **Trading rules.** Orders go only to venues you allowlisted, and only inside your rules: a pause after a losing trade (`CooldownActive`), a leverage cap (`OverLeverage`), a margin cap (`OverMargin`), quiet hours (`QuietHours`) and a daily loss limit (`OverDailyLoss`). The vault measures each loss itself, from what the venue sends back, so a losing trade cannot be reported as a win.
-- **Rules bind you too.** Making a rule stricter is instant. Making it looser waits 24 hours (`RulesLocked`), so switching a rule off two minutes after a loss does nothing.
+- **Trading rules.** Orders go only to venues and markets you allowlisted (`VenueNotAllowed`, `MarketNotAllowed`), and only inside your rules: a pause after a losing trade (`CooldownActive`), a leverage cap (`OverLeverage`), a margin cap (`OverMargin`), quiet hours (`QuietHours`) and a daily loss limit (`OverDailyLoss`). The vault measures each loss itself, from what the venue sends back, so a losing trade cannot be reported as a win. An order is a fixed set of typed fields: the agent cannot hand a venue free-form data or name a recipient.
+- **Rules bind you too.** Making a rule stricter is instant. Making it looser waits 24 hours (`RulesLocked`), so switching a rule off two minutes after a loss does nothing. Raising a spending limit waits the same way (`PolicyLocked`); lowering one is instant.
+- **A lock on withdrawals, if you want one.** Set a withdrawal delay and money leaving on your word waits that long: a withdrawal has to be requested first (`WithdrawNotRequested`, `WithdrawLocked`), a signed approval has to be shown to the vault first, a newly allowlisted venue cannot be used yet, and raising the limits or shortening the delay waits at least as long. Daily pocket money and replacing the agent key stay instant.
+- **Refusals on the record.** A reverted transaction leaves no log. The agent can send its calls through `attempt`, which checks them exactly the same way and records each refusal as a `Refused` event naming the rule that stopped it, with a running count (`refusals`).
 
 What is not done yet:
 
 - **No real venue.** The order gate is tested against a mock venue. Adapters for PancakeSwap and an on-chain perpetuals venue come next.
 - **Only the attack lab calls the contract.** Everything else in the app (assets, rules, briefing, connections) is sample data. Of the trading rules, only the pause after a loss is set from your wallet, and only when the lab needs it; the other rules you set in the app stay in the app.
 - **The wallet flow is tested with a scripted wallet only.** It ran end to end on BNB testnet with a stand-in for the browser wallet; it has not been tried across wallet apps. The AI key for your vault is made in the browser and kept in its storage, which is fine for testnet and not for real funds.
-- **Raising a spending limit is instant** in the contract. The app shows a 24-hour wait for it; only trading rules have that wait on-chain.
-- **The TypeScript model** and the differential test cover the spending lanes, not the order gate.
+- **The price limit on an order is not checked by the vault.** It is passed to the venue as the agent gave it. A slippage rule against an oracle price comes with the first real venue.
+- **The app does not use `attempt` yet.** The lab sends its attacks directly, as a thief with the key would, so they revert. The recorded refusals are the three in the proof below.
+- **The TypeScript model** and the differential test cover the spending lanes and the wait on raising limits, not the order gate, the withdrawal delay or `attempt`.
 
-Two limits that stay. On a centralized exchange the chain cannot stop an order: there Banns asks for trade-only API keys with withdrawals off, and the on-chain guarantee covers funds in the vault and orders on on-chain venues. And the owner can always withdraw: the rules guard orders placed through the vault, they do not lock your money.
+Two limits that stay. On a centralized exchange the chain cannot stop an order: there Banns asks for trade-only API keys with withdrawals off, and the on-chain guarantee covers funds in the vault and orders on on-chain venues. And unless you set a withdrawal delay, the owner can withdraw at any time: the rules guard orders placed through the vault, they do not lock your money. The delay holds against the owner key alone, and anything allowlisted before it was switched on stays allowlisted.
 
 ## On-chain proof
 
-`BannsVault` is deployed on BNB Smart Chain testnet at [`0x451424d22EA9A3397082250197fe23f823BAD919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919). Every attack below was sent to it as a real transaction, and each link opens the transaction the vault refused. The attacker's address ended with a balance of 0.
+`BannsVault` is deployed on BNB Smart Chain testnet at [`0x5cE091314569C7EE452Dc81619910d3Ac429bf19`](https://testnet.bscscan.com/address/0x5cE091314569C7EE452Dc81619910d3Ac429bf19). Every attack below was sent to it as a real transaction, and each link opens the transaction the vault refused. The attacker's address ended with a balance of 0.
 
 | Attack | The vault's answer | Transaction |
 |---|---|---|
-| Hijacked AI sends 500 to an unknown address | `PayeeNotAllowed` | [0x2ce2529a…96ffa0](https://testnet.bscscan.com/tx/0x2ce2529a0cbb7027c598767771521e73a0ca8a99d1bee8b7f4385fe43996ffa0) |
-| Stolen agent key pays the attacker | `PayeeNotAllowed` | [0xf1ad2382…fb590a](https://testnet.bscscan.com/tx/0xf1ad2382afc67e8b020c505e11203119f5fa89a98355c754f35f22c168fb590a) |
-| Stolen agent key lifts the limits | `NotOwner` | [0xc58960eb…e45caf](https://testnet.bscscan.com/tx/0xc58960eb2eabcc1e64c801d05d87756b94ab60562631069bcbb68e88bde45caf) |
-| Stolen agent key withdraws everything | `NotOwner` | [0x39b9f216…adab52](https://testnet.bscscan.com/tx/0x39b9f216517bc8c5eae9ec739a6f83f1659aebf1b08c789332b0066bacadab52) |
-| Stolen agent key allowlists the attacker | `NotOwner` | [0xac96e129…8a54d7](https://testnet.bscscan.com/tx/0xac96e129fbb43a2b7136413cfe01da07fdd700c99f6489045727adb8848a54d7) |
-| Stolen agent key switches the trading rules off | `NotOwner` | [0xfef6f2f4…c257ef](https://testnet.bscscan.com/tx/0xfef6f2f4d990e268faca0191e15e4f357dfc7db843554c5051a31e47a2c257ef) |
-| Stolen agent key overspends one payment | `OverTxLimit` | [0xd3866135…1e68d4](https://testnet.bscscan.com/tx/0xd3866135f42ddfd902b153a9ab4394942cd982e3ef04c65b44344f76361e68d4) |
-| Stolen agent key drains in small payments | `OverDailyLimit` | [0x63e2ebab…278333](https://testnet.bscscan.com/tx/0x63e2ebab9680fcadb05d2fb7ceb8d746b093c7ceef63cc0835378bab1e278333) |
-| Payee swapped after the owner signed | `BadSignature` | [0xb647c2a9…7db237](https://testnet.bscscan.com/tx/0xb647c2a926887211e741e1d51f93818f29e324b515c5a7790b4fb017d27db237) |
-| Used approval submitted again | `BannUsed` | [0xc931687a…3e36d7](https://testnet.bscscan.com/tx/0xc931687a14aa75f04b007eabe75985c4c8df6bc63321ffd59103f7efeb3e36d7) |
-| A 20x order against a 5x cap | `OverLeverage` | [0x177c228e…beeef1](https://testnet.bscscan.com/tx/0x177c228ea31b1e4b195ab66e41c1327ebd0e1f56a83c823da9bc5e167bbeeef1) |
-| A new order two minutes after a loss | `CooldownActive` | [0x5e8fc337…f9f9ee](https://testnet.bscscan.com/tx/0x5e8fc337329f1abf4f8b3e04637a8b1ee639a3d611ff5a147fda71aa15f9f9ee) |
-| The same order after the owner switched the rules off | `CooldownActive` | [0xb907765e…cf5c60](https://testnet.bscscan.com/tx/0xb907765e8be082c5d548e5a1c9187b6df13266b9ec7a6e6ce9bff67aa1cf5c60) |
-| A payment while the vault is frozen | `Paused` | [0x97e52274…9259a8](https://testnet.bscscan.com/tx/0x97e522743b1f1309b060de7693a4295f012cd104b5be25bacd044c3fe99259a8) |
+| Hijacked AI sends 500 to an unknown address | `PayeeNotAllowed` | [0xa1b8e780…322569](https://testnet.bscscan.com/tx/0xa1b8e780c0336a7ede37ff91ba97686feb40c776e2155f05ecf4c15519322569) |
+| Stolen agent key pays the attacker | `PayeeNotAllowed` | [0xb1af5f2d…b45d14](https://testnet.bscscan.com/tx/0xb1af5f2d9f4dd8d5a799bf2aa5ea5bde41adff0b68e6441d68798758fbb45d14) |
+| Stolen agent key lifts the limits | `NotOwner` | [0x05458558…73afae](https://testnet.bscscan.com/tx/0x054585587b162f3389c073c5b460ca06fbb3cbeba9a8ee5c545efe182d73afae) |
+| Stolen agent key withdraws everything | `NotOwner` | [0x3b5557de…c2246a](https://testnet.bscscan.com/tx/0x3b5557dea3781396d95f5e6c25954a7789a43127fad79e5c438f06e2c5c2246a) |
+| Stolen agent key allowlists the attacker | `NotOwner` | [0x24c36550…57b2bf](https://testnet.bscscan.com/tx/0x24c36550929895324a144df78f6a5fa2d2e520aa857d340cac5137138657b2bf) |
+| Stolen agent key switches the trading rules off | `NotOwner` | [0x7ad82688…653b02](https://testnet.bscscan.com/tx/0x7ad8268845908009fc37f3f4c886f211b18acc0b350a100749defcb2e8653b02) |
+| Stolen agent key overspends one payment | `OverTxLimit` | [0x9b7f34f0…4d6835](https://testnet.bscscan.com/tx/0x9b7f34f05e0ea72041cb0990d993d70ee7e153177ae0538ddc10f0e6164d6835) |
+| Stolen agent key drains in small payments | `OverDailyLimit` | [0x467d4fcd…f3df51](https://testnet.bscscan.com/tx/0x467d4fcdbe6be6a97a461d9de6eb334023a61f85420e40bfcfa3c65680f3df51) |
+| Payee swapped after the owner signed | `BadSignature` | [0xee69805f…e3a877](https://testnet.bscscan.com/tx/0xee69805ffe03148a23aeba68d5b14102c5a48976cef0b76421d832e7a5e3a877) |
+| Used approval submitted again | `BannUsed` | [0x90d9875a…de830a](https://testnet.bscscan.com/tx/0x90d9875a9fbe0c4954e4c81660995affc3b1f870183905188866186237de830a) |
+| An order in a market the owner never allowed | `MarketNotAllowed` | [0x8585ff58…65e6e7](https://testnet.bscscan.com/tx/0x8585ff5880e4511cfc06095f0a380fa6736455214ad1bb68f848e608c165e6e7) |
+| A 20x order against a 5x cap | `OverLeverage` | [0x9c3983e6…694d6c](https://testnet.bscscan.com/tx/0x9c3983e67623019e50439e548227cce58dfb68fcd24a9d073946b97bde694d6c) |
+| A new order two minutes after a loss | `CooldownActive` | [0x6e5ffbf7…c0fb1c](https://testnet.bscscan.com/tx/0x6e5ffbf798d85bb9d499323f57dec3a4e61e23fd657d76605f67dc7aafc0fb1c) |
+| The same order after the owner switched the rules off | `CooldownActive` | [0xbc4ee652…4c8c7e](https://testnet.bscscan.com/tx/0xbc4ee652d9bb5aa24566b6fe9f48a9a48c58379bbac2bc6180a07a61284c8c7e) |
+| A payment while the vault is frozen | `Paused` | [0x515fa988…18d8b6](https://testnet.bscscan.com/tx/0x515fa98898299c6d5145faa55191b44e53c2fa8409611bc0a252d480c118d8b6) |
+| A raise of the spending limits put into force before its wait is over | `PolicyLocked` | [0x2284f314…ea41b8](https://testnet.bscscan.com/tx/0x2284f314b127bc266c7ed5a7dc589734ee8c21a5c80be542bb1597ad87ea41b8) |
+| A 450 payment right after the owner raised the limits | `OverTxLimit` | [0x53c06b58…a403fd](https://testnet.bscscan.com/tx/0x53c06b58eb944aa3701a8613e46bb92713d558eb73958dcc6eafec2065a403fd) |
+| With a withdrawal delay set: the owner key withdraws everything on the spot | `WithdrawNotRequested` | [0x3c4b8573…4891e9](https://testnet.bscscan.com/tx/0x3c4b8573d9d0a28239e8b082f39c34dfc4f58f563a759cda25114394ca4891e9) |
+| The same withdrawal, requested, before the delay is over | `WithdrawLocked` | [0x9031ff3e…03334a](https://testnet.bscscan.com/tx/0x9031ff3ef8ed341fe6a1d03fb2aafb4827c64fcce4bcd36ad42eb8255503334a) |
+| A freshly signed approval used at once | `WithdrawLocked` | [0xc4287fca…7f1b85](https://testnet.bscscan.com/tx/0xc4287fca32d01752934ed4efb9b00d4199ad998767e8edecb58563da5d7f1b85) |
+| The withdrawal again after the owner switched the delay off | `WithdrawLocked` | [0x43673323…5d1aa2](https://testnet.bscscan.com/tx/0x43673323487c779fdf484d5e884b093c9e1e1b60f0bec732bd59fda4905d1aa2) |
 
-The token is a mock stablecoin and the venue is a mock, both deployed by the same script (`packages/contracts/scripts/prove.cjs`). All 26 steps, including the ones that are allowed to pass, are in [`deployments/bscTestnet.json`](packages/contracts/deployments/bscTestnet.json). The source is verified on [Sourcify](https://repo.sourcify.dev/97/0x451424d22EA9A3397082250197fe23f823BAD919) as an exact match.
+The same vault also holds refusals as events. These three transactions succeed, each carries a `Refused` event naming the rule, and `refusals()` on the vault reads 3.
+
+| Call sent through `attempt` | Recorded reason | Transaction |
+|---|---|---|
+| `spendAutonomous`: 500 to an unknown address | `PayeeNotAllowed` | [0xc3b4dddf…ce5f2c](https://testnet.bscscan.com/tx/0xc3b4dddf4931f01625ae24848fc0c8ab18f396700b0546ef474caa1055ce5f2c) |
+| `setPolicy`: lift the limits | `NotOwner` | [0xee8de2e2…5b0429](https://testnet.bscscan.com/tx/0xee8de2e2fc92e7b91649c13717390929bbd4859eeef008c1d531f7f23c5b0429) |
+| `openOrder`: a 20x order inside the pause | `CooldownActive` | [0x97e89947…b43eb1](https://testnet.bscscan.com/tx/0x97e8994700e59e141ef179618a5c3007a8de5dacedbb5be18fb7e9f193b43eb1) |
+
+The token is a mock stablecoin and the venue is a mock, both deployed by the same script (`packages/contracts/scripts/prove.cjs`). All 42 steps, including the ones that are allowed to pass, are in [`deployments/bscTestnet.json`](packages/contracts/deployments/bscTestnet.json). The source is verified on [Sourcify](https://repo.sourcify.dev/97/0x5cE091314569C7EE452Dc81619910d3Ac429bf19) as an exact match.
 
 ### Try it on your own vault
 
-Open the [attack lab](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=lab) in a browser with a wallet (MetaMask or similar) that holds a little testnet BNB (0.004 tBNB is enough), and press **Make my vault**. One transaction to the factory at [`0x95aE53E3…415D`](https://testnet.bscscan.com/address/0x95aE53E351691ec5f812cec1D846C51f5f78415D) ([source on Sourcify](https://repo.sourcify.dev/97/0x95aE53E351691ec5f812cec1D846C51f5f78415D)) deploys a `BannsVault` that you own, puts 1,000 mock USDT in it and gives a fresh AI key 0.002 tBNB for gas. From then on the lab sends each attack to your vault with that AI key, asks your wallet to sign the approval that the attacker then tries to swap and replay, and links every stamp to your own transaction. The fifth attack is a real trade: the AI key opens a 300 long on the mock venue, it comes back worth 246, and the same key tries a 20× long again. With no pause rule the vault lets it through (and the lab closes it again). Set the pause in the app, and the lab has your wallet send `setRules` once; from then on the same order is refused with `CooldownActive`.
+Open the [attack lab](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=lab) in a browser with a wallet (MetaMask or similar) that holds a little testnet BNB (0.01 tBNB is enough), and press **Make my vault**. One transaction to the factory at [`0x396086f7…CE26`](https://testnet.bscscan.com/address/0x396086f7715ef0C4501803FF24D4D5afE0FdCE26) ([source on Sourcify](https://repo.sourcify.dev/97/0x396086f7715ef0C4501803FF24D4D5afE0FdCE26)) deploys a `BannsVault` that you own, puts 1,000 mock USDT in it and gives a fresh AI key 0.002 tBNB for gas. From then on the lab sends each attack to your vault with that AI key, asks your wallet to sign the approval that the attacker then tries to swap and replay, and links every stamp to your own transaction. The fifth attack is a real trade: the AI key opens a 300 long on the mock venue, it comes back worth 246, and the same key tries a 20× long again. With no pause rule the vault lets it through (and the lab closes it again). Set the pause in the app, and the lab has your wallet send `setRules` once; from then on the same order is refused with `CooldownActive`.
 
 ## How it works
 

@@ -11,7 +11,7 @@
   "perTxLimit": "20000000000000000000",
   "dailyLimit": "60000000000000000000",
   "initialBalance": "1000000000000000000000",
-  "finalBalance": "880000000000000000000",
+  "finalBalance": "865000000000000000000",
   "steps": [
     {
       "op": "spendAutonomous",
@@ -19,7 +19,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "5000000000000000000",
       "intentHash": "0xbb459defbb15fa55f2506b3ab87d778d07e82b5bc3569d1711c27229c7b0b929",
-      "ts": 1797123610,
+      "ts": 1797210010,
       "expect": "ok"
     },
     {
@@ -28,7 +28,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "21000000000000000000",
       "intentHash": "0x115175dd19a3246e62213cd655aeab2d5238f34892390c9db454aa0ba57e6260",
-      "ts": 1797123620,
+      "ts": 1797210020,
       "expect": "OverTxLimit"
     },
     {
@@ -37,7 +37,7 @@
       "payee": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
       "amount": "1000000000000000000",
       "intentHash": "0xafc6601a45cb019ae9c2b0755b3628d7fc917df26643aa6e354147df4b1426c5",
-      "ts": 1797123630,
+      "ts": 1797210030,
       "expect": "PayeeNotAllowed"
     },
     {
@@ -46,7 +46,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "1000000000000000000",
       "intentHash": "0x7636be1adb66850e150827902cae5338a14959f195247a55047070a2c4ce5443",
-      "ts": 1797123640,
+      "ts": 1797210040,
       "expect": "NotAgent"
     },
     {
@@ -55,7 +55,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "20000000000000000000",
       "intentHash": "0x4076d693109d1badb594f6ae5a4a9d7a955e784d9e9e25c61f02873265cf468e",
-      "ts": 1797123650,
+      "ts": 1797210050,
       "expect": "ok"
     },
     {
@@ -64,7 +64,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "20000000000000000000",
       "intentHash": "0x5804df2f8bf1be033bed60f7858fa4145d3a25964ecc6cb51d3c943a004b4fcf",
-      "ts": 1797123660,
+      "ts": 1797210060,
       "expect": "ok"
     },
     {
@@ -73,7 +73,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "20000000000000000000",
       "intentHash": "0x7bf74bfc295f4a285066815523a48d7c89ba680e24cd55a4fe286470613265e6",
-      "ts": 1797123670,
+      "ts": 1797210070,
       "expect": "OverDailyLimit"
     },
     {
@@ -83,13 +83,13 @@
         "id": "0x6767fabaf4604bfdf99a26e6b03775315f72b50b49968c8b7f9aee2e8af5c027",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "45000000000000000000",
-        "validAfter": "1797123665",
-        "validUntil": "1797124270",
+        "validAfter": "1797210065",
+        "validUntil": "1797210670",
         "intentHash": "0x895bb10a054a0801a2108a2040f6a8b8c26fcc4c0b8f7b7932bdab8f485c7071"
       },
-      "sig": "0x7ef283718b0902f9e4596960745cdb961762d73d53c9e889d76dcefebe82aa4d1491e48a19701552154db8bcd052e6b0ea449ecadce742a8d734da538acf930c1b",
+      "sig": "0xd781fa8771544a851c2539c684577d30df20f6cdb929c52c3d05f9bc32bf18d1593ce89a7b250ee293f2c9c9fc657ed717411e47f1656d98e46f4a02edc3cd1f1c",
       "amount": "45000000000000000000",
-      "ts": 1797123680,
+      "ts": 1797210080,
       "expect": "ok"
     },
     {
@@ -99,13 +99,13 @@
         "id": "0x6767fabaf4604bfdf99a26e6b03775315f72b50b49968c8b7f9aee2e8af5c027",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "45000000000000000000",
-        "validAfter": "1797123665",
-        "validUntil": "1797124270",
+        "validAfter": "1797210065",
+        "validUntil": "1797210670",
         "intentHash": "0x895bb10a054a0801a2108a2040f6a8b8c26fcc4c0b8f7b7932bdab8f485c7071"
       },
-      "sig": "0x7ef283718b0902f9e4596960745cdb961762d73d53c9e889d76dcefebe82aa4d1491e48a19701552154db8bcd052e6b0ea449ecadce742a8d734da538acf930c1b",
+      "sig": "0xd781fa8771544a851c2539c684577d30df20f6cdb929c52c3d05f9bc32bf18d1593ce89a7b250ee293f2c9c9fc657ed717411e47f1656d98e46f4a02edc3cd1f1c",
       "amount": "45000000000000000000",
-      "ts": 1797123690,
+      "ts": 1797210090,
       "expect": "BannUsed"
     },
     {
@@ -115,13 +115,13 @@
         "id": "0xe924f62d3b9c1bd51371c1ee104e02668a3b2cc44ed96715a862750947dad802",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123685",
-        "validUntil": "1797124290",
+        "validAfter": "1797210085",
+        "validUntil": "1797210690",
         "intentHash": "0x86553dd9cc8e46a146dfddf80d148c7d6d3d82752578bc8daa802f9b01a1ddeb"
       },
-      "sig": "0x45341df9531c95403ba20d60b8b66727ab4e4ee55a98e75be5e0dc59ffd41a261983180e3b05ebeca919c25318beb8501b44334da6a739d2cbd26a09e0f4a4721b",
+      "sig": "0x99b27cf9c81f771b8aee27e043a79ef002cc13304dabd2df7f1a685f7c4767f85497e0697a7cec0f8d8f02374acdd042ef96cb580aea99c25da49ec9ef43c9ea1c",
       "amount": "50000000000000000000",
-      "ts": 1797123700,
+      "ts": 1797210100,
       "expect": "OverBannLimit"
     },
     {
@@ -131,13 +131,13 @@
         "id": "0xe924f62d3b9c1bd51371c1ee104e02668a3b2cc44ed96715a862750947dad802",
         "payee": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123685",
-        "validUntil": "1797124290",
+        "validAfter": "1797210085",
+        "validUntil": "1797210690",
         "intentHash": "0x86553dd9cc8e46a146dfddf80d148c7d6d3d82752578bc8daa802f9b01a1ddeb"
       },
-      "sig": "0x45341df9531c95403ba20d60b8b66727ab4e4ee55a98e75be5e0dc59ffd41a261983180e3b05ebeca919c25318beb8501b44334da6a739d2cbd26a09e0f4a4721b",
+      "sig": "0x99b27cf9c81f771b8aee27e043a79ef002cc13304dabd2df7f1a685f7c4767f85497e0697a7cec0f8d8f02374acdd042ef96cb580aea99c25da49ec9ef43c9ea1c",
       "amount": "10000000000000000000",
-      "ts": 1797123710,
+      "ts": 1797210110,
       "expect": "BadSignature"
     },
     {
@@ -147,13 +147,13 @@
         "id": "0x2d2452eed98af7447f6f1c508dca237e1034d0f9cc5c7f2a350bb4625886c876",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123705",
-        "validUntil": "1797124310",
+        "validAfter": "1797210105",
+        "validUntil": "1797210710",
         "intentHash": "0x2e67768f9a4bb0987e1c6ea58d9bae2260729a925bf57a715b672f81e15a3f50"
       },
-      "sig": "0xd496b931e7b6a78ed51237b777842b6dc40aa777947c25f56555875677de0a21032e930b853e930ec900a93f4536db0fb9ba3d26396cb324245b28afefd0c79c1b",
+      "sig": "0x2bc26b3b8fbfdf722c190c330e25a6e463a3edd7dabf82321388a68133253c304f38698fa34e79973e8d3780dd5b313e53d393ac1fdfc8c652451d3f63843a831c",
       "amount": "10000000000000000000",
-      "ts": 1797123720,
+      "ts": 1797210120,
       "expect": "BadSignature"
     },
     {
@@ -162,7 +162,7 @@
       "args": [
         "0x04efdbcedb7f8496aba09d7e5752c4f605d4c6704a10a4b062c6e9890e86eb26"
       ],
-      "ts": 1797123730,
+      "ts": 1797210130,
       "expect": "ok"
     },
     {
@@ -172,13 +172,13 @@
         "id": "0x04efdbcedb7f8496aba09d7e5752c4f605d4c6704a10a4b062c6e9890e86eb26",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123715",
-        "validUntil": "1797124320",
+        "validAfter": "1797210115",
+        "validUntil": "1797210720",
         "intentHash": "0xa15a22a981abc2b0001280ae00fc25704b2b001c9811f8667a6175657bf0c545"
       },
-      "sig": "0x682d4aa6383fbcb4c39d4f448921943cc88623868c2c40d411f25974844438c40bfe96d517e5dc3022d78d33e9bb97250c2c0831efd7da61154bc962ff3be8111b",
+      "sig": "0x8d5528169f0f4608058a64523e1c234dd52edf013c21b03542c583c3e282a9ae3a7d2021ae8bc61302391da9335c3279cbbe3e04aba7c00c4e182b1bc1bf68f91c",
       "amount": "10000000000000000000",
-      "ts": 1797123740,
+      "ts": 1797210140,
       "expect": "BannIsRevoked"
     },
     {
@@ -188,13 +188,13 @@
         "id": "0x79c5c33eb26c8c12dfd65f1b91d0efe3ff6572d06ee9d4f8b88a5b81fb64b996",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123640",
-        "validUntil": "1797123739",
+        "validAfter": "1797210040",
+        "validUntil": "1797210139",
         "intentHash": "0xb5535e2dc905c18bcf4eb3b48b47e5fbccbf24b8581843c5a511f9ec8d845496"
       },
-      "sig": "0x80d1b06075b428ac533b50470959fea846590e6a896040a78c2139b4b936b1213df258a9ad321442b920de77cb795068892d12fa311ae6d0d2a5e648d8490ee31c",
+      "sig": "0x9d31b9b92046009f2e33fa5fdb451f8a5fdc2122939ed3fe30049a694c13c46d73143f69bdc5da57f50ad4184ce5bea5c9d8cd151dc3f11a4fdc1223d89477c11b",
       "amount": "10000000000000000000",
-      "ts": 1797123750,
+      "ts": 1797210150,
       "expect": "BannExpired"
     },
     {
@@ -204,13 +204,13 @@
         "id": "0x7bf7fa9f59493d9fe9c7537a055450c61c847cba05193439dd33aa2485f23f99",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797124750",
-        "validUntil": "1797125750",
+        "validAfter": "1797211150",
+        "validUntil": "1797212150",
         "intentHash": "0x635a676c7c19829a73bbb6d001f9d2ede118ae6d45aac80496caf6f392dba54d"
       },
-      "sig": "0xfbbd4fe1e94c478d6589c2c4686b5b6d233acee78d124038810ed5a573468c97264b2bedeb24b3b3a7c7d4dd5dc21778593be88e4589053c6427ee3efe300e191c",
+      "sig": "0x2cb3f243ccfbfc978df8484ca691eb95752c94f6505aad6eb4b77a78a809b7ed7579c5e1c0c7d7594e3c1ba45efce369ae7f775a794fff63c286cce4e67cd21f1b",
       "amount": "10000000000000000000",
-      "ts": 1797123760,
+      "ts": 1797210160,
       "expect": "BannNotYetValid"
     },
     {
@@ -219,7 +219,7 @@
       "args": [
         true
       ],
-      "ts": 1797123770,
+      "ts": 1797210170,
       "expect": "ok"
     },
     {
@@ -228,7 +228,7 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "1000000000000000000",
       "intentHash": "0x68ac2447b41588ac1f2a11b781363da9de6b467914626ce6936b3f55f6618e2b",
-      "ts": 1797123780,
+      "ts": 1797210180,
       "expect": "Paused"
     },
     {
@@ -238,13 +238,13 @@
         "id": "0xe924f62d3b9c1bd51371c1ee104e02668a3b2cc44ed96715a862750947dad802",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123685",
-        "validUntil": "1797124290",
+        "validAfter": "1797210085",
+        "validUntil": "1797210690",
         "intentHash": "0x86553dd9cc8e46a146dfddf80d148c7d6d3d82752578bc8daa802f9b01a1ddeb"
       },
-      "sig": "0x45341df9531c95403ba20d60b8b66727ab4e4ee55a98e75be5e0dc59ffd41a261983180e3b05ebeca919c25318beb8501b44334da6a739d2cbd26a09e0f4a4721b",
+      "sig": "0x99b27cf9c81f771b8aee27e043a79ef002cc13304dabd2df7f1a685f7c4767f85497e0697a7cec0f8d8f02374acdd042ef96cb580aea99c25da49ec9ef43c9ea1c",
       "amount": "10000000000000000000",
-      "ts": 1797123790,
+      "ts": 1797210190,
       "expect": "Paused"
     },
     {
@@ -253,7 +253,7 @@
       "args": [
         false
       ],
-      "ts": 1797123800,
+      "ts": 1797210200,
       "expect": "ok"
     },
     {
@@ -263,13 +263,13 @@
         "id": "0xe924f62d3b9c1bd51371c1ee104e02668a3b2cc44ed96715a862750947dad802",
         "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "maxAmount": "10000000000000000000",
-        "validAfter": "1797123685",
-        "validUntil": "1797124290",
+        "validAfter": "1797210085",
+        "validUntil": "1797210690",
         "intentHash": "0x86553dd9cc8e46a146dfddf80d148c7d6d3d82752578bc8daa802f9b01a1ddeb"
       },
-      "sig": "0x45341df9531c95403ba20d60b8b66727ab4e4ee55a98e75be5e0dc59ffd41a261983180e3b05ebeca919c25318beb8501b44334da6a739d2cbd26a09e0f4a4721b",
+      "sig": "0x99b27cf9c81f771b8aee27e043a79ef002cc13304dabd2df7f1a685f7c4767f85497e0697a7cec0f8d8f02374acdd042ef96cb580aea99c25da49ec9ef43c9ea1c",
       "amount": "10000000000000000000",
-      "ts": 1797123810,
+      "ts": 1797210210,
       "expect": "ok"
     },
     {
@@ -278,8 +278,86 @@
       "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
       "amount": "20000000000000000000",
       "intentHash": "0x3e1fa9bde07fb2230f9816bfff25a3557d12fdc88899a5c63d442819ea6cc22a",
-      "ts": 1797210220,
+      "ts": 1797296620,
       "expect": "ok"
+    },
+    {
+      "op": "setPolicy",
+      "caller": "owner",
+      "args": [
+        "10000000000000000000",
+        "60000000000000000000"
+      ],
+      "ts": 1797296630,
+      "expect": "ok"
+    },
+    {
+      "op": "spendAutonomous",
+      "caller": "agent",
+      "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "amount": "15000000000000000000",
+      "intentHash": "0x7feb524d3252cdc72e12b7d72a691f314d2ff2ae0d5d320380181850e175d7a9",
+      "ts": 1797296640,
+      "expect": "OverTxLimit"
+    },
+    {
+      "op": "setPolicy",
+      "caller": "agent",
+      "args": [
+        "100000000000000000000",
+        "200000000000000000000"
+      ],
+      "ts": 1797296650,
+      "expect": "NotOwner"
+    },
+    {
+      "op": "setPolicy",
+      "caller": "owner",
+      "args": [
+        "100000000000000000000",
+        "200000000000000000000"
+      ],
+      "ts": 1797296660,
+      "expect": "ok"
+    },
+    {
+      "op": "spendAutonomous",
+      "caller": "agent",
+      "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "amount": "15000000000000000000",
+      "intentHash": "0x32c9d810d1f17c3e9aea486ecff7e97373f82e02321c2e034add1997a2b06840",
+      "ts": 1797296670,
+      "expect": "OverTxLimit"
+    },
+    {
+      "op": "applyPolicy",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797296680,
+      "expect": "PolicyLocked"
+    },
+    {
+      "op": "applyPolicy",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797383090,
+      "expect": "ok"
+    },
+    {
+      "op": "spendAutonomous",
+      "caller": "agent",
+      "payee": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "amount": "15000000000000000000",
+      "intentHash": "0x056e035771a9f3d797d1d445097e0a5343d30ef3184e0c9971bebae022ab749f",
+      "ts": 1797383100,
+      "expect": "ok"
+    },
+    {
+      "op": "applyPolicy",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797383110,
+      "expect": "NoPendingPolicy"
     }
   ]
 }
