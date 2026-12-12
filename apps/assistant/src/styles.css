@@ -245,7 +245,7 @@ code { font-family: var(--mono); }
 .hold.is-nudge .hold-fill { animation: nudge-fill 0.42s var(--out); }
 
 .seg button:active, .chips button:active, .mini-seg button:active, .chip:active, .ob-choice:active, .ob-chip:active, .ob-limit:active, .pick-list button:active, .packs button:active, .templates button:active, .idea-chips button:active, .speak-btn:active, .lang-btn:active, .vault-chip:active, .banner-act:active, .glass-btn:active, .pill-btn:active, .icon-btn:active, .msg-actions button:active, .text-btn:active { transform: scale(0.95); }
-.row:active, .todo button:active, .events button:active, .rule:active, .lab-list button:active, .tl > button:active, button.set-row:active, .venue:active, .glance-row:active, .notice:active, .link-card:active, .side-nav button:active, .conv:active { background: var(--soft); }
+.row:active, .todo button:active, .events button:active, .rule:active, .lab-list button:active, .tl > button:active, .tl > a:active, button.set-row:active, .venue:active, .glance-row:active, .notice:active, .link-card:active, .side-nav button:active, .conv:active { background: var(--soft); }
 /* A press shows at once; the release eases back. */
 button:active:not(:disabled), a:active { transition-duration: 50ms; }
 
@@ -641,7 +641,7 @@ button.status:disabled { opacity: 0.7; }
 
 .rows, .todo, .events, .rule-list, .lab-list, .timeline, .set-list, .venues, .task-list { border-radius: 20px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; background: var(--bg); }
 .rows li + li, .todo li + li, .events li + li, .rule-list li + li, .lab-list li + li, .timeline li + li, .task-list li + li, .set-row + .set-row { border-top: 1px solid var(--line); }
-.row, .todo button, .events button, .rule, .lab-list button, .tl > button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; transition: var(--ui); }
+.row, .todo button, .events button, .rule, .lab-list button, .tl > button, .tl > a { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; transition: var(--ui); }
 .row:active, .todo button:active, .events button:active, .rule:active, .lab-list button:active, .tl > button:active, button.set-row:active, .venue:active { background: var(--tint); }
 @media (hover: hover) { .row:hover, .todo button:hover, .events button:hover, .rule:hover, .lab-list button:hover, .tl > button:hover, button.set-row:hover, .venue:hover { background: var(--tint); } }
 .row-text, .todo-text, .rule-text, .lab-text, .tl-text { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; line-height: 1.38; }
@@ -802,6 +802,9 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .tl-approved .tl-icon { background: var(--up-soft); color: var(--up-ink); }
 .tl-blocked .tl-icon { background: var(--down-soft); color: var(--down-ink); }
 .tl-rule .tl-icon { background: var(--y-soft); color: var(--gold-text); }
+.tl > a { color: inherit; text-decoration: none; }
+.chain-wait { display: grid; place-items: center; padding: 40px 0; color: var(--muted); }
+.tl-text code.revert.inline { font-size: 12px; }
 .tl-alert .tl-icon { background: var(--warn-soft); color: var(--warn-ink); }
 .tl-more { padding: 2px 14px 10px 64px; font-size: 14px; }
 .tl-more > div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; }

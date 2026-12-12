@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 import { copyAnd } from "./clipboard";
 import { useApp } from "./app-context";
-import { txUrl } from "./chain";
+import { chain, txUrl } from "./chain";
+import type { ChainEntry } from "./onchain";
+import { useMyVault } from "./wallet";
 import { IconCheck, IconCopy, IconLink, IconOpen, IconShield, IconShieldCheck, IconShieldX, IconSnow, IconAlert } from "./icons";
 import { clock, locale, num, t, tx } from "./i18n";
 import { short, type Activity as Item, type ActivityKind } from "./model";
 import { useStore } from "./store";
 import { Chips, Empty } from "./ui";
 
-type Filter = "all" | "approved" | "blocked" | "rule";
+type Filter = "all" | "approved" | "blocked" | "rule" | "chain";
 
 const icon = (k: ActivityKind) =>
   k === "approved" ? <IconCheck size={16} /> : k === "blocked" ? <IconShieldX size={17} /> : k === "rule" ? <IconShield size={16} /> : k === "connect" ? <IconLink size={16} /> : k === "freeze" ? <IconSnow size={16} /> : <IconAlert size={16} />;
@@ -29,6 +31,21 @@ export function Activity() {
   const [open, setOpen] = useState<string | null>(null);
   const [verify, setVerify] = useState<number | null>(null);
   const total = s.activity.length;
+  const mine = useMyVault();
+  const [onChain, setOnChain] = useState<ChainEntry[] | "loading" | "failed">("loading");
+
+  // With a vault of the visitor's own, its history is read from the chain itself.
+  useEffect(() => {
+    if (filter !== "chain" || !mine) return;
+    let alive = true;
+    setOnChain("loading");
+    import("./onchain")
+      .then((m) => m.vaultEvents())
+      .then((x) => alive && setOnChain(x), () => alive && setOnChain("failed"));
+    return () => {
+      alive = false;
+    };
+  }, [filter, mine]);
 
   // Walk the hash chain entry by entry so the check is visible, not just claimed.
   useEffect(() => {
@@ -68,12 +85,15 @@ export function Activity() {
           ["approved", t("승인", "Approved")],
           ["blocked", t("차단", "Refused")],
           ["rule", t("규칙", "Rules")],
+          ...(mine ? ([["chain", t("체인", "Chain")]] as [Filter, string][]) : []),
         ]}
       />
 
-      {!list.length && <Empty title={t("기록 없음", "No entries")} />}
+      {filter === "chain" && <ChainList entries={onChain} />}
 
-      {groups.map(([label, items]) => (
+      {filter !== "chain" && !list.length && <Empty title={t("기록 없음", "No entries")} />}
+
+      {filter !== "chain" && groups.map(([label, items]) => (
         <section key={label} className="section">
           <h2 className="section-title">{label}</h2>
           <ul className="timeline">
@@ -128,5 +148,35 @@ export function Activity() {
         </section>
       ))}
     </div>
+  );
+}
+
+/** The visitor's vault's events, newest first; each opens its transaction in the explorer. */
+function ChainList({ entries }: { entries: ChainEntry[] | "loading" | "failed" }) {
+  if (entries === "loading")
+    return (
+      <div className="chain-wait">
+        <i className="spin" />
+      </div>
+    );
+  if (entries === "failed") return <Empty title={t("체인을 못 읽었어요", "Could not read the chain")} />;
+  if (!entries.length) return <Empty title={t("기록 없음", "No entries")} />;
+  return (
+    <section className="section">
+      <ul className="timeline">
+        {entries.map((e, i) => (
+          <li key={`${e.hash}-${i}`} className={`tl tl-${e.kind}`}>
+            <a href={chain ? `${chain.explorer}/tx/${e.hash}` : undefined} target="_blank" rel="noreferrer">
+              <span className="tl-icon">{icon(e.kind)}</span>
+              <span className="tl-text">
+                <b>{tx(e.title)}</b>
+                {e.code ? <code className="revert inline">{e.code}</code> : e.amount ? <small>{e.amount}</small> : null}
+              </span>
+              <span className="tl-end">{clock(e.at)}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

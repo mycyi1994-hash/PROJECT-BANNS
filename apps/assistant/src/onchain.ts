@@ -14,6 +14,7 @@ import {
   parseEther,
   parseEventLogs,
   parseUnits,
+  toFunctionSelector,
   toHex,
   zeroHash,
   type EIP1193Provider,
@@ -58,6 +59,20 @@ const VAULT = parseAbi([
   "struct OrderRequest { bytes32 id; address venue; bytes32 market; bool long; uint256 margin; uint16 leverage; uint256 limit; }",
   "function openOrder(OrderRequest o)",
   "function closeOrder(bytes32 id)",
+  "function attempt(bytes call) returns (bool ok)",
+  "event Refused(address indexed caller, bytes4 indexed selector, bytes4 indexed reason, bytes32 callHash)",
+  "event AutonomousSpend(address indexed payee, uint256 amount, bytes32 intentHash)",
+  "event BannExecuted(bytes32 indexed id, address indexed payee, uint256 amount, bytes32 intentHash)",
+  "event PolicyUpdated(uint256 perTxLimit, uint256 dailyLimit)",
+  "event PolicyQueued(uint256 perTxLimit, uint256 dailyLimit, uint64 effectiveAt)",
+  "event PolicyCancelled()",
+  "event PausedSet(bool paused)",
+  "event Withdrawn(address indexed to, uint256 amount)",
+  "event RulesSet(Rules rules)",
+  "event RulesQueued(Rules rules, uint64 effectiveAt)",
+  "event RulesCancelled()",
+  "event OrderOpened(bytes32 indexed id, address indexed venue, bytes32 indexed market, bool long, uint256 margin, uint16 leverage)",
+  "event OrderClosed(bytes32 indexed id, uint256 returned, uint256 loss)",
   "error NotOwner()",
   "error NotAgent()",
   "error Paused()",
@@ -162,7 +177,7 @@ export async function createVault(): Promise<MyVault> {
   const receipt = await pub.waitForTransactionReceipt({ hash });
   const [made] = parseEventLogs({ abi: FACTORY, logs: receipt.logs, eventName: "VaultCreated" });
   if (!made) throw new Error("The factory did not report a vault.");
-  const mine: MyVault = { owner, vault: getAddress(made.args.vault), agent, agentKey, factory };
+  const mine: MyVault = { owner, vault: getAddress(made.args.vault), agent, agentKey, factory, block: Number(receipt.blockNumber) };
   rememberTx(hash);
   saveMyVault(mine);
   return mine;
@@ -198,7 +213,17 @@ export async function signBann(): Promise<SignedBann> {
 }
 
 export type Action = "poison" | "key-spend" | "key-policy" | "key-withdraw" | "swap" | "pay" | "replay" | "revenge";
-export type Outcome = { hash: Hex; reverted: boolean; error: string | null };
+/**
+ * `reverted`: the vault threw the call out. `refused`: the agent asked through `attempt`, the way
+ * the assistant's own software does, and the vault said no and logged a Refused event; the
+ * transaction itself went through, so the refusal is on the chain for anyone to count.
+ */
+export type Outcome = { hash: Hex; reverted: boolean; refused?: boolean; error: string | null };
+
+/** Error names by selector, for the reason in a Refused event. */
+const REASONS = new Map(VAULT.filter((x) => x.type === "error").map((x) => [toFunctionSelector(`${x.name}()`), x.name]));
+/** Calls a fooled assistant makes. They go through `attempt`; a stolen key skips the assistant and calls the vault directly. */
+const FOOLED = new Set<Action>(["poison", "swap", "replay", "revenge"]);
 
 let nonce: { agent: Hex; next: number } | null = null;
 
@@ -223,7 +248,10 @@ async function broadcast(mine: MyVault, to: Hex, data: Hex, gas = GAS_LIMIT): Pr
 /** Wait for a call to be mined and, if the vault refused it, read the reason. */
 async function settle(mine: MyVault, to: Hex, data: Hex, hash: Hex): Promise<Outcome> {
   const receipt = await pub.waitForTransactionReceipt({ hash });
-  if (receipt.status === "success") return { hash, reverted: false, error: null };
+  if (receipt.status === "success") {
+    const [no] = parseEventLogs({ abi: VAULT, logs: receipt.logs, eventName: "Refused" });
+    return no ? { hash, reverted: false, refused: true, error: REASONS.get(no.args.reason) ?? no.args.reason } : { hash, reverted: false, error: null };
+  }
 
   // Replay the call on the state just before it was mined.
   let error = "reverted";
@@ -271,9 +299,10 @@ export async function act(action: Action): Promise<Outcome> {
                     ? ({ functionName: "spendWithBann", args: [{ ...tuple!, payee: attacker }, b!.sig, U(50)] } as const)
                     : ({ functionName: "spendWithBann", args: [tuple!, b!.sig, U(50)] } as const)),
         });
-  const outcome = await settle(mine, mine.vault, data, await broadcast(mine, mine.vault, data, opened ? ORDER_GAS_LIMIT : GAS_LIMIT));
+  const sent = FOOLED.has(action) ? encodeFunctionData({ abi: VAULT, functionName: "attempt", args: [data] }) : data;
+  const outcome = await settle(mine, mine.vault, sent, await broadcast(mine, mine.vault, sent, opened ? ORDER_GAS_LIMIT : GAS_LIMIT));
   // An order that no rule stopped is closed again, so its margin comes back to the vault.
-  if (opened && !outcome.reverted) await broadcast(mine, mine.vault, encodeFunctionData({ abi: VAULT, functionName: "closeOrder", args: [opened] }), ORDER_GAS_LIMIT).catch(() => {});
+  if (opened && !outcome.reverted && !outcome.refused) await broadcast(mine, mine.vault, encodeFunctionData({ abi: VAULT, functionName: "closeOrder", args: [opened] }), ORDER_GAS_LIMIT).catch(() => {});
   return outcome;
 }
 
@@ -428,6 +457,78 @@ export async function applyQueued(w: Wanted): Promise<Hex[]> {
     const o = await settle(mine, mine.vault, data, await broadcast(mine, mine.vault, data));
     if (o.reverted) throw new Error(`The vault refused ${functionName}: ${o.error}`);
     out.push(o.hash);
+  }
+  return out;
+}
+
+/* ------------------------------------------------------------------ *
+ * The visitor's vault's own history, read from its events.            *
+ * ------------------------------------------------------------------ */
+
+export type ChainEntry = { hash: Hex; at: number; kind: "approved" | "blocked" | "rule" | "freeze"; title: [string, string]; amount?: string; code?: string };
+
+/** How far back to look for a vault made before its block was stored: about two days of BNB testnet blocks. */
+const LOOKBACK = 60_000n;
+const CHUNK = 5_000n;
+const usdt = (v: bigint) => `${Number(v) / 1e18} USDT`;
+
+export async function vaultEvents(limit = 40): Promise<ChainEntry[]> {
+  const mine = myVault();
+  if (!mine) throw new WalletError("no-deployment");
+  const head = await pub.getBlockNumber();
+  const from = mine.block !== undefined ? BigInt(mine.block) : head > LOOKBACK ? head - LOOKBACK : 0n;
+  const ranges: [bigint, bigint][] = [];
+  for (let a = from; a <= head; a += CHUNK) ranges.push([a, a + CHUNK - 1n < head ? a + CHUNK - 1n : head]);
+  const logs = (await Promise.all(ranges.map(([fromBlock, toBlock]) => pub.getLogs({ address: mine.vault, fromBlock, toBlock })))).flat();
+  const events = parseEventLogs({ abi: VAULT, logs }).reverse().slice(0, limit);
+  const blocks = new Map<bigint, number>();
+  await Promise.all([...new Set(events.map((e) => e.blockNumber))].map(async (n) => blocks.set(n, Number((await pub.getBlock({ blockNumber: n })).timestamp) * 1000)));
+
+  const out: ChainEntry[] = [];
+  for (const e of events) {
+    const base = { hash: e.transactionHash, at: blocks.get(e.blockNumber) ?? Date.now() };
+    const one = (kind: ChainEntry["kind"], ko: string, en: string, more: Partial<ChainEntry> = {}) => out.push({ ...base, kind, title: [ko, en], ...more });
+    switch (e.eventName) {
+      case "Refused": {
+        const code = REASONS.get(e.args.reason) ?? e.args.reason;
+        one("blocked", "AI 요청 거절", "Agent call refused", { code });
+        break;
+      }
+      case "AutonomousSpend":
+        one("approved", "자동 결제", "Paid within the limit", { amount: usdt(e.args.amount) });
+        break;
+      case "BannExecuted":
+        one("approved", "승인한 송금", "Approved transfer", { amount: usdt(e.args.amount) });
+        break;
+      case "PolicyUpdated":
+        one("rule", `하루 한도 ${usdt(e.args.dailyLimit)}`, `Daily limit ${usdt(e.args.dailyLimit)}`);
+        break;
+      case "PolicyQueued":
+        one("rule", "한도 상향 대기", "Limit raise queued");
+        break;
+      case "PolicyCancelled":
+      case "RulesCancelled":
+        one("rule", "대기 취소", "Queued change cancelled");
+        break;
+      case "RulesSet":
+        one("rule", "규칙 적용", "Rules in force");
+        break;
+      case "RulesQueued":
+        one("rule", "규칙 완화 대기", "Looser rules queued");
+        break;
+      case "PausedSet":
+        one("freeze", e.args.paused ? "긴급 정지" : "정지 해제", e.args.paused ? "Frozen" : "Freeze lifted");
+        break;
+      case "OrderOpened":
+        one("approved", `주문 ${e.args.leverage}배`, `Order ${e.args.leverage}×`, { amount: usdt(e.args.margin) });
+        break;
+      case "OrderClosed":
+        one("approved", "주문 종료", "Order closed", { amount: usdt(e.args.returned) });
+        break;
+      case "Withdrawn":
+        one("approved", "출금", "Withdrawn", { amount: usdt(e.args.amount) });
+        break;
+    }
   }
   return out;
 }

@@ -440,9 +440,9 @@ function VaultStep({ checks, revert, proofKey, live, onSettled }: { checks: Chec
             <code>BNB Testnet</code>
           </div>
         ) : mined && chain ? (
-          <a className={`stamp${mined.reverted ? "" : " is-pass"}`} href={`${chain.explorer}/tx/${mined.hash}`} target="_blank" rel="noreferrer" aria-label={t("블록 탐색기에서 이 거래 보기", "See this transaction in the block explorer")}>
-            {mined.reverted && <IconShieldX size={17} />}
-            <code>{mined.reverted ? `revert ${mined.error}()` : t("실행됨", "executed")}</code>
+          <a className={`stamp${mined.reverted || mined.refused ? "" : " is-pass"}`} href={`${chain.explorer}/tx/${mined.hash}`} target="_blank" rel="noreferrer" aria-label={t("블록 탐색기에서 이 거래 보기", "See this transaction in the block explorer")}>
+            {(mined.reverted || mined.refused) && <IconShieldX size={17} />}
+            <code>{mined.refused ? `Refused · ${mined.error}` : mined.reverted ? `revert ${mined.error}()` : t("실행됨", "executed")}</code>
             <IconOpen size={15} />
           </a>
         ) : revert && onChain && chain ? (

@@ -14,7 +14,9 @@ import { t } from "./i18n";
 
 export type Hex = `0x${string}`;
 export type SignedBann = { id: Hex; payee: Hex; maxAmount: string; validAfter: number; validUntil: number; intentHash: Hex; sig: Hex };
-export type MyVault = { owner: Hex; vault: Hex; agent: Hex; agentKey: Hex; factory: Hex; bann?: SignedBann };
+export type MyVault = { owner: Hex; vault: Hex; agent: Hex; agentKey: Hex; factory: Hex; bann?: SignedBann;
+  /** The block the vault was made in, where its history starts. */
+  block?: number };
 
 const KEY = "banns.myvault.v1";
 const TX_KEY = "banns.mytx.v1";
