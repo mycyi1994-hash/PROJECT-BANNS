@@ -7,13 +7,12 @@ import { DAY_NAMES, useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
 import { Spark, Stars, TokenIcon } from "./ui";
 
-const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; plain: Bi; ask: Bi }[] = [
+const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi }[] = [
   {
     when: ["오늘 22:30", "Today 10:30 PM"],
     inHours: 3,
     title: ["미국 물가 발표 (CPI)", "US inflation (CPI)"],
     level: 3,
-    plain: ["물가가 높게 나오면 금리 인하가 늦어질 수 있어요.", "A hot number can push rate cuts further out."],
     ask: ["오늘 밤 물가 발표 일정 알려줘", "Tell me about tonight's inflation release"],
   },
   {
@@ -21,7 +20,6 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; plain: B
     inHours: 8,
     title: ["미국 30년물 국채 입찰", "US 30-year bond auction"],
     level: 1,
-    plain: ["장기 금리 방향을 보는 이벤트예요.", "A read on where long-term rates are heading."],
     ask: ["국채 입찰이 뭔지 쉽게 설명해줘", "Explain bond auctions simply"],
   },
   {
@@ -29,7 +27,6 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; plain: B
     inHours: 150,
     title: ["미국 금리 결정 (FOMC)", "US rate decision (FOMC)"],
     level: 3,
-    plain: ["이번 달 가장 큰 일정이에요.", "The biggest event of the month."],
     ask: ["금리 인하가 뭔지 쉽게 설명해줘", "Explain rate cuts simply"],
   },
 ];
@@ -71,7 +68,7 @@ function Mood({ value }: { value: number }) {
 
 export function Today() {
   const s = useStore();
-  const { ask, go, name } = useApp();
+  const { ask, go } = useApp();
   const pos = s.positions[0];
   const date = new Date().toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "long" });
   const watch: TokenId[] = ["BTC", "ETH", "BNB", "SOL"];
@@ -79,11 +76,10 @@ export function Today() {
   const week = stats.days.map((d, i) => ({ ...d, d: DAY_NAMES[i] }));
   const maxDay = Math.max(...week.map((w) => w.win + w.loss), 1);
 
-  const todo: { icon: React.ReactNode; title: string; sub: string; onClick: () => void; hot?: boolean }[] = [
+  const todo: { icon: React.ReactNode; title: string; onClick: () => void; hot?: boolean }[] = [
     {
       icon: <IconAlarm size={18} />,
       title: t("22:30 미국 물가 발표", "US inflation at 10:30 PM"),
-      sub: pos ? t(`${pos.symbol} 롱이 열려 있어요. 발표 직후 변동에 주의하세요.`, `Your ${pos.symbol} long is open. Watch the minutes after the release.`) : t("발표 직후 변동이 커질 수 있어요.", "Moves can be sharp right after."),
       onClick: () => ask(t("오늘 밤 물가 발표 일정 알려줘", "Tell me about tonight's inflation release")),
       hot: true,
     },
@@ -93,21 +89,18 @@ export function Today() {
     todo.push({
       icon: <IconTrend size={18} />,
       title: t(`${pos.symbol} 롱 청산가까지 ${d.toFixed(1)}%`, `${pos.symbol} long is ${d.toFixed(1)}% from liquidation`),
-      sub: t("증거금을 넣거나 일부를 정리할 수 있어요.", "You can add margin or close part of it."),
       onClick: () => ask(t(`${pos.symbol} 롱 청산 위험 알려줘`, `How close is my ${pos.symbol} long to liquidation?`)),
     });
   }
   if (s.allowances) todo.push({
     icon: <IconLock size={18} />,
-    title: t("무제한 토큰 권한 1건이 열려 있어요", "1 unlimited token permission is open"),
-    sub: t("어제 연결한 사이트예요. 닫아두는 게 안전해요.", "From a site you connected yesterday. Safer closed."),
+    title: t("무제한 토큰 권한 1건", "1 unlimited token permission"),
     onClick: () => ask(t("열려 있는 무제한 토큰 권한 회수해줘", "Revoke the open unlimited token permission")),
   });
   if (!s.hasRule("cooldown")) {
     todo.push({
       icon: <IconShield size={18} />,
-      title: t("손실 직후 재진입이 반복되고 있어요", "You keep re-entering right after a loss"),
-      sub: t("30분 멈춤 규칙으로 막아둘 수 있어요.", "A 30-minute pause rule can stop it."),
+      title: t(`손실 직후 재진입 ${stats.revenge}번`, `${stats.revenge} revenge entries`),
       onClick: () => ask(t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss")),
     });
   }
@@ -115,8 +108,7 @@ export function Today() {
   return (
     <div className="page">
       <div className="page-head">
-        <p className="eyebrow">{date}</p>
-        <h1>{t(`${name}님, 오늘 밤에 큰 발표가 있어요`, `${name}, a big release lands tonight`)}</h1>
+        <h1>{date}</h1>
       </div>
 
       <PortfolioCard compact />
@@ -130,7 +122,6 @@ export function Today() {
                 <span className="todo-icon">{x.icon}</span>
                 <span className="todo-text">
                   <b>{x.title}</b>
-                  <small>{x.sub}</small>
                 </span>
                 <IconChevronRight size={17} />
               </button>
@@ -153,7 +144,6 @@ export function Today() {
                   <div className="cal-title">
                     {tx(e.title)} <Stars level={e.level} />
                   </div>
-                  <div className="cal-note">{tx(e.plain)}</div>
                 </div>
               </button>
             </li>
@@ -163,7 +153,7 @@ export function Today() {
 
       <section className="section">
         <div className="section-row">
-          <h2 className="section-title">{t("지켜보는 종목", "Watchlist")}</h2>
+          <h2 className="section-title">{t("관심 종목", "Watchlist")}</h2>
           <span className="muted small">{t("24시간", "24h")}</span>
         </div>
         <ul className="rows">
@@ -204,13 +194,12 @@ export function Today() {
             <b>{pos ? `-${(pos.size * s.price(pos.symbol) * pos.funding * 3).toFixed(2)}` : "0.00"}</b>
             <span>{t("USDC / 하루", "USDC / day")}</span>
           </div>
-          <small className="muted">{pos ? t(`${pos.symbol} 롱 · 8시간마다 ${(pos.funding * 100).toFixed(2)}%`, `${pos.symbol} long · ${(pos.funding * 100).toFixed(2)}% every 8h`) : t("열린 포지션 없음", "No open positions")}</small>
         </div>
       </section>
 
       <section className="section">
         <div className="section-row">
-          <h2 className="section-title">{t("지난주 나의 매매", "Your trading last week")}</h2>
+          <h2 className="section-title">{t("지난주 매매", "Last week")}</h2>
           <button className="link" onClick={() => go("report")}>
             {t("주간 리포트", "Weekly report")}
           </button>
@@ -241,16 +230,9 @@ export function Today() {
               </div>
             ))}
           </div>
-          <p className="tip">
-            {t("손실 직후 30분 안에 다시 들어간 거래가 두 번 있었어요. 둘 다 손실이었어요.", "Twice you re-entered within 30 minutes of a loss. Both trades lost.")}
-          </p>
-          {!s.hasRule("cooldown") ? (
+          {!s.hasRule("cooldown") && (
             <button className="btn is-soft wide" onClick={() => ask(t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"))}>
-              <IconShield size={17} /> {t("규칙으로 막아두기", "Lock it out with a rule")}
-            </button>
-          ) : (
-            <button className="btn is-soft wide" onClick={() => go("rules")}>
-              <IconShield size={17} /> {t("멈춤 규칙이 지키는 중", "Pause rule is active")}
+              <IconShield size={17} /> {t("30분 멈춤 규칙 걸기", "Set a 30-minute pause")}
             </button>
           )}
         </div>

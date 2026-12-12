@@ -151,10 +151,10 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
         </div>
       );
     case "link":
-      return <LinkCard to={card.to} title={tx(card.title)} sub={card.sub ? tx(card.sub) : undefined} />;
+      return <LinkCard to={card.to} title={tx(card.title)} />;
     case "position": {
       const p = s.positions.find((x) => x.id === card.positionId);
-      return p ? <PositionCard position={p} /> : <div className="card card-note">{t("이 포지션은 정리됐어요.", "This position has been closed.")}</div>;
+      return p ? <PositionCard position={p} /> : <div className="card card-note">{t("정리된 포지션", "Position closed")}</div>;
     }
   }
 }
@@ -210,11 +210,6 @@ function Rich({ text, caret, onAsk }: { text: string; caret: boolean; onAsk?: (q
         <Sheet label={tx(term.term)} onClose={() => setTerm(null)}>
           <SheetHead title={tx(term.term)} onClose={() => setTerm(null)} />
           <p className="term-short">{tx(term.short)}</p>
-          <ul className="list term-points">
-            {term.points.map((pt) => (
-              <li key={tx(pt)}>{tx(pt)}</li>
-            ))}
-          </ul>
           {onAsk && (
             <button
               className="btn is-soft wide"
@@ -288,7 +283,6 @@ function Calendar({ items }: { items: CalendarItem[] }) {
                 {tx(it.title)}
                 <Stars level={it.level} />
               </div>
-              <div className="cal-note">{tx(it.note)}</div>
             </div>
           </li>
         ))}
@@ -297,14 +291,11 @@ function Calendar({ items }: { items: CalendarItem[] }) {
   );
 }
 
-function LinkCard({ to, title, sub }: { to: LinkTarget; title: string; sub?: string }) {
+function LinkCard({ to, title }: { to: LinkTarget; title: string }) {
   const { go } = useApp();
   return (
     <button className="card link-card" onClick={() => go(to)}>
-      <span>
-        <b>{title}</b>
-        {sub && <small>{sub}</small>}
-      </span>
+      <b>{title}</b>
       <IconChevronRight size={18} />
     </button>
   );
@@ -345,7 +336,7 @@ function Preview({ effect }: { effect: Approval["effect"] }) {
     <details className="preview">
       <summary>
         <IconBolt size={14} />
-        <span>{t("서명 전에 미리 실행해 봤어요", "Simulated before you sign")}</span>
+        <span>{t("미리 보기", "Preview")}</span>
         <IconChevron size={15} />
       </summary>
       <dl>
@@ -359,7 +350,6 @@ function Preview({ effect }: { effect: Approval["effect"] }) {
           </div>
         ))}
       </dl>
-      <p>{t("지금 잔고와 규칙으로 계산한 결과예요. 서명한 내용과 다르게 실행되면 금고가 거절해요.", "Worked out from your current balances and rules. If what runs differs from what you sign, the vault refuses it.")}</p>
     </details>
   );
 }
@@ -401,9 +391,6 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
             </div>
           ))}
         </dl>
-        <div className="approval-done">
-          <IconClock size={16} /> {t("승인 시간이 지나 닫혔어요. 다시 요청하면 새로 확인해요.", "The approval window closed. Ask again and I will re-check everything.")}
-        </div>
       </div>
     );
   }
@@ -432,7 +419,7 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
       </dl>
       {a.status === "pending" && !running && s.vault.paused && a.effect.kind !== "freeze" && (
         <div className="approval-done is-frozen">
-          <IconSnow size={16} /> {t("금고가 정지돼 있어요. 정지를 풀어야 승인할 수 있어요.", "The vault is frozen. Lift the freeze to approve this.")}
+          <IconSnow size={16} /> {t("금고 정지됨", "Vault frozen")}
         </div>
       )}
       {a.status === "pending" && !running && !(s.vault.paused && a.effect.kind !== "freeze") && (
@@ -447,10 +434,9 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
             </ul>
           )}
           <Preview effect={a.effect} />
-          <p className="approval-reason">{tx(a.reason)}</p>
           {left < Infinity && (
             <p className={`approval-expiry${left < 60_000 ? " is-soon" : ""}`}>
-              <IconClock size={13} /> {t(`${mmss(left)} 안에 승인해야 해요`, `Approve within ${mmss(left)}`)}
+              <IconClock size={13} /> {t(`${mmss(left)} 남음`, `${mmss(left)} left`)}
             </p>
           )}
           <div className="approval-actions">
@@ -503,13 +489,8 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
             </dl>
           )}
           <button className="card-more" onClick={() => go("activity")}>
-            {t("활동 기록에서 보기", "See it in Activity")} <IconChevronRight size={15} />
+            {t("활동 기록", "Activity")} <IconChevronRight size={15} />
           </button>
-        </div>
-      )}
-      {a.status === "objected" && (
-        <div className="approval-done">
-          <IconX size={16} /> {t("아무것도 실행되지 않았어요", "Nothing was executed")}
         </div>
       )}
     </div>
@@ -543,9 +524,8 @@ export function BlockedCard({ b }: { b: Blocked }) {
           ))}
       </dl>
       <code className="revert">revert {b.code}()</code>
-      <p className="blocked-note">{tx(b.note)}</p>
       <button className="card-more" onClick={() => go("rules")}>
-        {t("내 규칙 보기", "See my rules")} <IconChevronRight size={15} />
+        {t("내 규칙", "My rules")} <IconChevronRight size={15} />
       </button>
     </div>
   );

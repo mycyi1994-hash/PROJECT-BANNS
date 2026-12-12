@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Character } from "./Character";
-import { IconArrowUp, IconCheck, IconChevronLeft, IconFinger, IconGlobe, IconShield } from "./icons";
+import { IconArrowUp, IconCheck, IconChevronLeft, IconGlobe } from "./icons";
 import { getLang, num, setLang, t, useLang } from "./i18n";
 
 export type Profile = {
@@ -113,7 +113,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
         {step === "email" && <EmailStep value={p.email} onChange={(v) => set("email", v)} onNext={() => go("code")} onBack={back} />}
         {step === "code" && <CodeStep email={p.email} onNext={() => go("name")} onBack={back} />}
         {step === "name" && (
-          <Ask title={t("어떻게 불러드릴까요?", "What should I call you?")} sub={t("대화할 때 이 이름으로 불러요.", "I will use this name when we talk.")}>
+          <Ask title={t("어떻게 불러드릴까요?", "What should I call you?")}>
             <form
               className="ob-form"
               onSubmit={(e) => {
@@ -129,12 +129,12 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
           </Ask>
         )}
         {step === "experience" && (
-          <Ask title={t("투자는 얼마나 해보셨어요?", "How long have you been investing?")} sub={t("설명을 얼마나 쉽게 할지 정하는 데 써요.", "This sets how simply I explain things.")}>
+          <Ask title={t("투자는 얼마나 해보셨어요?", "How long have you been investing?")}>
             <Choices
               options={[
-                ["new", t("처음이에요", "I'm new"), t("용어부터 쉽게 알려드릴게요", "I will start from the basics")],
-                ["mid", t("1~3년", "1 to 3 years"), t("핵심만 짚어드릴게요", "I will stick to the key points")],
-                ["pro", t("3년 이상", "Over 3 years"), t("숫자와 근거 위주로 말할게요", "Numbers and evidence first")],
+                ["new", t("처음이에요", "I'm new")],
+                ["mid", t("1~3년", "1 to 3 years")],
+                ["pro", t("3년 이상", "Over 3 years")],
               ]}
               value={p.experience}
               onPick={(v) => {
@@ -145,7 +145,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
           </Ask>
         )}
         {step === "assets" && (
-          <Ask title={t("주로 무엇에 투자하세요?", "What do you mostly invest in?")} sub={t("여러 개 골라도 돼요. 브리핑에 반영해요.", "Pick as many as you like. Your briefing follows them.")}>
+          <Ask title={t("주로 무엇에 투자하세요?", "What do you mostly invest in?")}>
             <div className="ob-chips">
               {ASSET_OPTIONS.map(([id, ko, en]) => {
                 const on = p.assets.includes(id);
@@ -163,12 +163,12 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
           </Ask>
         )}
         {step === "risk" && (
-          <Ask title={t("한 달에 10%가 빠지면 어떻게 하세요?", "What do you do when you're down 10% in a month?")} sub={t("정답은 없어요. 경고를 얼마나 자주 할지 정해요.", "No right answer. It sets how often I warn you.")}>
+          <Ask title={t("한 달에 10%가 빠지면 어떻게 하세요?", "What do you do when you're down 10% in a month?")}>
             <Choices
               options={[
-                ["sell", t("바로 팔아요", "I sell"), t("작은 변동에도 미리 알려드릴게요", "I will flag small moves early")],
-                ["hold", t("지켜봐요", "I wait"), t("큰 변동만 알려드릴게요", "I will only flag big moves")],
-                ["buy", t("더 사요", "I buy more"), t("기회일 때 알려드릴게요", "I will tell you when it looks like a chance")],
+                ["sell", t("바로 팔아요", "I sell")],
+                ["hold", t("지켜봐요", "I wait")],
+                ["buy", t("더 사요", "I buy more")],
               ]}
               value={p.risk}
               onPick={(v) => {
@@ -179,7 +179,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
           </Ask>
         )}
         {step === "briefing" && (
-          <Ask title={t("언제 먼저 말을 걸까요?", "When should I speak first?")} sub={t("그날 중요한 일정을 쉬운 말로 정리해서 알려드려요.", "I sum up what matters that day in plain words.")}>
+          <Ask title={t("브리핑은 몇 시에 받을까요?", "When do you want your briefing?")}>
             <div className="ob-times">
               {["07:00", "08:00", "09:00", "12:00", "21:00"].map((x) => (
                 <button key={x} className={`ob-chip${p.briefing === x ? " is-on" : ""}`} onClick={() => set("briefing", x)}>
@@ -191,10 +191,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
               <div className="ob-preview-head">
                 <span className="logo-dot" /> Banns · {timeLabel(p.briefing)}
               </div>
-              {t(
-                `${p.name || "회원"}님, 오늘 밤 10시 30분에 미국 물가 발표가 있어요. ETH 롱 증거금을 미리 확인해 둘까요?`,
-                `${p.name || "Hi"}, US inflation data lands at 10:30 tonight. Want to check the margin on your ETH long first?`,
-              )}
+              {t("22:30 미국 물가 발표", "US inflation at 10:30 PM")}
             </div>
             <button className="btn-dark wide" onClick={() => go("limit")}>
               {t("다음", "Next")}
@@ -202,10 +199,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
           </Ask>
         )}
         {step === "limit" && (
-          <Ask
-            title={t("하루에 얼마까지 나가도 될까요?", "How much may leave in one day?")}
-            sub={t("내 계정 밖으로 나가는 돈의 하루 한도예요. 금고에 기록되고, 넘는 송금은 금고가 막아요.", "The most that can leave your accounts in a day. It is written into your vault, and transfers above it are refused.")}
-          >
+          <Ask title={t("하루 송금 한도", "Daily transfer limit")}>
             <div className="ob-limits" role="radiogroup" aria-label={t("하루 한도", "Daily limit")}>
               {[100, 500, 1000, 3000].map((n) => (
                 <button key={n} role="radio" aria-checked={p.dailyLimit === n} className={`ob-limit${p.dailyLimit === n ? " is-on" : ""}`} onClick={() => set("dailyLimit", n)}>
@@ -214,14 +208,6 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
                 </button>
               ))}
             </div>
-            <ul className="ob-rules">
-              <li>
-                <IconShield size={18} /> {t("처음 보내는 주소는 한도 안이어도 물어봐요", "A new address always gets a second look")}
-              </li>
-              <li>
-                <IconFinger size={18} /> {t("승인은 길게 눌러서, 이 기기의 키로 서명해요", "You approve with a long press, signed by this device's key")}
-              </li>
-            </ul>
             <button className="btn-dark wide" onClick={() => go("creating")}>
               {t("내 금고 만들기", "Create my vault")}
             </button>
@@ -235,9 +221,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
             </div>
             <h1>{t(`준비됐어요, ${p.name || "회원"}님`, `All set, ${p.name || "friend"}`)}</h1>
             <p className="muted">
-              {t(`${timeLabel(p.briefing)}에 첫 브리핑을 보내드릴게요.`, `Your first briefing arrives at ${timeLabel(p.briefing)}.`)}
-              <br />
-              {t(`하루 한도 ${num(p.dailyLimit)} USDC. 규칙은 언제든 말로 더할 수 있어요.`, `Daily limit ${num(p.dailyLimit)} USDC. Add more rules any time, in plain words.`)}
+              {t(`브리핑 ${timeLabel(p.briefing)} · 하루 한도 ${num(p.dailyLimit)} USDC`, `Briefing ${timeLabel(p.briefing)} · daily limit ${num(p.dailyLimit)} USDC`)}
             </p>
             <button className="btn-dark wide" autoFocus onClick={() => onDone({ ...p, name: p.name || guest })}>
               {t("시작하기", "Get started")}
@@ -286,17 +270,6 @@ function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => v
         <Character color="#f3ba2f" size={156} listening />
         <h1>Banns</h1>
         <p>{t("내가 말로 정한 규칙을, 체인이 대신 지켜주는 AI 비서", "The AI assistant whose rules are kept by the chain, not by the AI")}</p>
-        <ul className="ob-points">
-          <li>
-            <IconCheck size={15} /> {t("먼저 알려줘요", "Speaks first")}
-          </li>
-          <li>
-            <IconCheck size={15} /> {t("실행 전엔 꼭 물어봐요", "Always asks before acting")}
-          </li>
-          <li>
-            <IconCheck size={15} /> {t("AI가 속아도 금고가 막아요", "The vault refuses even if the AI is fooled")}
-          </li>
-        </ul>
       </div>
       <div className="ob-actions">
         <button className="btn-outline wide" onClick={onSocial}>
@@ -328,7 +301,7 @@ function EmailStep({ value, onChange, onNext, onBack }: { value: string; onChang
   const valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   const [touched, setTouched] = useState(false);
   return (
-    <Ask title={t("이메일로 시작하기", "Start with email")} sub={t("로그인 코드를 보내드릴게요. 비밀번호는 필요 없어요.", "I will send a sign-in code. No password needed.")}>
+    <Ask title={t("이메일로 시작하기", "Start with email")}>
       <form
         className="ob-form"
         onSubmit={(e) => {
@@ -352,7 +325,7 @@ function EmailStep({ value, onChange, onNext, onBack }: { value: string; onChang
           onBlur={() => setTouched(true)}
           placeholder="name@example.com"
         />
-        {touched && !valid && <p className="ob-error">{t("이메일 주소를 다시 확인해 주세요.", "Please check the email address.")}</p>}
+        {touched && !valid && <p className="ob-error">{t("이메일 주소를 확인해 주세요", "Check the email address")}</p>}
         <button className="btn-dark wide" disabled={!value}>
           {t("코드 받기", "Send code")}
         </button>
@@ -428,11 +401,11 @@ function CodeStep({ email, onNext, onBack }: { email: string; onNext: () => void
       sub={
         getLang() === "ko" ? (
           <>
-            <b>{email}</b>로 6자리 코드를 보냈어요. 몇 분 안에 오지 않으면 스팸함도 확인해 주세요.
+            <b>{email}</b>로 6자리 코드를 보냈어요.
           </>
         ) : (
           <>
-            I sent a 6-digit code to <b>{email}</b>. If it does not arrive in a few minutes, check spam.
+            A 6-digit code was sent to <b>{email}</b>.
           </>
         )
       }
@@ -442,7 +415,7 @@ function CodeStep({ email, onNext, onBack }: { email: string; onNext: () => void
         <span className="ob-dash" aria-hidden="true" />
         {[3, 4, 5].map(box)}
       </div>
-      <p className="ob-hint">{t("미리보기 버전에서는 아무 숫자 6자리나 넣으면 돼요.", "In this preview build any 6 digits will work.")}</p>
+      <p className="ob-hint">{t("미리보기: 아무 숫자 6자리", "Preview: any 6 digits")}</p>
       <button className="btn-dark wide" disabled={!full || checking} onClick={onNext}>
         {checking ? t("확인 중…", "Checking…") : t("확인", "Verify")}
       </button>
@@ -456,25 +429,22 @@ function CodeStep({ email, onNext, onBack }: { email: string; onNext: () => void
   );
 }
 
-function Ask({ title, sub, children }: { title: string; sub: ReactNode; children: ReactNode }) {
+function Ask({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
   return (
     <div className="ob-ask">
       <h1>{title}</h1>
-      <p className="ob-sub">{sub}</p>
+      {sub && <p className="ob-sub">{sub}</p>}
       {children}
     </div>
   );
 }
 
-function Choices({ options, value, onPick }: { options: [string, string, string][]; value: string; onPick: (v: string) => void }) {
+function Choices({ options, value, onPick }: { options: [string, string][]; value: string; onPick: (v: string) => void }) {
   return (
     <div className="ob-choices" role="radiogroup">
-      {options.map(([id, label, note]) => (
+      {options.map(([id, label]) => (
         <button key={id} role="radio" aria-checked={value === id} className={`ob-choice${value === id ? " is-on" : ""}`} onClick={() => onPick(id)}>
-          <span>
-            <b>{label}</b>
-            <small>{note}</small>
-          </span>
+          <b>{label}</b>
           <span className="ob-radio">{value === id && <IconArrowUp size={14} style={{ transform: "rotate(90deg)" }} />}</span>
         </button>
       ))}

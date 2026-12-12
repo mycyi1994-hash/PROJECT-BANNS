@@ -44,30 +44,25 @@ export function Journal() {
       <section className="hero">
         <small>{t("지난주 실현 손익", "Realized last week")}</small>
         <b className={`hero-num ${w.net >= 0 ? "up" : "down"}`}>{signed(w.net)}</b>
-        <span className="muted small">{t(`${w.trades.length}번 거래 · ${w.wins}번 이김 · 승률 ${w.winRate}%`, `${w.trades.length} trades · ${w.wins} won · ${w.winRate}% win rate`)}</span>
+        <span className="muted small">{t(`거래 ${w.trades.length} · 승률 ${w.winRate}%`, `${w.trades.length} trades · ${w.winRate}% win rate`)}</span>
       </section>
 
       <button className="report-entry" onClick={() => go("report")}>
-        <span>
-          <b>{t("주간 리포트 보기", "Open the weekly report")}</b>
-          <small>{t("한 주를 다섯 장으로 정리했어요", "Your week in five cards")}</small>
-        </span>
+        <b>{t("주간 리포트", "Weekly report")}</b>
         <IconChevronRight size={18} />
       </button>
 
       <section className="section">
-        <h2 className="section-title">{t("계획한 매매와 아닌 매매", "Planned trades vs the rest")}</h2>
+        <h2 className="section-title">{t("승률", "Win rate")}</h2>
         <div className="card flat versus">
           <div>
             <span>{t("계획대로", "As planned")}</span>
             <b className="up">{rate(w.planned)}%</b>
-            <small>{t(`${w.planned.n}번 중 ${w.planned.wins}번 이김`, `${w.planned.wins} of ${w.planned.n} won`)}</small>
             <em className="up">{signed(w.planned.net)}</em>
           </div>
           <div>
-            <span>{t("계획에 없던 매매", "Off-plan")}</span>
+            <span>{t("계획 밖", "Off-plan")}</span>
             <b className="down">{rate(w.unplanned)}%</b>
-            <small>{t(`${w.unplanned.n}번 중 ${w.unplanned.wins}번 이김`, `${w.unplanned.wins} of ${w.unplanned.n} won`)}</small>
             <em className="down">{signed(w.unplanned.net)}</em>
           </div>
         </div>
@@ -88,7 +83,7 @@ export function Journal() {
             ["off", t("계획 밖", "Off-plan")],
           ]}
         />
-        {groups.length === 0 && <Empty title={t("해당하는 매매가 없어요", "No trades match")} />}
+        {groups.length === 0 && <Empty title={t("매매 없음", "No trades")} />}
         {groups.map(([label, items]) => (
           <div key={label} className="journal-day">
             <h3>{label}</h3>
@@ -129,11 +124,11 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
   const p = tradePnl(x);
   const fix: { has: boolean; prompt: string; label: string } | null =
     x.mood === "revenge"
-      ? { has: !!s.hasRule("cooldown"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"), label: t("손실 뒤 30분 멈춤 규칙 걸기", "Set a 30-minute pause after losses") }
+      ? { has: !!s.hasRule("cooldown"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"), label: t("손실 뒤 30분 멈춤 걸기", "Set a 30-minute pause") }
       : x.mood === "impulse"
-        ? { has: !!s.hasRule("night"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM"), label: t("새벽 주문 막는 규칙 걸기", "Block late-night orders") }
+        ? { has: !!s.hasRule("night"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM"), label: t("새벽 주문 막기", "Block late-night orders") }
         : x.mood === "fomo"
-          ? { has: !!s.hasRule("leverage"), prompt: t("레버리지 5배 넘으면 막아줘", "Block leverage above 5x"), label: t("레버리지 상한 규칙 걸기", "Cap my leverage") }
+          ? { has: !!s.hasRule("leverage"), prompt: t("레버리지 5배 넘으면 막아줘", "Block leverage above 5x"), label: t("레버리지 상한 걸기", "Cap leverage") }
           : null;
   return (
     <Sheet label={tradeName(x)} onClose={onClose} tall>
@@ -162,12 +157,8 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
           </dd>
         </div>
       </dl>
-      <div className="lesson">
-        <small>{t("Banns가 본 이 매매", "How Banns read this trade")}</small>
-        <p>{tx(x.lesson)}</p>
-      </div>
       <div>
-        <small className="field-label">{t("왜 들어갔나요?", "Why did you take it?")}</small>
+        <small className="field-label">{t("이유", "Reason")}</small>
         <div className="mood-pick" role="radiogroup" aria-label={t("매매 이유", "Reason")}>
           {(Object.keys(MOODS) as Mood[]).map((m) => (
             <button key={m} role="radio" aria-checked={x.mood === m} className={`chip${x.mood === m ? " is-on" : ""}`} onClick={() => editTrade(x.id, { mood: m })}>
@@ -181,14 +172,13 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
         <textarea
           rows={2}
           defaultValue={x.note ?? ""}
-          placeholder={t("다음에 같은 상황이면 어떻게 할지 적어 두세요", "What would you do next time in the same spot?")}
           onBlur={(e) => editTrade(x.id, { note: e.target.value.trim() || undefined })}
         />
       </label>
       {fix &&
         (fix.has ? (
           <p className="approval-done">
-            <IconShield size={16} /> {t("이 실수는 이미 규칙이 막고 있어요.", "A rule already guards against this.")}
+            <IconShield size={16} /> {t("규칙 적용 중", "Rule in force")}
           </p>
         ) : (
           <button

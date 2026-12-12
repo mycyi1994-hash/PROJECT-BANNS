@@ -98,7 +98,7 @@ export function Composer(p: ComposerProps) {
           ref={ref}
           rows={1}
           value={text}
-          placeholder={dictating ? t("듣고 있어요…", "Listening…") : t("물어보거나, 시키거나, 규칙을 말해 보세요", "Ask, tell me what to do, or set a rule")}
+          placeholder={dictating ? t("듣고 있어요…", "Listening…") : t("무엇이든 물어보세요", "Ask anything")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -262,7 +262,7 @@ export function VoiceDock(p: VoiceProps) {
               setText("");
             }
           }}
-          placeholder={t("글로 써도 돼요", "Or type it")}
+          placeholder={t("메시지", "Message")}
           aria-label={t("메시지", "Message")}
         />
         <button className="speak-btn" onClick={p.onExit}>

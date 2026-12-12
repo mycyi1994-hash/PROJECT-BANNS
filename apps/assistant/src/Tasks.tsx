@@ -27,10 +27,6 @@ export function TasksPage() {
   const ideas = [t("매일 아침 9시에 환율 알려줘", "Tell me the FX rate every morning at 9"), t("ETH 3,000달러 아래로 가면 알려줘", "Alert me if ETH drops below $3,000"), t("금요일마다 이번 주 손익 정리해줘", "Sum up my P&L every Friday")];
   return (
     <div className="page">
-      <div className="page-head">
-        <h1>{t("먼저 말 걸 일", "Things I will bring up")}</h1>
-        <p className="muted">{t("정해진 시간이나 조건이 되면 Banns가 먼저 알려드려요.", "When the time or the condition comes, Banns speaks first.")}</p>
-      </div>
       <form
         className="rule-input"
         onSubmit={(e) => {
@@ -52,7 +48,7 @@ export function TasksPage() {
           </button>
         ))}
       </div>
-      {!s.tasks.length && <Empty title={t("예약된 일이 없어요", "Nothing scheduled")} sub={t("위에 말로 적으면 바로 예약돼요.", "Type it above and it is scheduled.")} />}
+      {!s.tasks.length && <Empty title={t("예약 없음", "Nothing scheduled")} />}
       <ul className="task-list">
         {s.tasks.map((x) => (
           <li key={x.id} className={x.on ? "" : "is-off"}>

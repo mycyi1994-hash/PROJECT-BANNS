@@ -32,7 +32,6 @@ export type Rule = {
   id: string;
   kind: RuleKind;
   title: Text;
-  desc: Text;
   /** Minutes, USDC, multiplier or hour, depending on kind. */
   value?: number;
   status: "active" | "unlocking";
@@ -90,7 +89,6 @@ export type Effect =
 export type Approval = {
   title: Text;
   rows: [Text, Text][];
-  reason: Text;
   /** Checks the vault runs before it lets this through. */
   checks?: Text[];
   /** Shown in orange above the rows when something deserves a second look. */
@@ -114,12 +112,11 @@ export type Blocked = {
   rows: [Text, Text][];
   /** Solidity custom error the vault reverted with. */
   code: string;
-  note: Text;
   /** When a cooldown ends, so the card can count down. */
   until?: number;
 };
 
-export type CalendarItem = { time: string; title: Text; note: Text; level: 1 | 2 | 3 };
+export type CalendarItem = { time: string; title: Text; level: 1 | 2 | 3 };
 
 export type Card =
   | { type: "calendar"; items: CalendarItem[] }
@@ -128,7 +125,7 @@ export type Card =
   | { type: "quote"; token: TokenId }
   | { type: "position"; positionId: string }
   | { type: "portfolio" }
-  | { type: "link"; to: LinkTarget; title: Text; sub?: Text }
+  | { type: "link"; to: LinkTarget; title: Text }
   /** A market move to play with: percent change, for one coin or all of them. */
   | { type: "whatif"; move: number; scope: "all" | TokenId };
 
@@ -242,7 +239,6 @@ export const seedRules = (dailyLimit: number, now = Date.now()): Rule[] => [
     id: "r-limit",
     kind: "daily-limit",
     title: ["하루 한도", "Daily limit"],
-    desc: ["하루에 이 금액을 넘는 송금은 승인해도 막혀요. 내 계정 안에서 움직이는 스왑과 증거금은 세지 않아요.", "Transfers above this amount per day are refused, even if approved. Swaps and margin inside your own accounts do not count."],
     value: dailyLimit,
     status: "active",
     createdAt: now - 12 * DAY,
@@ -253,7 +249,6 @@ export const seedRules = (dailyLimit: number, now = Date.now()): Rule[] => [
     id: "r-new",
     kind: "new-address",
     title: ["처음 보는 주소는 항상 확인", "Always confirm new addresses"],
-    desc: ["한 번도 보낸 적 없는 주소는 한도 안이어도 따로 승인받아요.", "An address you have never paid needs its own approval, even inside the limit."],
     status: "active",
     createdAt: now - 12 * DAY,
     blocked: 2,
@@ -263,7 +258,6 @@ export const seedRules = (dailyLimit: number, now = Date.now()): Rule[] => [
     id: "r-withdraw",
     kind: "withdraw-lock",
     title: ["출금 잠금", "Withdrawals locked"],
-    desc: ["거래소 출금 권한은 받지 않아요. AI는 돈을 밖으로 보낼 수 없어요.", "Banns never holds exchange withdrawal rights. The AI cannot move money out."],
     status: "active",
     createdAt: now - 12 * DAY,
     blocked: 0,
@@ -285,7 +279,7 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 19 * HOUR,
       kind: "blocked",
       title: ["처음 보는 주소로 송금 시도", "Transfer to an unknown address"],
-      detail: ["메일 속 주소였어요. 직접 요청한 적이 없어서 막았어요.", "The address came from an email, not from you, so it was refused."],
+      detail: ["메일 속 주소", "Address from an email"],
       amount: "300 USDC",
       code: "PayeeNotAllowed",
     },
@@ -293,7 +287,7 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 1 * DAY - 2 * HOUR,
       kind: "connect",
       title: ["Binance 연결", "Binance connected"],
-      detail: ["읽기 전용 · 출금 권한 꺼짐 확인", "Read-only · withdrawals confirmed off"],
+      detail: ["읽기 전용 · 출금 꺼짐", "Read-only · withdrawals off"],
     },
     {
       at: now - 2 * DAY,
@@ -314,7 +308,7 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 6 * DAY,
       kind: "blocked",
       title: ["서명 뒤 받는 사람이 바뀜", "Payee changed after signing"],
-      detail: ["승인한 내용과 실행 내용이 달라서 금고가 거절했어요.", "What ran did not match what you approved, so the vault refused it."],
+      detail: ["서명과 실행 내용 불일치", "Signed and executed content differ"],
       amount: "80 USDC",
       code: "BadSignature",
     },
@@ -382,7 +376,7 @@ export const companions: Companion[] = [
   {
     id: "bibi",
     name: ["비비", "Bibi"],
-    role: ["투자 선생님 · 쉽게 설명해요", "Teacher · keeps it simple"],
+    role: ["투자 선생님", "Teacher"],
     color: "#f3ba2f",
     bg: ["#fff1c2", "#fffdf6"],
     greeting: ["안녕! 오늘은 뭐가 궁금해?", "Hi! What are you curious about today?"],
@@ -390,15 +384,15 @@ export const companions: Companion[] = [
   {
     id: "dodo",
     name: ["도도", "Dodo"],
-    role: ["일정 비서 · 먼저 알려줘요", "Planner · tells you first"],
+    role: ["일정 비서", "Planner"],
     color: "#ffd66b",
     bg: ["#ffeedd", "#fffaf4"],
-    greeting: ["오늘 일정 세 개 있어요. 들어볼래요?", "Three things on the calendar today. Want to hear them?"],
+    greeting: ["오늘 일정 세 개 있어요.", "Three things on the calendar today."],
   },
   {
     id: "kai",
     name: ["카이", "Kai"],
-    role: ["리스크 매니저 · 냉정하게 말해요", "Risk manager · says it straight"],
+    role: ["리스크 매니저", "Risk manager"],
     color: "#d5d8de",
     bg: ["#eceef2", "#fafafb"],
     greeting: ["포지션부터 봅시다.", "Let's start with your positions."],
@@ -407,9 +401,9 @@ export const companions: Companion[] = [
 
 export const companionLines: Bi[] = [
   ["응, 듣고 있어.", "Yes, I'm listening."],
-  ["그건 쉽게 말하면 돈을 빌리는 값이 내려간다는 거야.", "Put simply, borrowing money gets cheaper."],
-  ["오늘 밤 10시 반에 물가 발표가 있어. 같이 볼까?", "Inflation numbers land at 10:30 tonight. Watch together?"],
-  ["좋은 질문이야. 하나씩 보자.", "Good question. Let's take it one step at a time."],
+  ["돈을 빌리는 값이 내려간다는 거야.", "Borrowing money gets cheaper."],
+  ["오늘 밤 10시 반에 물가 발표가 있어.", "Inflation numbers land at 10:30 tonight."],
+  ["하나씩 보자.", "One step at a time."],
 ];
 
 export const MINUTE = MIN;

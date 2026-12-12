@@ -5,6 +5,7 @@ import { getLang, num, setLang, t, type Lang } from "./i18n";
 import { short } from "./model";
 import { timeLabel, type Profile } from "./Onboarding";
 import { checks, checkupScore } from "./Checkup";
+import { loadDone } from "./Lab";
 import { platform, promptInstall, useInstall } from "./install";
 import { useStore, vaultStatus } from "./store";
 import { setTheme, useTheme, type Theme } from "./theme";
@@ -34,7 +35,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <span className="avatar big">{profile.name.slice(0, 1).toUpperCase()}</span>
         <span>
           <b>{profile.name}</b>
-          <small>{profile.email || t("이메일 없이 사용 중", "No email on file")}</small>
+          <small>{profile.email || t("이메일 없음", "No email")}</small>
         </span>
         <IconChevronRight size={18} />
       </button>
@@ -92,7 +93,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <Row icon={<IconShield size={19} />} label={t("하루 한도", "Daily limit")} onClick={() => go("rules")} value={`${num(s.vault.dailyLimit)} USDC`} />
         <Row icon={<IconSnow size={19} />} label={t("긴급 정지", "Emergency freeze")} onClick={() => go("rules")} value={s.vault.paused ? t("정지됨", "Frozen") : t("꺼짐", "Off")} />
         <Row icon={<IconKey size={19} />} label={t("이 기기의 서명 키", "This device's signing key")} value={t("안전 영역에 보관", "In secure enclave")} />
-        <Row icon={<IconShield size={19} />} label={t("방어 테스트", "Attack lab")} onClick={() => go("lab")} value={t("직접 공격해 보기", "Try to break it")} />
+        <Row icon={<IconShield size={19} />} label={t("방어 테스트", "Attack lab")} onClick={() => go("lab")} value={`${Object.values(loadDone()).filter(Boolean).length}/5`} />
       </Group>
 
       <Group title={t("데이터", "Data")}>
@@ -104,7 +105,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <Row
           icon={<IconPlus size={19} />}
           label={t("홈 화면에 추가", "Add to Home Screen")}
-          value={install === "installed" ? t("설치됨", "Installed") : t("앱처럼 열기", "Open like an app")}
+          value={install === "installed" ? t("설치됨", "Installed") : undefined}
           onClick={
             install === "installed"
               ? undefined
@@ -114,14 +115,14 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
                 }
           }
         />
-        <Row icon={<IconBolt size={19} />} label={t("3분 둘러보기", "3-minute tour")} onClick={startTour} value={t("다시 보기", "Replay")} />
+        <Row icon={<IconBolt size={19} />} label={t("3분 둘러보기", "3-minute tour")} onClick={startTour} />
       </Group>
 
       <Group title={t("정보", "About")}>
         <Row icon={<IconInfo size={19} />} label={t("Banns 정보", "About Banns")} onClick={() => setSheet("about")} value="0.9.0" />
       </Group>
 
-      <p className="fine center">{t("Banns는 투자 조언을 하지 않아요. 결정과 책임은 본인에게 있어요.", "Banns does not give investment advice. Decisions are yours.")}</p>
+      <p className="fine center">{t("투자 조언이 아니에요", "Not investment advice")}</p>
 
       {sheet === "name" && (
         <Sheet label={t("이름 바꾸기", "Change name")} onClose={() => setSheet(null)}>
@@ -146,7 +147,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
 
       {sheet === "time" && (
         <Sheet label={t("브리핑 시간", "Briefing time")} onClose={() => setSheet(null)}>
-          <SheetHead title={t("언제 먼저 말을 걸까요?", "When should I speak first?")} onClose={() => setSheet(null)} />
+          <SheetHead title={t("브리핑 시간", "Briefing time")} onClose={() => setSheet(null)} />
           <div className="pick-list" role="radiogroup">
             {["07:00", "08:00", "09:00", "12:00", "21:00"].map((x) => (
               <button
@@ -168,7 +169,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
 
       {sheet === "level" && (
         <Sheet label={t("설명 수준", "Explanation level")} onClose={() => setSheet(null)}>
-          <SheetHead title={t("얼마나 쉽게 설명할까요?", "How simply should I explain?")} onClose={() => setSheet(null)} />
+          <SheetHead title={t("설명 수준", "Explanation level")} onClose={() => setSheet(null)} />
           <div className="pick-list" role="radiogroup">
             {(
               [
@@ -197,7 +198,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       {sheet === "clear" && (
         <Confirm
           title={t("모든 대화를 지울까요?", "Delete all chats?")}
-          body={t("대화만 지워져요. 규칙과 활동 기록은 그대로 남아요.", "Only chats are deleted. Rules and activity stay.")}
+          body={t("규칙과 활동 기록은 남아요", "Rules and activity stay")}
           cta={t("지우기", "Delete")}
           onClose={() => setSheet(null)}
           onYes={() => {
@@ -209,7 +210,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       {sheet === "reset" && (
         <Confirm
           title={t("처음부터 다시 설정할까요?", "Start over?")}
-          body={t("이 기기에 저장된 프로필, 대화, 연결 상태가 지워져요.", "The profile, chats and connections stored on this device will be removed.")}
+          body={t("프로필, 대화, 연결이 지워져요", "Profile, chats and connections are removed")}
           cta={t("다시 설정", "Start over")}
           onClose={() => setSheet(null)}
           onYes={onRestart}
@@ -218,13 +219,12 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       {sheet === "install" && (
         <Sheet label={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)}>
           <SheetHead title={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />
-          <p className="sheet-sub">{t("주소창 없이 앱처럼 열리고, 한 번 연 화면은 오프라인에서도 떠요.", "Opens full screen like an app, and screens you have opened load offline.")}</p>
           <ol className="steps-list">
             {(platform() === "ios"
               ? [t("Safari 아래쪽의 공유 버튼을 눌러요", "Tap the Share button at the bottom of Safari"), t("‘홈 화면에 추가’를 골라요", "Choose “Add to Home Screen”"), t("오른쪽 위 ‘추가’를 눌러요", "Tap “Add” in the top right")]
               : platform() === "android"
                 ? [t("Chrome 오른쪽 위 메뉴(⋮)를 열어요", "Open the Chrome menu (⋮) in the top right"), t("‘앱 설치’ 또는 ‘홈 화면에 추가’를 골라요", "Choose “Install app” or “Add to Home screen”"), t("‘설치’를 눌러요", "Tap “Install”")]
-                : [t("주소창 오른쪽의 설치 아이콘을 눌러요", "Click the install icon at the right of the address bar"), t("‘설치’를 눌러요", "Click “Install”"), t("아이콘이 안 보이면 브라우저 메뉴의 ‘앱 설치’를 찾아요", "No icon? Look for “Install app” in the browser menu")]
+                : [t("주소창 오른쪽의 설치 아이콘을 눌러요", "Click the install icon at the right of the address bar"), t("‘설치’를 눌러요", "Click “Install”")]
             ).map((line, i) => (
               <li key={line}>
                 <i>{i + 1}</i>
@@ -241,7 +241,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       {sheet === "about" && (
         <Sheet label={t("Banns 정보", "About Banns")} onClose={() => setSheet(null)}>
           <SheetHead title="Banns" onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />
-          <p className="sheet-sub">{t("내가 말로 정한 규칙을, 체인이 대신 지켜주는 AI 비서.", "The AI assistant whose rules are kept by the chain, not by the AI.")}</p>
           <dl className="kv">
             <div>
               <dt>{t("버전", "Version")}</dt>

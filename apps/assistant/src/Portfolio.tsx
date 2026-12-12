@@ -128,7 +128,7 @@ export function Portfolio() {
         {s.positions.length ? (
           s.positions.map((p) => <PositionCard key={p.id} position={p} onOpen={() => setOpen(p)} />)
         ) : (
-          <Empty title={t("열린 포지션이 없어요", "No open positions")} sub={t("선물 포지션을 열면 청산 위험을 여기서 지켜봐요.", "Open a futures position and its liquidation risk shows up here.")} />
+          <Empty title={t("열린 포지션 없음", "No open positions")} />
         )}
       </section>
 
@@ -262,7 +262,6 @@ function PositionSheet({ position: p, onClose }: { position: Position; onClose: 
           </button>
         </div>
       </div>
-      <p className="fine">{t("모든 주문은 승인 카드에서 한 번 더 확인해요.", "Every order is confirmed once more on an approval card.")}</p>
     </Sheet>
   );
 }

@@ -55,7 +55,7 @@ export function ConnectPage() {
       <div className="connect-head">
         <div>
           <h1>{t("연결", "Connect")}</h1>
-          <p className="muted">{t(`계정 ${mine.length}개 · ${usd(s.total, 0)} 추적 중`, `${mine.length} accounts · tracking ${usd(s.total, 0)}`)}</p>
+          <p className="muted">{t(`계정 ${mine.length}개 · ${usd(s.total, 0)}`, `${mine.length} accounts · ${usd(s.total, 0)}`)}</p>
         </div>
         <button className={`vault-chip is-${status.tone}`} onClick={() => setVault(true)}>
           <span className="vault-gem" aria-hidden="true" />
@@ -73,9 +73,6 @@ export function ConnectPage() {
           </section>
         ))}
 
-      <p className="fine center">
-        <IconLock size={13} /> {t("어느 거래소든 출금 권한은 받지 않아요", "Banns never takes withdrawal permission, on any exchange")}
-      </p>
 
       {vault && (
         <VaultSheet
@@ -135,8 +132,7 @@ function VaultSheet({ connected, onClose, onRules }: { connected: number; onClos
             <IconShield size={18} />
           </span>
           <div>
-            <b>{t("출금 권한은 받지 않아요", "No withdrawal permission, ever")}</b>
-            <small>{t("어떤 경우에도 돈이 거래소 밖으로 나가지 않아요.", "Money cannot leave your exchange through Banns.")}</small>
+            <b>{t("출금 권한은 받지 않아요", "No withdrawal permission")}</b>
           </div>
         </li>
         <li>
@@ -145,7 +141,6 @@ function VaultSheet({ connected, onClose, onRules }: { connected: number; onClos
           </span>
           <div>
             <b>{t("주문은 매번 내 승인을 받아요", "Every order needs your approval")}</b>
-            <small>{t("되돌릴 수 없는 일은 길게 눌러 서명해야 실행돼요.", "Anything irreversible needs a long press to sign.")}</small>
           </div>
         </li>
         <li>
@@ -154,7 +149,6 @@ function VaultSheet({ connected, onClose, onRules }: { connected: number; onClos
           </span>
           <div>
             <b>{t("한도와 규칙은 체인이 지켜요", "Limits and rules are kept on-chain")}</b>
-            <small>{t("AI가 속거나 해킹당해도 금고가 주문을 막아요.", "Even if the AI is fooled or hacked, the vault refuses.")}</small>
           </div>
         </li>
       </ul>
@@ -192,7 +186,7 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
       () =>
         onDone(
           { ...venue, connected: { access, detail: isCex ? "" : "0x3f…9a2c", at: Date.now() } },
-          t(`${name} 연결 완료. 최근 90일 기록을 불러오고 있어요.`, `${name} connected. Loading the last 90 days.`),
+          t(`${name} 연결 완료`, `${name} connected`),
           [`${name} 연결`, `Connected ${name}`],
         ),
       450 * checks.length + 500,
@@ -228,30 +222,23 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
 
       {step === "access" && (
         <>
-          <p className="sheet-sub">{t("Banns에 줄 권한을 골라주세요", "Choose what Banns may do")}</p>
           <div className="ob-choices" role="radiogroup">
             {(
               [
-                ["read", t("읽기만", "Read only"), t("잔고·포지션·체결 기록을 봐요", "Sees balances, positions and fills")],
-                ["trade", t("주문까지", "Read and trade"), t("말로 주문하고, 매번 승인해요", "Order by voice, approve every time")],
-              ] as [Access, string, string][]
-            ).map(([a, label, note]) => (
+                ["read", t("읽기만", "Read only")],
+                ["trade", t("주문까지", "Read and trade")],
+              ] as [Access, string][]
+            ).map(([a, label]) => (
               <button key={a} role="radio" aria-checked={access === a} className={`ob-choice${access === a ? " is-on" : ""}`} onClick={() => setAccess(a)}>
-                <span>
-                  <b>
-                    {label}
-                    {a === "read" && <em className="rec">{t("추천", "Recommended")}</em>}
-                  </b>
-                  <small>{note}</small>
-                </span>
+                <b>
+                  {label}
+                  {a === "read" && <em className="rec">{t("추천", "Recommended")}</em>}
+                </b>
                 <span className="ob-radio">{access === a && <IconCheck size={14} />}</span>
               </button>
             ))}
             <div className="ob-choice is-locked" aria-disabled="true">
-              <span>
-                <b>{t("출금", "Withdraw")}</b>
-                <small>{t("항상 꺼져 있어요", "Always off")}</small>
-              </span>
+              <b>{t("출금", "Withdraw")}</b>
               <span className="lock">
                 <IconLock size={13} /> {t("잠김", "Locked")}
               </span>
@@ -261,11 +248,11 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
             <div className="sheet-actions">
               <button
                 className="btn-ghost danger-text"
-                onClick={() => onDone({ ...venue, connected: undefined }, t(`${name} 연결을 끊었어요. 저장된 키도 지웠어요.`, `${name} disconnected. The stored key was deleted.`), [`${name} 연결 해제`, `Disconnected ${name}`])}
+                onClick={() => onDone({ ...venue, connected: undefined }, t(`${name} 연결 해제`, `${name} disconnected`), [`${name} 연결 해제`, `Disconnected ${name}`])}
               >
                 {t("연결 끊기", "Disconnect")}
               </button>
-              <button className="btn-dark" onClick={() => onDone({ ...venue, connected: { ...venue.connected!, access } }, t("권한을 바꿨어요.", "Permission updated."))}>
+              <button className="btn-dark" onClick={() => onDone({ ...venue, connected: { ...venue.connected!, access } }, t("권한을 바꿨어요", "Permission updated"))}>
                 {t("저장", "Save")}
               </button>
             </div>
@@ -286,13 +273,13 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
           }}
         >
           <ol className="key-steps">
-            <li>{t(`${name}에서 API 관리 화면을 열어요`, `Open API Management on ${name}`)}</li>
+            <li>{t(`${name} API 관리 열기`, `Open API Management on ${name}`)}</li>
             <li>
               {access === "read"
-                ? t("읽기 권한만 켜고, 출금은 끈 채로 키를 만들어요", "Create a key with read only, withdrawals off")
-                : t("읽기와 거래 권한만 켜고, 출금은 끈 채로 키를 만들어요", "Create a key with read and trade, withdrawals off")}
+                ? t("읽기만 켜고 키 만들기", "Create a read-only key")
+                : t("읽기 · 거래만 켜고 키 만들기", "Create a read and trade key")}
             </li>
-            <li>{t("아래에 붙여넣어요", "Paste it below")}</li>
+            <li>{t("아래에 붙여넣기", "Paste it below")}</li>
           </ol>
           <label className="ob-label" htmlFor="api-key">
             {t("API 키", "API key")}
@@ -304,7 +291,7 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
           <input id="api-secret" className="ob-input" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={t("붙여넣기", "Paste")} autoComplete="off" />
           <label className="check">
             <input type="checkbox" checked={withdraw} onChange={(e) => setWithdraw(e.target.checked)} />
-            <span>{t("출금 권한을 끈 키예요", "Withdrawals are off for this key")}</span>
+            <span>{t("출금 권한 꺼짐", "Withdrawals are off")}</span>
           </label>
           <button className="btn-dark wide" disabled={!key || !secret || !withdraw}>
             {t("연결하기", "Connect")}

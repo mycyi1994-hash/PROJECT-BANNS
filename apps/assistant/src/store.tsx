@@ -274,7 +274,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
         setState((x) =>
           push(
             { ...x, rules: x.rules.map((r) => (r.id === id && !r.builtin ? { ...r, status: "unlocking", unlockAt: Date.now() + DAY_MS } : r)) },
-            { kind: "rule", title: ["규칙 해제 요청", "Rule removal requested"], detail: ["24시간 뒤에 풀려요. 그 전에는 계속 지켜요.", "Unlocks in 24 hours. It keeps holding until then."] },
+            { kind: "rule", title: ["규칙 해제 요청", "Rule removal requested"], detail: ["24시간 뒤 해제", "Unlocks in 24 hours"] },
           ),
         );
       },
@@ -287,8 +287,8 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
           push(
             applyLimit(x, nLimit),
             later
-              ? { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 올리기 요청`, `Requested a higher daily limit: ${num(nLimit)} USDC`], detail: ["24시간 뒤에 적용돼요. 그 전에는 지금 한도를 지켜요.", "Applies in 24 hours. The current limit holds until then."] }
-              : { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 낮춤`, `Daily limit lowered to ${num(nLimit)} USDC`], detail: ["기기 키로 서명 · 바로 적용", "Signed with your device key · applied at once"] },
+              ? { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 올리기 요청`, `Requested a higher daily limit: ${num(nLimit)} USDC`], detail: ["24시간 뒤 적용", "Applies in 24 hours"] }
+              : { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 낮춤`, `Daily limit lowered to ${num(nLimit)} USDC`], detail: ["바로 적용", "Applied at once"] },
           ),
         );
         return later ? "later" : "now";
@@ -301,8 +301,8 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
           push(
             { ...x, vault: { ...x.vault, paused } },
             paused
-              ? { kind: "freeze", title: ["긴급 정지", "Emergency freeze"], detail: ["모든 송금과 주문을 멈췄어요.", "All transfers and orders are stopped."] }
-              : { kind: "freeze", title: ["정지 해제", "Freeze lifted"], detail: ["금고가 다시 움직여요.", "The vault is active again."] },
+              ? { kind: "freeze", title: ["긴급 정지", "Emergency freeze"], detail: ["송금 · 주문 정지", "Transfers · orders stopped"] }
+              : { kind: "freeze", title: ["정지 해제", "Freeze lifted"], detail: ["송금 · 주문 재개", "Transfers · orders resumed"] },
           ),
         );
       },

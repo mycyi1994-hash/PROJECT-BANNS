@@ -12,7 +12,6 @@ export type Notice = {
   kind: NoticeKind;
   tone: "up" | "down" | "warn" | "gold" | "plain";
   title: Text;
-  body: Text;
   /** Where a tap leads: a screen, or a question for the assistant. */
   to?: View;
   ask?: Text;
@@ -78,8 +77,7 @@ function build(s: Store, base: number): Notice[] {
             at: base - 40 * MINUTE,
             kind: "market" as const,
             tone: "warn" as const,
-            title: [`${pos.symbol} 포지션이 청산가에 가까워요`, `Your ${pos.symbol} position is near liquidation`] as const,
-            body: [`지금 가격에서 ${dist.toFixed(1)}% 더 움직이면 청산돼요.`, `Another ${dist.toFixed(1)}% against you and it is liquidated.`] as const,
+            title: [`${pos.symbol} 청산가까지 ${dist.toFixed(1)}%`, `${pos.symbol}: ${dist.toFixed(1)}% to liquidation`] as const,
             ask: [`${pos.symbol} 롱 청산 위험 알려줘`, `How close is my ${pos.symbol} long to liquidation?`] as const,
           },
         ]
@@ -89,8 +87,7 @@ function build(s: Store, base: number): Notice[] {
       at: base - 2 * HOUR_MS,
       kind: "market",
       tone: "gold",
-      title: ["오늘 밤 10시 30분, 미국 물가 발표", "US inflation data tonight at 10:30 PM KST"],
-      body: ["발표 직후 몇 분은 가격이 크게 흔들려요.", "Prices swing hard in the minutes after the release."],
+      title: ["22:30 미국 물가 발표", "US inflation at 10:30 PM"],
       ask: ["오늘 밤 중요한 경제 일정 알려줘", "What matters on the calendar tonight?"],
     },
     {
@@ -98,8 +95,7 @@ function build(s: Store, base: number): Notice[] {
       at: base - 5 * HOUR_MS,
       kind: "report",
       tone: "plain",
-      title: ["아침 브리핑이 준비됐어요", "Your morning briefing is ready"],
-      body: ["일정 3개, 열린 포지션 1개를 정리했어요.", "Three events and one open position, summarized."],
+      title: ["아침 브리핑", "Morning briefing"],
       to: "today",
     },
     {
@@ -107,8 +103,7 @@ function build(s: Store, base: number): Notice[] {
       at: base - 7 * HOUR_MS,
       kind: "money",
       tone: "plain",
-      title: ["펀딩비 1.49 USDC가 나갔어요", "Funding of 1.49 USDC was paid"],
-      body: ["ETH 롱을 들고 있는 동안 8시간마다 나가요.", "Paid every 8 hours while the ETH long is open."],
+      title: ["펀딩비 -1.49 USDC", "Funding -1.49 USDC"],
       to: "portfolio",
     },
     {
@@ -116,8 +111,7 @@ function build(s: Store, base: number): Notice[] {
       at: base - 3 * DAY_MS,
       kind: "report",
       tone: "gold",
-      title: ["주간 리포트가 도착했어요", "Your weekly report is in"],
-      body: ["계획한 매매와 아닌 매매의 차이가 컸어요.", "Planned and off-plan trades ended far apart."],
+      title: ["주간 리포트", "Weekly report"],
       to: "report",
     },
   ];
@@ -128,8 +122,7 @@ function build(s: Store, base: number): Notice[] {
       at: a.at,
       kind: a.kind === "approved" ? ("money" as const) : ("security" as const),
       tone: a.kind === "blocked" ? ("down" as const) : a.kind === "approved" ? ("up" as const) : a.kind === "freeze" ? ("warn" as const) : ("gold" as const),
-      title: a.kind === "blocked" ? ([`금고가 막았어요: ${typeof a.title === "string" ? a.title : a.title[0]}`, `Refused by the vault: ${typeof a.title === "string" ? a.title : a.title[1]}`] as const) : a.title,
-      body: a.detail,
+      title: a.kind === "blocked" ? ([`차단: ${typeof a.title === "string" ? a.title : a.title[0]}`, `Refused: ${typeof a.title === "string" ? a.title : a.title[1]}`] as const) : a.title,
       to: "activity" as const,
     }));
   return [...seeds, ...fromLog].sort((a, b) => b.at - a.at);

@@ -41,7 +41,7 @@ function Bars({ w, labels = true }: { w: WeekStats; labels?: boolean }) {
 export function Report() {
   const all = useJournal();
   const s = useStore();
-  const { name, ask, go } = useApp();
+  const { ask, go } = useApp();
   const w = weekStats(all);
   const vault = useVaultWeek();
   const [i, setI] = useState(0);
@@ -59,9 +59,9 @@ export function Report() {
   const winDays = w.days.filter((d) => d.net > 0).length;
 
   const fixes = [
-    { kind: "cooldown" as const, label: t("손실 뒤 30분 멈춤", "30-minute pause after a loss"), why: t(`손실 직후 재진입 ${w.revenge}번, 전부 손실`, `${w.revenge} revenge entries, all lost`), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
-    { kind: "night" as const, label: t("새벽 1시 이후 주문 막기", "No orders after 1 AM"), why: t("새벽 매매는 전부 손실", "Every late-night trade lost"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") },
-    { kind: "leverage" as const, label: t("레버리지 5배까지만", "Cap leverage at 5x"), why: t("10배 넘는 매매에서 가장 크게 잃음", "The biggest loss came above 10x"), prompt: t("레버리지 5배 넘으면 막아줘", "Block leverage above 5x") },
+    { kind: "cooldown" as const, label: t("손실 뒤 30분 멈춤", "30-minute pause after a loss"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
+    { kind: "night" as const, label: t("새벽 1시 이후 주문 막기", "No orders after 1 AM"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") },
+    { kind: "leverage" as const, label: t("레버리지 5배까지만", "Cap leverage at 5x"), prompt: t("레버리지 5배 넘으면 막아줘", "Block leverage above 5x") },
   ];
 
   return (
@@ -80,10 +80,7 @@ export function Report() {
         {i === 0 && (
           <div className="story-body" key="0">
             <i className="story-mark" aria-hidden="true" />
-            <small>
-              {t("주간 리포트", "Weekly report")} · {weekRange(w)}
-            </small>
-            <h2>{t(`${name}님의 한 주`, `${name}'s week`)}</h2>
+            <h2>{weekRange(w)}</h2>
             <b className="story-big">{signed(w.net)}</b>
             <div className="story-stats">
               <div>
@@ -104,25 +101,24 @@ export function Report() {
 
         {i === 1 && (
           <div className="story-body" key="1">
-            <small>{t("요일별로 보면", "Day by day")}</small>
-            <h2>{t(`${tx(DAY_NAMES[bestDay])}요일이 가장 좋았어요`, `${tx(DAY_NAMES[bestDay])} was your best day`)}</h2>
+            <h2>{t("요일별 손익", "By day")}</h2>
             <Bars w={w} />
             <ul className="story-list">
               <li>
-                <span>{t("가장 좋은 날", "Best day")}</span>
+                <span>{t("최고", "Best day")}</span>
                 <b className="up">
                   {tx(DAY_NAMES[bestDay])} {signed(w.days[bestDay].net)}
                 </b>
               </li>
               <li>
-                <span>{t("가장 아쉬운 날", "Worst day")}</span>
+                <span>{t("최저", "Worst day")}</span>
                 <b className="down">
                   {tx(DAY_NAMES[worstDay])} {signed(w.days[worstDay].net)}
                 </b>
               </li>
               {w.best && (
                 <li>
-                  <span>{t("최고의 매매", "Best trade")}</span>
+                  <span>{t("최고 매매", "Best trade")}</span>
                   <b>
                     {tradeName(w.best)} {signed(tradePnl(w.best))}
                   </b>
@@ -134,33 +130,25 @@ export function Report() {
 
         {i === 2 && (
           <div className="story-body" key="2">
-            <small>{t("이번 주의 발견", "This week's finding")}</small>
-            <h2>{t("계획한 매매는 이겼어요", "The planned trades won")}</h2>
+            <h2>{t("승률", "Win rate")}</h2>
             <div className="story-versus">
               <div>
                 <b>{rate(w.planned)}%</b>
-                <span>{t(`계획대로 ${w.planned.n}번`, `${w.planned.n} planned`)}</span>
+                <span>{t("계획대로", "Planned")}</span>
               </div>
               <i>vs</i>
               <div>
                 <b>{rate(w.unplanned)}%</b>
-                <span>{t(`계획 밖 ${w.unplanned.n}번`, `${w.unplanned.n} off-plan`)}</span>
+                <span>{t("계획 밖", "Off-plan")}</span>
               </div>
             </div>
-            <p className="story-note">
-              {t(
-                `계획에 없던 매매 ${w.unplanned.n}번이 없었다면 ${signed(w.planned.net)}였어요. 실제보다 ${signed(-w.unplanned.net).replace("+", "")} 더 많아요.`,
-                `Without the ${w.unplanned.n} off-plan trades you would be at ${signed(w.planned.net)}, ${signed(-w.unplanned.net).replace("+", "")} more than you kept.`,
-              )}
-            </p>
           </div>
         )}
 
         {i === 3 && (
           <div className="story-body" key="3">
             <IconShieldCheck size={36} />
-            <small>{t("금고가 지킨 것", "What the vault kept")}</small>
-            <h2>{vault.blocked.length ? t(`요청 ${vault.blocked.length}건을 막았어요`, `${vault.blocked.length} requests refused`) : t("막을 일이 없던 한 주였어요", "Nothing needed refusing")}</h2>
+            <h2>{t(`금고가 막은 요청 ${vault.blocked.length}건`, `${vault.blocked.length} requests refused`)}</h2>
             <b className="story-big">${num(vault.kept)}</b>
             <ul className="story-list">
               {vault.blocked.slice(0, 3).map((a) => (
@@ -170,7 +158,7 @@ export function Report() {
                 </li>
               ))}
               <li>
-                <span>{t("지키고 있는 규칙", "Rules in force")}</span>
+                <span>{t("규칙", "Rules")}</span>
                 <b>{t(`${s.rules.length}개`, `${s.rules.length}`)}</b>
               </li>
             </ul>
@@ -179,18 +167,14 @@ export function Report() {
 
         {i === 4 && (
           <div className="story-body" key="4">
-            <small>{t("다음 주에는", "For next week")}</small>
-            <h2>{t("의지 대신 규칙으로", "Rules instead of willpower")}</h2>
+            <h2>{t("추천 규칙", "Suggested rules")}</h2>
             <ul className="story-fixes">
               {fixes.map((f) => {
                 const has = !!s.hasRule(f.kind);
                 return (
                   <li key={f.kind}>
                     <button disabled={has} onClick={() => ask(f.prompt)}>
-                      <span>
-                        <b>{f.label}</b>
-                        <small>{has ? t("이미 금고가 지키는 중", "Already enforced by the vault") : f.why}</small>
-                      </span>
+                      <b>{f.label}</b>
                       {has ? <IconCheck size={18} /> : <IconChevronRight size={18} />}
                     </button>
                   </li>
@@ -206,11 +190,11 @@ export function Report() {
           {t("매매 일지", "Journal")}
         </button>
         <button className="btn is-yellow" onClick={() => setShare(true)}>
-          <IconShare size={17} /> {t("공유 카드 만들기", "Make a share card")}
+          <IconShare size={17} /> {t("공유 카드", "Share card")}
         </button>
       </div>
 
-      {share && <ShareSheet w={w} name={name} blocked={vault.blocked.length} onClose={() => setShare(false)} />}
+      {share && <ShareSheet w={w} blocked={vault.blocked.length} onClose={() => setShare(false)} />}
     </div>
   );
 }
@@ -230,7 +214,7 @@ function rounded(c: CanvasRenderingContext2D, x: number, y: number, w: number, h
   c.closePath();
 }
 
-function draw(canvas: HTMLCanvasElement, w: WeekStats, name: string, blocked: number, hide: boolean) {
+function draw(canvas: HTMLCanvasElement, w: WeekStats, blocked: number, hide: boolean) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const ko = getLang() === "ko";
@@ -257,14 +241,11 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, name: string, blocked: nu
   c.globalAlpha = 0.66;
   c.fillText(`${ko ? "주간 리포트" : "Weekly report"} · ${weekRange(w)}`, 80, 262);
   c.globalAlpha = 1;
-  c.font = font(700, 76);
-  c.fillText(ko ? `${name}님의 한 주` : `${name}'s week`, 80, 352);
-
   c.font = font(700, 190);
-  c.fillText(hide ? `${w.winRate}%` : signed(w.net), 74, 536);
+  c.fillText(hide ? `${w.winRate}%` : signed(w.net), 74, 470);
   c.font = font(500, 38);
   c.globalAlpha = 0.66;
-  c.fillText(hide ? (ko ? "승률" : "win rate") : ko ? "실현 손익" : "realized", 84, 654);
+  c.fillText(hide ? (ko ? "승률" : "win rate") : ko ? "실현 손익" : "realized", 84, 600);
   c.globalAlpha = 1;
 
   // Panel
@@ -303,23 +284,19 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, name: string, blocked: nu
     c.fillText(tx(DAY_NAMES[k]), x + 38, 1160);
     c.textAlign = "left";
   });
-
-  c.fillStyle = ink;
-  c.font = font(600, 34);
-  c.fillText(ko ? "내가 말로 정한 규칙, 체인이 지켜요" : "Rules I said out loud, kept by the chain", 80, 1272);
 }
 
-function ShareSheet({ w, name, blocked, onClose }: { w: WeekStats; name: string; blocked: number; onClose: () => void }) {
+function ShareSheet({ w, blocked, onClose }: { w: WeekStats; blocked: number; onClose: () => void }) {
   const { toast } = useApp();
   const ref = useRef<HTMLCanvasElement>(null);
   const [hide, setHide] = useState(false);
 
   useEffect(() => {
-    const paint = () => ref.current && draw(ref.current, w, name, blocked, hide);
+    const paint = () => ref.current && draw(ref.current, w, blocked, hide);
     paint();
     // Paint again once the web font is ready, so the first frame is not a fallback face.
     document.fonts?.ready.then(paint).catch(() => {});
-  }, [w, name, blocked, hide]);
+  }, [w, blocked, hide]);
 
   const file = () =>
     new Promise<File | null>((resolve) => {
@@ -360,7 +337,6 @@ function ShareSheet({ w, name, blocked, onClose }: { w: WeekStats; name: string;
       <div className="share-opt">
         <span>
           <b>{t("금액 숨기기", "Hide amounts")}</b>
-          <small>{t("달러 대신 승률만 보여줘요", "Shows win rates instead of dollars")}</small>
         </span>
         <Toggle on={hide} onChange={() => setHide((h) => !h)} label={t("금액 숨기기", "Hide amounts")} />
       </div>

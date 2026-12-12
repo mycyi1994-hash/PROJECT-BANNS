@@ -52,12 +52,8 @@ export function Activity() {
         <div className="chain-top">
           <span className="chain-icon">{verified ? <IconShieldCheck size={22} /> : <IconLink size={20} />}</span>
           <div>
-            <b>{verified ? t("기록이 한 줄도 바뀌지 않았어요", "Not a single entry was changed") : t(`기록 ${num(s.activity[0]?.seq ?? 0)}건이 사슬로 묶여 있어요`, `${num(s.activity[0]?.seq ?? 0)} entries linked in a chain`)}</b>
-            <small>
-              {verify !== null && !verified
-                ? t(`확인 중 ${verify} / ${total}`, `Checking ${verify} / ${total}`)
-                : t("각 기록은 앞 기록의 해시를 담고, 묶음 해시는 BNB Chain에 고정돼요.", "Each entry carries the hash of the one before it, and the root is anchored on BNB Chain.")}
-            </small>
+<b>{verified ? t("위조 없음", "No tampering") : t(`기록 ${num(s.activity[0]?.seq ?? 0)}건`, `${num(s.activity[0]?.seq ?? 0)} entries`)}</b>
+            {verify !== null && !verified && <small>{t(`확인 중 ${verify} / ${total}`, `Checking ${verify} / ${total}`)}</small>}
           </div>
         </div>
         <div className="chain-stats">
@@ -91,7 +87,7 @@ export function Activity() {
         ]}
       />
 
-      {!list.length && <Empty title={t("아직 기록이 없어요", "Nothing here yet")} sub={t("승인하거나 막힌 일이 생기면 여기에 남아요.", "Approvals and refusals will show up here.")} />}
+      {!list.length && <Empty title={t("기록 없음", "No entries")} />}
 
       {groups.map(([label, items]) => (
         <section key={label} className="section">

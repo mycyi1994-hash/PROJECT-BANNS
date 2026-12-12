@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { IconAlert, IconShieldCheck } from "./icons";
+import { IconAlert } from "./icons";
 import { num, t, usd } from "./i18n";
 import { useStore } from "./store";
 import { exposure, simulate, type Scope } from "./whatif";
@@ -106,21 +106,9 @@ export function WhatIf({ move: startMove = -10, scope: startScope = "all" }: { m
       {hit ? (
         <div className="whatif-alert">
           <IconAlert size={17} />
-          <p>
-            {t(
-              `${hit.position.symbol}가 ${hit.liqAt.toFixed(1)}%만 움직여도 포지션이 청산돼요. 맡겨둔 증거금 ${num(hit.position.margin, 2)} USDC를 전부 잃어요.`,
-              `A ${hit.liqAt.toFixed(1)}% move in ${hit.position.symbol} already liquidates the position. The full ${num(hit.position.margin, 2)} USDC margin is lost.`,
-            )}
-          </p>
+          <p>{t(`${hit.position.symbol} ${hit.liqAt.toFixed(1)}%에서 청산`, `${hit.position.symbol} liquidates at ${hit.liqAt.toFixed(1)}%`)}</p>
         </div>
-      ) : (
-        watched && (
-          <p className="whatif-ok">
-            <IconShieldCheck size={16} />
-            {t(`이 정도 움직임에는 ${watched.position.symbol} 포지션이 버텨요.`, `The ${watched.position.symbol} position survives a move this size.`)}
-          </p>
-        )
-      )}
+      ) : null}
       {hit && (
         <div className="whatif-acts">
           <button className="btn is-soft small" onClick={() => ask(t("증거금 200 USDC 넣어 청산가 낮춰줘", "Add 200 USDC margin to lower my liquidation price"))}>
@@ -131,11 +119,6 @@ export function WhatIf({ move: startMove = -10, scope: startScope = "all" }: { m
           </button>
         </div>
       )}
-      <p className="whatif-fine">
-        {scope === "all"
-          ? t("모든 코인이 같은 비율로 움직인다고 가정한 계산이에요. 예측이 아니에요.", "Assumes every coin moves by the same percentage. A calculation, not a forecast.")
-          : t("다른 코인은 그대로라고 가정한 계산이에요. 예측이 아니에요.", "Assumes other coins stay put. A calculation, not a forecast.")}
-      </p>
     </div>
   );
 }

@@ -55,7 +55,6 @@ export function Inbox() {
         <span className={`notice-icon is-${n.tone}`}>{icon(n)}</span>
         <span className="row-text">
           <b>{tx(n.title)}</b>
-          <small>{tx(n.body)}</small>
         </span>
         <span className="notice-when">{ago(n.at, s.now)}</span>
       </button>
@@ -77,19 +76,19 @@ export function Inbox() {
         ]}
       />
       {list.length === 0 && (
-        <Empty title={t("알림이 없어요", "Nothing here")} sub={t("금고가 막은 요청과 중요한 시장 소식이 여기 모여요.", "Refused requests and market news that matters land here.")}>
+        <Empty title={t("알림 없음", "No notifications")}>
           <IconBell size={22} />
         </Empty>
       )}
       {fresh.length > 0 && (
         <section className="section">
-          <h2 className="section-title">{t(`새 알림 ${fresh.length}개`, `${fresh.length} new`)}</h2>
+          <h2 className="section-title">{t(`새 알림 ${fresh.length}`, `${fresh.length} new`)}</h2>
           <ul className="rows">{fresh.map((n) => row(n, true))}</ul>
         </section>
       )}
       {older.length > 0 && (
         <section className="section">
-          <h2 className="section-title">{t("이전 알림", "Earlier")}</h2>
+          <h2 className="section-title">{t("이전", "Earlier")}</h2>
           <ul className="rows">{older.map((n) => row(n, false))}</ul>
         </section>
       )}

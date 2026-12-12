@@ -205,7 +205,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
   function object(msgId: string, index: number) {
     setCard(msgId, index, (x) => ({ ...x, status: "objected" }));
-    setToast(t("취소했어요. 아무것도 실행되지 않았어요.", "Cancelled. Nothing was executed."));
+    setToast(t("취소했어요", "Cancelled"));
   }
 
   function openConversation(id: string) {
@@ -384,7 +384,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     onApprove={approve}
                     onObject={object}
                     onAsk={(q) => void send(q)}
-                    onFeedback={(good) => setToast(good ? t("좋은 답변으로 표시했어요", "Marked as helpful") : t("알려주셔서 고마워요", "Thanks for telling us"))}
+                    onFeedback={() => setToast(t("반영했어요", "Noted"))}
                   />
                 )}
               </div>
@@ -412,10 +412,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     onSend={(x) => void send(x)}
                     onStop={stop}
                     onVoice={() => setVoice(true)}
-                    onAttach={() => setToast(t("사진과 파일 첨부는 곧 열려요", "Photo and file upload is coming soon"))}
+                    onAttach={() => setToast(t("첨부는 준비 중이에요", "Attachments are not available yet"))}
                   />
                 )}
-                <p className="fineprint">{t("돈이 움직이는 일은 항상 승인을 받고, 금고가 한 번 더 확인해요.", "Money moves only after you approve and the vault agrees.")}</p>
               </div>
             </>
           )}

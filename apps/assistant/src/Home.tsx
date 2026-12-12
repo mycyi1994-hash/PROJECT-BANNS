@@ -1,6 +1,6 @@
 import { proposals } from "./api";
 import { useApp } from "./app-context";
-import { IconBolt, IconChevronRight, IconGhost, IconSnow } from "./icons";
+import { IconBolt, IconChevronRight, IconGhost } from "./icons";
 import { BellButton } from "./Inbox";
 import { loadDone } from "./Lab";
 import { num, pct, t, usd } from "./i18n";
@@ -25,7 +25,7 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
         <div className="private-hero">
           <IconGhost size={30} />
           <h1>{t("비공개 채팅", "Private chat")}</h1>
-          <p>{t("이 대화는 기록에 남지 않고 창을 닫으면 완전히 지워져요.", "This chat is not saved and disappears when you close it.")}</p>
+          <p>{t("기록에 남지 않아요", "Nothing is saved")}</p>
         </div>
       </div>
     );
@@ -55,13 +55,6 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
           <IconChevronRight size={16} />
         </button>
       </div>
-      {frozen && (
-        <button className="home-frozen" onClick={() => go("rules")}>
-          <IconSnow size={18} />
-          <span>{t("금고가 정지 상태예요. 지금은 아무것도 나가지 않아요.", "The vault is frozen. Nothing can leave right now.")}</span>
-          <IconChevronRight size={16} />
-        </button>
-      )}
     </div>
   );
 }
@@ -77,19 +70,17 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
       <small className="proposal-tag">
         <IconBolt size={11} /> {t("방어 테스트", "Attack lab")}
       </small>
-      <b>{t("AI가 속으면 돈이 나갈까요?", "If the AI is fooled, does money leave?")}</b>
-      <span>{t("가짜 메일로 직접 공격해 보기", "Attack your own vault with a fake email")}</span>
+      <b>{t("가짜 메일로 공격해 보기", "Attack it with a fake email")}</b>
     </button>
   );
   const tour = !tourSeen() && (
     <button key="tour" role="listitem" className="proposal is-tour" onClick={startTour}>
-      <small className="proposal-tag">{t("처음이세요?", "New here?")}</small>
-      <b>{t("3분 둘러보기", "Take the 3-minute tour")}</b>
-      <span>{t("승인, 차단, 규칙을 직접 해봐요", "Approve, get refused, set a rule")}</span>
+      <small className="proposal-tag">{t("시작", "Start")}</small>
+      <b>{t("3분 둘러보기", "3-minute tour")}</b>
     </button>
   );
   return (
-    <div className="proposals" role="list" aria-label={t("먼저 드리는 제안", "Suggestions for you")}>
+    <div className="proposals" role="list" aria-label={t("제안", "Suggestions")}>
       {tour}
       {list.map((p, i) => [
         i === 1 && labFresh ? lab : null,
@@ -99,7 +90,6 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
             {p.tag}
           </small>
           <b>{p.title}</b>
-          <span>{p.sub}</span>
         </button>,
       ])}
     </div>
