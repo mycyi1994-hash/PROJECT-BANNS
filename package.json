@@ -12,7 +12,7 @@
     "apps/assistant"
   ],
   "scripts": {
-    "test": "npm run test -w @banns/core && npm run test -w @banns/contracts",
+    "test": "npm run test -w @banns/core && npm run test -w @banns/contracts && npm run fuzz -w @banns/contracts",
     "typecheck": "npm run typecheck -w @banns/core && npm run typecheck -w @banns/web && npm run typecheck -w @banns/assistant",
     "dev": "npm run dev -w @banns/web",
     "build": "npm run build -w @banns/web && npm run build -w @banns/assistant",

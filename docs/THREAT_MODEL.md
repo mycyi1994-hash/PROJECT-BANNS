@@ -47,6 +47,26 @@
 | 22 | Hijacked agent buys or sells at a bad price: a thin pool, or one it pushed out of line first | Adapter `SlippageTooHigh` against a Chainlink feed, with the cap taken from the owner's rules; `StalePrice` if the feed is old; the owner can still close | Hardhat PancakeSwap venue |
 | 23 | Hijacked agent picks its own route, pool or recipient on the exchange | The adapter builds the route itself from the listed token and sends proceeds only to the vault that opened the position | Hardhat PancakeSwap venue |
 
+## Checked by random search
+
+`packages/contracts/fuzz` holds Foundry property tests. Three handlers act out the attacks above in random order, 200 sequences of 100 calls each.
+
+| Who acts | What they try | What must hold after every call |
+|---|---|---|
+| A stolen agent key and an outsider, next to an owner who keeps changing rules, limits and approvals | Payments to anyone, changed and replayed approvals, orders of any size at any venue and market, every owner-only function, directly and through `attempt`, arbitrary calldata | Nothing went through that the owner's settings at that moment did not allow. No rule or limit got looser without its day of waiting. The attacker and a removed venue hold nothing. Every token is accounted for. The vault's count of the day's loss equals the losses measured from balances. Refusals are counted exactly. |
+| A stolen owner key, against a 3-day withdrawal delay | Withdrawals, approvals signed to itself, making itself the agent, new payees, its own venue, higher limits, a shorter delay, for just under 3 days | No more than the daily pocket money per day has left the vault. The delay is not shorter and the limits are not higher. |
+| The agent trading on a pool that someone else is pushing, under a 1% slippage rule | Buys and sells while the pool price and the price feed move and the feed goes stale | No fill by the agent is more than 1% from the feed or on a stale price. The owner can always sell. The adapter holds exactly the open positions and none of the stablecoin. |
+
+Seven more properties are tried on 1,000 random inputs each: looser rules and higher limits always wait a day, a day's pocket money stops at the limits, the daily loss limit stops the day's orders, an approval pays only what was signed, `attempt` decides exactly like a direct call, and the adapter refuses a token it does not list.
+
+`scripts/mutants.cjs` checks the tests themselves. It removes 40 checks from the vault and the adapter one at a time and runs the property tests against each copy; all 40 are noticed. The seed is fixed, so a run can be repeated. This is search, not proof.
+
+Slither runs in CI and fails the build on a high-severity finding. Its one high-severity report, the minute-of-day arithmetic for quiet hours read as a weak random number, is a false positive and is excluded. Reports below that, read and left as they are:
+
+- State written after the call to the venue, in `openOrder` and in the adapter's `open`. Both ways into the vault's order book are `nonReentrant`, and the adapter keys positions by caller, so a caller that re-entered could only overwrite its own position.
+- A division before a multiplication in the slippage comparison. It rounds the reference amount down by less than one base unit of the token.
+- Comparisons with `block.timestamp`, and equality tests on fields where zero means unset.
+
 ## Known limits
 
 - **Prototype.** The vault has not been audited and is deployed on testnet only. Do not use with real funds.

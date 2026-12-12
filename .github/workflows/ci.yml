@@ -21,3 +21,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # Static analysis of the contracts. Fails on any high-severity finding.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install slither-analyzer==0.11.6
+      - run: npm run slither -w @banns/contracts

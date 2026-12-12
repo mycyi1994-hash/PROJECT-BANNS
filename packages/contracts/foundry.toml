@@ -1,0 +1,22 @@
+# Property tests for the vault (fuzz/). Hardhat builds and runs everything else.
+[profile.default]
+src = "contracts"
+test = "fuzz"
+out = "forge-out"
+cache_path = "forge-cache"
+libs = ["../../node_modules"]
+allow_paths = ["../../node_modules"]
+remappings = ["@openzeppelin/=../../node_modules/@openzeppelin/"]
+solc = "0.8.28"
+optimizer = true
+optimizer_runs = 500
+evm_version = "cancun"
+
+[fuzz]
+runs = 1000
+seed = "0xba225"
+
+[invariant]
+runs = 200
+depth = 100
+fail_on_revert = false

@@ -5,6 +5,8 @@ dist/
 !.env.example
 packages/contracts/artifacts/
 packages/contracts/cache/
+packages/contracts/forge-out/
+packages/contracts/forge-cache/
 packages/contracts/typechain-types/
 coverage/
 *.log

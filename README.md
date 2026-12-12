@@ -31,6 +31,7 @@ This is a prototype with no users yet, on testnet only. The table is the honest 
 | `packages/contracts` · `BannsVault.sol` | Real Solidity, 41 Hardhat tests pass. **Deployed on BNB Smart Chain testnet** at [`0xd8E25661…C7e8`](https://testnet.bscscan.com/address/0xd8E25661B171699d17d3BE9F9438a7631B5eC7e8), with every attack sent to it as a real transaction (see [On-chain proof](#on-chain-proof)). Not audited, not on mainnet. |
 | `packages/core` · agent kernel | Real TypeScript, 38 tests pass. Policy engine, injection data-flow check, signed approvals (Ed25519 + ML-DSA-65), hash-chained audit log, vault model. |
 | Differential test | The Hardhat test writes 31 vault steps to JSON. The TypeScript vault model replays them and must match the contract on every step. Passing. |
+| Property tests | Foundry fuzzing in `packages/contracts/fuzz`. Nine invariants are checked over random sequences of calls (200 sequences of 100 calls each) and seven one-shot properties over 1,000 random inputs each. A stolen agent key, an outsider and a stolen owner key each try everything they can, in any order. `scripts/mutants.cjs` then removes 40 checks from the contracts one at a time, and the tests notice every one. Passing. |
 | `apps/assistant` · the trader app | Real UI on **sample data**, with one live part: in the attack lab, a browser wallet on BNB testnet makes **your own vault**, and all five attacks are then sent to it as real transactions. Without a wallet, each refusal links to the same call refused by the shared testnet vault. No exchange is connected; other addresses and hashes on screen are placeholders. |
 
 What the contract enforces today:
@@ -51,6 +52,7 @@ What is not done yet:
 - **The wallet flow is tested with a scripted wallet only.** It ran end to end on BNB testnet with a stand-in for the browser wallet; it has not been tried across wallet apps. The AI key for your vault is made in the browser and kept in its storage, which is fine for testnet and not for real funds.
 - **The slippage cap is enforced by the venue adapter.** The vault hands your cap to the venue with every order and the PancakeSwap adapter refuses a fill outside it. A venue that ignored the number would not be caught by the vault. When you close a position yourself the cap is off, so you can always get out.
 - **The app does not use `attempt` yet.** The lab sends its attacks directly, as a thief with the key would, so they revert. The recorded refusals are the three in the proof below.
+- **No audit and no formal proof.** The property tests search at random; they prove nothing. Slither runs in CI and fails the build on a high-severity finding; what it reports below that is listed in the [threat model](docs/THREAT_MODEL.md).
 - **The TypeScript model** and the differential test cover the spending lanes and the wait on raising limits, not the order gate, the withdrawal delay or `attempt`.
 
 Two limits that stay. On a centralized exchange the chain cannot stop an order: there Banns asks for trade-only API keys with withdrawals off, and the on-chain guarantee covers funds in the vault and orders on on-chain venues. And unless you set a withdrawal delay, the owner can withdraw at any time: the rules guard orders placed through the vault, they do not lock your money. The delay holds against the owner key alone, and anything allowlisted before it was switched on stays allowlisted.
@@ -131,10 +133,16 @@ The trader app:
 npm run dev:assistant
 ```
 
-Tests for the kernel and the contract:
+Tests for the kernel and the contracts, property tests included:
 
 ```bash
 npm test
+```
+
+Remove each check from the contracts in turn and see whether the property tests notice (about eight minutes):
+
+```bash
+npm run mutants -w @banns/contracts
 ```
 
 Production build:

@@ -82,6 +82,18 @@ domain: { name: "BannsVault", version: "1", chainId, verifyingContract }
 
 `packages/core/src/vault.ts` is a TypeScript model of the two spending lanes and the wait on raising limits (not the order gate, the withdrawal delay or `attempt`), used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 31 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
 
+## Property tests (`packages/contracts/fuzz`)
+
+Foundry's `forge`, installed from npm (`@foundry-rs/forge`), with the handful of cheatcodes it needs declared in `Vm.sol`, so there is no library checkout. Hardhat still builds and runs everything else. `npm run fuzz -w @banns/contracts` runs them; `npm test` includes them.
+
+- `HijackedAgent.t.sol`: an owner who behaves, the agent key in the wrong hands and an outsider around one vault. The handler keeps its own ledger of what the owner's settings allowed at each moment and compares every call that went through against it.
+- `StolenOwnerKey.t.sol`: the owner key itself is stolen while a withdrawal delay is set. One invariant: until the delay has passed, no more than the daily pocket money per day leaves the vault.
+- `PancakeVenue.t.sol`: the adapter on a constant-product pool whose price is pushed around, with a moving and sometimes stale feed.
+- `VaultFuzz.t.sol`: one-shot properties, including that `attempt` decides exactly like a direct call (the same call is run both ways from one snapshot and the resulting states compared).
+- `scripts/mutants.cjs`: removes one check at a time from a temporary copy of the contracts and reports whether the property tests notice.
+
+The seed is fixed in `foundry.toml`, so CI runs the same sequences every time.
+
 ## Your own vault from the app (`BannsTestnetFactory.sol`, `apps/assistant/src/onchain.ts`)
 
 Testnet only. `BannsTestnetFactory.create(agent, perTxLimit, dailyLimit)` deploys a `BannsVault` with the factory as temporary owner, allowlists the mock venue, hands ownership to the caller, mints 1,000 mock USDT into the vault and forwards the attached tBNB to the agent address for gas. It holds no funds and has no owner. It is not part of the product on mainnet, where a vault is funded by its owner.

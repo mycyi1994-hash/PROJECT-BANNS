@@ -6,11 +6,15 @@
   "scripts": {
     "build": "hardhat compile",
     "test": "hardhat test",
+    "fuzz": "node ../../node_modules/@foundry-rs/forge/bin.mjs test",
+    "mutants": "node scripts/mutants.cjs",
+    "slither": "slither . --compile-force-framework hardhat --filter-paths \"node_modules|contracts/test\" --exclude weak-prng --fail-high",
     "deploy:bsc-testnet": "hardhat run scripts/deploy.cjs --network bscTestnet",
     "prove:bsc-testnet": "hardhat run scripts/prove.cjs --network bscTestnet",
     "verify:bsc-testnet": "hardhat run scripts/verify.cjs --network bscTestnet"
   },
   "devDependencies": {
+    "@foundry-rs/forge": "^1.7.1",
     "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",
     "@nomicfoundation/hardhat-ethers": "^3.1.4",
     "@nomicfoundation/hardhat-network-helpers": "^1.1.2",
