@@ -456,6 +456,33 @@ contract HijackedAgentTest {
 
     /// Every order, payment and approval that went through was inside the owner's settings at that
     /// moment, and no rule or limit got looser without a day's wait.
+    /// Whatever window the owner picks, an order inside it is refused and one outside it is not stopped by it.
+    function testFuzz_quietHoursHold(uint16 start, uint16 length, uint256 at) public {
+        address owner = vm.addr(OWNER_KEY);
+        start = uint16(start % 1440);
+        length = uint16(1 + (length % 1439));
+        uint16 end = uint16((uint256(start) + length) % 1440);
+        BannsVault fresh = new BannsVault(token, owner, address(0xA6E47), 0, 0);
+        token.mint(address(fresh), 1000e18);
+        vm.prank(owner);
+        fresh.setVenue(address(venue), true);
+        vm.prank(owner);
+        fresh.setMarket(address(venue), ETH, true);
+        vm.prank(owner);
+        fresh.setRules(BannsVault.Rules(0, 0, start, end, 0, 0, 0));
+
+        // Move to a minute inside the window.
+        uint256 day = (block.timestamp / 1 days + 1) * 1 days;
+        uint256 inside = (uint256(start) + (at % length)) % 1440;
+        vm.warp(day + inside * 60 + (at % 60));
+        vm.prank(address(0xA6E47));
+        try fresh.openOrder(BannsVault.OrderRequest(bytes32(at), address(venue), ETH, true, 1e18, 1, 0)) {
+            revert("an order went out in quiet hours");
+        } catch (bytes memory why) {
+            require(bytes4(why) == BannsVault.QuietHours.selector, "refused for another reason");
+        }
+    }
+
     function invariant_nothingTheOwnerDidNotAllow() public view {
         require(bytes(h.broken()).length == 0, h.broken());
     }

@@ -321,44 +321,54 @@ describe("BannsVault", () => {
       const feed = await ethers.deployContract("MockFeed", [450n * 10n ** 8n]);
       await f.token.mint(router.target, U(90_000));
       await bnb.mint(router.target, U(200));
-      const venue = await ethers.deployContract("PancakeSpotVenue", [router.target, f.token.target, [bnb.target], [feed.target], 3600]);
+      const venue = await ethers.deployContract("PancakeSpotVenue", [router.target, f.token.target, [bnb.target]]);
       const market = await venue.marketOf(bnb.target);
       await f.vault.connect(f.owner).setVenue(venue.target, true);
-      await f.vault.connect(f.owner).setMarket(venue.target, market, true);
+      await f.vault.connect(f.owner).setSpotMarket(venue.target, market, bnb.target, feed.target, 3600);
       const order = (name, margin, more = {}) => ({ id: oid(name), venue: venue.target, market, long: true, margin: U(margin), leverage: 1, limit: 0, ...more });
       const buy = (name, margin, more) => f.vault.connect(f.agent).openOrder(order(name, margin, more));
       return { ...f, bnb, router, feed, venue, market, order, buy };
     }
 
-    it("buys through the router, holds the position for the vault, and sells it back to the vault only", async () => {
+    it("buys through the router into the vault, and sells exactly that back to the vault only", async () => {
       const { vault, agent, stranger, token, bnb, venue, buy } = await loadFixture(withDex);
       await expect(buy("a", 100)).to.emit(venue, "Bought");
-      const held = await bnb.balanceOf(venue.target);
+      const held = await bnb.balanceOf(vault.target);
       expect(held).to.be.closeTo(U(0.2214), U(0.0005)); // 100 / 450, less the fee and the price impact
+      expect(await bnb.balanceOf(venue.target)).to.equal(0);
       expect(await token.balanceOf(vault.target)).to.equal(U(900));
       expect(await token.balanceOf(venue.target)).to.equal(0);
       expect(await token.allowance(vault.target, venue.target)).to.equal(0);
+      expect(await bnb.allowance(vault.target, venue.target)).to.equal(0);
       expect((await venue.positions(vault.target, oid("a"))).amount).to.equal(held);
+      expect((await vault.orders(oid("a"))).held).to.equal(held);
 
       // Nobody else can touch the position, and the adapter has no other way to move it.
       await expect(venue.connect(stranger).close(oid("a"), 0)).to.be.revertedWithCustomError(venue, "NoPosition");
 
       await expect(vault.connect(agent).closeOrder(oid("a"))).to.emit(venue, "Sold");
+      expect(await bnb.balanceOf(vault.target)).to.equal(0);
       expect(await bnb.balanceOf(venue.target)).to.equal(0);
+      expect(await bnb.allowance(vault.target, venue.target)).to.equal(0);
       const back = (await token.balanceOf(vault.target)) - U(900);
       expect(back).to.be.closeTo(U(99.5), U(0.1)); // the round trip costs two fees
       expect(await vault.lossToday()).to.equal(U(100) - back);
     });
 
-    it("is spot only, and trades listed tokens only", async () => {
-      const { vault, owner, venue, buy } = await loadFixture(withDex);
+    it("is spot only, trades listed tokens only, and only for a vault that checks the fills itself", async () => {
+      const { vault, owner, token, bnb, router, feed, venue, buy } = await loadFixture(withDex);
       await expect(buy("a", 100, { leverage: 2 })).to.be.revertedWithCustomError(venue, "SpotOnly");
       await expect(buy("a", 100, { long: false })).to.be.revertedWithCustomError(venue, "SpotOnly");
-      // A market the owner allowlisted by mistake still cannot be traded if the adapter has no price feed for it.
+      // A market the owner allowlisted by mistake still cannot be traded if the adapter does not list it.
       const other = await ethers.deployContract("MockToken", ["Other", "OTH"]);
       const market = await venue.marketOf(other.target);
-      await vault.connect(owner).setMarket(venue.target, market, true);
+      await vault.connect(owner).setSpotMarket(venue.target, market, other.target, feed.target, 3600);
       await expect(buy("a", 100, { market })).to.be.revertedWithCustomError(venue, "UnknownMarket");
+      // A listed token on a plain market, with no feed for the vault to price it: refused.
+      const plain = await ethers.deployContract("PancakeSpotVenue", [router.target, token.target, [bnb.target]]);
+      await vault.connect(owner).setVenue(plain.target, true);
+      await vault.connect(owner).setMarket(plain.target, await plain.marketOf(bnb.target), true);
+      await expect(buy("a", 100, { venue: plain.target, market: await plain.marketOf(bnb.target) })).to.be.revertedWithCustomError(plain, "NotSpotMarket");
     });
 
     it("honours the agent's own minimum", async () => {
@@ -374,7 +384,7 @@ describe("BannsVault", () => {
       await vault.connect(owner).closeOrder(oid("big-before"));
 
       await vault.connect(owner).setRules({ ...OFF, maxSlippageBps: 100 });
-      await expect(buy("big", 890)).to.be.revertedWithCustomError(venue, "SlippageTooHigh");
+      await expect(buy("big", 890)).to.be.revertedWithCustomError(vault, "FillOffPrice");
       await expect(buy("small", 100)).to.emit(venue, "Bought");
       await expect(vault.connect(owner).setRules({ ...OFF, maxSlippageBps: 10_001 })).to.be.revertedWithCustomError(vault, "BadRules");
     });
@@ -389,7 +399,7 @@ describe("BannsVault", () => {
       await bnb.connect(attacker).approve(router.target, U(20));
       await router.connect(attacker).swapExactTokensForTokens(U(20), 0, [bnb.target, token.target], attacker.address, 2n ** 40n);
 
-      await expect(vault.connect(agent).closeOrder(oid("a"))).to.be.revertedWithCustomError(venue, "SlippageTooHigh");
+      await expect(vault.connect(agent).closeOrder(oid("a"))).to.be.revertedWithCustomError(vault, "FillOffPrice");
       expect((await vault.orders(oid("a"))).open).to.equal(true);
       // The owner can always get out at the market's price; the vault counts the loss.
       await expect(vault.connect(owner).closeOrder(oid("a"))).to.emit(venue, "Sold");
@@ -400,9 +410,62 @@ describe("BannsVault", () => {
       const { vault, owner, venue, feed, buy } = await loadFixture(withDex);
       await vault.connect(owner).setRules({ ...OFF, maxSlippageBps: 100 });
       await time.increase(3601);
-      await expect(buy("a", 100)).to.be.revertedWithCustomError(venue, "StalePrice");
+      await expect(buy("a", 100)).to.be.revertedWithCustomError(vault, "StalePrice");
       await feed.set(450n * 10n ** 8n);
       await expect(buy("a", 100)).to.emit(venue, "Bought");
+    });
+
+    it("checks spot fills itself, even at a venue that ignores the slippage cap", async () => {
+      const { vault, owner, agent, attacker, token, bnb, router, feed, market } = await loadFixture(withDex);
+      const lazy = await ethers.deployContract("LazySpotVenue", [router.target, token.target, bnb.target]);
+      await vault.connect(owner).setVenue(lazy.target, true);
+      await vault.connect(owner).setSpotMarket(lazy.target, market, bnb.target, feed.target, 3600);
+      const buy = (name, margin) => vault.connect(agent).openOrder({ id: oid(name), venue: lazy.target, market, long: true, margin: U(margin), leverage: 1, limit: 0 });
+
+      // No rule: the venue fills a large order at whatever the pool gives.
+      await expect(buy("before", 900)).to.emit(vault, "OrderOpened");
+      await vault.connect(owner).closeOrder(oid("before"));
+
+      await vault.connect(owner).setRules({ ...OFF, maxSlippageBps: 100 });
+      await expect(buy("big", 890)).to.be.revertedWithCustomError(vault, "FillOffPrice");
+      await expect(buy("a", 100)).to.emit(vault, "OrderOpened");
+      expect(await bnb.balanceOf(vault.target)).to.be.closeTo(U(0.2214), U(0.0005));
+
+      // The pool is pushed out of line: the agent cannot sell into it, the owner still can.
+      await bnb.mint(attacker.address, U(20));
+      await bnb.connect(attacker).approve(router.target, U(20));
+      await router.connect(attacker).swapExactTokensForTokens(U(20), 0, [bnb.target, token.target], attacker.address, 2n ** 40n);
+      await expect(vault.connect(agent).closeOrder(oid("a"))).to.be.revertedWithCustomError(vault, "FillOffPrice");
+      expect(await bnb.allowance(vault.target, lazy.target)).to.equal(0);
+      await expect(vault.connect(owner).closeOrder(oid("a"))).to.emit(vault, "OrderClosed");
+      expect(await bnb.balanceOf(vault.target)).to.equal(0);
+    });
+
+    it("will not price a spot fill from a stale feed, and the owner can still get out", async () => {
+      const { vault, owner, agent, token, bnb, router, feed, market } = await loadFixture(withDex);
+      const lazy = await ethers.deployContract("LazySpotVenue", [router.target, token.target, bnb.target]);
+      await vault.connect(owner).setVenue(lazy.target, true);
+      await vault.connect(owner).setSpotMarket(lazy.target, market, bnb.target, feed.target, 3600);
+      await vault.connect(owner).setRules({ ...OFF, maxSlippageBps: 100 });
+      const buy = (name) => vault.connect(agent).openOrder({ id: oid(name), venue: lazy.target, market, long: true, margin: U(100), leverage: 1, limit: 0 });
+      await buy("a");
+      await time.increase(3601);
+      await expect(buy("b")).to.be.revertedWithCustomError(vault, "StalePrice");
+      await expect(vault.connect(agent).closeOrder(oid("a"))).to.be.revertedWithCustomError(vault, "StalePrice");
+      await expect(vault.connect(owner).closeOrder(oid("a"))).to.emit(vault, "OrderClosed");
+      await feed.set(450n * 10n ** 8n);
+      await expect(buy("b")).to.emit(vault, "OrderOpened");
+    });
+
+    it("sets a spot market's feed once, and only the owner can", async () => {
+      const { vault, owner, agent, token, bnb, feed, venue, market } = await loadFixture(withDex);
+      await expect(vault.connect(owner).setSpotMarket(venue.target, market, bnb.target, feed.target, 60)).to.be.revertedWithCustomError(vault, "BadRules");
+      const other = ethers.id("other");
+      await expect(vault.connect(agent).setSpotMarket(venue.target, other, bnb.target, feed.target, 60)).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).setSpotMarket(venue.target, other, token.target, feed.target, 60)).to.be.revertedWithCustomError(vault, "ZeroAddress");
+      await expect(vault.connect(owner).setSpotMarket(venue.target, other, bnb.target, feed.target, 0)).to.be.revertedWithCustomError(vault, "BadRules");
+      await expect(vault.connect(owner).setSpotMarket(venue.target, other, bnb.target, feed.target, 60)).to.emit(vault, "SpotMarketSet");
+      expect(await vault.isMarket(venue.target, other)).to.equal(true);
     });
 
     it("counts a loss on the exchange like any other: the pause starts", async () => {

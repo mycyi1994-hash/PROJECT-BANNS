@@ -260,7 +260,7 @@ contract VaultFuzzTest is Tools {
     }
 
     function _orderState(bytes32 id) private view returns (bytes32) {
-        (address at, uint256 margin, bool open) = vault.orders(id);
+        (address at, uint256 margin, bool open,,) = vault.orders(id);
         return keccak256(abi.encode(at, margin, open));
     }
 

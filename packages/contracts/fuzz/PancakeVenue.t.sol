@@ -3,7 +3,8 @@ pragma solidity ^0.8.24;
 
 import {vm, OWNER_KEY, FuzzSelector, Tools} from "./Vm.sol";
 import {BannsVault} from "../contracts/BannsVault.sol";
-import {PancakeSpotVenue, IPancakeRouter, IPriceFeed} from "../contracts/PancakeSpotVenue.sol";
+import {PancakeSpotVenue, IPancakeRouter} from "../contracts/PancakeSpotVenue.sol";
+import {IBannsPriceFeed} from "../contracts/BannsVault.sol";
 import {MockUSDT} from "../contracts/test/MockUSDT.sol";
 import {MockToken} from "../contracts/test/MockToken.sol";
 import {MockRouter, MockFeed} from "../contracts/test/MockDex.sol";
@@ -25,7 +26,7 @@ contract PoolUnderPressure is Tools {
     address public constant agent = address(0xA6E47);
     address public constant attacker = address(0xBAD);
 
-    /// @notice What the adapter should be holding: the sum of every open position.
+    /// @notice What the vault should be holding of the token: the sum of every open position.
     uint256 public held;
     uint256 public buys;
     uint256 public sells;
@@ -161,9 +162,7 @@ contract PancakeVenueTest {
 
         address[] memory bases = new address[](1);
         bases[0] = address(bnb);
-        IPriceFeed[] memory feeds = new IPriceFeed[](1);
-        feeds[0] = IPriceFeed(address(feed));
-        adapter = new PancakeSpotVenue(IPancakeRouter(address(router)), usdt, bases, feeds, MAX_AGE);
+        adapter = new PancakeSpotVenue(IPancakeRouter(address(router)), usdt, bases);
 
         vault = new BannsVault(usdt, owner, address(0xA6E47), 20e18, 60e18);
         usdt.mint(address(vault), 1_000_000e18);
@@ -171,7 +170,7 @@ contract PancakeVenueTest {
         vault.setVenue(address(adapter), true);
         bytes32 market = adapter.marketOf(address(bnb));
         vm.prank(owner);
-        vault.setMarket(address(adapter), market, true);
+        vault.setSpotMarket(address(adapter), market, address(bnb), IBannsPriceFeed(address(feed)), uint32(MAX_AGE));
         vm.prank(owner);
         vault.setRules(BannsVault.Rules(0, 0, 0, 0, 0, 0, CAP_BPS));
 
@@ -202,17 +201,18 @@ contract PancakeVenueTest {
     }
 
     /// Even for a vault with no slippage rule, the adapter trades only the tokens it lists.
-    function testFuzz_unlistedTokenIsRefused(uint256 margin, bool anotherToken) public {
+    function testFuzz_unlistedTokenIsRefused(uint256 margin, bool asSpot) public {
         address owner = vm.addr(OWNER_KEY);
         MockToken other = new MockToken("Other", "OTH");
         other.mint(address(router), 1_000_000e18);
-        bytes32 market = adapter.marketOf(anotherToken ? address(other) : address(usdt));
+        bytes32 market = adapter.marketOf(address(other));
         BannsVault plain = new BannsVault(usdt, owner, address(0xA6E47), 0, 0);
         usdt.mint(address(plain), 1000e18);
         vm.prank(owner);
         plain.setVenue(address(adapter), true);
         vm.prank(owner);
-        plain.setMarket(address(adapter), market, true);
+        if (asSpot) plain.setSpotMarket(address(adapter), market, address(other), IBannsPriceFeed(address(feed)), uint32(MAX_AGE));
+        else plain.setMarket(address(adapter), market, true);
 
         vm.prank(address(0xA6E47));
         try plain.openOrder(BannsVault.OrderRequest(bytes32("x"), address(adapter), market, true, 1e18 + (margin % 999e18), 1, 0)) {
@@ -220,9 +220,20 @@ contract PancakeVenueTest {
         } catch {}
     }
 
-    /// The adapter holds exactly the open positions and none of the stablecoin.
-    function invariant_adapterHoldsOnlyOpenPositions() public view {
-        require(bnb.balanceOf(address(adapter)) == h.held(), "the adapter's holdings are not the open positions");
+    /// A plain buy at a fresh price fills, and what it bought sits in the vault.
+    function test_smallBuyLandsInTheVault() public {
+        BannsVault.OrderRequest memory o = BannsVault.OrderRequest(bytes32("small"), address(adapter), adapter.marketOf(address(bnb)), true, 100e18, 1, 0);
+        vm.prank(address(0xA6E47));
+        vault.openOrder(o);
+        (,,,, uint256 held) = vault.orders(bytes32("small"));
+        require(held > 0 && bnb.balanceOf(address(vault)) == held, "the bought token is not in the vault");
+    }
+
+    /// The vault holds exactly the open positions; the adapter keeps nothing.
+    function invariant_vaultHoldsTheOpenPositions() public view {
+        require(bnb.balanceOf(address(vault)) == h.held(), "the vault's holdings are not the open positions");
+        require(bnb.balanceOf(address(adapter)) == 0, "the adapter kept some of the token");
         require(usdt.balanceOf(address(adapter)) == 0, "the adapter kept some of the stablecoin");
+        require(bnb.allowance(address(vault), address(adapter)) == 0, "the adapter may still take the vault's token");
     }
 }

@@ -227,6 +227,19 @@ contract StolenOwnerKeyTest {
 
     /// Until the delay has passed, the owner key alone takes out no more than the daily pocket
     /// money for each day it has had.
+    /// Under a withdrawal delay longer than a day, a raised spending limit waits that long, not a day.
+    function testFuzz_raisedLimitWaitsTheDelay(uint256 raise, uint256 after_) public {
+        address owner = vm.addr(OWNER_KEY);
+        vm.prank(owner);
+        vault.setPolicy(20e18, DAILY + 1e18 + (raise % 1e24));
+        vm.warp(block.timestamp + 1 days + (after_ % (DELAY - 1 days)));
+        try vault.applyPolicy() {
+            revert("a higher limit applied before the withdrawal delay was over");
+        } catch {}
+        vm.warp(block.timestamp + DELAY);
+        vault.applyPolicy();
+    }
+
     function invariant_ownerKeyAloneGetsOnlyPocketMoney() public view {
         uint256 days_ = block.timestamp / 1 days - h.start() / 1 days + 1;
         uint256 left = FUNDED - token.balanceOf(address(vault));

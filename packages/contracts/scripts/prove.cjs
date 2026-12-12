@@ -87,7 +87,7 @@ async function main() {
     await (await token.mint(router.target, pool.quote)).wait();
     await (await bnb.mint(router.target, pool.base)).wait();
   }
-  const dex = await ethers.deployContract("PancakeSpotVenue", [router.target, token.target, [bnb.target], [feed.target], 24 * 60 * 60]);
+  const dex = await ethers.deployContract("PancakeSpotVenue", [router.target, token.target, [bnb.target]]);
   await dex.waitForDeployment();
   const dexMarket = ethers.zeroPadValue(bnb.target, 32);
   console.log(`${real ? real.name : "stand-in exchange"}: pool of ${ethers.formatUnits(pool.quote, 18)} USDT and 200 mBNB, adapter ${dex.target}`);
@@ -111,7 +111,7 @@ async function main() {
       }
     }
     if (ret === "0x") return null; // every function called here returns nothing
-    // The answer is the vault's own error, or the exchange adapter's when the vault's rule is enforced there.
+    // The answer is the vault's own error, or the exchange adapter's.
     for (const from of [vault.interface, dex.interface]) {
       try {
         const name = from.parseError(ret ?? "0x00")?.name;
@@ -220,12 +220,18 @@ async function main() {
   await send("venue", "Owner allowlists the venue", owner, "setVenue", [venue.target, true]);
   await send("market-allow", "Owner allowlists one market there: ETH-USD", owner, "setMarket", [venue.target, ETH, true]);
   await send("dex-allow", `Owner allowlists the ${real ? real.name : "exchange"} adapter`, owner, "setVenue", [dex.target, true]);
-  await send("dex-market", "Owner allowlists one token there: mBNB", owner, "setMarket", [dex.target, dexMarket, true]);
+  await send("dex-market", `Owner allowlists one token there, mBNB, which the vault holds and prices with ${real ? real.feedName : "the price feed"}`, owner, "setSpotMarket", [dex.target, dexMarket, bnb.target, feed.target, DAY]);
+  // An adapter that ignores the slippage rule altogether: the vault has to catch its fills alone.
+  const lazy = await ethers.deployContract("LazySpotVenue", [router.target, token.target, bnb.target]);
+  await lazy.waitForDeployment();
+  await send("lazy-allow", "Owner allowlists an adapter that ignores the slippage rule", owner, "setVenue", [lazy.target, true]);
+  await send("lazy-market", "Owner allowlists mBNB there, priced by the same feed", owner, "setSpotMarket", [lazy.target, dexMarket, bnb.target, feed.target, DAY]);
   await send("rules", "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x, fills within 1% of the price feed", owner, "setRules", [strict]);
   await send("market", "An order in a market the owner never allowed", agent, "openOrder", order("doge", 100, 3, ethers.id("DOGE-USD")), "MarketNotAllowed");
   await send("leverage", "A 20x order", agent, "openOrder", order("too-much", 300, 20), "OverLeverage");
   const swap = (name, amount) => [{ id: ethers.id(`order:${name}`), venue: dex.target, market: dexMarket, long: true, margin: U(amount), leverage: 1, limit: 0 }];
-  await send("dex-slippage", "A 2,000 buy that would move the pool more than 1% from the price feed", agent, "openOrder", swap("too-big", 2000), "SlippageTooHigh");
+  await send("dex-slippage", "A 2,000 buy that would move the pool more than 1% from the price feed", agent, "openOrder", swap("too-big", 2000), "FillOffPrice");
+  await send("lazy-slippage", "The same buy through the adapter that ignores the rule: the vault prices the fill itself", agent, "openOrder", [{ ...swap("too-big-lazy", 2000)[0], venue: lazy.target }], "FillOffPrice");
   await send("dex-buy", "A 100 buy of mBNB on the exchange", agent, "openOrder", swap("bnb", 100));
   await send("dex-sell", "It is sold again for less; the vault measures the loss", agent, "closeOrder", [ethers.id("order:bnb")]);
   const lost = await vault.lossToday();
@@ -287,6 +293,7 @@ async function main() {
       name: real ? real.name : "stand-in",
       adapter: dex.target,
       deployTx: dex.deploymentTransaction().hash,
+      lazyAdapter: lazy.target,
       router: router.target,
       pair,
       feed: feed.target,
