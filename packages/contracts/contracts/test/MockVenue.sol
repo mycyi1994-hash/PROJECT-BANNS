@@ -28,7 +28,7 @@ contract MockVenue is IBannsVenue {
         token = token_;
     }
 
-    function open(bytes32 id, bytes32 market, bool long, uint256 margin, uint16 leverage, uint256 limit) external {
+    function open(bytes32 id, bytes32 market, bool long, uint256 margin, uint16 leverage, uint256 limit, uint16) external {
         token.transferFrom(msg.sender, address(this), margin);
         positions[id] = Position(msg.sender, market, long, margin, leverage, limit, true);
         payout[id] = margin;
@@ -39,7 +39,7 @@ contract MockVenue is IBannsVenue {
         payout[id] = worth;
     }
 
-    function close(bytes32 id) external {
+    function close(bytes32 id, uint16) external {
         Position storage p = positions[id];
         require(p.open && msg.sender == p.vault, "not open");
         p.open = false;

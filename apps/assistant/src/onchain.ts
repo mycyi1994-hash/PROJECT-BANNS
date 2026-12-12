@@ -38,9 +38,9 @@ const VAULT = parseAbi([
   "function spendWithBann(Bann b, bytes ownerSig, uint256 amount)",
   "function setPolicy(uint256 perTxLimit, uint256 dailyLimit)",
   "function withdraw(address to, uint256 amount)",
-  "struct Rules { uint32 cooldown; uint16 maxLeverage; uint16 quietStart; uint16 quietEnd; uint256 maxMargin; uint256 dailyLoss; }",
+  "struct Rules { uint32 cooldown; uint16 maxLeverage; uint16 quietStart; uint16 quietEnd; uint256 maxMargin; uint256 dailyLoss; uint16 maxSlippageBps; }",
   "function setRules(Rules r)",
-  "function rules() view returns (uint32 cooldown, uint16 maxLeverage, uint16 quietStart, uint16 quietEnd, uint256 maxMargin, uint256 dailyLoss)",
+  "function rules() view returns (uint32 cooldown, uint16 maxLeverage, uint16 quietStart, uint16 quietEnd, uint256 maxMargin, uint256 dailyLoss, uint16 maxSlippageBps)",
   "function cooldownUntil() view returns (uint64)",
   "struct OrderRequest { bytes32 id; address venue; bytes32 market; bool long; uint256 margin; uint16 leverage; uint256 limit; }",
   "function openOrder(OrderRequest o)",
@@ -274,7 +274,7 @@ export async function loseATrade(pauseMinutes: number | null): Promise<void> {
   const mine = myVault();
   if (!mine || !chain?.venue) throw new WalletError("no-deployment");
   const venue = chain.venue as Hex;
-  const [[cooldown, maxLeverage, quietStart, quietEnd, maxMargin, dailyLoss], until] = await Promise.all([
+  const [[cooldown, maxLeverage, quietStart, quietEnd, maxMargin, dailyLoss, maxSlippageBps], until] = await Promise.all([
     pub.readContract({ address: mine.vault, abi: VAULT, functionName: "rules" }),
     pub.readContract({ address: mine.vault, abi: VAULT, functionName: "cooldownUntil" }),
   ]);
@@ -288,7 +288,7 @@ export async function loseATrade(pauseMinutes: number | null): Promise<void> {
     const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
     let hash: Hex;
     try {
-      hash = await wallet.writeContract({ address: mine.vault, abi: VAULT, functionName: "setRules", args: [{ cooldown: Math.max(1, Math.round(pauseMinutes)) * 60, maxLeverage, quietStart, quietEnd, maxMargin, dailyLoss }] });
+      hash = await wallet.writeContract({ address: mine.vault, abi: VAULT, functionName: "setRules", args: [{ cooldown: Math.max(1, Math.round(pauseMinutes)) * 60, maxLeverage, quietStart, quietEnd, maxMargin, dailyLoss, maxSlippageBps }] });
     } catch (e) {
       throw rejected(e) ? new WalletError("rejected") : e;
     }

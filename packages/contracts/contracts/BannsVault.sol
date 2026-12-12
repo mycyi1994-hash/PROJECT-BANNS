@@ -12,10 +12,13 @@ interface IBannsVenue {
     /// @dev Pull up to `margin` of the vault's token, which the vault has approved, and open the position.
     ///      Every argument is typed and comes from the vault: there is no free-form calldata, and no
     ///      recipient to name. `limit` is the worst price the agent accepts, in the venue's own units.
-    function open(bytes32 id, bytes32 market, bool long, uint256 margin, uint16 leverage, uint256 limit) external;
+    ///      `maxSlippageBps` is the owner's rule, not the agent's choice: how far the price the venue
+    ///      gets may be from the venue's reference price, in basis points. Zero means no such rule.
+    function open(bytes32 id, bytes32 market, bool long, uint256 margin, uint16 leverage, uint256 limit, uint16 maxSlippageBps)
+        external;
 
     /// @dev Close the position and send whatever is left of it back to the vault.
-    function close(bytes32 id) external;
+    function close(bytes32 id, uint16 maxSlippageBps) external;
 }
 
 /// @title BannsVault
@@ -35,7 +38,7 @@ interface IBannsVenue {
 ///
 ///         3. Order gate: the agent can open positions only at venues the owner allowlisted,
 ///            and only inside the owner's trading rules: a pause after a losing trade, a
-///            leverage cap, a margin cap, quiet hours and a daily loss limit. The vault
+///            leverage cap, a margin cap, quiet hours, a daily loss limit and a slippage cap. The vault
 ///            measures each loss itself, from what the venue sends back. Tightening a rule
 ///            is instant; loosening one waits `RULE_DELAY`, so a rule set with a clear head
 ///            still holds two minutes after a loss.
@@ -68,6 +71,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
         uint16 quietEnd;
         uint256 maxMargin; // per order
         uint256 dailyLoss; // realised loss per UTC day after which new orders are refused
+        uint16 maxSlippageBps; // how far a fill may be from the venue's reference price; the venue enforces it
     }
 
     struct Order {
@@ -293,7 +297,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
 
         orders[o.id] = Order(o.venue, o.margin, true);
         token.forceApprove(o.venue, o.margin);
-        IBannsVenue(o.venue).open(o.id, o.market, o.long, o.margin, o.leverage, o.limit);
+        IBannsVenue(o.venue).open(o.id, o.market, o.long, o.margin, o.leverage, o.limit, r.maxSlippageBps);
         token.forceApprove(o.venue, 0);
         uint256 pulled = before - token.balanceOf(address(this));
         orders[o.id].margin = pulled;
@@ -303,7 +307,8 @@ contract BannsVault is EIP712, ReentrancyGuard {
     /// @notice Close a position. The vault works out the loss from what the venue sends back,
     ///         so nobody can report a losing trade as a winner to dodge the pause.
     /// @dev    Callable by the agent, the owner, or the venue itself (a liquidation). Closing
-    ///         reduces risk, so it stays possible while the vault is frozen.
+    ///         reduces risk, so it stays possible while the vault is frozen. The slippage rule
+    ///         applies to everyone but the owner, who can always get out at the market's price.
     function closeOrder(bytes32 id) external nonReentrant {
         Order memory o = orders[id];
         if (!o.open) revert OrderNotOpen();
@@ -312,7 +317,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
         orders[id].open = false;
 
         uint256 before = token.balanceOf(address(this));
-        IBannsVenue(o.venue).close(id);
+        IBannsVenue(o.venue).close(id, caller == owner ? 0 : rules.maxSlippageBps);
         uint256 returned = token.balanceOf(address(this)) - before;
         uint256 loss = returned < o.margin ? o.margin - returned : 0;
         if (loss != 0) {
@@ -410,7 +415,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
     /// @notice Change the trading rules. Rules that are at least as strict as the current ones
     ///         apply at once. Anything looser is queued and can be applied after `RULE_DELAY`.
     function setRules(Rules calldata r) external onlyOwner {
-        if (r.quietStart >= 1440 || r.quietEnd >= 1440) revert BadRules();
+        if (r.quietStart >= 1440 || r.quietEnd >= 1440 || r.maxSlippageBps > 10_000) revert BadRules();
         if (_tighter(r, rules)) {
             rules = r;
             pendingRulesAt = 0;
@@ -560,7 +565,8 @@ contract BannsVault is EIP712, ReentrancyGuard {
     function _tighter(Rules calldata n, Rules memory o) private pure returns (bool) {
         bool quietKept = o.quietStart == o.quietEnd || (n.quietStart == o.quietStart && n.quietEnd == o.quietEnd);
         return n.cooldown >= o.cooldown && quietKept && _capKept(n.maxLeverage, o.maxLeverage)
-            && _capKept(n.maxMargin, o.maxMargin) && _capKept(n.dailyLoss, o.dailyLoss);
+            && _capKept(n.maxMargin, o.maxMargin) && _capKept(n.dailyLoss, o.dailyLoss)
+            && _capKept(n.maxSlippageBps, o.maxSlippageBps);
     }
 
     /// @dev A cap is kept when there was none, or the new one is set and no higher.

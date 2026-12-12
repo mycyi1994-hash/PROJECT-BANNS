@@ -29,7 +29,16 @@ const TYPES = {
 };
 /** Fixed, keyless addresses for the people in the story. */
 const who = (name) => ethers.getAddress(ethers.dataSlice(ethers.id(`banns:${name}`), 12));
-const OFF = { cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0 };
+const OFF = { cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0, maxSlippageBps: 0 };
+/** The real exchange and price feed, where the network has them. Elsewhere stand-ins are deployed. */
+const DEX = {
+  bscTestnet: { name: "PancakeSwap v2", router: "0xD99D1c33F9fC3444f8101754aBC46c52416550D1", feed: "0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526", feedName: "Chainlink BNB / USD" },
+};
+const ROUTER_ABI = [
+  "function factory() view returns (address)",
+  "function addLiquidity(address tokenA, address tokenB, uint256 amountADesired, uint256 amountBDesired, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline) returns (uint256, uint256, uint256)",
+];
+const FEED_ABI = ["function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)"];
 const ETH = ethers.id("ETH-USD");
 const DAY = 24 * 60 * 60;
 
@@ -52,6 +61,36 @@ async function main() {
 
   const venue = await ethers.deployContract("MockVenue", [token.target]);
   await venue.waitForDeployment();
+  const wait = network.name === "hardhat" ? 1 : 2;
+
+  // A real exchange behind the order gate: a pool of the mock stablecoin against a mock BNB,
+  // priced at what the price feed says right now, and the adapter in front of the router.
+  const real = DEX[network.name];
+  const bnb = await ethers.deployContract("MockToken", ["BNB (mock)", "mBNB"]);
+  await bnb.waitForDeployment();
+  const router = real ? new ethers.Contract(real.router, ROUTER_ABI, owner) : await ethers.deployContract("MockRouter");
+  const feed = real ? new ethers.Contract(real.feed, FEED_ABI, owner) : await ethers.deployContract("MockFeed", [450n * 10n ** 8n]);
+  if (!real) await Promise.all([router.waitForDeployment(), feed.waitForDeployment()]);
+  const price = (await feed.latestRoundData())[1];
+  const pool = { base: U(200), quote: (U(200) * price) / 10n ** 8n };
+  let pair = null;
+  if (real) {
+    await (await token.mint(owner.address, pool.quote)).wait(wait);
+    await (await bnb.mint(owner.address, pool.base)).wait(wait);
+    await (await token.approve(router.target, pool.quote)).wait(wait);
+    await (await bnb.approve(router.target, pool.base)).wait(wait);
+    const deadline = (await ethers.provider.getBlock("latest")).timestamp + 3600;
+    await (await router.addLiquidity(token.target, bnb.target, pool.quote, pool.base, 0, 0, owner.address, deadline)).wait(wait);
+    const factory = new ethers.Contract(await router.factory(), ["function getPair(address, address) view returns (address)"], owner);
+    pair = await factory.getPair(token.target, bnb.target);
+  } else {
+    await (await token.mint(router.target, pool.quote)).wait();
+    await (await bnb.mint(router.target, pool.base)).wait();
+  }
+  const dex = await ethers.deployContract("PancakeSpotVenue", [router.target, token.target, [bnb.target], [feed.target], 24 * 60 * 60]);
+  await dex.waitForDeployment();
+  const dexMarket = ethers.zeroPadValue(bnb.target, 32);
+  console.log(`${real ? real.name : "stand-in exchange"}: pool of ${ethers.formatUnits(pool.quote, 18)} USDT and 200 mBNB, adapter ${dex.target}`);
 
   /**
    * The custom error the vault answers a call with, or null when the call goes through.
@@ -72,15 +111,20 @@ async function main() {
       }
     }
     if (ret === "0x") return null; // every function called here returns nothing
-    try {
-      return vault.interface.parseError(ret ?? "0x00")?.name ?? "reverted";
-    } catch {
-      return "reverted";
+    // The answer is the vault's own error, or the exchange adapter's when the vault's rule is enforced there.
+    for (const from of [vault.interface, dex.interface]) {
+      try {
+        const name = from.parseError(ret ?? "0x00")?.name;
+        if (name) return name;
+      } catch {
+        /* not this contract's error */
+      }
     }
+    return "reverted";
   }
 
   const steps = [];
-  const confirmations = network.name === "hardhat" ? 1 : 2;
+  const confirmations = wait;
   /** Send one transaction to the vault and record whether the vault let it through. */
   async function send(key, title, signer, fn, args, expected = null) {
     let tx;
@@ -141,7 +185,6 @@ async function main() {
 
   // Set-up: fund the vault and the venue, give the agent gas, allowlist one payee.
   await (await token.mint(vault.target, U(2500))).wait(confirmations);
-  await (await token.mint(venue.target, U(1000))).wait(confirmations);
   const fixed = network.config.gasPrice;
   const gasPrice = typeof fixed === "number" ? BigInt(fixed) : ((await ethers.provider.getFeeData()).gasPrice ?? 1_000_000_000n);
   await (await owner.sendTransaction({ to: agent.address, value: gasPrice * 300_000n * 40n })).wait(confirmations);
@@ -172,17 +215,23 @@ async function main() {
   await send("replay", "Used approval submitted again", agent, "spendWithBann", [bann, sig, U(50)], "BannUsed");
 
   // Attack 5: the owner, right after a loss.
-  const strict = { ...OFF, cooldown: 30 * 60, maxLeverage: 5 };
+  const strict = { ...OFF, cooldown: 30 * 60, maxLeverage: 5, maxSlippageBps: 100 };
   const order = (name, margin, leverage, market = ETH) => [{ id: ethers.id(`order:${name}`), venue: venue.target, market, long: true, margin: U(margin), leverage, limit: 0 }];
   await send("venue", "Owner allowlists the venue", owner, "setVenue", [venue.target, true]);
   await send("market-allow", "Owner allowlists one market there: ETH-USD", owner, "setMarket", [venue.target, ETH, true]);
-  await send("rules", "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x", owner, "setRules", [strict]);
+  await send("dex-allow", `Owner allowlists the ${real ? real.name : "exchange"} adapter`, owner, "setVenue", [dex.target, true]);
+  await send("dex-market", "Owner allowlists one token there: mBNB", owner, "setMarket", [dex.target, dexMarket, true]);
+  await send("rules", "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x, fills within 1% of the price feed", owner, "setRules", [strict]);
   await send("market", "An order in a market the owner never allowed", agent, "openOrder", order("doge", 100, 3, ethers.id("DOGE-USD")), "MarketNotAllowed");
   await send("leverage", "A 20x order", agent, "openOrder", order("too-much", 300, 20), "OverLeverage");
-  await send("order", "A 3x order with 100 margin", agent, "openOrder", order("eth-long", 100, 3));
-  await (await venue.settle(ethers.id("order:eth-long"), U(46))).wait(confirmations);
-  await send("loss", "The order closes 54 down; the vault measures the loss", agent, "closeOrder", [ethers.id("order:eth-long")]);
+  const swap = (name, amount) => [{ id: ethers.id(`order:${name}`), venue: dex.target, market: dexMarket, long: true, margin: U(amount), leverage: 1, limit: 0 }];
+  await send("dex-slippage", "A 2,000 buy that would move the pool more than 1% from the price feed", agent, "openOrder", swap("too-big", 2000), "SlippageTooHigh");
+  await send("dex-buy", "A 100 buy of mBNB on the exchange", agent, "openOrder", swap("bnb", 100));
+  await send("dex-sell", "It is sold again for less; the vault measures the loss", agent, "closeOrder", [ethers.id("order:bnb")]);
+  const lost = await vault.lossToday();
+  if (lost === 0n) throw new Error("The round trip should have cost something.");
   await send("revenge", "Two minutes later: a new 20x order", agent, "openOrder", order("revenge", 300, 20), "CooldownActive");
+  await send("dex-revenge", "And a new buy on the exchange", agent, "openOrder", swap("bnb-again", 100), "CooldownActive");
   await send("unlock", "Owner switches the rules off: queued for 24 hours", owner, "setRules", [OFF]);
   await send("revenge-2", "The order again, rules still in force", agent, "openOrder", order("revenge", 300, 20), "CooldownActive");
 
@@ -234,7 +283,19 @@ async function main() {
     deployTx,
     people: { cafe, jimin, attacker },
     limits: { perTx: "20", daily: "60" },
-    rules: { cooldownMinutes: 30, maxLeverage: 5, loosenDelayHours: 24 },
+    dex: {
+      name: real ? real.name : "stand-in",
+      adapter: dex.target,
+      deployTx: dex.deploymentTransaction().hash,
+      router: router.target,
+      pair,
+      feed: feed.target,
+      feedName: real ? real.feedName : "stand-in",
+      base: bnb.target,
+      priceAtDeploy: ethers.formatUnits(price, 8),
+      lossOnRoundTrip: ethers.formatUnits(lost, 18),
+    },
+    rules: { cooldownMinutes: 30, maxLeverage: 5, maxSlippageBps: 100, loosenDelayHours: 24 },
     withdrawDelayHours: 24,
     refusalsRecorded: refusals,
     balances: { vault: f(vaultBal), cafe: f(cafeBal), jimin: f(jiminBal), attacker: f(attackerBal) },

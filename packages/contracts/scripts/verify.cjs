@@ -20,6 +20,7 @@ async function main() {
   const targets = [
     ["contracts/BannsVault.sol:BannsVault", d.vault, d.deployTx],
     ["contracts/BannsTestnetFactory.sol:BannsTestnetFactory", d.factory, d.factoryTx],
+    ["contracts/PancakeSpotVenue.sol:PancakeSpotVenue", d.dex?.adapter, d.dex?.deployTx],
   ].filter(([, address]) => address);
 
   for (const [id, address, creationTransactionHash] of targets) {

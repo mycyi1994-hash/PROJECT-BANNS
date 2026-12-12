@@ -44,15 +44,18 @@
 | 19 | The owner raises a spending limit in the heat of the moment | Raising waits 24 hours (`PolicyLocked`); lowering is instant | Hardhat limits, differential vectors |
 | 20 | A stolen or phished owner key empties the vault at once (with a withdrawal delay set) | `withdraw` needs a request that has waited; a signed approval, a new venue and a higher limit wait as well; making itself the agent does not help | Hardhat limits |
 | 21 | Refusals disappear because reverted calls leave no log | The agent routes calls through `attempt`; each refusal is a `Refused` event and a count | Hardhat attempt |
+| 22 | Hijacked agent buys or sells at a bad price: a thin pool, or one it pushed out of line first | Adapter `SlippageTooHigh` against a Chainlink feed, with the cap taken from the owner's rules; `StalePrice` if the feed is old; the owner can still close | Hardhat PancakeSwap venue |
+| 23 | Hijacked agent picks its own route, pool or recipient on the exchange | The adapter builds the route itself from the listed token and sends proceeds only to the vault that opened the position | Hardhat PancakeSwap venue |
 
 ## Known limits
 
 - **Prototype.** The vault has not been audited and is deployed on testnet only. Do not use with real funds.
-- **A venue is trusted once allowlisted.** The order gate limits what the agent can ask a venue to do; it cannot limit what the venue does with the margin. Only a mock venue exists so far.
+- **A venue is trusted once allowlisted.** The order gate limits what the agent can ask a venue to do; it cannot limit what the venue does with the margin. The PancakeSwap adapter has no owner and no settings, holds each position for the vault that opened it and pays out only to that vault; the router behind it is trusted as it is.
 - **Centralized exchanges are outside the vault.** An order placed with an exchange API key never reaches the contract. The mitigation there is trade-only keys with withdrawals off.
 - **Without a withdrawal delay the owner can always withdraw.** Trading rules guard orders through the vault. They are a commitment device, not a lock on the owner's money.
 - **The withdrawal delay holds against the owner key alone.** It gives time to notice and cancel, not a second key: whoever holds the owner key can still wait the delay out. Venues, markets, payees and limits set before the delay was switched on stay as they were.
-- **The price limit of an order is not checked.** The vault passes it to the venue. A slippage rule against an oracle price is not built.
+- **The slippage cap is enforced by the venue adapter, not the vault.** The vault passes the owner's cap with every order; an allowlisted venue that ignored it would not be caught. The check trusts one Chainlink feed per token and takes the stablecoin to be worth one dollar. When the owner closes a position the cap is off.
+- **The exchange test uses mock tokens.** The router and the feed on testnet are PancakeSwap's and Chainlink's; the pool was created by the proof script and priced at the feed at that moment.
 - **`attempt` records only what is sent through it.** A thief with the agent key can call the vault directly and revert without an event. That changes what is logged, never what is allowed.
 - **On-chain signature is ECDSA.** The vault checks EIP-712 with ECDSA or ERC-1271. The post-quantum signature protects the kernel's approval path; on-chain post-quantum verification depends on a PQ-capable ERC-1271 account, which is on the roadmap.
 - **The scanner is a heuristic.** The injection scanner only labels and quarantines. The guarantee comes from the data-flow check and the bann, not from the scanner catching everything.
