@@ -1,3 +1,4 @@
+import * as prices from "./prices";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { num, t, type Text } from "./i18n";
 import { addTrade } from "./journal";
@@ -130,9 +131,37 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
     }
   }, [state]);
 
-  // Prices drift a little so the numbers feel alive. A real feed replaces this (see api.ts).
+  // Live prices from Binance's public data. Until the first answer, or if it never comes, the sample prices drift a little.
+  const live = useRef(false);
+  useEffect(() => {
+    let alive = true;
+    const pull = (withLines: boolean) =>
+      (async () => {
+        const p = prices;
+        const [t, l] = await Promise.all([p.tickers(), withLines ? p.lines() : undefined]);
+        if (!alive || !Object.keys(t).length) return;
+        live.current = true;
+        setMarket((m) => p.merge(m, t, l));
+        // The sample position was opened at sample prices: move it the way the trade history moves.
+        setState((x) => {
+          const moved = x.positions.map((q) => {
+            const price = t[q.symbol]?.price;
+            const r = p.scaleOf(q.symbol);
+            return price && r !== 1 && Math.abs(q.entry / price - 1) > 0.3 ? { ...q, entry: q.entry * r, size: q.size / r } : q;
+          });
+          return moved.some((q, i) => q !== x.positions[i]) ? { ...x, positions: moved } : x;
+        });
+      })();
+    pull(true).catch(() => {});
+    const id = window.setInterval(() => document.visibilityState === "visible" && pull(false).catch(() => {}), 20_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, []);
   useEffect(() => {
     const id = window.setInterval(() => {
+      if (live.current) return;
       setMarket((m) => {
         const next = { ...m };
         (Object.keys(m) as TokenId[]).forEach((k) => {

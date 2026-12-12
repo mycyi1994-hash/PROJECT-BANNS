@@ -1,3 +1,4 @@
+import { onScale, scaleOf } from "./prices";
 import { useSyncExternalStore } from "react";
 import type { Bi } from "./i18n";
 import type { TokenId } from "./model";
@@ -70,6 +71,10 @@ function read(): Saved {
 }
 
 let saved = read();
+onScale(() => {
+  cache = null;
+  subs.forEach((f) => f());
+});
 let cache: Trade[] | null = null;
 const subs = new Set<() => void>();
 
@@ -88,7 +93,9 @@ function build(): Trade[] {
   const start = lastWeekStart();
   const seeds = SEEDS.map(([day, hh, mm, mins, symbol, side, leverage, entry, exit, size, mood], i): Trade => {
     const closedAt = start + day * DAY + hh * 60 * MIN + mm * MIN;
-    return { id: `j-${i}`, symbol, side, leverage, entry, exit, size, openedAt: closedAt - mins * MIN, closedAt, mood };
+    // Written at sample prices: move the levels to the live market and the size the other way, so the dollars stay.
+    const r = scaleOf(symbol);
+    return { id: `j-${i}`, symbol, side, leverage, entry: entry * r, exit: exit * r, size: size / r, openedAt: closedAt - mins * MIN, closedAt, mood };
   });
   return [...saved.extra, ...seeds].map((x) => ({ ...x, ...saved.edits[x.id] })).sort((a, b) => b.closedAt - a.closedAt);
 }
