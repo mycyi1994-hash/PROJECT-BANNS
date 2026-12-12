@@ -11,7 +11,8 @@
   "perTxLimit": "20000000000000000000",
   "dailyLimit": "60000000000000000000",
   "initialBalance": "1000000000000000000000",
-  "finalBalance": "865000000000000000000",
+  "finalBalance": "709000000000000000000",
+  "refusals": 3,
   "steps": [
     {
       "op": "spendAutonomous",
@@ -358,6 +359,749 @@
       "args": [],
       "ts": 1797383110,
       "expect": "NoPendingPolicy"
+    },
+    {
+      "op": "setMarket",
+      "caller": "agent",
+      "args": [
+        "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+        "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+        true
+      ],
+      "ts": 1797383120,
+      "expect": "NotOwner"
+    },
+    {
+      "op": "setVenue",
+      "caller": "owner",
+      "args": [
+        "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+        true
+      ],
+      "ts": 1797383130,
+      "expect": "ok"
+    },
+    {
+      "op": "setMarket",
+      "caller": "owner",
+      "args": [
+        "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+        "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+        true
+      ],
+      "ts": 1797383140,
+      "expect": "ok"
+    },
+    {
+      "op": "setRules",
+      "caller": "owner",
+      "args": [
+        {
+          "cooldown": 1800,
+          "maxLeverage": 5,
+          "quietStart": 0,
+          "quietEnd": 0,
+          "maxMargin": "300000000000000000000",
+          "dailyLoss": "150000000000000000000",
+          "maxSlippageBps": 0
+        }
+      ],
+      "ts": 1797383150,
+      "expect": "ok"
+    },
+    {
+      "op": "setRules",
+      "caller": "owner",
+      "args": [
+        {
+          "cooldown": 0,
+          "maxLeverage": 0,
+          "quietStart": 1440,
+          "quietEnd": 0,
+          "maxMargin": "0",
+          "dailyLoss": "0",
+          "maxSlippageBps": 0
+        }
+      ],
+      "ts": 1797383160,
+      "expect": "BadRules"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x5c57f146ddc9f74ae82e767193f04ee1d1cf0da4f25f5f0c10806032a22b67be",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 3,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383170,
+      "expect": "ok"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x5c57f146ddc9f74ae82e767193f04ee1d1cf0da4f25f5f0c10806032a22b67be",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 3,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383180,
+      "expect": "OrderExists"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x704d6b8b261bcbc5fa55440248ddee5af3fbfd0f266b14218b4c1c055ac7d6f0",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 10,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383190,
+      "expect": "OverLeverage"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xecd9c5df98f202291c8fd5617e127332a712b2886b0babec5c57db82a01b6ad6",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 0,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383200,
+      "expect": "OverLeverage"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x3949da1224cf7da6aa617ec6444e92af3c49906ba9e6be9562881c58df3f4c6f",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "400000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383210,
+      "expect": "OverMargin"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xa667f42fff9286917fc131576a61ea8809ce65fe1ea18434a6212325f0091daf",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2316e57e66679ee5f2fc57f5ce25579da99f73c6c6903aef44b1ba2ce7ce0b17",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383220,
+      "expect": "MarketNotAllowed"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x1c7bec0186bfb005a40cce4180384dd269e94f40da6ef95523784cae0093c03f",
+          "venue": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383230,
+      "expect": "VenueNotAllowed"
+    },
+    {
+      "op": "openOrder",
+      "caller": "owner",
+      "args": [
+        {
+          "id": "0x8f78ccf7864c395b364eab91730567ce05f012e4fc4658a754bcc54cf6a73a59",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383240,
+      "expect": "NotAgent"
+    },
+    {
+      "op": "closeOrder",
+      "caller": "agent",
+      "args": [
+        "0x5c57f146ddc9f74ae82e767193f04ee1d1cf0da4f25f5f0c10806032a22b67be"
+      ],
+      "ts": 1797383260,
+      "expect": "ok",
+      "returned": "40000000000000000000"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xf2d20f6882c20d0c093c5993bf73644052635af70a6455d264b04a9caaeebed6",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797383270,
+      "expect": "CooldownActive"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xf2d20f6882c20d0c093c5993bf73644052635af70a6455d264b04a9caaeebed6",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797385080,
+      "expect": "ok"
+    },
+    {
+      "op": "closeOrder",
+      "caller": "owner",
+      "args": [
+        "0xf2d20f6882c20d0c093c5993bf73644052635af70a6455d264b04a9caaeebed6"
+      ],
+      "ts": 1797385100,
+      "expect": "ok",
+      "returned": "0"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x15908c63b734610f0c2701135fe725017c1eeeb421b9a3a1df52b4edd5eb92c4",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797386910,
+      "expect": "OverDailyLoss"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x15908c63b734610f0c2701135fe725017c1eeeb421b9a3a1df52b4edd5eb92c4",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797473320,
+      "expect": "ok"
+    },
+    {
+      "op": "closeOrder",
+      "caller": "stranger",
+      "args": [
+        "0x15908c63b734610f0c2701135fe725017c1eeeb421b9a3a1df52b4edd5eb92c4"
+      ],
+      "ts": 1797473330,
+      "expect": "NotAgent",
+      "returned": "0"
+    },
+    {
+      "op": "closeOrder",
+      "caller": "agent",
+      "args": [
+        "0x15908c63b734610f0c2701135fe725017c1eeeb421b9a3a1df52b4edd5eb92c4"
+      ],
+      "ts": 1797473340,
+      "expect": "ok",
+      "returned": "100000000000000000000"
+    },
+    {
+      "op": "closeOrder",
+      "caller": "agent",
+      "args": [
+        "0x15908c63b734610f0c2701135fe725017c1eeeb421b9a3a1df52b4edd5eb92c4"
+      ],
+      "ts": 1797473350,
+      "expect": "OrderNotOpen",
+      "returned": "0"
+    },
+    {
+      "op": "setRules",
+      "caller": "owner",
+      "args": [
+        {
+          "cooldown": 1800,
+          "maxLeverage": 5,
+          "quietStart": 129,
+          "quietEnd": 249,
+          "maxMargin": "300000000000000000000",
+          "dailyLoss": "150000000000000000000",
+          "maxSlippageBps": 0
+        }
+      ],
+      "ts": 1797473360,
+      "expect": "ok"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xce8155fefcf933acdcaedfb5e632b9f3763779556c27df9a7634714db2cea03b",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797473370,
+      "expect": "QuietHours"
+    },
+    {
+      "op": "setRules",
+      "caller": "owner",
+      "args": [
+        {
+          "cooldown": 0,
+          "maxLeverage": 0,
+          "quietStart": 0,
+          "quietEnd": 0,
+          "maxMargin": "0",
+          "dailyLoss": "0",
+          "maxSlippageBps": 0
+        }
+      ],
+      "ts": 1797473380,
+      "expect": "ok"
+    },
+    {
+      "op": "applyRules",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797473390,
+      "expect": "RulesLocked"
+    },
+    {
+      "op": "cancelRules",
+      "caller": "agent",
+      "args": [],
+      "ts": 1797473400,
+      "expect": "NotOwner"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xce8155fefcf933acdcaedfb5e632b9f3763779556c27df9a7634714db2cea03b",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797473410,
+      "expect": "QuietHours"
+    },
+    {
+      "op": "applyRules",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797559820,
+      "expect": "ok"
+    },
+    {
+      "op": "applyRules",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797559830,
+      "expect": "NoPendingRules"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0xce8155fefcf933acdcaedfb5e632b9f3763779556c27df9a7634714db2cea03b",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 9,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797559840,
+      "expect": "ok"
+    },
+    {
+      "op": "closeOrder",
+      "caller": "agent",
+      "args": [
+        "0xce8155fefcf933acdcaedfb5e632b9f3763779556c27df9a7634714db2cea03b"
+      ],
+      "ts": 1797559860,
+      "expect": "ok",
+      "returned": "130000000000000000000"
+    },
+    {
+      "op": "attempt",
+      "caller": "agent",
+      "inner": "spendAutonomous",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "1000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "ts": 1797559870,
+      "expect": "refused:PayeeNotAllowed"
+    },
+    {
+      "op": "attempt",
+      "caller": "agent",
+      "inner": "setPolicy",
+      "args": [
+        "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+        "115792089237316195423570985008687907853269984665640564039457584007913129639935"
+      ],
+      "ts": 1797559880,
+      "expect": "refused:NotOwner"
+    },
+    {
+      "op": "attempt",
+      "caller": "agent",
+      "inner": "openOrder",
+      "args": [
+        {
+          "id": "0x00569f1e0cee3996431d1ea2a04d3773daf538b39af908dad31807d4bf4c7622",
+          "venue": "0x0B306BF915C4d645ff596e518fAf3F9669b97016",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 0,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797559890,
+      "expect": "refused:OverLeverage"
+    },
+    {
+      "op": "attempt",
+      "caller": "agent",
+      "inner": "spendAutonomous",
+      "args": [
+        "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+        "1000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "ts": 1797559900,
+      "expect": "ok"
+    },
+    {
+      "op": "attempt",
+      "caller": "owner",
+      "inner": "spendAutonomous",
+      "args": [
+        "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+        "1000000000000000000",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "ts": 1797559910,
+      "expect": "NotAgent"
+    },
+    {
+      "op": "setWithdrawDelay",
+      "caller": "owner",
+      "args": [
+        2678400
+      ],
+      "ts": 1797559920,
+      "expect": "BadDelay"
+    },
+    {
+      "op": "setWithdrawDelay",
+      "caller": "owner",
+      "args": [
+        172800
+      ],
+      "ts": 1797559930,
+      "expect": "ok"
+    },
+    {
+      "op": "withdraw",
+      "caller": "owner",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "10000000000000000000"
+      ],
+      "ts": 1797559940,
+      "expect": "WithdrawNotRequested"
+    },
+    {
+      "op": "requestWithdraw",
+      "caller": "owner",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "10000000000000000000"
+      ],
+      "ts": 1797559950,
+      "expect": "ok"
+    },
+    {
+      "op": "withdraw",
+      "caller": "owner",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "10000000000000000000"
+      ],
+      "ts": 1797559960,
+      "expect": "WithdrawLocked"
+    },
+    {
+      "op": "withdraw",
+      "caller": "owner",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "11000000000000000000"
+      ],
+      "ts": 1797559970,
+      "expect": "WithdrawNotRequested"
+    },
+    {
+      "op": "spendWithBann",
+      "caller": "agent",
+      "bann": {
+        "id": "0x34fcac44e7c6f2816f19ed5a2d679dbd6c383610ea48117677392a3d93d20ff2",
+        "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "maxAmount": "10000000000000000000",
+        "validAfter": "1797559965",
+        "validUntil": "1798164770",
+        "intentHash": "0x6b9c5328633cd579b11f48393b24a4cf16e4c3cd494f640d637cc1c1c4f0dfa1"
+      },
+      "sig": "0x39d90185c69e62c4cd5e4c473cd14b114a5a223553af6469703cbf28daa750264bebd2b6baac8f01ae2ac4538906b1036d9beaab1b56665bd7b8a332c7e95e441c",
+      "amount": "10000000000000000000",
+      "ts": 1797559980,
+      "expect": "WithdrawLocked"
+    },
+    {
+      "op": "announceBann",
+      "caller": "stranger",
+      "args": [
+        {
+          "id": "0x34fcac44e7c6f2816f19ed5a2d679dbd6c383610ea48117677392a3d93d20ff2",
+          "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+          "maxAmount": "10000000000000000000",
+          "validAfter": "1797559965",
+          "validUntil": "1798164770",
+          "intentHash": "0x6b9c5328633cd579b11f48393b24a4cf16e4c3cd494f640d637cc1c1c4f0dfa1"
+        },
+        "0x39d90185c69e62c4cd5e4c473cd14b114a5a223553af6469703cbf28daa750264bebd2b6baac8f01ae2ac4538906b1036d9beaab1b56665bd7b8a332c7e95e441c"
+      ],
+      "ts": 1797559990,
+      "expect": "ok"
+    },
+    {
+      "op": "spendWithBann",
+      "caller": "agent",
+      "bann": {
+        "id": "0x34fcac44e7c6f2816f19ed5a2d679dbd6c383610ea48117677392a3d93d20ff2",
+        "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "maxAmount": "10000000000000000000",
+        "validAfter": "1797559965",
+        "validUntil": "1798164770",
+        "intentHash": "0x6b9c5328633cd579b11f48393b24a4cf16e4c3cd494f640d637cc1c1c4f0dfa1"
+      },
+      "sig": "0x39d90185c69e62c4cd5e4c473cd14b114a5a223553af6469703cbf28daa750264bebd2b6baac8f01ae2ac4538906b1036d9beaab1b56665bd7b8a332c7e95e441c",
+      "amount": "10000000000000000000",
+      "ts": 1797560000,
+      "expect": "WithdrawLocked"
+    },
+    {
+      "op": "setPolicy",
+      "caller": "owner",
+      "args": [
+        "200000000000000000000",
+        "400000000000000000000"
+      ],
+      "ts": 1797560010,
+      "expect": "ok"
+    },
+    {
+      "op": "setVenue",
+      "caller": "owner",
+      "args": [
+        "0x851356ae760d987E095750cCeb3bC6014560891C",
+        true
+      ],
+      "ts": 1797560020,
+      "expect": "ok"
+    },
+    {
+      "op": "setMarket",
+      "caller": "owner",
+      "args": [
+        "0x851356ae760d987E095750cCeb3bC6014560891C",
+        "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+        true
+      ],
+      "ts": 1797560030,
+      "expect": "ok"
+    },
+    {
+      "op": "applyPolicy",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797646500,
+      "expect": "PolicyLocked"
+    },
+    {
+      "op": "openOrder",
+      "caller": "agent",
+      "args": [
+        {
+          "id": "0x81daf6ebcd94ce3a0d52267cf044f2a45d4630f172d58d170c43af8859386765",
+          "venue": "0x851356ae760d987E095750cCeb3bC6014560891C",
+          "market": "0x2430f68ea2e8d4151992bb7fc3a4c472087a6149bf7e0232704396162ab7c1f7",
+          "long": true,
+          "margin": "100000000000000000000",
+          "leverage": 2,
+          "limit": "0"
+        }
+      ],
+      "ts": 1797646510,
+      "expect": "VenueNotAllowed"
+    },
+    {
+      "op": "withdraw",
+      "caller": "owner",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "10000000000000000000"
+      ],
+      "ts": 1797732920,
+      "expect": "ok"
+    },
+    {
+      "op": "spendWithBann",
+      "caller": "agent",
+      "bann": {
+        "id": "0x34fcac44e7c6f2816f19ed5a2d679dbd6c383610ea48117677392a3d93d20ff2",
+        "payee": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+        "maxAmount": "10000000000000000000",
+        "validAfter": "1797559965",
+        "validUntil": "1798164770",
+        "intentHash": "0x6b9c5328633cd579b11f48393b24a4cf16e4c3cd494f640d637cc1c1c4f0dfa1"
+      },
+      "sig": "0x39d90185c69e62c4cd5e4c473cd14b114a5a223553af6469703cbf28daa750264bebd2b6baac8f01ae2ac4538906b1036d9beaab1b56665bd7b8a332c7e95e441c",
+      "amount": "10000000000000000000",
+      "ts": 1797732930,
+      "expect": "ok"
+    },
+    {
+      "op": "applyPolicy",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797732940,
+      "expect": "ok"
+    },
+    {
+      "op": "setWithdrawDelay",
+      "caller": "owner",
+      "args": [
+        0
+      ],
+      "ts": 1797732950,
+      "expect": "ok"
+    },
+    {
+      "op": "applyWithdrawDelay",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797732960,
+      "expect": "DelayLocked"
+    },
+    {
+      "op": "applyWithdrawDelay",
+      "caller": "stranger",
+      "args": [],
+      "ts": 1797905770,
+      "expect": "ok"
+    },
+    {
+      "op": "cancelWithdraw",
+      "caller": "owner",
+      "args": [],
+      "ts": 1797905780,
+      "expect": "WithdrawNotRequested"
+    },
+    {
+      "op": "withdraw",
+      "caller": "owner",
+      "args": [
+        "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+        "5000000000000000000"
+      ],
+      "ts": 1797905790,
+      "expect": "ok"
     }
   ]
 }

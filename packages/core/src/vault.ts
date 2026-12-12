@@ -13,11 +13,13 @@
  *     single-use, time-boxed, payee-bound and amount-capped, and the owner can revoke
  *     it at any time before it is used.
  *
- * Lowering a limit is instant and raising one waits a day, as in the contract. The model
- * does not cover the contract's order gate, withdrawal delay or `attempt`.
+ * Lowering a limit is instant and raising one waits a day, as in the contract. The model also
+ * covers the order gate (trading rules, venues and markets, the loss the vault measures), the
+ * withdrawal delay and `attempt`. A venue is outside the vault, so what it takes on opening and
+ * what it sends back on closing are inputs; so are spot fills, which the model does not price.
  */
 import type { Address } from "viem";
-import { recoverTypedDataAddress, getAddress } from "viem";
+import { getAddress, hashTypedData, recoverTypedDataAddress } from "viem";
 import { BANN_EIP712_TYPES, type OnchainBann, eip712Domain } from "./bann.js";
 import type { Hex } from "./util.js";
 
@@ -36,7 +38,47 @@ export type VaultErrorCode =
   | "OverBannLimit"
   | "InsufficientBalance"
   | "NoPendingPolicy"
-  | "PolicyLocked";
+  | "PolicyLocked"
+  | "ZeroAddress"
+  | "VenueNotAllowed"
+  | "MarketNotAllowed"
+  | "OrderExists"
+  | "OrderNotOpen"
+  | "CooldownActive"
+  | "QuietHours"
+  | "OverLeverage"
+  | "OverMargin"
+  | "OverDailyLoss"
+  | "BadRules"
+  | "NoPendingRules"
+  | "RulesLocked"
+  | "BadDelay"
+  | "NoPendingDelay"
+  | "DelayLocked"
+  | "WithdrawNotRequested"
+  | "WithdrawLocked";
+
+/** The owner's trading rules, as in the contract. Zero switches a rule off. */
+export interface Rules {
+  cooldown: number;
+  maxLeverage: number;
+  quietStart: number;
+  quietEnd: number;
+  maxMargin: bigint;
+  dailyLoss: bigint;
+  maxSlippageBps: number;
+}
+
+export const NO_RULES: Rules = { cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0n, dailyLoss: 0n, maxSlippageBps: 0 };
+
+export interface OrderRequest {
+  id: Hex;
+  venue: Address;
+  market: Hex;
+  long: boolean;
+  margin: bigint;
+  leverage: number;
+}
 
 export class VaultError extends Error {
   constructor(public readonly code: VaultErrorCode, detail?: string) {
@@ -54,7 +96,21 @@ export type VaultEvent =
   | { name: "MerchantSet"; merchant: Address; allowed: boolean; at: number }
   | { name: "PausedSet"; paused: boolean; at: number }
   | { name: "Deposit"; from: string; amount: bigint; at: number }
-  | { name: "AuditAnchored"; root: Hex; seq: bigint; at: number };
+  | { name: "AuditAnchored"; root: Hex; seq: bigint; at: number }
+  | { name: "RulesSet"; rules: Rules; at: number }
+  | { name: "RulesQueued"; rules: Rules; effectiveAt: number; at: number }
+  | { name: "RulesCancelled"; at: number }
+  | { name: "VenueSet"; venue: Address; allowed: boolean; usableFrom: number; at: number }
+  | { name: "MarketSet"; venue: Address; market: Hex; allowed: boolean; at: number }
+  | { name: "OrderOpened"; id: Hex; venue: Address; market: Hex; margin: bigint; leverage: number; at: number }
+  | { name: "OrderClosed"; id: Hex; returned: bigint; loss: bigint; at: number }
+  | { name: "WithdrawDelaySet"; delay: number; at: number }
+  | { name: "WithdrawDelayQueued"; delay: number; effectiveAt: number; at: number }
+  | { name: "WithdrawRequested"; to: Address; amount: bigint; readyAt: number; at: number }
+  | { name: "WithdrawCancelled"; at: number }
+  | { name: "Withdrawn"; to: Address; amount: bigint; at: number }
+  | { name: "BannAnnounced"; id: Hex; usableFrom: number; at: number }
+  | { name: "Refused"; reason: VaultErrorCode; at: number };
 
 export interface VaultConfig {
   chainId: number;
@@ -67,6 +123,8 @@ export interface VaultConfig {
 }
 
 const DAY = 86_400;
+const MAX_WITHDRAW_DELAY = 30 * DAY;
+const capKept = (n: bigint | number, o: bigint | number) => BigInt(o) === 0n || (BigInt(n) !== 0n && BigInt(n) <= BigInt(o));
 
 export class VaultModel {
   readonly chainId: number;
@@ -88,6 +146,25 @@ export class VaultModel {
   readonly events: VaultEvent[] = [];
   private txCounter = 0;
 
+  rules: Rules = { ...NO_RULES };
+  pendingRules: { rules: Rules; at: number } | null = null;
+  cooldownUntil = 0;
+  lossToday = 0n;
+  /** When each venue becomes usable; absent if it is not allowlisted. */
+  readonly venueSince = new Map<string, number>();
+  readonly markets = new Set<string>();
+  readonly orders = new Map<string, { venue: Address; margin: bigint; open: boolean }>();
+
+  withdrawDelay = 0;
+  pendingWithdrawDelay: { delay: number; at: number } | null = null;
+  lockedSince = 0;
+  pendingWithdrawal: { to: Address; amount: bigint; readyAt: number } | null = null;
+  readonly announcedAt = new Map<string, number>();
+
+  refusals = 0;
+  /** Who is calling while `attempt` runs a call: the agent. */
+  private acting: Address | null = null;
+
   constructor(cfg: VaultConfig) {
     this.chainId = cfg.chainId;
     this.address = getAddress(cfg.address);
@@ -104,12 +181,16 @@ export class VaultModel {
     return `0x${this.txCounter.toString(16).padStart(64, "0")}` as Hex;
   }
 
+  private sender(caller: Address): Address {
+    return this.acting ?? getAddress(caller);
+  }
+
   private onlyOwner(caller: Address) {
-    if (getAddress(caller) !== this.owner) throw new VaultError("NotOwner");
+    if (this.sender(caller) !== this.owner) throw new VaultError("NotOwner");
   }
 
   private onlyAgent(caller: Address) {
-    if (getAddress(caller) !== this.agent) throw new VaultError("NotAgent");
+    if (this.sender(caller) !== this.agent) throw new VaultError("NotAgent");
   }
 
   private rollDay(now: number) {
@@ -117,7 +198,13 @@ export class VaultModel {
     if (d !== this.dayIndex) {
       this.dayIndex = d;
       this.spentToday = 0n;
+      this.lossToday = 0n;
     }
+  }
+
+  /** How long anything that lets more money out has to wait. */
+  private loosenDelay(): number {
+    return this.withdrawDelay > DAY ? this.withdrawDelay : DAY;
   }
 
   deposit(from: string, amount: bigint, now: number): Hex {
@@ -134,8 +221,9 @@ export class VaultModel {
       this.pendingPolicy = null;
       return this.emit({ name: "PolicyUpdated", perTxLimit, dailyLimit, at: now });
     }
-    this.pendingPolicy = { perTxLimit, dailyLimit, at: now + DAY };
-    return this.emit({ name: "PolicyQueued", perTxLimit, dailyLimit, effectiveAt: now + DAY, at: now });
+    const at = now + this.loosenDelay();
+    this.pendingPolicy = { perTxLimit, dailyLimit, at };
+    return this.emit({ name: "PolicyQueued", perTxLimit, dailyLimit, effectiveAt: at, at: now });
   }
 
   /** Put queued limits into force once their day has passed. Anyone may call it. */
@@ -213,11 +301,220 @@ export class VaultModel {
       throw new VaultError("BadSignature");
     }
     if (getAddress(signer) !== this.owner) throw new VaultError("BadSignature");
+    if (this.withdrawDelay !== 0) {
+      // A signed payment is money leaving on the owner's word, so it waits like a withdrawal.
+      const seen = this.announcedAt.get(this.digest(bann)) ?? 0;
+      if (seen <= this.lockedSince || now < seen + this.withdrawDelay) throw new VaultError("WithdrawLocked");
+    }
     if (amount > bann.maxAmount) throw new VaultError("OverBannLimit");
     if (amount > this.balance) throw new VaultError("InsufficientBalance");
     this.used.add(id);
     this.balance -= amount;
     return this.emit({ name: "BannExecuted", id: bann.id, payee: getAddress(bann.payee), amount, intentHash: bann.intentHash, at: now });
+  }
+
+  private digest(bann: OnchainBann): string {
+    return hashTypedData({ domain: eip712Domain(this.chainId, this.address), types: BANN_EIP712_TYPES, primaryType: "Bann", message: bann }).toLowerCase();
+  }
+
+  private async ownerSigned(bann: OnchainBann, sig: Hex): Promise<boolean> {
+    try {
+      const signer = await recoverTypedDataAddress({ domain: eip712Domain(this.chainId, this.address), types: BANN_EIP712_TYPES, primaryType: "Bann", message: bann, signature: sig });
+      return getAddress(signer) === this.owner;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Show the vault a signed bann, which starts its wait under a withdrawal delay. Anyone may call it. */
+  async announceBann(bann: OnchainBann, sig: Hex, now: number): Promise<Hex | null> {
+    if (!(await this.ownerSigned(bann, sig))) throw new VaultError("BadSignature");
+    const d = this.digest(bann);
+    if ((this.announcedAt.get(d) ?? 0) > this.lockedSince) return null;
+    this.announcedAt.set(d, now);
+    return this.emit({ name: "BannAnnounced", id: bann.id, usableFrom: now + this.withdrawDelay, at: now });
+  }
+
+  // ------------------------------------------------------------ order gate
+
+  isVenue(venue: Address, now: number): boolean {
+    const from = this.venueSince.get(getAddress(venue)) ?? 0;
+    return from !== 0 && now >= from;
+  }
+
+  private quiet(r: Rules, now: number): boolean {
+    if (r.quietStart === r.quietEnd) return false;
+    const m = Math.floor((now % DAY) / 60);
+    return r.quietStart < r.quietEnd ? m >= r.quietStart && m < r.quietEnd : m >= r.quietStart || m < r.quietEnd;
+  }
+
+  /** True when `n` is at least as strict as `o` on every rule. */
+  private tighter(n: Rules, o: Rules): boolean {
+    const quietKept = o.quietStart === o.quietEnd || (n.quietStart === o.quietStart && n.quietEnd === o.quietEnd);
+    return n.cooldown >= o.cooldown && quietKept && capKept(n.maxLeverage, o.maxLeverage) && capKept(n.maxMargin, o.maxMargin) && capKept(n.dailyLoss, o.dailyLoss) && capKept(n.maxSlippageBps, o.maxSlippageBps);
+  }
+
+  setRules(caller: Address, r: Rules, now: number): Hex {
+    this.onlyOwner(caller);
+    if (r.quietStart >= 1440 || r.quietEnd >= 1440 || r.maxSlippageBps > 10_000) throw new VaultError("BadRules");
+    if (this.tighter(r, this.rules)) {
+      this.rules = { ...r };
+      this.pendingRules = null;
+      return this.emit({ name: "RulesSet", rules: { ...r }, at: now });
+    }
+    this.pendingRules = { rules: { ...r }, at: now + DAY };
+    return this.emit({ name: "RulesQueued", rules: { ...r }, effectiveAt: now + DAY, at: now });
+  }
+
+  applyRules(now: number): Hex {
+    const p = this.pendingRules;
+    if (!p) throw new VaultError("NoPendingRules");
+    if (now < p.at) throw new VaultError("RulesLocked");
+    this.rules = p.rules;
+    this.pendingRules = null;
+    return this.emit({ name: "RulesSet", rules: { ...p.rules }, at: now });
+  }
+
+  cancelRules(caller: Address, now: number): Hex {
+    this.onlyOwner(caller);
+    if (!this.pendingRules) throw new VaultError("NoPendingRules");
+    this.pendingRules = null;
+    return this.emit({ name: "RulesCancelled", at: now });
+  }
+
+  /** Under a withdrawal delay a new venue becomes usable only after that delay. */
+  setVenue(caller: Address, venue: Address, allowed: boolean, now: number): Hex {
+    this.onlyOwner(caller);
+    const v = getAddress(venue);
+    if (!allowed) this.venueSince.delete(v);
+    else if (!this.venueSince.has(v)) this.venueSince.set(v, now + this.withdrawDelay);
+    return this.emit({ name: "VenueSet", venue: v, allowed, usableFrom: this.venueSince.get(v) ?? 0, at: now });
+  }
+
+  setMarket(caller: Address, venue: Address, market: Hex, allowed: boolean, now: number): Hex {
+    this.onlyOwner(caller);
+    const key = `${getAddress(venue)}:${market.toLowerCase()}`;
+    if (allowed) this.markets.add(key);
+    else this.markets.delete(key);
+    return this.emit({ name: "MarketSet", venue: getAddress(venue), market, allowed, at: now });
+  }
+
+  /** `pulled` is what the venue took of the margin; a well-behaved venue takes all of it. */
+  openOrder(caller: Address, o: OrderRequest, now: number, pulled: bigint = o.margin): Hex {
+    this.onlyAgent(caller);
+    if (this.paused) throw new VaultError("Paused");
+    if (!this.isVenue(o.venue, now)) throw new VaultError("VenueNotAllowed");
+    if (!this.markets.has(`${getAddress(o.venue)}:${o.market.toLowerCase()}`)) throw new VaultError("MarketNotAllowed");
+    if (this.orders.has(o.id.toLowerCase())) throw new VaultError("OrderExists");
+    this.rollDay(now);
+    const r = this.rules;
+    if (now < this.cooldownUntil) throw new VaultError("CooldownActive");
+    if (this.quiet(r, now)) throw new VaultError("QuietHours");
+    if (o.leverage === 0 || (r.maxLeverage !== 0 && o.leverage > r.maxLeverage)) throw new VaultError("OverLeverage");
+    if (r.maxMargin !== 0n && o.margin > r.maxMargin) throw new VaultError("OverMargin");
+    if (r.dailyLoss !== 0n && this.lossToday >= r.dailyLoss) throw new VaultError("OverDailyLoss");
+    if (o.margin > this.balance) throw new VaultError("InsufficientBalance");
+    this.balance -= pulled;
+    this.orders.set(o.id.toLowerCase(), { venue: getAddress(o.venue), margin: pulled, open: true });
+    return this.emit({ name: "OrderOpened", id: o.id, venue: getAddress(o.venue), market: o.market, margin: pulled, leverage: o.leverage, at: now });
+  }
+
+  /** `returned` is what the venue sends back. The vault works out the loss from it. */
+  closeOrder(caller: Address, id: Hex, returned: bigint, now: number): Hex {
+    const o = this.orders.get(id.toLowerCase());
+    if (!o?.open) throw new VaultError("OrderNotOpen");
+    const by = this.sender(caller);
+    if (by !== this.agent && by !== this.owner && by !== o.venue) throw new VaultError("NotAgent");
+    o.open = false;
+    this.balance += returned;
+    const loss = returned < o.margin ? o.margin - returned : 0n;
+    if (loss !== 0n) {
+      this.rollDay(now);
+      this.lossToday += loss;
+      if (this.rules.cooldown !== 0) this.cooldownUntil = now + this.rules.cooldown;
+    }
+    return this.emit({ name: "OrderClosed", id, returned, loss, at: now });
+  }
+
+  // ------------------------------------------------------------ withdrawal delay
+
+  setWithdrawDelay(caller: Address, delay: number, now: number): Hex {
+    this.onlyOwner(caller);
+    if (delay > MAX_WITHDRAW_DELAY) throw new VaultError("BadDelay");
+    if (delay >= this.withdrawDelay) {
+      if (delay > this.withdrawDelay) {
+        this.lockedSince = now;
+        this.pendingWithdrawal = null;
+      }
+      this.withdrawDelay = delay;
+      this.pendingWithdrawDelay = null;
+      return this.emit({ name: "WithdrawDelaySet", delay, at: now });
+    }
+    const at = now + this.loosenDelay();
+    this.pendingWithdrawDelay = { delay, at };
+    return this.emit({ name: "WithdrawDelayQueued", delay, effectiveAt: at, at: now });
+  }
+
+  applyWithdrawDelay(now: number): Hex {
+    const p = this.pendingWithdrawDelay;
+    if (!p) throw new VaultError("NoPendingDelay");
+    if (now < p.at) throw new VaultError("DelayLocked");
+    this.withdrawDelay = p.delay;
+    this.pendingWithdrawDelay = null;
+    return this.emit({ name: "WithdrawDelaySet", delay: p.delay, at: now });
+  }
+
+  requestWithdraw(caller: Address, to: Address, amount: bigint, now: number): Hex {
+    this.onlyOwner(caller);
+    this.pendingWithdrawal = { to: getAddress(to), amount, readyAt: now + this.withdrawDelay };
+    return this.emit({ name: "WithdrawRequested", to: getAddress(to), amount, readyAt: now + this.withdrawDelay, at: now });
+  }
+
+  cancelWithdraw(caller: Address, now: number): Hex {
+    this.onlyOwner(caller);
+    if (!this.pendingWithdrawal) throw new VaultError("WithdrawNotRequested");
+    this.pendingWithdrawal = null;
+    return this.emit({ name: "WithdrawCancelled", at: now });
+  }
+
+  withdraw(caller: Address, to: Address, amount: bigint, now: number): Hex {
+    this.onlyOwner(caller);
+    if (this.withdrawDelay !== 0) {
+      const w = this.pendingWithdrawal;
+      if (!w || w.to !== getAddress(to) || w.amount !== amount) throw new VaultError("WithdrawNotRequested");
+      if (now < w.readyAt) throw new VaultError("WithdrawLocked");
+      this.pendingWithdrawal = null;
+    }
+    if (amount > this.balance) throw new VaultError("InsufficientBalance");
+    this.balance -= amount;
+    return this.emit({ name: "Withdrawn", to: getAddress(to), amount, at: now });
+  }
+
+  setAgent(caller: Address, agent: Address): void {
+    this.onlyOwner(caller);
+    this.agent = getAddress(agent);
+  }
+
+  // ------------------------------------------------------------ attempt
+
+  /**
+   * Run one of the agent's calls; if the vault refuses it, record the refusal instead of failing.
+   * Returns true when the call went through. Only the agent may call it.
+   */
+  async attempt(caller: Address, call: (as: Address) => unknown, now: number): Promise<boolean> {
+    if (getAddress(caller) !== this.agent) throw new VaultError("NotAgent");
+    this.acting = this.agent;
+    try {
+      await call(this.agent);
+      return true;
+    } catch (err) {
+      if (!(err instanceof VaultError)) throw err;
+      this.refusals += 1;
+      this.emit({ name: "Refused", reason: err.code, at: now });
+      return false;
+    } finally {
+      this.acting = null;
+    }
   }
 
   anchorAudit(caller: Address, root: Hex, seq: bigint, now: number): Hex {

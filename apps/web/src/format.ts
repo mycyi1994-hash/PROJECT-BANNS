@@ -73,6 +73,16 @@ export function vaultLabel(lang: Lang, e: VaultEvent): { title: string; amount?:
       return { title: ko ? "한도 변경" : "Limits updated" };
     case "PolicyQueued":
       return { title: ko ? "한도 상향 대기 중" : "Limit raise waiting" };
+    case "Refused":
+      return { title: ko ? "볼트가 거절" : "Refused by the vault" };
+    case "OrderOpened":
+      return { title: ko ? "주문 열림" : "Order opened", amount: usdt(e.margin), sign: "−" };
+    case "OrderClosed":
+      return { title: ko ? "주문 닫힘" : "Order closed", amount: usdt(e.returned), sign: "+" };
+    case "Withdrawn":
+      return { title: ko ? "출금" : "Withdrawn", amount: usdt(e.amount), sign: "−" };
+    default:
+      return { title: e.name };
   }
 }
 
