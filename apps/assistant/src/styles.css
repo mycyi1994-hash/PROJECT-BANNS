@@ -652,6 +652,11 @@ button.card:active { transform: scale(0.987); }
 .vault-checks .no { color: var(--down); font-weight: 600; }
 .stamp { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 12px; border-radius: 12px; border: 2px solid var(--down); color: var(--down); transform: rotate(-2deg); animation: stamp 0.28s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .stamp code { font-size: 14px; font-weight: 700; letter-spacing: 0; }
+a.stamp { text-decoration: none; }
+.lab-chain { margin: 0 4px 14px; text-decoration: none; }
+dd a.mono-link { text-decoration: none; }
+.lab-chain i { width: 6px; height: 6px; border-radius: 999px; background: var(--up); }
+dd .mono-link + .mono-link { margin-left: 10px; }
 .stamp.is-pass { border-color: var(--warn); color: var(--warn); }
 @keyframes stamp { from { transform: rotate(-2.6deg) scale(1.91); opacity: 0; } }
 .verdict { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; margin-top: 16px; padding: 22px 18px 16px; border-radius: 20px; background: var(--up-soft); animation: rise 0.3s ease; }

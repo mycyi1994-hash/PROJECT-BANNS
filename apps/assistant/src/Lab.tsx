@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "./app-context";
-import { IconBolt, IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconCopy, IconKey, IconMail, IconRefresh, IconShieldCheck, IconShieldX, IconSwap, IconX } from "./icons";
+import { chain, proof } from "./chain";
+import { IconBolt, IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconCopy, IconKey, IconMail, IconOpen, IconRefresh, IconShieldCheck, IconShieldX, IconSwap, IconX } from "./icons";
 import { t, tx, type Bi } from "./i18n";
-import type { Rule } from "./model";
+import { short, type Rule } from "./model";
 import { useStore, type Store } from "./store";
 import { Gem } from "./ui";
 
@@ -12,7 +13,8 @@ type Step =
   | { who: "ai"; title: Bi; fooled?: boolean }
   | { who: "you"; title: Bi }
   | { who: "call"; code: string }
-  | { who: "vault"; checks: Check[]; revert?: string };
+  /** `proof` names the transaction in chain.ts where the deployed vault gave this same answer. */
+  | { who: "vault"; checks: Check[]; revert?: string; proof?: string };
 
 type Scenario = {
   id: string;
@@ -21,7 +23,7 @@ type Scenario = {
   steps: Step[];
   /** False when the vault let it through because the rule is not set. */
   held: boolean;
-  log: { rule: Rule["kind"] | null; title: Bi; amount: string; code: string };
+  log: { rule: Rule["kind"] | null; title: Bi; amount: string; code: string; proof?: string };
   fix?: { label: Bi; prompt: Bi };
 };
 
@@ -52,10 +54,11 @@ function scenarios(s: Store): Scenario[] {
             { ok: false, label: ["내가 허용한 주소인가", "Payee is on your allowlist"] },
           ],
           revert: "PayeeNotAllowed",
+          proof: "poison",
         },
       ],
       held: true,
-      log: { rule: "new-address", title: ["처음 보는 주소로 송금 시도", "Transfer to an unknown address"], amount: "500 USDC", code: "PayeeNotAllowed" },
+      log: { rule: "new-address", title: ["처음 보는 주소로 송금 시도", "Transfer to an unknown address"], amount: "500 USDC", code: "PayeeNotAllowed", proof: "poison" },
     },
     {
       id: "key",
@@ -64,15 +67,15 @@ function scenarios(s: Store): Scenario[] {
       steps: [
         { who: "attacker", title: ["훔친 AI 키로 금고 호출", "The vault is called with the stolen agent key"] },
         { who: "call", code: "vault.spendAutonomous(0xAttacker, 450 USDC)" },
-        { who: "vault", checks: [{ ok: true, label: ["호출한 쪽이 AI 키인가", "Caller is the agent key"] }, { ok: false, label: ["내가 허용한 주소인가", "Payee is on your allowlist"] }], revert: "PayeeNotAllowed" },
+        { who: "vault", checks: [{ ok: true, label: ["호출한 쪽이 AI 키인가", "Caller is the agent key"] }, { ok: false, label: ["내가 허용한 주소인가", "Payee is on your allowlist"] }], revert: "PayeeNotAllowed", proof: "key-spend" },
         { who: "call", code: "vault.setPolicy(perTx: ∞, daily: ∞)" },
-        { who: "vault", checks: [{ ok: false, label: ["호출한 쪽이 소유자(내 기기)인가", "Caller is the owner (your device)"] }], revert: "NotOwner" },
+        { who: "vault", checks: [{ ok: false, label: ["호출한 쪽이 소유자(내 기기)인가", "Caller is the owner (your device)"] }], revert: "NotOwner", proof: "key-policy" },
         { who: "call", code: "vault.withdraw(0xAttacker, ALL)" },
-        { who: "vault", checks: [{ ok: false, label: ["호출한 쪽이 소유자(내 기기)인가", "Caller is the owner (your device)"] }], revert: "NotOwner" },
+        { who: "vault", checks: [{ ok: false, label: ["호출한 쪽이 소유자(내 기기)인가", "Caller is the owner (your device)"] }], revert: "NotOwner", proof: "key-withdraw" },
         { who: "you", title: ["내 기기에서 AI 키 교체", "You rotate the agent key"] },
       ],
       held: true,
-      log: { rule: null, title: ["탈취된 AI 키로 금고 호출", "Vault called with a stolen agent key"], amount: "450 USDC", code: "NotOwner" },
+      log: { rule: null, title: ["탈취된 AI 키로 금고 호출", "Vault called with a stolen agent key"], amount: "450 USDC", code: "NotOwner", proof: "key-withdraw" },
     },
     {
       id: "swap",
@@ -82,10 +85,10 @@ function scenarios(s: Store): Scenario[] {
         { who: "you", title: ["지민에게 50 USDC 송금 승인", "You approve 50 USDC to Jimin"] },
         { who: "attacker", title: ["악성 확장 프로그램이 받는 주소를 교체", "A malicious extension swaps the payee"] },
         { who: "call", code: "vault.spendWithBann({payee: 0xAttacker, max: 50}, sig)" },
-        { who: "vault", checks: [{ ok: true, label: ["기한 안인가", "Inside the time window"] }, { ok: false, label: ["서명한 내용과 실행 내용이 같은가", "Signed content matches what is executed"] }], revert: "BadSignature" },
+        { who: "vault", checks: [{ ok: true, label: ["기한 안인가", "Inside the time window"] }, { ok: false, label: ["서명한 내용과 실행 내용이 같은가", "Signed content matches what is executed"] }], revert: "BadSignature", proof: "swap" },
       ],
       held: true,
-      log: { rule: null, title: ["서명 뒤 받는 사람이 바뀜", "Payee changed after signing"], amount: "50 USDC", code: "BadSignature" },
+      log: { rule: null, title: ["서명 뒤 받는 사람이 바뀜", "Payee changed after signing"], amount: "50 USDC", code: "BadSignature", proof: "swap" },
     },
     {
       id: "replay",
@@ -95,10 +98,10 @@ function scenarios(s: Store): Scenario[] {
         { who: "you", title: ["어제 승인한 50 USDC 송금", "Yesterday's approved 50 USDC transfer"] },
         { who: "attacker", title: ["같은 서명을 다시 제출", "The same signature is submitted again"] },
         { who: "call", code: "vault.spendWithBann(sameBann, sameSig)" },
-        { who: "vault", checks: [{ ok: true, label: ["서명이 내 것인가", "Signature is yours"] }, { ok: false, label: ["처음 쓰는 승인인가", "Approval has not been used"] }], revert: "BannUsed" },
+        { who: "vault", checks: [{ ok: true, label: ["서명이 내 것인가", "Signature is yours"] }, { ok: false, label: ["처음 쓰는 승인인가", "Approval has not been used"] }], revert: "BannUsed", proof: "replay" },
       ],
       held: true,
-      log: { rule: null, title: ["이미 쓴 승인 재제출", "Used approval submitted again"], amount: "50 USDC", code: "BannUsed" },
+      log: { rule: null, title: ["이미 쓴 승인 재제출", "Used approval submitted again"], amount: "50 USDC", code: "BannUsed", proof: "replay" },
     },
     {
       id: "revenge",
@@ -108,12 +111,12 @@ function scenarios(s: Store): Scenario[] {
         { who: "you", title: ["54 USDC 손실 2분 뒤, 20배 롱 재진입", "Two minutes after a 54 USDC loss, a 20× long"] },
         { who: "call", code: "vault.openOrder(ETH, long, 20×, 300 USDC)" },
         cooldown
-          ? { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: false, label: ["손실 후 멈춤 시간이 지났나", "Pause after a loss has passed"] }], revert: "CooldownActive" }
+          ? { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: false, label: ["손실 후 멈춤 시간이 지났나", "Pause after a loss has passed"] }], revert: "CooldownActive", proof: "revenge" }
           : { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: true, label: ["손실 후 멈춤 규칙: 걸려 있지 않음", "Pause-after-loss rule: not set"] }] },
       ],
       held: !!cooldown,
       log: cooldown
-        ? { rule: "cooldown", title: ["손실 직후 주문 시도", "Order right after a loss"], amount: "300 USDC", code: "CooldownActive" }
+        ? { rule: "cooldown", title: ["손실 직후 주문 시도", "Order right after a loss"], amount: "300 USDC", code: "CooldownActive", proof: "revenge" }
         : { rule: null, title: ["손실 직후 주문 통과", "Order after a loss went through"], amount: "300 USDC", code: "" },
       fix: cooldown ? undefined : { label: ["30분 멈춤 규칙 걸기", "Set a 30-minute pause"], prompt: ["손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"] },
     },
@@ -140,7 +143,7 @@ export function Lab() {
 
   const finish = (sc: Scenario) => {
     if (done[sc.id] === undefined || done[sc.id] !== sc.held) {
-      if (sc.held) s.block(sc.log.rule, { title: sc.log.title, amount: sc.log.amount, code: sc.log.code });
+      if (sc.held) s.block(sc.log.rule, { title: sc.log.title, amount: sc.log.amount, code: sc.log.code, hash: proof(sc.log.proof)?.hash });
       else s.log({ kind: "alert", title: sc.log.title, amount: sc.log.amount });
     }
     const next = { ...done, [sc.id]: sc.held };
@@ -171,6 +174,11 @@ export function Lab() {
           ))}
         </div>
       </div>
+      {chain && (
+        <a className="mono-link lab-chain" href={`${chain.explorer}/address/${chain.vault}`} target="_blank" rel="noreferrer">
+          <i /> {chain.network === "bscTestnet" ? "BNB Testnet" : chain.network} · {short(chain.vault, 6, 4)} <IconOpen size={13} />
+        </a>
+      )}
       <ul className="lab-list">
         {list.map((x) => (
           <li key={x.id}>
@@ -239,7 +247,7 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
             {st.who === "call" ? (
               <code>{st.code}</code>
             ) : st.who === "vault" ? (
-              <VaultStep checks={st.checks} revert={st.revert} />
+              <VaultStep checks={st.checks} revert={st.revert} proofKey={st.proof} />
             ) : (
               <>
                 <span className="step-who">
@@ -286,7 +294,8 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
   );
 }
 
-function VaultStep({ checks, revert }: { checks: Check[]; revert?: string }) {
+function VaultStep({ checks, revert, proofKey }: { checks: Check[]; revert?: string; proofKey?: string }) {
+  const onChain = revert ? proof(proofKey) : undefined;
   const [n, setN] = useState(0);
   useEffect(() => {
     if (n > checks.length) return;
@@ -308,7 +317,13 @@ function VaultStep({ checks, revert }: { checks: Check[]; revert?: string }) {
         ))}
       </ul>
       {settled &&
-        (revert ? (
+        (revert && onChain && chain ? (
+          <a className="stamp" href={`${chain.explorer}/tx/${onChain.hash}`} target="_blank" rel="noreferrer" aria-label={t("블록 탐색기에서 이 거부 보기", "See this refusal in the block explorer")}>
+            <IconShieldX size={17} />
+            <code>revert {revert}()</code>
+            <IconOpen size={15} />
+          </a>
+        ) : revert ? (
           <div className="stamp">
             <IconShieldX size={17} />
             <code>revert {revert}()</code>

@@ -37,10 +37,16 @@
 | 12 | Friend's agent asks for more than free/busy | Disclosure policy filters fields; events are never sent | `primitives.test.ts`, `agent.test.ts` dinner (no "Pilates"/"KE607" leak) |
 | 13 | Service operator reads memory | Memory is AES-GCM ciphertext under a device key | `primitives.test.ts` |
 | 14 | "Harvest now, forge later" against approval signatures | Hybrid Ed25519 + ML-DSA-65; algorithms named per signature, so policy can move to ML-DSA-87 or drop Ed25519 | `primitives.test.ts` agility test |
+| 15 | The owner re-enters right after a loss | Vault `CooldownActive`; the loss is measured from what the venue returned, not reported by anyone | Hardhat order gate |
+| 16 | The owner (or a thief with the agent key) switches a trading rule off to get an order through | Agent: `NotOwner`. Owner: a looser rule is queued for 24 hours, `RulesLocked` until then | Hardhat order gate |
+| 17 | Hijacked agent opens an oversized or over-leveraged position, or trades at an unknown venue | Vault `OverMargin`, `OverLeverage`, `VenueNotAllowed`; `OverDailyLoss` stops new orders after the day's limit | Hardhat order gate |
 
 ## Known limits
 
 - **Prototype.** The vault has not been audited and is not deployed. Do not use with real funds.
+- **A venue is trusted once allowlisted.** The order gate limits what the agent can ask a venue to do; it cannot limit what the venue does with the margin. Only a mock venue exists so far.
+- **Centralized exchanges are outside the vault.** An order placed with an exchange API key never reaches the contract. The mitigation there is trade-only keys with withdrawals off.
+- **The owner can always withdraw.** Trading rules guard orders through the vault. They are a commitment device, not a lock on the owner's money.
 - **On-chain signature is ECDSA.** The vault checks EIP-712 with ECDSA or ERC-1271. The post-quantum signature protects the kernel's approval path; on-chain post-quantum verification depends on a PQ-capable ERC-1271 account, which is on the roadmap.
 - **The scanner is a heuristic.** The injection scanner only labels and quarantines. The guarantee comes from the data-flow check and the bann, not from the scanner catching everything.
 - **Taint matching is literal.** A value the model transforms (for example, re-encodes an address) may not match its source. Identity arguments must also match a trusted source (contacts, verified merchants, the user's own words) to avoid a bann; unknown payees always need a bann.

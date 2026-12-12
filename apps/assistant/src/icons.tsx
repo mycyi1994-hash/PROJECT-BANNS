@@ -95,6 +95,11 @@ export const IconSmile = (p: P) => (
     <path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01" />
   </Svg>
 );
+export const IconOpen = (p: P) => (
+  <Svg {...p}>
+    <path d="M7 17 17 7M9 7h8v8" />
+  </Svg>
+);
 export const IconCopy = (p: P) => (
   <Svg {...p}>
     <rect x="9" y="9" width="12" height="12" rx="2.5" />

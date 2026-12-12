@@ -76,7 +76,8 @@ function load(dailyLimit: number): Persisted {
   };
 }
 
-export type LogInput = { kind: ActivityKind; title: Text; amount?: string; code?: string };
+/** `hash` is given only when the entry has a real transaction behind it. */
+export type LogInput = { kind: ActivityKind; title: Text; amount?: string; code?: string; hash?: string };
 
 export type Store = Persisted & {
   market: Market;
@@ -169,7 +170,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
 
   const push = useCallback((x: Persisted, entry: LogInput): Persisted => {
     const seq = (x.activity[0]?.seq ?? 0) + 1;
-    const item: Activity = { ...entry, id: uid(), seq, at: Date.now(), hash: txHash() };
+    const item: Activity = { ...entry, id: uid(), seq, at: Date.now(), hash: entry.hash ?? txHash() };
     return { ...x, activity: [item, ...x.activity] };
   }, []);
 

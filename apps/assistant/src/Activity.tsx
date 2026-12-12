@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useApp } from "./app-context";
-import { IconCheck, IconCopy, IconLink, IconShield, IconShieldCheck, IconShieldX, IconSnow, IconAlert } from "./icons";
+import { txUrl } from "./chain";
+import { IconCheck, IconCopy, IconLink, IconOpen, IconShield, IconShieldCheck, IconShieldX, IconSnow, IconAlert } from "./icons";
 import { clock, locale, num, t, tx } from "./i18n";
 import { short, type Activity as Item, type ActivityKind } from "./model";
 import { useStore } from "./store";
@@ -112,6 +113,11 @@ export function Activity() {
                         >
                           {short(a.hash, 8, 6)} <IconCopy size={13} />
                         </button>
+                        {txUrl(a.hash) && (
+                          <a className="mono-link" href={txUrl(a.hash)} target="_blank" rel="noreferrer" aria-label={t("블록 탐색기에서 보기", "Open in the block explorer")}>
+                            <IconOpen size={14} />
+                          </a>
+                        )}
                       </dd>
                     </div>
                   </dl>

@@ -6,7 +6,8 @@
   "scripts": {
     "build": "hardhat compile",
     "test": "hardhat test",
-    "deploy:bsc-testnet": "hardhat run scripts/deploy.cjs --network bscTestnet"
+    "deploy:bsc-testnet": "hardhat run scripts/deploy.cjs --network bscTestnet",
+    "prove:bsc-testnet": "hardhat run scripts/prove.cjs --network bscTestnet"
   },
   "devDependencies": {
     "@nomicfoundation/hardhat-chai-matchers": "^2.1.2",

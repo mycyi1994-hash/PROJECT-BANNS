@@ -70,10 +70,12 @@ domain: { name: "BannsVault", version: "1", chainId, verifyingContract }
 
 - **Autonomous lane** `spendAutonomous(payee, amount, intentHash)`: agent only; payee must be allowlisted; `amount ≤ perTxLimit`; daily total `≤ dailyLimit`, reset at each UTC day boundary.
 - **Mandate lane** `spendWithBann(bann, ownerSig, amount)`: agent only; `validAfter ≤ now ≤ validUntil`; not revoked; not used; `amount ≤ maxAmount`; signature from the owner via OpenZeppelin `SignatureChecker` (EOA or ERC-1271).
-- Owner controls: `setPolicy`, `setMerchant`, `setPaused` (freezes both lanes), `revokeBann`, `setAgent`, `setOwner`, `withdraw`.
+- **Order gate** `openOrder(id, venue, margin, leverage, data)`: agent only; venue must be allowlisted; refused during the pause after a loss, in quiet hours, above the leverage or margin cap, or once the day's realised loss has reached its limit. The vault approves exactly `margin` to the venue for the call. `closeOrder(id)` (agent, owner, or the venue for a liquidation) calls the venue and measures the loss from the vault's own balance change, then starts the pause and adds to the day's loss.
+- **Trading rules** `setRules(rules)`: owner only. Rules at least as strict as the current ones apply at once; anything looser is queued and `applyRules()` works only after `RULE_DELAY` (24 hours). `cancelRules()` drops a queued change.
+- Owner controls: `setPolicy`, `setMerchant`, `setVenue`, `setPaused` (freezes spending and new orders; closing stays possible), `revokeBann`, `setAgent`, `setOwner`, `withdraw`.
 - `anchorAudit(root, seq)` records the audit chain's Merkle root.
 
-`packages/core/src/vault.ts` is a TypeScript model of the same rules, used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 22 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
+`packages/core/src/vault.ts` is a TypeScript model of the two spending lanes (not yet the order gate), used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 22 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
 
 ## Agent-to-agent (`packages/core/src/a2a.ts`)
 

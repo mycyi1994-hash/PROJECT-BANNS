@@ -28,7 +28,7 @@ This is a prototype with no users yet. The table is the honest status.
 
 | Piece | Status |
 |---|---|
-| `packages/contracts` · `BannsVault.sol` | Real Solidity, 14 Hardhat tests pass. **Not deployed to any network yet.** |
+| `packages/contracts` · `BannsVault.sol` | Real Solidity, 23 Hardhat tests pass. **Not deployed to any network yet.** A script that deploys it to BNB testnet and sends every attack as a real transaction is ready and passes on a local chain. |
 | `packages/core` · agent kernel | Real TypeScript, 38 tests pass. Policy engine, injection data-flow check, signed approvals (Ed25519 + ML-DSA-65), hash-chained audit log, vault model. |
 | Differential test | The Hardhat test writes 22 vault steps to JSON. The TypeScript vault model replays them and must match the contract on every step. Passing. |
 | `apps/assistant` · the trader app | Real UI on **sample data**. No exchange or wallet is actually connected, no transaction is sent, and the vault address and transaction hashes on screen are placeholders. |
@@ -38,14 +38,18 @@ What the contract enforces today:
 - **Who can receive.** Autonomous spending only goes to addresses you allowlisted (`PayeeNotAllowed`).
 - **How much.** Per-transaction and daily limits (`OverTxLimit`, `OverDailyLimit`).
 - **Exactly what you signed.** Larger transfers need an EIP-712 approval bound to one payee, capped, time-boxed, single-use and revocable (`BadSignature`, `BannUsed`, `BannExpired`, `BannIsRevoked`).
-- **Only you change the rules.** The agent key cannot raise limits, add payees or withdraw (`NotOwner`). One call from your device freezes everything (`Paused`).
+- **Only you change the rules.** The agent key cannot raise limits, add payees, change trading rules or withdraw (`NotOwner`). One call from your device freezes everything (`Paused`).
+- **Trading rules.** Orders go only to venues you allowlisted, and only inside your rules: a pause after a losing trade (`CooldownActive`), a leverage cap (`OverLeverage`), a margin cap (`OverMargin`), quiet hours (`QuietHours`) and a daily loss limit (`OverDailyLoss`). The vault measures each loss itself, from what the venue sends back, so a losing trade cannot be reported as a win.
+- **Rules bind you too.** Making a rule stricter is instant. Making it looser waits 24 hours (`RulesLocked`), so switching a rule off two minutes after a loss does nothing.
 
-What the app shows that the contract does not have yet:
+What is not done yet:
 
-- **Trading rules**: pause after a loss, late-night block, leverage cap, daily loss limit. Today they are modelled in the app only. Moving them into the vault as an order gate is the next piece of contract work.
-- **The 24-hour wait** before a rule is removed or a limit is raised.
+- **No real venue.** The order gate is tested against a mock venue. Adapters for PancakeSwap and an on-chain perpetuals venue come next.
+- **The app does not call the contract.** It models the same rules on sample data. Once the vault is on testnet, each refusal in the attack lab links to the same call refused by the deployed contract.
+- **Raising a spending limit is instant** in the contract. The app shows a 24-hour wait for it; only trading rules have that wait on-chain.
+- **The TypeScript model** and the differential test cover the spending lanes, not the order gate.
 
-One limit that stays: on a centralized exchange the chain cannot stop an order. There Banns asks for trade-only API keys with withdrawals off. The on-chain guarantee covers funds in the vault and orders on on-chain venues.
+Two limits that stay. On a centralized exchange the chain cannot stop an order: there Banns asks for trade-only API keys with withdrawals off, and the on-chain guarantee covers funds in the vault and orders on on-chain venues. And the owner can always withdraw: the rules guard orders placed through the vault, they do not lock your money.
 
 ## How it works
 
@@ -117,9 +121,9 @@ docs/                 architecture, threat model, application notes
 
 ## Roadmap
 
-1. Deploy `BannsVault` to BNB Smart Chain testnet and make the attack lab show real reverted transactions. `packages/contracts/scripts/deploy.cjs` is ready; it needs a funded key.
-2. Order gate in the vault: pause after a loss, time window, leverage cap, daily loss limit, and a timelock on loosening any rule.
-3. First real connections: read-only exchange keys, a wallet, PancakeSwap.
+1. Deploy `BannsVault` to BNB Smart Chain testnet. `packages/contracts/scripts/prove.cjs` deploys it, sends every attack as a real transaction and writes the hashes the app links to; it needs a funded key.
+2. Venue adapters behind the order gate: PancakeSwap, then an on-chain perpetuals venue.
+3. First real connections in the app: a wallet that signs rules and approvals, read-only exchange keys.
 4. Passkey (WebAuthn) signer, so the approval key lives in the phone's secure enclave.
 5. Third-party audit of the vault before any mainnet funds.
 
