@@ -10,10 +10,11 @@ module.exports = {
     settings: { optimizer: { enabled: true, runs: 500 }, evmVersion: "cancun" },
   },
   networks: {
-    hardhat: {},
+    // MINE_REVERTS=1 mines failing transactions instead of throwing, the way a public chain does (scripts/prove.cjs).
+    hardhat: process.env.MINE_REVERTS ? { throwOnTransactionFailures: false, throwOnCallFailures: false } : {},
     // BNB Smart Chain testnet (chainId 97). Fund the deployer from the official faucet.
     bscTestnet: {
-      url: BSC_TESTNET_RPC || "https://data-seed-prebsc-1-s1.bnbchain.org:8545",
+      url: BSC_TESTNET_RPC || "https://bsc-testnet.bnbchain.org",
       chainId: 97,
       accounts: PRIVATE_KEY ? [PRIVATE_KEY] : [],
     },

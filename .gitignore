@@ -9,3 +9,4 @@ packages/contracts/typechain-types/
 coverage/
 *.log
 .DS_Store
+packages/contracts/deployments/hardhat.json
