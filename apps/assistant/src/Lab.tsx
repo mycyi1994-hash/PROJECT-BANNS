@@ -161,13 +161,10 @@ export function Lab() {
   return (
     <div className="page lab">
       <div className="lab-score">
-        <div>
-          <b>
-            {held}
-            <span> / {list.length}</span>
-          </b>
-          <small>{t("차단", "Stopped")}</small>
-        </div>
+        <b>
+          {held}
+          <span> / {list.length}</span>
+        </b>
         <div className="pips" aria-hidden="true">
           {list.map((x) => (
             <i key={x.id} className={done[x.id] === undefined ? "" : done[x.id] ? "ok" : "miss"} />

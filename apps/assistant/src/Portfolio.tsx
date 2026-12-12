@@ -1,9 +1,9 @@
 import { useMemo, useState } from "react";
 import { useApp } from "./app-context";
-import { Change, PositionCard, useAllocation } from "./cards";
+import { PositionCard, useAllocation } from "./cards";
 import { IconArrowUp, IconPlus, IconSwap } from "./icons";
 import { num, pct, t, tx, usd } from "./i18n";
-import { TOKENS, liqPrice, pnl, type Position, type TokenId } from "./model";
+import { TOKENS, liqPrice, pnl, type Position } from "./model";
 import { useStore } from "./store";
 import { AreaChart, Chips, Donut, Empty, Logo, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
 import { WhatIf } from "./WhatIf";
@@ -65,7 +65,6 @@ export function Portfolio() {
   return (
     <div className="page">
       <section className="hero">
-        <small>{t("총자산", "Total balance")}</small>
         <b className="hero-num">{usd(total, 0)}</b>
         <span className={`delta ${change >= 0 ? "up" : "down"}`}>
           {changeUsd >= 0 ? "+" : "-"}${num(Math.abs(changeUsd))} · {pct(change)}
@@ -107,10 +106,7 @@ export function Portfolio() {
       <section className="section">
         <h2 className="section-title">{t("구성", "Allocation")}</h2>
         <div className="card flat alloc-card">
-          <Donut parts={parts}>
-            <small>{t("자산", "Assets")}</small>
-            <b>{parts.length}</b>
-          </Donut>
+          <Donut parts={parts} />
           <ul className="legend">
             {parts.map((p) => (
               <li key={p.key}>
@@ -153,13 +149,10 @@ export function Portfolio() {
                 <TokenIcon token={token} size={38} />
                 <span className="row-text">
                   <b>{token}</b>
-                  <small>
-                    {num(amount, TOKENS[token].stable ? 0 : token === "BTC" ? 4 : 2)} {token}
-                  </small>
                 </span>
                 <span className="row-end">
+                  <span className="muted">{num(amount, TOKENS[token].stable ? 0 : token === "BTC" ? 4 : 2)}</span>
                   <b>{usd(value, 0)}</b>
-                  {!TOKENS[token].stable && <Change value={s.market[token as TokenId].change} />}
                 </span>
               </button>
             </li>
@@ -178,8 +171,8 @@ export function Portfolio() {
                   <b>{tx(v.name)}</b>
                 </span>
                 <span className="row-end">
+                  <span className="muted">{Math.round((value / s.total) * 100)}%</span>
                   <b>{usd(value, 0)}</b>
-                  <small className="muted">{Math.round((value / s.total) * 100)}%</small>
                 </span>
               </button>
             </li>

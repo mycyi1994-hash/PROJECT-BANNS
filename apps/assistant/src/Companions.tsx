@@ -13,7 +13,6 @@ export function CompanionsPage({ onOpen }: { onOpen: (id: string) => void }) {
             </div>
             <div className="comp-info">
               <b>{tx(c.name)}</b>
-              <span>{tx(c.role)}</span>
             </div>
           </button>
         ))}

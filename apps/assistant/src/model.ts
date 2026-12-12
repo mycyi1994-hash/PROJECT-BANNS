@@ -151,7 +151,7 @@ export type Conversation = {
   messages: Msg[];
 };
 
-export type Task = { id: string; title: Text; schedule?: Text; on: boolean; kind: "time" | "price" | "event" };
+export type Task = { id: string; title: Text; on: boolean; kind: "time" | "price" | "event" };
 
 export type Venue = {
   id: LogoId;
@@ -326,9 +326,9 @@ export const contacts: Contact[] = [
 ];
 
 export const seedTasks = (): Task[] => [
-  { id: "t1", title: ["아침 경제 일정 브리핑", "Morning macro briefing"], schedule: ["평일 오전 8:00", "Weekdays 8:00 AM"], on: true, kind: "time" },
-  { id: "t2", title: ["FOMC 발표 30분 전 알림", "Heads-up 30 min before FOMC"], schedule: ["12월 17일 오전 3:30", "Dec 17, 3:30 AM"], on: true, kind: "event" },
-  { id: "t3", title: ["주간 매매 성향 리포트", "Weekly trading habits report"], schedule: ["매주 일요일 오후 9:00", "Sundays 9:00 PM"], on: true, kind: "time" },
+  { id: "t1", title: ["평일 8:00 경제 일정 브리핑", "Weekdays 8:00 macro briefing"], on: true, kind: "time" },
+  { id: "t2", title: ["12/17 3:30 FOMC 알림", "Dec 17 3:30 FOMC alert"], on: true, kind: "event" },
+  { id: "t3", title: ["일요일 21:00 매매 리포트", "Sundays 21:00 trading report"], on: true, kind: "time" },
   { id: "t4", title: ["BTC 9만 달러 돌파 시 알림", "Alert when BTC crosses $90,000"], on: false, kind: "price" },
   { id: "t5", title: ["청산가 5% 이내 접근 시 알림", "Alert within 5% of liquidation"], on: true, kind: "price" },
 ];

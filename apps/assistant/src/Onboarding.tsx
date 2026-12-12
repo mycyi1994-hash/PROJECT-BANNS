@@ -183,7 +183,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
             <div className="ob-times">
               {["07:00", "08:00", "09:00", "12:00", "21:00"].map((x) => (
                 <button key={x} className={`ob-chip${p.briefing === x ? " is-on" : ""}`} onClick={() => set("briefing", x)}>
-                  {timeLabel(x)}
+                  {t(`${Number(x.slice(0, 2))}시`, timeLabel(x).replace(":00", ""))}
                 </button>
               ))}
             </div>
@@ -197,8 +197,9 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
             <div className="ob-limits" role="radiogroup" aria-label={t("하루 한도", "Daily limit")}>
               {[100, 500, 1000, 3000].map((n) => (
                 <button key={n} role="radio" aria-checked={p.dailyLimit === n} className={`ob-limit${p.dailyLimit === n ? " is-on" : ""}`} onClick={() => set("dailyLimit", n)}>
-                  <b>{num(n)}</b>
-                  <span>{t("USDC / 하루", "USDC / day")}</span>
+                  <b>
+                    {num(n)} <span>USDC</span>
+                  </b>
                 </button>
               ))}
             </div>
@@ -271,17 +272,6 @@ function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => v
         <button className="btn-dark wide" onClick={onEmail}>
           {t("이메일로 계속하기", "Continue with email")}
         </button>
-        <p className="ob-terms">
-          {getLang() === "ko" ? (
-            <>
-              계속하면 <u>이용약관</u>과 <u>개인정보 처리방침</u>에 동의하게 돼요.
-            </>
-          ) : (
-            <>
-              By continuing you agree to the <u>Terms</u> and <u>Privacy Policy</u>.
-            </>
-          )}
-        </p>
       </div>
     </div>
   );
@@ -394,7 +384,6 @@ function CodeStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }
         <span className="ob-dash" aria-hidden="true" />
         {[3, 4, 5].map(box)}
       </div>
-      <p className="ob-hint">{t("미리보기: 아무 숫자 6자리", "Preview: any 6 digits")}</p>
       <button className="btn-dark wide" disabled={!full || checking} onClick={onNext}>
         {checking ? t("확인 중…", "Checking…") : t("확인", "Verify")}
       </button>

@@ -16,7 +16,6 @@ export function TasksPage() {
       {
         id: uid(),
         title,
-        schedule: price ? undefined : ["매일 오전 9:00", "Every day 9:00 AM"],
         on: true,
         kind: price ? "price" : "time",
       },
@@ -54,7 +53,6 @@ export function TasksPage() {
             <span className="task-icon">{icon(x.kind)}</span>
             <div className="task-main">
               <div className="task-title">{tx(x.title)}</div>
-              {x.schedule && <div className="task-sub">{tx(x.schedule)}</div>}
             </div>
             <button className="icon-btn" aria-label={t(`${tx(x.title)} 삭제`, `Delete ${tx(x.title)}`)} onClick={() => s.setTasks((ts) => ts.filter((y) => y.id !== x.id))}>
               <IconTrash size={18} />

@@ -87,10 +87,7 @@ export function Checkup() {
         <Ring value={score / 100} size={92} tone={tone}>
           <b>{score}</b>
         </Ring>
-        <div>
-          <small>{t("보안 점수", "Security score")}</small>
-          <b>{open.length ? t(`고칠 것 ${open.length}개`, `${open.length} to fix`) : t("모두 통과", "All passed")}</b>
-        </div>
+        <b>{open.length ? t(`고칠 것 ${open.length}개`, `${open.length} to fix`) : t("모두 통과", "All passed")}</b>
       </section>
 
       {open.length > 0 && (

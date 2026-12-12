@@ -19,7 +19,6 @@ export function WhatIf({ move: startMove = -10, scope: startScope = "all" }: { m
   const hit = o.positions.find((p) => p.liquidated);
   const watched = o.positions.find((p) => p.affected);
   const liqAt = watched?.liqAt;
-  const what = scope === "all" ? t("시장 전체", "The whole market") : scope;
   const pos = (v: number) => `${((v + RANGE) / (RANGE * 2)) * 100}%`;
   const showLiq = liqAt !== undefined && Math.abs(liqAt) < RANGE;
 
@@ -34,17 +33,13 @@ export function WhatIf({ move: startMove = -10, scope: startScope = "all" }: { m
       </div>
 
       <div className="whatif-head">
-        <div>
-          <small>{what}</small>
-          <b className={move === 0 ? "" : move > 0 ? "up" : "down"}>
-            {move > 0 ? "+" : ""}
-            {move}%
-          </b>
-        </div>
+        <b className={move === 0 ? "" : move > 0 ? "up" : "down"}>
+          {move > 0 ? "+" : ""}
+          {move}%
+        </b>
         <div className="whatif-total">
-          <small>{t("총자산", "Total")}</small>
-          <b>{usd(o.after, 0)}</b>
           <span className={o.delta >= 0 ? "up" : "down"}>{signed(o.delta)}</span>
+          <b>{usd(o.after, 0)}</b>
         </div>
       </div>
 

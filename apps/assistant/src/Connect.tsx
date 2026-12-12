@@ -24,7 +24,6 @@ export function ConnectPage() {
         <Logo id={v.id} />
         <span className="venue-text">
           <b>{tx(v.name)}</b>
-          {v.connected?.detail && <small>{v.connected.detail}</small>}
         </span>
         {v.connected ? (
           <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? t("읽기 전용", "Read only") : t("주문 가능", "Can trade")}</span>
@@ -100,24 +99,25 @@ function VaultSheet({ connected, onClose, onRules }: { connected: number; onClos
       <div className="vault-hero">
         <span className="vault-gem big" aria-hidden="true" />
         <b>{t("Banns 금고", "Banns vault")}</b>
-        <small className={`status is-${status.tone}`}>
-          <i aria-hidden="true" /> {status.label}
-        </small>
       </div>
-      <div className="vault-stats">
+      <dl className="kv kv-card">
         <div>
-          <b>{num(s.vault.dailyLimit)}</b>
-          <span>{t("하루 한도 USDC", "Daily limit USDC")}</span>
+          <dt>{t("상태", "Status")}</dt>
+          <dd className={`tone-${status.tone}`}>{status.label}</dd>
         </div>
         <div>
-          <b>{s.rules.length}</b>
-          <span>{t("내 규칙", "My rules")}</span>
+          <dt>{t("하루 한도", "Daily limit")}</dt>
+          <dd>{num(s.vault.dailyLimit)} USDC</dd>
         </div>
         <div>
-          <b>{connected}</b>
-          <span>{t("연결된 계정", "Accounts")}</span>
+          <dt>{t("규칙", "Rules")}</dt>
+          <dd>{s.rules.length}</dd>
         </div>
-      </div>
+        <div>
+          <dt>{t("연결된 계정", "Accounts")}</dt>
+          <dd>{connected}</dd>
+        </div>
+      </dl>
       <ul className="promises">
         <li>
           <span>

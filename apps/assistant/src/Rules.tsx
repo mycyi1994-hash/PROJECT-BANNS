@@ -5,7 +5,7 @@ import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy
 import { ago, mmss, num, wait, t, tx } from "./i18n";
 import { short, type Rule } from "./model";
 import { cooldownLeft, useStore, vaultStatus } from "./store";
-import { Gem, HoldButton, Ring, Sheet, SheetHead } from "./ui";
+import { Gem, HoldButton, Meter, Sheet, SheetHead } from "./ui";
 
 const ruleIcon = (kind: Rule["kind"], size = 19) =>
   kind === "daily-limit" ? (
@@ -52,43 +52,42 @@ export function Rules() {
           <span className="vault-badge">
             <Gem size={20} />
           </span>
-          <div>
-            <b>{t("Banns 금고", "Banns Vault")}</b>
-            <button
-              className="mono-link"
-              onClick={() => {
-                navigator.clipboard?.writeText(s.vault.address).catch(() => {});
-                toast(t("금고 주소를 복사했어요", "Vault address copied"));
-              }}
-            >
-              {short(s.vault.address)} <IconCopy size={12} />
-            </button>
-          </div>
+          <b>{t("Banns 금고", "Banns Vault")}</b>
           <span className={`status ${s.vault.paused ? "is-down" : left ? "is-warn" : "is-up"}`}>
             <i /> {vaultStatus(s).label}
           </span>
         </div>
-        <div className="vault-card-mid">
-          <Ring value={used} size={76} tone={used > 0.9 ? "down" : "gold"}>
-            <b>{Math.round(used * 100)}%</b>
-          </Ring>
-          <div className="vault-limit">
-            <small>{t("오늘 보낸 금액", "Sent today")}</small>
-            <b>
-              {num(s.vault.usedToday)} <span>/ {num(s.vault.dailyLimit)} USDC</span>
-            </b>
-          </div>
-        </div>
-        <div className="vault-card-stats">
+        <Meter value={used} tone={used > 0.9 ? "down" : "gold"} label={t("오늘 보낸 금액", "Sent today")} />
+        <dl className="kv">
           <div>
-            <b>{s.rules.length}</b>
-            <span>{t("규칙", "Rules")}</span>
+            <dt>{t("오늘 보낸 금액", "Sent today")}</dt>
+            <dd>
+              {num(s.vault.usedToday)} / {num(s.vault.dailyLimit)} USDC
+            </dd>
           </div>
           <div>
-            <b>{blockedTotal}</b>
-            <span>{t("차단", "Refused")}</span>
+            <dt>{t("규칙", "Rules")}</dt>
+            <dd>{s.rules.length}</dd>
           </div>
-        </div>
+          <div>
+            <dt>{t("차단", "Refused")}</dt>
+            <dd>{blockedTotal}</dd>
+          </div>
+          <div>
+            <dt>{t("주소", "Address")}</dt>
+            <dd>
+              <button
+                className="mono-link"
+                onClick={() => {
+                  navigator.clipboard?.writeText(s.vault.address).catch(() => {});
+                  toast(t("금고 주소를 복사했어요", "Vault address copied"));
+                }}
+              >
+                {short(s.vault.address)} <IconCopy size={12} />
+              </button>
+            </dd>
+          </div>
+        </dl>
         <button className={`freeze-btn${s.vault.paused ? " is-on" : ""}`} onClick={() => setFreeze(true)}>
           <IconSnow size={17} />
           <span>{s.vault.paused ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")}</span>
@@ -395,10 +394,9 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
           <button aria-label={t("줄이기", "Lower")} onClick={() => setLimit((v) => Math.max(100, v - 100))}>
             −
           </button>
-          <div>
-            <b>{num(limit)}</b>
-            <span>{t("USDC / 하루", "USDC / day")}</span>
-          </div>
+          <b>
+            {num(limit)} <span>USDC</span>
+          </b>
           <button aria-label={t("늘리기", "Raise")} onClick={() => setLimit((v) => v + 100)}>
             +
           </button>

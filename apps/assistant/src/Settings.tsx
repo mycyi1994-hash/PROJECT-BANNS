@@ -34,7 +34,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <span className="avatar big">{profile.name.slice(0, 1).toUpperCase()}</span>
         <span>
           <b>{profile.name}</b>
-          {profile.email && <small>{profile.email}</small>}
         </span>
         <IconChevronRight size={18} />
       </button>

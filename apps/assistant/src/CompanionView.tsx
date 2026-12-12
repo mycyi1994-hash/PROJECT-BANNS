@@ -166,7 +166,6 @@ export function CompanionView({
               }}
             >
               <b>{tx(c.name)}</b>
-              <span>{tx(c.role)}</span>
             </button>
           ))}
         </div>

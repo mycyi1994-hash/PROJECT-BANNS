@@ -16,14 +16,14 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi 
     ask: ["오늘 밤 물가 발표 일정 알려줘", "Tell me about tonight's inflation release"],
   },
   {
-    when: ["내일 03:00", "Tomorrow 3:00 AM"],
+    when: ["내일 03:00", "Tmrw 3:00 AM"],
     inHours: 8,
     title: ["미국 30년물 국채 입찰", "US 30-year bond auction"],
     level: 1,
     ask: ["국채 입찰이 뭔지 쉽게 설명해줘", "Explain bond auctions simply"],
   },
   {
-    when: ["12월 17일 04:00", "Dec 17, 4:00 AM"],
+    when: ["12/17 04:00", "Dec 17 4:00 AM"],
     inHours: 150,
     title: ["미국 금리 결정 (FOMC)", "US rate decision (FOMC)"],
     level: 3,
@@ -32,34 +32,6 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi 
 ];
 
 
-
-function Mood({ value }: { value: number }) {
-  const label = value < 25 ? t("극심한 공포", "Extreme fear") : value < 45 ? t("공포", "Fear") : value < 55 ? t("중립", "Neutral") : value < 75 ? t("탐욕", "Greed") : t("극심한 탐욕", "Extreme greed");
-  const angle = -90 + (value / 100) * 180;
-  return (
-    <div className="mood">
-      <svg viewBox="0 0 120 68" aria-hidden="true">
-        <path d="M10 60a50 50 0 0 1 100 0" fill="none" stroke="var(--soft-2)" strokeWidth="10" strokeLinecap="round" />
-        <path d="M10 60a50 50 0 0 1 100 0" fill="none" stroke="url(#mood)" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(value / 100) * 157} 157`} />
-        <defs>
-          <linearGradient id="mood" x1="0" x2="1">
-            <stop offset="0" stopColor="#e5484d" />
-            <stop offset="0.5" stopColor="#f0b90b" />
-            <stop offset="1" stopColor="#12a150" />
-          </linearGradient>
-        </defs>
-        <g transform={`rotate(${angle} 60 60)`}>
-          <path d="M60 60V22" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" />
-        </g>
-        <circle cx="60" cy="60" r="5" fill="var(--ink)" />
-      </svg>
-      <div>
-        <b>{value}</b>
-        <span>{label}</span>
-      </div>
-    </div>
-  );
-}
 
 export function Today() {
   const s = useStore();
@@ -172,22 +144,17 @@ export function Today() {
         </ul>
       </section>
 
-      <section className="section two-up">
-        <div className="card flat">
-          <div className="card-head">
-            <span>{t("시장 분위기", "Market mood")}</span>
+      <section className="section">
+        <dl className="kv kv-card">
+          <div>
+            <dt>{t("시장 분위기", "Market mood")}</dt>
+            <dd>62 · {t("탐욕", "Greed")}</dd>
           </div>
-          <Mood value={62} />
-        </div>
-        <div className="card flat">
-          <div className="card-head">
-            <span>{t("펀딩비", "Funding")}</span>
+          <div>
+            <dt>{t("펀딩비", "Funding")}</dt>
+            <dd>{pos ? `-${(pos.size * s.price(pos.symbol) * pos.funding * 3).toFixed(2)}` : "0.00"} {t("USDC / 하루", "USDC / day")}</dd>
           </div>
-          <div className="kv-big">
-            <b>{pos ? `-${(pos.size * s.price(pos.symbol) * pos.funding * 3).toFixed(2)}` : "0.00"}</b>
-            <span>{t("USDC / 하루", "USDC / day")}</span>
-          </div>
-        </div>
+        </dl>
       </section>
 
       <section className="section">
@@ -197,21 +164,21 @@ export function Today() {
             {t("주간 리포트", "Weekly report")}
           </button>
         </div>
-        <div className="card flat">
-          <div className="stats">
+        <div className="card flat week-card">
+          <dl className="kv">
             <div>
-              <b>{stats.trades.length}</b>
-              <span>{t("거래", "Trades")}</span>
+              <dt>{t("거래", "Trades")}</dt>
+              <dd>{stats.trades.length}</dd>
             </div>
             <div>
-              <b>{stats.winRate}%</b>
-              <span>{t("승률", "Win rate")}</span>
+              <dt>{t("승률", "Win rate")}</dt>
+              <dd>{stats.winRate}%</dd>
             </div>
             <div>
-              <b className="down">{stats.revenge}</b>
-              <span>{t("손실 직후 재진입", "Revenge entries")}</span>
+              <dt>{t("손실 직후 재진입", "Revenge entries")}</dt>
+              <dd className="down">{stats.revenge}</dd>
             </div>
-          </div>
+          </dl>
           <div className="weekbars" aria-hidden="true">
             {week.map((w, i) => (
               <div key={i}>

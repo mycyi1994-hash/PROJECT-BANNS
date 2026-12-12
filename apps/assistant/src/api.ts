@@ -723,7 +723,6 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       {
         id: `t-${Date.now()}`,
         title: token ? (down ? [`${token} ${usd(level, 0)} 아래로 가면 알림`, `Alert when ${token} falls below ${usd(level, 0)}`] : [`${token} ${usd(level, 0)} 돌파 시 알림`, `Alert when ${token} crosses ${usd(level, 0)}`]) : title,
-        schedule: token ? undefined : /30/.test(q) ? ["12월 17일 오전 3:30", "Dec 17, 3:30 AM"] : ["오늘 22:20", "Today 10:20 PM"],
         on: true,
         kind: token ? "price" : "event",
       },

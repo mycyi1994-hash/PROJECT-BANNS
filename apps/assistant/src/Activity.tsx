@@ -51,28 +51,25 @@ export function Activity() {
       <section className={`chain-card${verified ? " is-ok" : ""}`}>
         <div className="chain-top">
           <span className="chain-icon">{verified ? <IconShieldCheck size={22} /> : <IconLink size={20} />}</span>
-          <div>
-<b>{verified ? t("위조 없음", "No tampering") : t(`기록 ${num(s.activity[0]?.seq ?? 0)}건`, `${num(s.activity[0]?.seq ?? 0)} entries`)}</b>
-            {verify !== null && !verified && <small>{t(`확인 중 ${verify} / ${total}`, `Checking ${verify} / ${total}`)}</small>}
-          </div>
-        </div>
-        <div className="chain-stats">
-          <div>
-            <b>{count("approved")}</b>
-            <span>{t("승인", "Approved")}</span>
-          </div>
-          <div>
-            <b className="down">{count("blocked")}</b>
-            <span>{t("차단", "Refused")}</span>
-          </div>
-          <div>
-            <b>{count("rule")}</b>
-            <span>{t("규칙", "Rules")}</span>
-          </div>
+          <b>{verified ? t("위조 없음", "No tampering") : verify !== null ? t(`확인 중 ${verify} / ${total}`, `Checking ${verify} / ${total}`) : t(`기록 ${num(s.activity[0]?.seq ?? 0)}건`, `${num(s.activity[0]?.seq ?? 0)} entries`)}</b>
           <button className="btn is-soft small" onClick={() => setVerify(0)} disabled={verify !== null && !verified}>
             {verified ? t("다시 확인", "Check again") : t("위조 확인", "Verify")}
           </button>
         </div>
+        <dl className="kv">
+          <div>
+            <dt>{t("승인", "Approved")}</dt>
+            <dd>{count("approved")}</dd>
+          </div>
+          <div>
+            <dt>{t("차단", "Refused")}</dt>
+            <dd className="down">{count("blocked")}</dd>
+          </div>
+          <div>
+            <dt>{t("규칙", "Rules")}</dt>
+            <dd>{count("rule")}</dd>
+          </div>
+        </dl>
       </section>
 
       <Chips
@@ -100,13 +97,16 @@ export function Activity() {
                   <span className="tl-text">
                     <b>{tx(a.title)}</b>
                   </span>
-                  <span className="tl-end">
-                    {a.amount && <b>{a.amount}</b>}
-                    <small>{clock(a.at)}</small>
-                  </span>
+                  <span className="tl-end">{clock(a.at)}</span>
                 </button>
                 {open === a.id && (
                   <dl className="tl-more">
+                    {a.amount && (
+                      <div>
+                        <dt>{t("금액", "Amount")}</dt>
+                        <dd>{a.amount}</dd>
+                      </div>
+                    )}
                     {a.code && (
                       <div>
                         <dt>{t("거절 코드", "Refusal code")}</dt>

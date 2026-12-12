@@ -10,7 +10,7 @@ import { Sheet, SheetHead, Toggle } from "./ui";
 
 const SLIDES = 5;
 const signed = (n: number, d = 2) => `${n >= 0 ? "+" : "-"}$${num(Math.abs(n), d)}`;
-const day = (ts: number) => new Date(ts).toLocaleDateString(locale(), { month: "long", day: "numeric" });
+const day = (ts: number) => new Date(ts).toLocaleDateString(locale(), { month: "short", day: "numeric" });
 export const weekRange = (w: WeekStats) => `${day(w.start)} – ${day(w.end - DAY_MS)}`;
 
 /** Requests the vault refused in the last seven days, and the money they asked for. */
@@ -82,20 +82,20 @@ export function Report() {
             <i className="story-mark" aria-hidden="true" />
             <h2>{weekRange(w)}</h2>
             <b className="story-big">{signed(w.net)}</b>
-            <div className="story-stats">
-              <div>
-                <b>{w.trades.length}</b>
+            <ul className="story-list">
+              <li>
                 <span>{t("거래", "Trades")}</span>
-              </div>
-              <div>
-                <b>{w.winRate}%</b>
+                <b>{w.trades.length}</b>
+              </li>
+              <li>
                 <span>{t("승률", "Win rate")}</span>
-              </div>
-              <div>
-                <b>{winDays}</b>
+                <b>{w.winRate}%</b>
+              </li>
+              <li>
                 <span>{t("이긴 날", "Green days")}</span>
-              </div>
-            </div>
+                <b>{winDays}</b>
+              </li>
+            </ul>
           </div>
         )}
 
@@ -131,17 +131,16 @@ export function Report() {
         {i === 2 && (
           <div className="story-body" key="2">
             <h2>{t("승률", "Win rate")}</h2>
-            <div className="story-versus">
-              <div>
-                <b>{rate(w.planned)}%</b>
+            <ul className="story-list is-big">
+              <li>
                 <span>{t("계획대로", "Planned")}</span>
-              </div>
-              <i>vs</i>
-              <div>
-                <b>{rate(w.unplanned)}%</b>
+                <b>{rate(w.planned)}%</b>
+              </li>
+              <li>
                 <span>{t("계획 밖", "Off-plan")}</span>
-              </div>
-            </div>
+                <b>{rate(w.unplanned)}%</b>
+              </li>
+            </ul>
           </div>
         )}
 
@@ -239,14 +238,10 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, blocked: number, hide: bo
 
   c.font = font(500, 36);
   c.globalAlpha = 0.66;
-  c.fillText(`${ko ? "주간 리포트" : "Weekly report"} · ${weekRange(w)}`, 80, 262);
+  c.fillText(`${hide ? (ko ? "승률" : "Win rate") : ko ? "실현 손익" : "Realized"} · ${weekRange(w)}`, 80, 262);
   c.globalAlpha = 1;
   c.font = font(700, 190);
   c.fillText(hide ? `${w.winRate}%` : signed(w.net), 74, 470);
-  c.font = font(500, 38);
-  c.globalAlpha = 0.66;
-  c.fillText(hide ? (ko ? "승률" : "win rate") : ko ? "실현 손익" : "realized", 84, 600);
-  c.globalAlpha = 1;
 
   // Panel
   c.fillStyle = "#ffffff";
@@ -260,28 +255,34 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, blocked: number, hide: bo
     [String(blocked), ko ? "금고가 막은 요청" : "refused by vault"],
   ];
   stats.forEach(([value, label], k) => {
-    const x = 110 + k * 310;
-    c.fillStyle = ink;
-    c.font = font(700, 76);
-    c.fillText(value, x, 824);
+    const y = 806 + k * 84;
     c.fillStyle = "#84868d";
-    c.font = font(500, 30);
-    c.fillText(label, x, 886);
+    c.font = font(500, 34);
+    c.fillText(label, 110, y);
+    c.fillStyle = ink;
+    c.font = font(700, 40);
+    c.textAlign = "right";
+    c.fillText(value, W - 110, y);
+    c.textAlign = "left";
+    if (k < stats.length - 1) {
+      c.fillStyle = "#ebebe8";
+      c.fillRect(110, y + 41, W - 220, 2);
+    }
   });
 
   // Day bars
   const max = Math.max(...w.days.map((d) => Math.abs(d.net)), 1);
-  const mid = 1040;
+  const mid = 1092;
   w.days.forEach((d, k) => {
     const x = 110 + k * 126;
-    const h = Math.max(8, (Math.abs(d.net) / max) * 84);
+    const h = Math.max(8, (Math.abs(d.net) / max) * 44);
     c.fillStyle = d.net === 0 ? "#ebebe8" : d.net > 0 ? "#0e9f4f" : "#e5484d";
     rounded(c, x, d.net >= 0 ? mid - h : mid, 76, d.net === 0 ? 8 : h, 12);
     c.fill();
     c.fillStyle = "#84868d";
     c.font = font(500, 28);
     c.textAlign = "center";
-    c.fillText(tx(DAY_NAMES[k]), x + 38, 1160);
+    c.fillText(tx(DAY_NAMES[k]), x + 38, 1166);
     c.textAlign = "left";
   });
 }

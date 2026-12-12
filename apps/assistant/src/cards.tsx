@@ -1,6 +1,6 @@
 import { useApp } from "./app-context";
 import { IconChevronRight } from "./icons";
-import { num, pct, t, tx, usd } from "./i18n";
+import { num, pct, t, usd } from "./i18n";
 import { liqDistance, liqPrice, pnl, type Position, type TokenId } from "./model";
 import { useStore } from "./store";
 import { AreaChart, Logo, Meter, TokenIcon, useCountUp } from "./ui";
@@ -55,10 +55,7 @@ export function PortfolioCard({ compact }: { compact?: boolean }) {
   return (
     <button className="card pf-card" onClick={() => go("portfolio")}>
       <div className="pf-top">
-        <div>
-          <small>{t("총자산", "Total balance")}</small>
-          <b className="big-num">{usd(total, 0)}</b>
-        </div>
+        <b className="big-num">{usd(total, 0)}</b>
         <span className={`delta ${s.dayChange.usd >= 0 ? "up" : "down"}`}>
           {s.dayChange.usd >= 0 ? "+" : "-"}${num(Math.abs(s.dayChange.usd))} · {pct(s.dayChange.pct)}
         </span>
@@ -98,16 +95,13 @@ export function PositionCard({ position: p, onOpen }: { position: Position; onOp
           <b>
             {p.symbol} <span className={`side side-${p.side}`}>{p.side === "long" ? t("롱", "Long") : t("숏", "Short")} {p.leverage}×</span>
           </b>
-          <small>
-            {tx(p.venue === "binance" ? ["Binance 선물", "Binance Futures"] : "Hyperliquid")} · {num(p.size, 2)} {p.symbol}
-          </small>
         </div>
         <div className="pos-pnl">
           <b className={profit >= 0 ? "up" : "down"}>
             {profit >= 0 ? "+" : ""}
             {num(profit, 1)}
           </b>
-          <small className={profit >= 0 ? "up" : "down"}>{pct(roe)}</small>
+          <span className={profit >= 0 ? "up" : "down"}>{pct(roe)}</span>
         </div>
       </div>
       <div className="pos-risk">
@@ -117,7 +111,13 @@ export function PositionCard({ position: p, onOpen }: { position: Position; onOp
         </div>
         <Meter value={Math.min(1, dist / 25)} tone={tone} label={t("청산까지 거리", "Distance to liquidation")} />
       </div>
-      <dl className="pos-stats">
+      <dl className="kv">
+        <div>
+          <dt>{t("크기", "Size")}</dt>
+          <dd>
+            {num(p.size, 2)} {p.symbol}
+          </dd>
+        </div>
         <div>
           <dt>{t("진입가", "Entry")}</dt>
           <dd>{usd(p.entry)}</dd>
@@ -153,16 +153,14 @@ export function QuoteCard({ token }: { token: TokenId }) {
     <div className="card quote-card">
       <div className="quote-top">
         <TokenIcon token={token} size={38} />
-        <div>
-          <b>{token}</b>
-        </div>
+        <b className="quote-name">{token}</b>
         <div className="quote-price">
           <b>{usd(price)}</b>
           <Change value={m.change} />
         </div>
       </div>
       <AreaChart points={m.points} tone={up ? "up" : "down"} height={96} />
-      <dl className="pos-stats">
+      <dl className="kv">
         <div>
           <dt>{t("24시간 고가", "24h high")}</dt>
           <dd>{usd(hi)}</dd>

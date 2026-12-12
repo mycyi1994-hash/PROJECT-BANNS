@@ -104,10 +104,7 @@ export function Sidebar(p: Props) {
       <div className="side-head">
         <button className="profile" onClick={() => p.onGo("settings")}>
           <div className="avatar">{p.name.slice(0, 1).toUpperCase() || "B"}</div>
-          <div>
-            <div className="profile-name">{p.name}</div>
-            <div className="profile-plan">{p.email || "Banns"}</div>
-          </div>
+          <div className="profile-name">{p.name}</div>
         </button>
         <button className="round-btn" aria-label={t("사이드바 닫기", "Close sidebar")} onClick={p.onClose}>
           <IconChevronsLeft />

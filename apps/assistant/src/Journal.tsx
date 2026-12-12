@@ -16,7 +16,10 @@ function dayLabel(ts: number) {
 
 function held(x: Trade) {
   const m = Math.round((x.closedAt - x.openedAt) / 60_000);
-  return m < 60 ? t(`${m}분 보유`, `held ${m} min`) : t(`${Math.floor(m / 60)}시간 ${m % 60}분 보유`, `held ${Math.floor(m / 60)} h ${m % 60} min`);
+  const h = Math.floor(m / 60);
+  const rest = m % 60;
+  if (h === 0) return t(`${m}분`, `${m} min`);
+  return rest === 0 ? t(`${h}시간`, `${h} h`) : t(`${h}시간 ${rest}분`, `${h} h ${rest} min`);
 }
 
 export const tradeName = (x: Trade) => `${x.symbol} ${x.side === "long" ? t("롱", "long") : t("숏", "short")} ${x.leverage}x`;
@@ -42,7 +45,7 @@ export function Journal() {
   return (
     <div className="page">
       <section className="hero">
-        <small>{t("지난주 실현 손익", "Realized last week")}</small>
+        <span>{t("지난주 실현 손익", "Realized last week")}</span>
         <b className={`hero-num ${w.net >= 0 ? "up" : "down"}`}>{signed(w.net)}</b>
       </section>
 
@@ -53,18 +56,18 @@ export function Journal() {
 
       <section className="section">
         <h2 className="section-title">{t("승률", "Win rate")}</h2>
-        <div className="card flat versus">
+        <dl className="kv kv-card cols">
           <div>
-            <span>{t("계획대로", "As planned")}</span>
-            <b className="up">{rate(w.planned)}%</b>
-            <em className="up">{signed(w.planned.net)}</em>
+            <dt>{t("계획대로", "As planned")}</dt>
+            <dd>{rate(w.planned)}%</dd>
+            <dd className={w.planned.net >= 0 ? "up" : "down"}>{signed(w.planned.net)}</dd>
           </div>
           <div>
-            <span>{t("계획 밖", "Off-plan")}</span>
-            <b className="down">{rate(w.unplanned)}%</b>
-            <em className="down">{signed(w.unplanned.net)}</em>
+            <dt>{t("계획 밖", "Off-plan")}</dt>
+            <dd>{rate(w.unplanned)}%</dd>
+            <dd className={w.unplanned.net >= 0 ? "up" : "down"}>{signed(w.unplanned.net)}</dd>
           </div>
-        </div>
+        </dl>
       </section>
 
       <section className="section">
@@ -95,13 +98,10 @@ export function Journal() {
                       <TokenIcon token={x.symbol} size={36} />
                       <span className="row-text">
                         <b>{tradeName(x)}</b>
-                        <small>
-                          <i className={`why is-${MOODS[x.mood].tone}`}>{tx(MOODS[x.mood].label)}</i>
-                        </small>
+                        {x.mood !== "plan" && <i className={`why is-${MOODS[x.mood].tone}`}>{tx(MOODS[x.mood].label)}</i>}
                       </span>
                       <span className="row-end">
                         <b className={p >= 0 ? "up" : "down"}>{signed(p)}</b>
-                        <small className="muted">{pct(tradeRoi(x))}</small>
                       </span>
                     </button>
                   </li>
@@ -152,8 +152,12 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
         <div>
           <dt>{t("시간", "When")}</dt>
           <dd>
-            {dayLabel(x.closedAt)} {clock(x.closedAt)} · {held(x)}
+            {new Date(x.closedAt).toLocaleDateString(locale(), { month: "short", day: "numeric" })} {clock(x.closedAt)}
           </dd>
+        </div>
+        <div>
+          <dt>{t("보유", "Held")}</dt>
+          <dd>{held(x)}</dd>
         </div>
       </dl>
       <div>

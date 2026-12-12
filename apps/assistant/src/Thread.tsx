@@ -495,13 +495,14 @@ export function BlockedCard({ b }: { b: Blocked }) {
         <span className="blocked-icon">
           <IconShieldX size={20} />
         </span>
-        <div>
-          <b>{tx(b.title)}</b>
-          <small>{tx(b.rule)}</small>
-        </div>
+        <b>{tx(b.title)}</b>
         {b.until && left > 0 && <span className="blocked-timer">{mmss(left)}</span>}
       </div>
       <dl>
+        <div>
+          <dt>{t("규칙", "Rule")}</dt>
+          <dd>{tx(b.rule)}</dd>
+        </div>
         {b.rows
           .filter(([k]) => !(b.until && /남은|left/i.test(tx(k))))
           .map(([k, v]) => (
