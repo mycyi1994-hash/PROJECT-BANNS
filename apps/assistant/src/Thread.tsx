@@ -4,7 +4,6 @@ import { PortfolioCard, PositionCard, QuoteCard } from "./cards";
 import {
   IconAlert,
   IconArrowUp,
-  IconBolt,
   IconCheck,
   IconChevron,
   IconChevronRight,
@@ -264,9 +263,6 @@ function Rich({ text, caret, onAsk }: { text: string; caret: boolean; onAsk?: (q
 function Calendar({ items }: { items: CalendarItem[] }) {
   return (
     <div className="card calendar">
-      <div className="card-head">
-        <span>{t("오늘 밤 경제 일정", "Tonight on the calendar")}</span>
-      </div>
       <ul>
         {items.map((it) => (
           <li key={tx(it.title)}>
@@ -326,29 +322,48 @@ function Preview({ effect }: { effect: Approval["effect"] }) {
   }
   if (!rows.length) return null;
   return (
-    <details className="preview">
+    <dl className="preview">
+      {rows.map(([label, before, after]) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd>
+            <s>{before}</s>
+            <b>{after}</b>
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** The one line that says what is being signed: what leaves, and where it goes. */
+function headline(a: Approval) {
+  const v = (i: number) =>
+    tx(a.rows[i]?.[1] ?? "")
+      .replace(/\s*\(.*\)$/, "")
+      .replace(/^(약|About)\s/, "");
+  const e = a.effect;
+  if (e.kind === "send") return `${v(1)} → ${v(0)}`;
+  if (e.kind === "swap" || (e.kind === "rule" && e.rule.kind === "daily-limit")) return `${v(0)} → ${v(1)}`;
+  if (e.kind === "margin") return `${v(0)} · +${v(1)}`;
+  if (e.kind === "close" || e.kind === "revoke") return `${v(0)} · ${v(1)}`;
+  return v(0);
+}
+
+function More({ children }: { children: React.ReactNode }) {
+  return (
+    <details className="more">
       <summary>
-        <IconBolt size={14} />
-        <span>{t("미리 보기", "Preview")}</span>
+        <span>{t("자세히", "Details")}</span>
         <IconChevron size={15} />
       </summary>
-      <dl>
-        {rows.map(([label, before, after]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>
-              <s>{before}</s>
-              <b>{after}</b>
-            </dd>
-          </div>
-        ))}
-      </dl>
+      {children}
     </details>
   );
 }
 
 function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () => void; onObject: () => void }) {
-  const { go, toast } = useApp();
+  const { toast } = useApp();
   const s = useStore();
   // -1: waiting for the hold. 0..2: the three steps running. 3: done.
   const [step, setStep] = useState(-1);
@@ -376,14 +391,7 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
           </span>
           <span className="pill pill-objected">{t("만료됨", "Expired")}</span>
         </div>
-        <dl>
-          {a.rows.slice(0, 2).map(([k, v]) => (
-            <div key={tx(k)}>
-              <dt>{tx(k)}</dt>
-              <dd>{tx(v)}</dd>
-            </div>
-          ))}
-        </dl>
+        <b className="approval-line">{headline(a)}</b>
       </div>
     );
   }
@@ -393,23 +401,14 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
         <span className="approval-title">
           <IconShield size={18} /> {tx(a.title)}
         </span>
-        <span className={`pill pill-${running ? "running" : a.status}`}>
-          {running ? t("실행 중", "Running") : a.status === "pending" ? t("승인 대기", "Needs approval") : a.status === "approved" ? t("실행됨", "Done") : t("취소됨", "Cancelled")}
-        </span>
+        {a.status === "objected" && <span className="pill pill-objected">{t("취소됨", "Cancelled")}</span>}
       </div>
       {a.warning && a.status === "pending" && (
         <p className="approval-warning">
           <IconAlert size={16} /> <span>{tx(a.warning)}</span>
         </p>
       )}
-      <dl>
-        {a.rows.map(([k, v]) => (
-          <div key={tx(k)}>
-            <dt>{tx(k)}</dt>
-            <dd>{tx(v)}</dd>
-          </div>
-        ))}
-      </dl>
+      <b className="approval-line">{headline(a)}</b>
       {a.status === "pending" && !running && s.vault.paused && a.effect.kind !== "freeze" && (
         <div className="approval-done is-frozen">
           <IconSnow size={16} /> {t("금고 정지됨", "Vault frozen")}
@@ -417,16 +416,26 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
       )}
       {a.status === "pending" && !running && !(s.vault.paused && a.effect.kind !== "freeze") && (
         <>
-          {a.checks && (
-            <ul className="approval-checks">
-              {a.checks.map((c) => (
-                <li key={tx(c)}>
-                  <IconCheck size={14} /> {tx(c)}
-                </li>
+          <More>
+            <dl>
+              {a.rows.map(([k, v]) => (
+                <div key={tx(k)}>
+                  <dt>{tx(k)}</dt>
+                  <dd>{tx(v)}</dd>
+                </div>
               ))}
-            </ul>
-          )}
-          <Preview effect={a.effect} />
+            </dl>
+            <Preview effect={a.effect} />
+            {a.checks && (
+              <ul className="approval-checks">
+                {a.checks.map((c) => (
+                  <li key={tx(c)}>
+                    <IconCheck size={14} /> {tx(c)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </More>
           <div className="approval-actions">
             <button className="btn is-ghost" onClick={onObject}>
               <IconX size={18} /> {t("취소", "Cancel")}
@@ -466,19 +475,8 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
                   </button>
                 </dd>
               </div>
-              <div>
-                <dt>{t("블록", "Block")}</dt>
-                <dd>#{num(a.receipt.block)}</dd>
-              </div>
-              <div>
-                <dt>{t("수수료", "Fee")}</dt>
-                <dd>{a.receipt.fee}</dd>
-              </div>
             </dl>
           )}
-          <button className="card-more" onClick={() => go("activity")}>
-            {t("활동 기록", "Activity")} <IconChevronRight size={15} />
-          </button>
         </div>
       )}
     </div>
@@ -487,7 +485,6 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
 
 export function BlockedCard({ b }: { b: Blocked }) {
   const s = useStore();
-  const { go } = useApp();
   const left = b.until ? b.until - s.now : 0;
   return (
     <div className="card blocked">
@@ -498,24 +495,20 @@ export function BlockedCard({ b }: { b: Blocked }) {
         <b>{tx(b.title)}</b>
         {b.until && left > 0 && <span className="blocked-timer">{mmss(left)}</span>}
       </div>
-      <dl>
-        <div>
-          <dt>{t("규칙", "Rule")}</dt>
-          <dd>{tx(b.rule)}</dd>
-        </div>
-        {b.rows
-          .filter(([k]) => !(b.until && /남은|left/i.test(tx(k))))
-          .map(([k, v]) => (
-            <div key={tx(k)}>
-              <dt>{tx(k)}</dt>
-              <dd>{tx(v)}</dd>
-            </div>
-          ))}
-      </dl>
-      <code className="revert">revert {b.code}()</code>
-      <button className="card-more" onClick={() => go("rules")}>
-        {t("내 규칙", "My rules")} <IconChevronRight size={15} />
-      </button>
+      <b className="approval-line">{tx(b.rule)}</b>
+      <More>
+        <dl>
+          {b.rows
+            .filter(([k]) => !(b.until && /남은|left/i.test(tx(k))))
+            .map(([k, v]) => (
+              <div key={tx(k)}>
+                <dt>{tx(k)}</dt>
+                <dd>{tx(v)}</dd>
+              </div>
+            ))}
+        </dl>
+        <code className="revert">revert {b.code}()</code>
+      </More>
     </div>
   );
 }

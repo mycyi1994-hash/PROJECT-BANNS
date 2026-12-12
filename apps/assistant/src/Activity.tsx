@@ -43,7 +43,6 @@ export function Activity() {
     if (g && g[0] === label) g[1].push(a);
     else groups.push([label, [a]]);
   });
-  const count = (k: ActivityKind) => s.activity.filter((a) => a.kind === k).length;
   const verified = verify !== null && verify >= total;
 
   return (
@@ -56,20 +55,6 @@ export function Activity() {
             {verified ? t("다시 확인", "Check again") : t("위조 확인", "Verify")}
           </button>
         </div>
-        <dl className="kv">
-          <div>
-            <dt>{t("승인", "Approved")}</dt>
-            <dd>{count("approved")}</dd>
-          </div>
-          <div>
-            <dt>{t("차단", "Refused")}</dt>
-            <dd className="down">{count("blocked")}</dd>
-          </div>
-          <div>
-            <dt>{t("규칙", "Rules")}</dt>
-            <dd>{count("rule")}</dd>
-          </div>
-        </dl>
       </section>
 
       <Chips
@@ -101,7 +86,7 @@ export function Activity() {
                 </button>
                 {open === a.id && (
                   <dl className="tl-more">
-                    {a.amount && (
+                    {a.amount && !a.code && (
                       <div>
                         <dt>{t("금액", "Amount")}</dt>
                         <dd>{a.amount}</dd>
@@ -116,10 +101,6 @@ export function Activity() {
                       </div>
                     )}
                     <div>
-                      <dt>{t("기록 번호", "Entry")}</dt>
-                      <dd>#{a.seq}</dd>
-                    </div>
-                    <div>
                       <dt>{t("해시", "Hash")}</dt>
                       <dd>
                         <button
@@ -132,10 +113,6 @@ export function Activity() {
                           {short(a.hash, 8, 6)} <IconCopy size={13} />
                         </button>
                       </dd>
-                    </div>
-                    <div>
-                      <dt>{t("앞 기록", "Previous")}</dt>
-                      <dd>{a.seq > 1 ? `#${a.seq - 1} ${t("과 연결됨", "linked")}` : t("첫 기록", "Genesis")}</dd>
                     </div>
                   </dl>
                 )}

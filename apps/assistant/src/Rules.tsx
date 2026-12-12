@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
 import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock, IconMoon, IconShield, IconSnow, IconTrend, IconUser, IconWallet } from "./icons";
-import { ago, mmss, num, wait, t, tx } from "./i18n";
+import { mmss, num, wait, t, tx } from "./i18n";
 import { short, type Rule } from "./model";
 import { cooldownLeft, useStore, vaultStatus } from "./store";
 import { Gem, HoldButton, Meter, Sheet, SheetHead } from "./ui";
@@ -34,7 +34,6 @@ export function Rules() {
   const [freeze, setFreeze] = useState(false);
   const [pack, setPack] = useState<Pack | null>(null);
   const left = cooldownLeft(s);
-  const blockedTotal = s.activity.filter((a) => a.kind === "blocked").length;
   const used = s.vault.usedToday / s.vault.dailyLimit;
 
   const submit = (text: string) => {
@@ -58,36 +57,9 @@ export function Rules() {
           </span>
         </div>
         <Meter value={used} tone={used > 0.9 ? "down" : "gold"} label={t("오늘 보낸 금액", "Sent today")} />
-        <dl className="kv">
-          <div>
-            <dt>{t("오늘 보낸 금액", "Sent today")}</dt>
-            <dd>
-              {num(s.vault.usedToday)} / {num(s.vault.dailyLimit)} USDC
-            </dd>
-          </div>
-          <div>
-            <dt>{t("규칙", "Rules")}</dt>
-            <dd>{s.rules.length}</dd>
-          </div>
-          <div>
-            <dt>{t("차단", "Refused")}</dt>
-            <dd>{blockedTotal}</dd>
-          </div>
-          <div>
-            <dt>{t("주소", "Address")}</dt>
-            <dd>
-              <button
-                className="mono-link"
-                onClick={() => {
-                  navigator.clipboard?.writeText(s.vault.address).catch(() => {});
-                  toast(t("금고 주소를 복사했어요", "Vault address copied"));
-                }}
-              >
-                {short(s.vault.address)} <IconCopy size={12} />
-              </button>
-            </dd>
-          </div>
-        </dl>
+        <div className="vault-used">
+          <b>{num(s.vault.usedToday)}</b> / {num(s.vault.dailyLimit)} USDC
+        </div>
         <button className={`freeze-btn${s.vault.paused ? " is-on" : ""}`} onClick={() => setFreeze(true)}>
           <IconSnow size={17} />
           <span>{s.vault.paused ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")}</span>
@@ -229,12 +201,6 @@ function FreezeSheet({ onClose }: { onClose: () => void }) {
           <dt>{t("그대로인 것", "Unchanged")}</dt>
           <dd>{t("내 자산, 걸어둔 규칙", "Your assets and rules")}</dd>
         </div>
-        <div>
-          <dt>{t("컨트랙트 호출", "Contract call")}</dt>
-          <dd>
-            <code>setPaused({on ? "false" : "true"})</code>
-          </dd>
-        </div>
       </dl>
       <HoldButton
         tone={on ? undefined : "danger"}
@@ -350,10 +316,6 @@ function NewRuleSheet({ draft, onClose, onDone }: { draft: RuleDraft; onClose: (
       </div>
       <dl className="kv">
         <div>
-          <dt>{t("저장 위치", "Stored in")}</dt>
-          <dd>{t("BNB Chain 금고", "Vault on BNB Chain")}</dd>
-        </div>
-        <div>
           <dt>{t("해제", "Removal")}</dt>
           <dd>{t("24시간 뒤", "After 24 hours")}</dd>
         </div>
@@ -404,29 +366,25 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
       )}
       <dl className="kv">
         <div>
-          <dt>{t("상태", "Status")}</dt>
-          <dd>{unlocking ? t(`해제 대기 · ${wait(r.unlockAt! - s.now)}`, `Unlocking · ${wait(r.unlockAt! - s.now)}`) : t("지키는 중", "In force")}</dd>
-        </div>
-        <div>
           <dt>{t("막은 횟수", "Times refused")}</dt>
           <dd>{r.blocked}</dd>
         </div>
         <div>
-          <dt>{t("서명", "Signed")}</dt>
-          <dd>{ago(r.createdAt, s.now)}</dd>
-        </div>
-        <div>
-          <dt>{t("거래 해시", "Tx hash")}</dt>
+          <dt>{unlocking ? t("해제", "Unlocks") : t("거래 해시", "Tx hash")}</dt>
           <dd>
-            <button
-              className="mono-link"
-              onClick={() => {
-                navigator.clipboard?.writeText(r.tx).catch(() => {});
-                toast(t("해시를 복사했어요", "Hash copied"));
-              }}
-            >
-              {short(r.tx, 8, 6)} <IconCopy size={13} />
-            </button>
+            {unlocking ? (
+              wait(r.unlockAt! - s.now)
+            ) : (
+              <button
+                className="mono-link"
+                onClick={() => {
+                  navigator.clipboard?.writeText(r.tx).catch(() => {});
+                  toast(t("해시를 복사했어요", "Hash copied"));
+                }}
+              >
+                {short(r.tx, 8, 6)} <IconCopy size={13} />
+              </button>
+            )}
           </dd>
         </div>
       </dl>

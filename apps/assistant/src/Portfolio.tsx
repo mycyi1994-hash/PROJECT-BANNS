@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
 import { useApp } from "./app-context";
-import { PositionCard, useAllocation } from "./cards";
-import { IconArrowUp, IconPlus, IconSwap } from "./icons";
-import { num, pct, t, tx, usd } from "./i18n";
+import { PositionCard, TOKEN_COLOR } from "./cards";
+import { num, pct, t, usd } from "./i18n";
 import { TOKENS, liqPrice, pnl, type Position } from "./model";
 import { useStore } from "./store";
-import { AreaChart, Chips, Donut, Empty, Logo, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
-import { WhatIf } from "./WhatIf";
+import { AreaChart, Chips, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
 
 type Range = "1D" | "1W" | "1M";
 
@@ -37,10 +35,9 @@ function series(range: Range, end: number, changePct: number) {
 
 export function Portfolio() {
   const s = useStore();
-  const { ask, go } = useApp();
+  const { ask } = useApp();
   const [range, setRange] = useState<Range>("1D");
   const [open, setOpen] = useState<Position | null>(null);
-  const parts = useAllocation();
   const total = useCountUp(s.total);
   // Rebuild the curve only when the range changes, so it does not wobble with every tick.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,15 +49,6 @@ export function Portfolio() {
     .map((token) => ({ token, amount: s.balance(token), value: s.balance(token) * s.price(token) }))
     .filter((x) => x.value > 0.5)
     .sort((a, b) => b.value - a.value);
-
-  const venues = s.venues
-    .filter((v) => v.connected)
-    .map((v) => ({
-      v,
-      value:
-        s.holdings.filter((h) => h.venue === v.id).reduce((a, h) => a + h.amount * s.price(h.token), 0) +
-        s.positions.filter((p) => p.venue === v.id).reduce((a, p) => a + p.margin + pnl(p, s.price(p.symbol)), 0),
-    }));
 
   return (
     <div className="page">
@@ -82,96 +70,24 @@ export function Portfolio() {
         ]}
       />
 
-      <div className="quick">
-        <button onClick={() => ask(t("BNB 0.5개 USDC로 바꿔줘", "Swap 0.5 BNB to USDC"))}>
-          <span>
-            <IconSwap size={19} />
-          </span>
-          {t("스왑", "Swap")}
-        </button>
-        <button onClick={() => ask(t("지민한테 50 USDC 보내줘", "Send 50 USDC to Jimin"))}>
-          <span>
-            <IconArrowUp size={19} style={{ transform: "rotate(45deg)" }} />
-          </span>
-          {t("보내기", "Send")}
-        </button>
-        <button onClick={() => go("connect")}>
-          <span>
-            <IconPlus size={19} />
-          </span>
-          {t("계정 추가", "Add account")}
-        </button>
-      </div>
 
       <section className="section">
-        <h2 className="section-title">{t("구성", "Allocation")}</h2>
-        <div className="card flat alloc-card">
-          <Donut parts={parts} />
-          <ul className="legend">
-            {parts.map((p) => (
-              <li key={p.key}>
-                <i style={{ background: p.color }} />
-                <span>{p.label}</span>
-                <b>{Math.round((p.value / s.total) * 100)}%</b>
-              </li>
-            ))}
-          </ul>
-        </div>
+        {s.positions.map((p) => (
+          <PositionCard key={p.id} position={p} onOpen={() => setOpen(p)} />
+        ))}
       </section>
 
       <section className="section">
-        <h2 className="section-title">{t("열린 포지션", "Open positions")}</h2>
-        {s.positions.length ? (
-          s.positions.map((p) => <PositionCard key={p.id} position={p} onOpen={() => setOpen(p)} />)
-        ) : (
-          <Empty title={t("열린 포지션 없음", "No open positions")} />
-        )}
-      </section>
-
-      <section className="section">
-        <div className="section-row">
-          <h2 className="section-title">{t("만약에", "What if")}</h2>
-          <button className="link" onClick={() => go("journal")}>
-            {t("매매 일지", "Journal")}
-          </button>
-        </div>
-        <div className="card">
-          <WhatIf />
-        </div>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">{t("보유 자산", "Holdings")}</h2>
         <ul className="rows">
-          {tokens.map(({ token, amount, value }) => (
+          {tokens.map(({ token, value }) => (
             <li key={token}>
               <button className="row" onClick={() => ask(TOKENS[token].stable ? t("내 자산 보여줘", "Show my portfolio") : t(`${token} 지금 어때?`, `How is ${token} doing?`))}>
                 <TokenIcon token={token} size={38} />
-                <span className="row-text">
-                  <b>{token}</b>
-                </span>
+                <b className="hold-name">{token}</b>
+                <i className="hold-bar" aria-hidden="true">
+                  <i style={{ width: `${(value / tokens[0].value) * 100}%`, background: TOKEN_COLOR[token] }} />
+                </i>
                 <span className="row-end">
-                  <span className="muted">{num(amount, TOKENS[token].stable ? 0 : token === "BTC" ? 4 : 2)}</span>
-                  <b>{usd(value, 0)}</b>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">{t("계정별", "By account")}</h2>
-        <ul className="rows">
-          {venues.map(({ v, value }) => (
-            <li key={v.id}>
-              <button className="row" onClick={() => go("connect")}>
-                <Logo id={v.id} size={38} />
-                <span className="row-text">
-                  <b>{tx(v.name)}</b>
-                </span>
-                <span className="row-end">
-                  <span className="muted">{Math.round((value / s.total) * 100)}%</span>
                   <b>{usd(value, 0)}</b>
                 </span>
               </button>
@@ -195,7 +111,6 @@ function PositionSheet({ position: p, onClose }: { position: Position; onClose: 
   const min = Math.min(...pts);
   // Place the liquidation line where it would sit if the chart were scaled to include it.
   const liqAt = Math.min(0.96, 0.82 + (1 - (mark - liq) / mark) * 0.1);
-  const funding = p.size * mark * p.funding;
   const act = (q: string) => {
     onClose();
     ask(q);
@@ -214,31 +129,15 @@ function PositionSheet({ position: p, onClose }: { position: Position; onClose: 
       <AreaChart points={pts.map((v) => v - (max - min) * 0.2)} tone={pnl(p, mark) >= 0 ? "up" : "down"} height={128} mark={{ at: liqAt, label: t(`청산 ${usd(liq)}`, `Liq. ${usd(liq)}`) }} />
       <dl className="kv">
         <div>
-          <dt>{t("미실현 손익", "Unrealized P&L")}</dt>
+          <dt>{t("손익", "P&L")}</dt>
           <dd className={pnl(p, mark) >= 0 ? "up" : "down"}>
             {pnl(p, mark) >= 0 ? "+" : ""}
             {num(pnl(p, mark), 1)} USDC
           </dd>
         </div>
         <div>
-          <dt>{t("수량", "Size")}</dt>
-          <dd>
-            {num(p.size, 2)} {p.symbol} · {usd(p.size * mark, 0)}
-          </dd>
-        </div>
-        <div>
           <dt>{t("증거금", "Margin")}</dt>
           <dd>{num(p.margin, 1)} USDC</dd>
-        </div>
-        <div>
-          <dt>{t("진입가 → 현재가", "Entry → mark")}</dt>
-          <dd>
-            {usd(p.entry)} → {usd(mark)}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("펀딩비 (8시간)", "Funding (8h)")}</dt>
-          <dd>-{num(funding, 2)} USDC</dd>
         </div>
       </dl>
       <div className="sheet-actions stack">

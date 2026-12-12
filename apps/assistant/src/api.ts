@@ -375,17 +375,17 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
   if (/뭘할수|뭐할수|무엇을할|할수있어|할수있나|할수있는|도움말|whatcanyou|whatdoyoudo|^help|howdoiuse|어떻게써/.test(q)) {
     return out(
       t(
-        "## 할 수 있는 일\n- 일정과 포지션 위험 알림\n- 송금 · 스왑 · 주문 (승인 후 실행)\n- 말로 만드는 금고 규칙\n\n-> 오늘 밤 중요한 경제 일정 알려줘\n-> 손실 나면 30분 동안 주문 막아줘",
-        "## What I do\n- Alerts on the calendar and position risk\n- Transfers · swaps · orders (run after approval)\n- Vault rules in plain words\n\n-> What matters on the calendar tonight?\n-> Block orders for 30 minutes after a loss",
+        "- 일정 · 위험 알림\n- 송금 · 스왑 · 주문\n- 금고 규칙\n\n-> 오늘 밤 중요한 경제 일정 알려줘",
+        "- Calendar and risk alerts\n- Transfers · swaps · orders\n- Vault rules\n\n-> What matters on the calendar tonight?",
       ),
     );
   }
 
   /* --- rules --- */
   if (/내규칙|규칙보여|규칙목록|규칙뭐|어떤규칙|규칙확인|myrules|showrules|listrules|whatrules|whichrules|rulesdoihave/.test(q)) {
-    const lines = s.rules.map((r) => `- ${tx(r.title)}${r.kind === "daily-limit" && r.value ? ` ${num(r.value)} USDC` : ""}${r.blocked ? t(` · ${r.blocked}번 막음`, ` · refused ${r.blocked}`) : ""}`).join("\n");
+    const lines = s.rules.map((r) => `- ${tx(r.title)}${r.kind === "daily-limit" && r.value ? ` ${num(r.value)} USDC` : ""}`).join("\n");
     return out(
-      t(`## 적용 중인 규칙 ${s.rules.length}개\n${lines}`, `## ${s.rules.length} rules in force\n${lines}`),
+      lines || t("규칙 없음", "No rules yet"),
       [{ type: "link", to: "rules", title: ["내 규칙", "My rules"] }],
     );
   }
@@ -754,8 +754,8 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     const swap = 1.62;
     return out(
       t(
-        `## 이번 달 비용 ${usd(net + funding + swap)}\n- 스왑 수수료 ${usd(swap)}\n- 네트워크 수수료 ${usd(net)} (${txs}건)${pos ? `\n- 펀딩비 ${usd(funding)}` : ""}`,
-        `## Costs this month: ${usd(net + funding + swap)}\n- Swap fees ${usd(swap)}\n- Network fees ${usd(net)} (${txs} transactions)${pos ? `\n- Funding ${usd(funding)}` : ""}`,
+        `이번 달 ${usd(net + funding + swap)} 냈어요.`,
+        `${usd(net + funding + swap)} this month.`,
       ),
       [{ type: "link", to: "activity", title: ["활동 기록", "Activity"] }],
     );
@@ -764,8 +764,8 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     const movers = (["BTC", "ETH", "BNB", "SOL"] as TokenId[]).map((k) => `- ${k} ${usd(s.market[k].price, s.market[k].price > 1000 ? 0 : 2)} (${s.market[k].change >= 0 ? "+" : ""}${s.market[k].change.toFixed(1)}%)`).join("\n");
     return out(
       t(
-        `## 가격\n${movers}\n\n## 오늘의 변수\n- 22:30 미국 물가 발표\n- 선물 펀딩비는 롱에 불리\n\n-> 발표 10분 전에 알려줘`,
-        `## Prices\n${movers}\n\n## Today\n- US inflation at 10:30 PM KST\n- Futures funding runs against longs\n\n-> Remind me 10 minutes before`,
+        `${movers}\n\n-> 발표 10분 전에 알려줘`,
+        `${movers}\n\n-> Remind me 10 minutes before`,
       ),
       [{ type: "calendar", items: calendar() }],
     );
@@ -798,8 +798,8 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     const left = cooldownLeft(s);
     return out(
       t(
-        `## 금고 · ${s.vault.paused ? "정지됨" : left ? "주문 멈춤" : "지키는 중"}\n- 규칙 ${s.rules.length}개\n- 오늘 보낸 금액 ${num(s.vault.usedToday)} / ${num(s.vault.dailyLimit)} USDC\n- 차단 ${s.activity.filter((a) => a.kind === "blocked").length}건`,
-        `## Vault · ${s.vault.paused ? "frozen" : left ? "orders paused" : "protecting"}\n- ${s.rules.length} rules\n- ${num(s.vault.usedToday)} of ${num(s.vault.dailyLimit)} USDC sent today\n- ${s.activity.filter((a) => a.kind === "blocked").length} refused`,
+        `## 금고 · ${s.vault.paused ? "정지됨" : left ? "주문 멈춤" : "지키는 중"}\n- 오늘 ${num(s.vault.usedToday)} / ${num(s.vault.dailyLimit)} USDC\n- 차단 ${s.activity.filter((a) => a.kind === "blocked").length}건`,
+        `## Vault · ${s.vault.paused ? "frozen" : left ? "orders paused" : "protecting"}\n- ${num(s.vault.usedToday)} of ${num(s.vault.dailyLimit)} USDC today\n- ${s.activity.filter((a) => a.kind === "blocked").length} refused`,
       ),
     );
   }
@@ -820,8 +820,8 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
   if (/습관|성향|분석|매매기록|실수|복기|잘못|habit|mistake|review|wentwrong|pattern/.test(q)) {
     return out(
       t(
-        "## 최근 30일 · 42건\n- 손절 준수 81%\n- 평일 낮 승률 64%\n- 손실 직후 재진입 9건 중 7건 손실\n- 새벽 1시 이후 승률 29%\n\n-> 손실 나면 30분 동안 주문 막아줘\n-> 새벽 1시 이후에는 주문 막아줘",
-        "## Last 30 days · 42 trades\n- Stop-loss kept 81%\n- Weekday daytime win rate 64%\n- 7 of 9 revenge entries lost\n- Win rate after 1 AM 29%\n\n-> Block orders for 30 minutes after a loss\n-> Block orders after 1 AM",
+        "- 손실 직후 재진입 9건 중 7건 손실\n- 새벽 1시 이후 승률 29%\n\n-> 손실 나면 30분 동안 주문 막아줘\n-> 새벽 1시 이후에는 주문 막아줘",
+        "- 7 of 9 revenge entries lost\n- Win rate after 1 AM 29%\n\n-> Block orders for 30 minutes after a loss\n-> Block orders after 1 AM",
       ),
     );
   }

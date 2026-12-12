@@ -1,9 +1,9 @@
 import { useApp } from "./app-context";
-import { Change, PortfolioCard } from "./cards";
-import { IconAlarm, IconChevronRight, IconLock, IconShield, IconTrend } from "./icons";
+import { Change } from "./cards";
+import { IconChevronRight, IconLock, IconShield, IconTrend } from "./icons";
 import { locale, t, tx, usd, type Bi } from "./i18n";
 import { liqDistance, type TokenId } from "./model";
-import { DAY_NAMES, useJournal, weekStats } from "./journal";
+import { useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
 import { Spark, Stars, TokenIcon } from "./ui";
 
@@ -35,22 +35,13 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi 
 
 export function Today() {
   const s = useStore();
-  const { ask, go } = useApp();
+  const { ask } = useApp();
   const pos = s.positions[0];
   const date = new Date().toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "long" });
   const watch: TokenId[] = ["BTC", "ETH", "BNB", "SOL"];
   const stats = weekStats(useJournal());
-  const week = stats.days.map((d, i) => ({ ...d, d: DAY_NAMES[i] }));
-  const maxDay = Math.max(...week.map((w) => w.win + w.loss), 1);
 
-  const todo: { icon: React.ReactNode; title: string; onClick: () => void; hot?: boolean }[] = [
-    {
-      icon: <IconAlarm size={18} />,
-      title: t("22:30 미국 물가 발표", "US inflation at 10:30 PM"),
-      onClick: () => ask(t("오늘 밤 물가 발표 일정 알려줘", "Tell me about tonight's inflation release")),
-      hot: true,
-    },
-  ];
+  const todo: { icon: React.ReactNode; title: string; onClick: () => void }[] = [];
   if (pos) {
     const d = liqDistance(pos, s.price(pos.symbol));
     todo.push({
@@ -78,14 +69,12 @@ export function Today() {
         <h1>{date}</h1>
       </div>
 
-      <PortfolioCard compact />
-
-      <section className="section">
+      {todo.length > 0 && <section className="section">
         <h2 className="section-title">{t("오늘 챙길 것", "Needs your attention")}</h2>
         <ul className="todo">
           {todo.map((x) => (
             <li key={x.title}>
-              <button className={x.hot ? "is-hot" : ""} onClick={x.onClick}>
+              <button onClick={x.onClick}>
                 <span className="todo-icon">{x.icon}</span>
                 <span className="todo-text">
                   <b>{x.title}</b>
@@ -95,7 +84,7 @@ export function Today() {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
       <section className="section">
         <h2 className="section-title">{t("다가오는 일정", "Coming up")}</h2>
@@ -118,10 +107,7 @@ export function Today() {
       </section>
 
       <section className="section">
-        <div className="section-row">
-          <h2 className="section-title">{t("관심 종목", "Watchlist")}</h2>
-          <span className="muted small">{t("24시간", "24h")}</span>
-        </div>
+        <h2 className="section-title">{t("관심 종목", "Watchlist")}</h2>
         <ul className="rows">
           {watch.map((tk) => {
             const m = s.market[tk];
@@ -144,59 +130,6 @@ export function Today() {
         </ul>
       </section>
 
-      <section className="section">
-        <dl className="kv kv-card">
-          <div>
-            <dt>{t("시장 분위기", "Market mood")}</dt>
-            <dd>62 · {t("탐욕", "Greed")}</dd>
-          </div>
-          <div>
-            <dt>{t("펀딩비", "Funding")}</dt>
-            <dd>{pos ? `-${(pos.size * s.price(pos.symbol) * pos.funding * 3).toFixed(2)}` : "0.00"} {t("USDC / 하루", "USDC / day")}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="section">
-        <div className="section-row">
-          <h2 className="section-title">{t("지난주 매매", "Last week")}</h2>
-          <button className="link" onClick={() => go("report")}>
-            {t("주간 리포트", "Weekly report")}
-          </button>
-        </div>
-        <div className="card flat week-card">
-          <dl className="kv">
-            <div>
-              <dt>{t("거래", "Trades")}</dt>
-              <dd>{stats.trades.length}</dd>
-            </div>
-            <div>
-              <dt>{t("승률", "Win rate")}</dt>
-              <dd>{stats.winRate}%</dd>
-            </div>
-            <div>
-              <dt>{t("손실 직후 재진입", "Revenge entries")}</dt>
-              <dd className="down">{stats.revenge}</dd>
-            </div>
-          </dl>
-          <div className="weekbars" aria-hidden="true">
-            {week.map((w, i) => (
-              <div key={i}>
-                <div className="weekbar">
-                  <i className="loss" style={{ height: `${(w.loss / maxDay) * 100}%` }} />
-                  <i className="win" style={{ height: `${(w.win / maxDay) * 100}%` }} />
-                </div>
-                <span>{tx(w.d).slice(0, 1)}</span>
-              </div>
-            ))}
-          </div>
-          {!s.hasRule("cooldown") && (
-            <button className="btn is-soft wide" onClick={() => ask(t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"))}>
-              <IconShield size={17} /> {t("30분 멈춤 규칙 걸기", "Set a 30-minute pause")}
-            </button>
-          )}
-        </div>
-      </section>
     </div>
   );
 }

@@ -23,16 +23,6 @@ export type Outcome = {
 
 export const moves = (scope: Scope, token: TokenId) => !TOKENS[token].stable && (scope === "all" || scope === token);
 
-/** Coins the user is exposed to, most valuable first. */
-export function exposure(s: Store): TokenId[] {
-  const value = new Map<TokenId, number>();
-  s.holdings.forEach((h) => {
-    if (!TOKENS[h.token].stable) value.set(h.token, (value.get(h.token) ?? 0) + h.amount * s.price(h.token));
-  });
-  s.positions.forEach((p) => value.set(p.symbol, (value.get(p.symbol) ?? 0) + p.size * s.price(p.symbol)));
-  return [...value.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-}
-
 /** Reprice everything for a move of `pct` percent. A liquidated position loses its whole margin. */
 export function simulate(s: Store, scope: Scope, pct: number): Outcome {
   const k = 1 + pct / 100;

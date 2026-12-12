@@ -126,41 +126,6 @@ export function AreaChart({
   );
 }
 
-export function Donut({ parts, size = 132, children }: { parts: { value: number; color: string }[]; size?: number; children?: ReactNode }) {
-  const total = parts.reduce((a, p) => a + p.value, 0) || 1;
-  const r = 42;
-  const c = 2 * Math.PI * r;
-  let offset = 0;
-  return (
-    <div className="donut" style={{ width: size, height: size }}>
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" r={r} fill="none" stroke="var(--soft-2)" strokeWidth="11" />
-        {parts.map((p, i) => {
-          const len = (p.value / total) * c;
-          const gap = parts.length > 1 ? 1.6 : 0;
-          const el = (
-            <circle
-              key={i}
-              cx="50"
-              cy="50"
-              r={r}
-              fill="none"
-              stroke={p.color}
-              strokeWidth="11"
-              strokeDasharray={`${Math.max(0, len - gap)} ${c - Math.max(0, len - gap)}`}
-              strokeDashoffset={-offset}
-              transform="rotate(-90 50 50)"
-            />
-          );
-          offset += len;
-          return el;
-        })}
-      </svg>
-      <div className="donut-mid">{children}</div>
-    </div>
-  );
-}
-
 export function Ring({ value, size = 56, tone = "gold", children }: { value: number; size?: number; tone?: "gold" | "down" | "up"; children?: ReactNode }) {
   const r = 44;
   const c = 2 * Math.PI * r;

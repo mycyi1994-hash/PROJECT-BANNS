@@ -1,5 +1,5 @@
 import { useApp, type View } from "./app-context";
-import { IconCheck, IconChevronRight } from "./icons";
+import { IconChevronRight } from "./icons";
 import { t } from "./i18n";
 import { loadDone } from "./Lab";
 import { useStore, type Store } from "./store";
@@ -92,7 +92,6 @@ export function Checkup() {
 
       {open.length > 0 && (
         <section className="section">
-          <h2 className="section-title">{t("고칠 것", "To fix")}</h2>
           <ul className="rows">
             {open.map((c) => (
               <li key={c.id}>
@@ -109,25 +108,6 @@ export function Checkup() {
         </section>
       )}
 
-      <section className="section">
-        <h2 className="section-title">{t("통과", "Passed")}</h2>
-        <ul className="rows">
-          {list
-            .filter((c) => c.ok)
-            .map((c) => (
-              <li key={c.id}>
-                <div className="row">
-                  <span className="check-dot is-ok">
-                    <IconCheck size={15} />
-                  </span>
-                  <span className="row-text">
-                    <b>{c.title}</b>
-                  </span>
-                </div>
-              </li>
-            ))}
-        </ul>
-      </section>
     </div>
   );
 }

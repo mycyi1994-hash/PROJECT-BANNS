@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
 import { IconChevronRight, IconShield } from "./icons";
-import { clock, locale, num, pct, t, tx, usd } from "./i18n";
-import { MOODS, editTrade, tradePnl, tradeRoi, useJournal, weekStats, type Mood, type Trade } from "./journal";
+import { locale, num, t, tx } from "./i18n";
+import { MOODS, editTrade, tradePnl, useJournal, weekStats, type Mood, type Trade } from "./journal";
+import { Bars } from "./Report";
 import { useStore } from "./store";
 import { Chips, Empty, Sheet, SheetHead, TokenIcon } from "./ui";
 
@@ -14,15 +15,7 @@ function dayLabel(ts: number) {
   return new Date(ts).toLocaleDateString(locale(), { month: "long", day: "numeric", weekday: "short" });
 }
 
-function held(x: Trade) {
-  const m = Math.round((x.closedAt - x.openedAt) / 60_000);
-  const h = Math.floor(m / 60);
-  const rest = m % 60;
-  if (h === 0) return t(`${m}분`, `${m} min`);
-  return rest === 0 ? t(`${h}시간`, `${h} h`) : t(`${h}시간 ${rest}분`, `${h} h ${rest} min`);
-}
-
-export const tradeName = (x: Trade) => `${x.symbol} ${x.side === "long" ? t("롱", "long") : t("숏", "short")} ${x.leverage}x`;
+const tradeName = (x: Trade) => `${x.symbol} ${x.side === "long" ? t("롱", "long") : t("숏", "short")} ${x.leverage}x`;
 
 export function Journal() {
   const all = useJournal();
@@ -40,13 +33,12 @@ export function Journal() {
     if (last && last[0] === label) last[1].push(x);
     else groups.push([label, [x]]);
   });
-  const rate = (b: { n: number; wins: number }) => (b.n ? Math.round((b.wins / b.n) * 100) : 0);
 
   return (
     <div className="page">
       <section className="hero">
-        <span>{t("지난주 실현 손익", "Realized last week")}</span>
         <b className={`hero-num ${w.net >= 0 ? "up" : "down"}`}>{signed(w.net)}</b>
+        <Bars w={w} labels={false} />
       </section>
 
       <button className="report-entry" onClick={() => go("report")}>
@@ -54,26 +46,8 @@ export function Journal() {
         <IconChevronRight size={18} />
       </button>
 
-      <section className="section">
-        <h2 className="section-title">{t("승률", "Win rate")}</h2>
-        <dl className="kv kv-card cols">
-          <div>
-            <dt>{t("계획대로", "As planned")}</dt>
-            <dd>{rate(w.planned)}%</dd>
-            <dd className={w.planned.net >= 0 ? "up" : "down"}>{signed(w.planned.net)}</dd>
-          </div>
-          <div>
-            <dt>{t("계획 밖", "Off-plan")}</dt>
-            <dd>{rate(w.unplanned)}%</dd>
-            <dd className={w.unplanned.net >= 0 ? "up" : "down"}>{signed(w.unplanned.net)}</dd>
-          </div>
-        </dl>
-      </section>
 
       <section className="section">
-        <div className="section-row">
-          <h2 className="section-title">{t("매매 기록", "Trades")}</h2>
-        </div>
         <Chips
           label={t("필터", "Filter")}
           value={filter}
@@ -134,50 +108,14 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
       <SheetHead title={tradeName(x)} lead={<TokenIcon token={x.symbol} size={34} />} onClose={onClose} />
       <div className="trade-pnl">
         <b className={p >= 0 ? "up" : "down"}>{signed(p)}</b>
-        <span className={`delta ${p >= 0 ? "up" : "down"}`}>{pct(tradeRoi(x))}</span>
       </div>
-      <dl className="kv">
-        <div>
-          <dt>{t("진입 → 정리", "Entry → exit")}</dt>
-          <dd>
-            {usd(x.entry)} → {usd(x.exit)}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("크기", "Size")}</dt>
-          <dd>
-            {x.size} {x.symbol} · {usd(x.entry * x.size, 0)}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("시간", "When")}</dt>
-          <dd>
-            {new Date(x.closedAt).toLocaleDateString(locale(), { month: "short", day: "numeric" })} {clock(x.closedAt)}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("보유", "Held")}</dt>
-          <dd>{held(x)}</dd>
-        </div>
-      </dl>
-      <div>
-        <small className="field-label">{t("이유", "Reason")}</small>
-        <div className="mood-pick" role="radiogroup" aria-label={t("매매 이유", "Reason")}>
+      <div className="mood-pick" role="radiogroup" aria-label={t("매매 이유", "Reason")}>
           {(Object.keys(MOODS) as Mood[]).map((m) => (
             <button key={m} role="radio" aria-checked={x.mood === m} className={`chip${x.mood === m ? " is-on" : ""}`} onClick={() => editTrade(x.id, { mood: m })}>
               {tx(MOODS[m].label)}
             </button>
           ))}
-        </div>
       </div>
-      <label className="note">
-        <small className="field-label">{t("메모", "Note")}</small>
-        <textarea
-          rows={2}
-          defaultValue={x.note ?? ""}
-          onBlur={(e) => editTrade(x.id, { note: e.target.value.trim() || undefined })}
-        />
-      </label>
       {fix &&
         (fix.has ? (
           <p className="approval-done">

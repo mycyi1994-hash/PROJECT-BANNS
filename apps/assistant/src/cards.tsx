@@ -1,7 +1,6 @@
 import { useApp } from "./app-context";
-import { IconChevronRight } from "./icons";
 import { num, pct, t, usd } from "./i18n";
-import { liqDistance, liqPrice, pnl, type Position, type TokenId } from "./model";
+import { liqDistance, pnl, type Position, type TokenId } from "./model";
 import { useStore } from "./store";
 import { AreaChart, Logo, Meter, TokenIcon, useCountUp } from "./ui";
 
@@ -47,7 +46,7 @@ export function Change({ value, suffix }: { value: number; suffix?: string }) {
   );
 }
 
-export function PortfolioCard({ compact }: { compact?: boolean }) {
+export function PortfolioCard() {
   const s = useStore();
   const { go } = useApp();
   const parts = useAllocation();
@@ -62,16 +61,13 @@ export function PortfolioCard({ compact }: { compact?: boolean }) {
       </div>
       <AllocationBar parts={parts} />
       <div className="alloc-legend">
-        {parts.slice(0, compact ? 3 : 6).map((p) => (
+        {parts.slice(0, 3).map((p) => (
           <span key={p.key}>
             <i style={{ background: p.color }} />
             {p.label} {Math.round((p.value / s.total) * 100)}%
           </span>
         ))}
       </div>
-      <span className="card-more">
-        {t("자산 전체 보기", "See all assets")} <IconChevronRight size={15} />
-      </span>
     </button>
   );
 }
@@ -84,7 +80,6 @@ export function PositionCard({ position: p, onOpen }: { position: Position; onOp
   const s = useStore();
   const mark = s.price(p.symbol);
   const profit = pnl(p, mark);
-  const roe = (profit / p.margin) * 100;
   const dist = liqDistance(p, mark);
   const tone = riskTone(dist);
   const body = (
@@ -101,7 +96,6 @@ export function PositionCard({ position: p, onOpen }: { position: Position; onOp
             {profit >= 0 ? "+" : ""}
             {num(profit, 1)}
           </b>
-          <span className={profit >= 0 ? "up" : "down"}>{pct(roe)}</span>
         </div>
       </div>
       <div className="pos-risk">
@@ -111,26 +105,6 @@ export function PositionCard({ position: p, onOpen }: { position: Position; onOp
         </div>
         <Meter value={Math.min(1, dist / 25)} tone={tone} label={t("청산까지 거리", "Distance to liquidation")} />
       </div>
-      <dl className="kv">
-        <div>
-          <dt>{t("크기", "Size")}</dt>
-          <dd>
-            {num(p.size, 2)} {p.symbol}
-          </dd>
-        </div>
-        <div>
-          <dt>{t("진입가", "Entry")}</dt>
-          <dd>{usd(p.entry)}</dd>
-        </div>
-        <div>
-          <dt>{t("현재가", "Mark")}</dt>
-          <dd>{usd(mark)}</dd>
-        </div>
-        <div>
-          <dt>{t("청산가", "Liq.")}</dt>
-          <dd className="down">{usd(liqPrice(p))}</dd>
-        </div>
-      </dl>
     </>
   );
   return onOpen ? (
@@ -147,8 +121,6 @@ export function QuoteCard({ token }: { token: TokenId }) {
   const m = s.market[token];
   const price = useCountUp(m.price, 400);
   const up = m.change >= 0;
-  const hi = m.price * (1 + Math.abs(m.change) / 100 + 0.006);
-  const lo = m.price * (1 - Math.abs(m.change) / 100 - 0.009);
   return (
     <div className="card quote-card">
       <div className="quote-top">
@@ -160,22 +132,6 @@ export function QuoteCard({ token }: { token: TokenId }) {
         </div>
       </div>
       <AreaChart points={m.points} tone={up ? "up" : "down"} height={96} />
-      <dl className="kv">
-        <div>
-          <dt>{t("24시간 고가", "24h high")}</dt>
-          <dd>{usd(hi)}</dd>
-        </div>
-        <div>
-          <dt>{t("24시간 저가", "24h low")}</dt>
-          <dd>{usd(lo)}</dd>
-        </div>
-        <div>
-          <dt>{t("내 보유", "You hold")}</dt>
-          <dd>
-            {num(s.balance(token), token === "BTC" ? 3 : 2)} {token}
-          </dd>
-        </div>
-      </dl>
     </div>
   );
 }

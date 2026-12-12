@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconLock, IconPlus, IconShield } from "./icons";
-import { num, t, tx } from "./i18n";
+import { t, tx } from "./i18n";
 import type { Venue } from "./model";
 import { useStore, vaultStatus } from "./store";
 import { Logo, Sheet, SheetHead } from "./ui";
@@ -67,7 +67,6 @@ export function ConnectPage() {
 
       {vault && (
         <VaultSheet
-          connected={mine.length}
           onClose={() => setVault(false)}
           onRules={() => {
             setVault(false);
@@ -91,7 +90,7 @@ export function ConnectPage() {
   );
 }
 
-function VaultSheet({ connected, onClose, onRules }: { connected: number; onClose: () => void; onRules: () => void }) {
+function VaultSheet({ onClose, onRules }: { onClose: () => void; onRules: () => void }) {
   const s = useStore();
   const status = vaultStatus(s);
   return (
@@ -99,25 +98,10 @@ function VaultSheet({ connected, onClose, onRules }: { connected: number; onClos
       <div className="vault-hero">
         <span className="vault-gem big" aria-hidden="true" />
         <b>{t("Banns 금고", "Banns vault")}</b>
+        <span className={`status is-${status.tone}`}>
+          <i /> {status.label}
+        </span>
       </div>
-      <dl className="kv kv-card">
-        <div>
-          <dt>{t("상태", "Status")}</dt>
-          <dd className={`tone-${status.tone}`}>{status.label}</dd>
-        </div>
-        <div>
-          <dt>{t("하루 한도", "Daily limit")}</dt>
-          <dd>{num(s.vault.dailyLimit)} USDC</dd>
-        </div>
-        <div>
-          <dt>{t("규칙", "Rules")}</dt>
-          <dd>{s.rules.length}</dd>
-        </div>
-        <div>
-          <dt>{t("연결된 계정", "Accounts")}</dt>
-          <dd>{connected}</dd>
-        </div>
-      </dl>
       <ul className="promises">
         <li>
           <span>

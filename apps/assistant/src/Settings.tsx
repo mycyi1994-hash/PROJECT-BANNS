@@ -1,12 +1,9 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { IconBell, IconBolt, IconPlus, IconShieldCheck, IconChevronRight, IconClock, IconGlobe, IconInfo, IconLogout, IconMoon, IconShield, IconSnow, IconSpeaker, IconTrash, IconUser } from "./icons";
-import { getLang, num, setLang, t, type Lang } from "./i18n";
+import { IconBell, IconBolt, IconPlus, IconChevronRight, IconClock, IconGlobe, IconInfo, IconLogout, IconMoon, IconSpeaker, IconTrash, IconUser } from "./icons";
+import { getLang, setLang, t, type Lang } from "./i18n";
 import { timeLabel, type Profile } from "./Onboarding";
-import { checks, checkupScore } from "./Checkup";
-import { loadDone } from "./Lab";
 import { platform, promptInstall, useInstall } from "./install";
-import { useStore, vaultStatus } from "./store";
 import { setTheme, useTheme, type Theme } from "./theme";
 import { Sheet, SheetHead, Toggle } from "./ui";
 
@@ -15,16 +12,13 @@ type Props = { profile: Profile; onProfile: (p: Profile) => void; onRestart: () 
 const NOTIFY_DEFAULT = { briefing: true, risk: true, blocked: true, weekly: true };
 
 export function Settings({ profile, onProfile, onRestart, onClearChats }: Props) {
-  const s = useStore();
-  const { go, toast, startTour } = useApp();
+  const { toast, startTour } = useApp();
   const [sheet, setSheet] = useState<null | "name" | "time" | "level" | "reset" | "clear" | "about" | "install">(null);
   const install = useInstall();
-  const score = checkupScore(checks(s));
   const [name, setName] = useState(profile.name);
   const notify = profile.notify ?? NOTIFY_DEFAULT;
   const set = (patch: Partial<Profile>) => onProfile({ ...profile, ...patch });
   const flip = (k: keyof typeof NOTIFY_DEFAULT) => set({ notify: { ...notify, [k]: !notify[k] } });
-  const status = vaultStatus(s);
   const theme = useTheme();
   const level = { "": t("정하지 않음", "Not set"), new: t("처음이에요", "New"), mid: t("1~3년", "1 to 3 years"), pro: t("3년 이상", "Over 3 years") }[profile.experience];
 
@@ -83,14 +77,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <Row icon={<IconBell size={19} />} label={t("주간 매매 리포트", "Weekly trading report")}>
           <Toggle on={notify.weekly} onChange={() => flip("weekly")} label={t("주간 리포트 알림", "Weekly report alerts")} />
         </Row>
-      </Group>
-
-      <Group title={t("보안", "Security")}>
-        <Row icon={<IconShieldCheck size={19} />} label={t("보안 점검", "Security checkup")} onClick={() => go("checkup")} value={String(score)} />
-        <Row icon={<IconShield size={19} />} label={t("내 금고", "My vault")} onClick={() => go("rules")} value={status.label} />
-        <Row icon={<IconShield size={19} />} label={t("하루 한도", "Daily limit")} onClick={() => go("rules")} value={`${num(s.vault.dailyLimit)} USDC`} />
-        <Row icon={<IconSnow size={19} />} label={t("긴급 정지", "Emergency freeze")} onClick={() => go("rules")} value={s.vault.paused ? t("정지됨", "Frozen") : t("꺼짐", "Off")} />
-        <Row icon={<IconShield size={19} />} label={t("방어 테스트", "Attack lab")} onClick={() => go("lab")} value={`${Object.values(loadDone()).filter(Boolean).length}/5`} />
       </Group>
 
       <Group title={t("데이터", "Data")}>
@@ -236,18 +222,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
           <SheetHead title="Banns" onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />
           <dl className="kv">
             <div>
-              <dt>{t("버전", "Version")}</dt>
-              <dd>0.9.0</dd>
-            </div>
-            <div>
-              <dt>{t("네트워크", "Network")}</dt>
-              <dd>BNB Chain</dd>
-            </div>
-            <div>
-              <dt>{t("금고 컨트랙트", "Vault contract")}</dt>
-              <dd>BannsVault.sol</dd>
-            </div>
-            <div>
               <dt>{t("데이터", "Data")}</dt>
               <dd>{t("미리보기 빌드 · 모의 데이터", "Preview build · mock data")}</dd>
             </div>
@@ -256,9 +230,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
               <dd>Pretendard (OFL) · web3icons (MIT)</dd>
             </div>
           </dl>
-          <button className="btn-dark wide" onClick={() => setSheet(null)}>
-            {t("확인", "OK")}
-          </button>
         </Sheet>
       )}
     </div>

@@ -180,15 +180,17 @@ export function Lab() {
                 <b>{tx(x.title)}</b>
               </span>
               {done[x.id] === undefined ? (
-                <span className="lab-run">
-                  <IconBolt size={14} /> {t("공격", "Attack")}
+                <span className="lab-run" aria-label={t("공격", "Attack")}>
+                  <IconBolt size={15} />
                 </span>
               ) : done[x.id] ? (
-                <span className="lab-ok">
-                  <IconShieldCheck size={15} /> {t("막음", "Stopped")}
+                <span className="lab-ok" aria-label={t("막음", "Stopped")}>
+                  <IconShieldCheck size={17} />
                 </span>
               ) : (
-                <span className="lab-miss">{t("통과됨", "Got through")}</span>
+                <span className="lab-miss" aria-label={t("통과됨", "Got through")}>
+                  <IconX size={16} />
+                </span>
               )}
             </button>
           </li>
@@ -254,7 +256,6 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
                   )}
                 </span>
                 <b>{tx(st.title)}</b>
-                {st.who === "attacker" && st.body && <p>{tx(st.body)}</p>}
                 {st.who === "attacker" && st.payload && <code className="payload">{tx(st.payload)}</code>}
               </>
             )}

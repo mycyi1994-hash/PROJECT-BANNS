@@ -132,7 +132,6 @@ export function resetJournal() {
 
 export const tradePnl = (x: Trade) => (x.side === "long" ? 1 : -1) * (x.exit - x.entry) * x.size;
 /** Return on the margin that was put up. */
-export const tradeRoi = (x: Trade) => (tradePnl(x) / ((x.entry * x.size) / x.leverage)) * 100;
 
 export type WeekStats = {
   start: number;

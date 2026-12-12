@@ -2,8 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useApp } from "./app-context";
 import { IconCheck, IconChevronRight, IconShare, IconShieldCheck } from "./icons";
 import { getLang, locale, num, t, tx } from "./i18n";
-import { DAY_NAMES, tradePnl, useJournal, weekStats, type WeekStats } from "./journal";
-import { tradeName } from "./Journal";
+import { DAY_NAMES, useJournal, weekStats, type WeekStats } from "./journal";
 import { DAY_MS } from "./model";
 import { useStore } from "./store";
 import { Sheet, SheetHead, Toggle } from "./ui";
@@ -22,7 +21,7 @@ function useVaultWeek() {
   return { blocked, kept };
 }
 
-function Bars({ w, labels = true }: { w: WeekStats; labels?: boolean }) {
+export function Bars({ w, labels = true }: { w: WeekStats; labels?: boolean }) {
   const max = Math.max(...w.days.map((d) => Math.abs(d.net)), 1);
   return (
     <div className="daybars" aria-hidden="true">
@@ -53,10 +52,7 @@ export function Report() {
     return () => window.clearTimeout(id);
   }, [i, share]);
 
-  const bestDay = w.days.reduce((a, d, k) => (d.net > w.days[a].net ? k : a), 0);
-  const worstDay = w.days.reduce((a, d, k) => (d.net < w.days[a].net ? k : a), 0);
   const rate = (b: { n: number; wins: number }) => (b.n ? Math.round((b.wins / b.n) * 100) : 0);
-  const winDays = w.days.filter((d) => d.net > 0).length;
 
   const fixes = [
     { kind: "cooldown" as const, label: t("손실 뒤 30분 멈춤", "30-minute pause after a loss"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
@@ -82,20 +78,6 @@ export function Report() {
             <i className="story-mark" aria-hidden="true" />
             <h2>{weekRange(w)}</h2>
             <b className="story-big">{signed(w.net)}</b>
-            <ul className="story-list">
-              <li>
-                <span>{t("거래", "Trades")}</span>
-                <b>{w.trades.length}</b>
-              </li>
-              <li>
-                <span>{t("승률", "Win rate")}</span>
-                <b>{w.winRate}%</b>
-              </li>
-              <li>
-                <span>{t("이긴 날", "Green days")}</span>
-                <b>{winDays}</b>
-              </li>
-            </ul>
           </div>
         )}
 
@@ -103,43 +85,25 @@ export function Report() {
           <div className="story-body" key="1">
             <h2>{t("요일별 손익", "By day")}</h2>
             <Bars w={w} />
-            <ul className="story-list">
-              <li>
-                <span>{t("최고", "Best day")}</span>
-                <b className="up">
-                  {tx(DAY_NAMES[bestDay])} {signed(w.days[bestDay].net)}
-                </b>
-              </li>
-              <li>
-                <span>{t("최저", "Worst day")}</span>
-                <b className="down">
-                  {tx(DAY_NAMES[worstDay])} {signed(w.days[worstDay].net)}
-                </b>
-              </li>
-              {w.best && (
-                <li>
-                  <span>{t("최고 매매", "Best trade")}</span>
-                  <b>
-                    {tradeName(w.best)} {signed(tradePnl(w.best))}
-                  </b>
-                </li>
-              )}
-            </ul>
           </div>
         )}
 
         {i === 2 && (
           <div className="story-body" key="2">
             <h2>{t("승률", "Win rate")}</h2>
-            <ul className="story-list is-big">
-              <li>
-                <span>{t("계획대로", "Planned")}</span>
-                <b>{rate(w.planned)}%</b>
-              </li>
-              <li>
-                <span>{t("계획 밖", "Off-plan")}</span>
-                <b>{rate(w.unplanned)}%</b>
-              </li>
+            <ul className="story-rate">
+              {[
+                [t("계획대로", "Planned"), rate(w.planned)] as const,
+                [t("계획 밖", "Off-plan"), rate(w.unplanned)] as const,
+              ].map(([label, v]) => (
+                <li key={label}>
+                  <span>{label}</span>
+                  <b>{v}%</b>
+                  <i>
+                    <em style={{ width: `${v}%` }} />
+                  </i>
+                </li>
+              ))}
             </ul>
           </div>
         )}
@@ -149,18 +113,6 @@ export function Report() {
             <IconShieldCheck size={36} />
             <h2>{t(`금고가 막은 요청 ${vault.blocked.length}건`, `${vault.blocked.length} requests refused`)}</h2>
             <b className="story-big">${num(vault.kept)}</b>
-            <ul className="story-list">
-              {vault.blocked.slice(0, 3).map((a) => (
-                <li key={a.id}>
-                  <span>{tx(a.title)}</span>
-                  <b className="mono">{a.code}</b>
-                </li>
-              ))}
-              <li>
-                <span>{t("규칙", "Rules")}</span>
-                <b>{t(`${s.rules.length}개`, `${s.rules.length}`)}</b>
-              </li>
-            </ul>
           </div>
         )}
 
@@ -193,7 +145,7 @@ export function Report() {
         </button>
       </div>
 
-      {share && <ShareSheet w={w} blocked={vault.blocked.length} onClose={() => setShare(false)} />}
+      {share && <ShareSheet w={w} onClose={() => setShare(false)} />}
     </div>
   );
 }
@@ -213,7 +165,7 @@ function rounded(c: CanvasRenderingContext2D, x: number, y: number, w: number, h
   c.closePath();
 }
 
-function draw(canvas: HTMLCanvasElement, w: WeekStats, blocked: number, hide: boolean) {
+function draw(canvas: HTMLCanvasElement, w: WeekStats, hide: boolean) {
   const c = canvas.getContext("2d");
   if (!c) return;
   const ko = getLang() === "ko";
@@ -245,37 +197,15 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, blocked: number, hide: bo
 
   // Panel
   c.fillStyle = "#ffffff";
-  rounded(c, 60, 730, W - 120, 470, 56);
+  rounded(c, 60, 820, W - 120, 380, 56);
   c.fill();
-
-  const rate = w.planned.n ? Math.round((w.planned.wins / w.planned.n) * 100) : 0;
-  const stats: [string, string][] = [
-    [String(w.trades.length), ko ? "거래" : "trades"],
-    [hide ? `${rate}%` : `${w.winRate}%`, hide ? (ko ? "계획한 매매 승률" : "planned win rate") : ko ? "승률" : "win rate"],
-    [String(blocked), ko ? "금고가 막은 요청" : "refused by vault"],
-  ];
-  stats.forEach(([value, label], k) => {
-    const y = 806 + k * 84;
-    c.fillStyle = "#84868d";
-    c.font = font(500, 34);
-    c.fillText(label, 110, y);
-    c.fillStyle = ink;
-    c.font = font(700, 40);
-    c.textAlign = "right";
-    c.fillText(value, W - 110, y);
-    c.textAlign = "left";
-    if (k < stats.length - 1) {
-      c.fillStyle = "#ebebe8";
-      c.fillRect(110, y + 41, W - 220, 2);
-    }
-  });
 
   // Day bars
   const max = Math.max(...w.days.map((d) => Math.abs(d.net)), 1);
-  const mid = 1092;
+  const mid = 1010;
   w.days.forEach((d, k) => {
     const x = 110 + k * 126;
-    const h = Math.max(8, (Math.abs(d.net) / max) * 44);
+    const h = Math.max(8, (Math.abs(d.net) / max) * 120);
     c.fillStyle = d.net === 0 ? "#ebebe8" : d.net > 0 ? "#0e9f4f" : "#e5484d";
     rounded(c, x, d.net >= 0 ? mid - h : mid, 76, d.net === 0 ? 8 : h, 12);
     c.fill();
@@ -287,17 +217,17 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, blocked: number, hide: bo
   });
 }
 
-function ShareSheet({ w, blocked, onClose }: { w: WeekStats; blocked: number; onClose: () => void }) {
+function ShareSheet({ w, onClose }: { w: WeekStats; onClose: () => void }) {
   const { toast } = useApp();
   const ref = useRef<HTMLCanvasElement>(null);
   const [hide, setHide] = useState(false);
 
   useEffect(() => {
-    const paint = () => ref.current && draw(ref.current, w, blocked, hide);
+    const paint = () => ref.current && draw(ref.current, w, hide);
     paint();
     // Paint again once the web font is ready, so the first frame is not a fallback face.
     document.fonts?.ready.then(paint).catch(() => {});
-  }, [w, blocked, hide]);
+  }, [w, hide]);
 
   const file = () =>
     new Promise<File | null>((resolve) => {
