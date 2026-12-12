@@ -22,7 +22,10 @@ export function TasksPage() {
       ...ts,
     ]);
   };
-  const ideas = [t("매일 아침 9시에 환율 알려줘", "Tell me the FX rate every morning at 9"), t("ETH 3,000달러 아래로 가면 알려줘", "Alert me if ETH drops below $3,000"), t("금요일마다 이번 주 손익 정리해줘", "Sum up my P&L every Friday")];
+  const ideas: [string, string][] = [
+    [t("매일 아침 환율", "Daily FX rate"), t("매일 아침 9시에 환율 알려줘", "Tell me the FX rate every morning at 9")],
+    [t("ETH 3,000달러 알림", "ETH below $3,000"), t("ETH 3,000달러 아래로 가면 알려줘", "Alert me if ETH drops below $3,000")],
+  ];
   return (
     <div className="page">
       <form
@@ -40,9 +43,9 @@ export function TasksPage() {
         </button>
       </form>
       <div className="idea-chips">
-        {ideas.map((x) => (
-          <button key={x} onClick={() => add(x)}>
-            {x}
+        {ideas.map(([label, prompt]) => (
+          <button key={label} onClick={() => add(prompt)}>
+            {label}
           </button>
         ))}
       </div>

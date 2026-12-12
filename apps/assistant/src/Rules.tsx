@@ -102,7 +102,7 @@ export function Rules() {
         <div className="templates">
           {ruleTemplates().map((x) => (
             <button key={x.prompt} onClick={() => submit(x.prompt)}>
-              <b>{x.prompt}</b>
+              <b>{x.label}</b>
             </button>
           ))}
         </div>

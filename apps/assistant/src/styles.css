@@ -335,11 +335,10 @@ code { font-family: var(--mono); }
 .logo-mark.big { width: 72px; height: 72px; border-radius: 20px; }
 .logo-mark.big span { width: 28px; height: 28px; border-radius: 12px; }
 
-.proposals { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 16px; margin: 0 -16px 10px; padding: 4px 16px 6px; scrollbar-width: none; }
-.proposals::-webkit-scrollbar { display: none; }
+.proposals { display: flex; flex-wrap: wrap; gap: 24px 8px; height: 50px; overflow: hidden; margin: 0 -2px 10px; padding: 4px 2px 6px; }
 .proposal {
-  flex: none; scroll-snap-align: start; max-width: 236px; padding: 10px 14px; border-radius: 20px;
-  background: var(--bg); box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 1px; transition: transform 0.1s;
+  flex: 1 0 auto; max-width: 100%; height: 40px; padding: 0 14px; border-radius: 20px;
+  background: var(--bg); box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center; transition: transform 0.1s;
 }
 .proposal:active { transform: scale(0.98); }
 .proposal b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -348,7 +347,7 @@ code { font-family: var(--mono); }
 .proposal span { font-size: 14px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .proposal.is-hot { background: var(--y-soft); box-shadow: inset 0 0 0 1px var(--y-line); }
 .proposal.is-hot span { color: var(--gold-text); }
-.proposal.is-lab { background: var(--night); color: var(--on-night); max-width: 250px; }
+.proposal.is-lab { background: var(--night); color: var(--on-night); }
 .proposal.is-lab span { color: var(--on-night-2); }
 
 /* ---------- Thread ---------- */
@@ -584,11 +583,10 @@ button.card:active { transform: scale(0.99); }
 .rule-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; height: 40px; }
 .rule-input input::placeholder { color: var(--faint); }
 .rule-input:focus-within { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--y-deep); }
-.templates { display: flex; gap: 8px; overflow-x: auto; margin: 12px -16px 0; padding: 0 16px 2px; scrollbar-width: none; }
-.templates::-webkit-scrollbar { display: none; }
-.templates button { flex: none; padding: 10px 15px; border-radius: 999px; background: var(--tint); white-space: nowrap; transition: background 0.15s; }
-.templates button:hover { background: var(--y-soft); }
-.templates b { font-size: 14px; font-weight: 500; }
+.templates, .idea-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.templates button, .idea-chips button { height: 40px; padding: 0 12px; border-radius: 999px; background: var(--tint); font-size: 14px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s; }
+.templates button:hover, .idea-chips button:hover { background: var(--y-soft); }
+.templates b { font-weight: 500; }
 .rule-icon { background: var(--y-soft); color: var(--gold-text); }
 .rule-icon.is-danger { background: var(--down-soft); color: var(--down); }
 .freeze-btn { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 14px; border-radius: 20px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-2); font-weight: 600; font-size: 14px; transition: background 0.15s, color 0.15s; }
@@ -684,10 +682,7 @@ button.card:active { transform: scale(0.99); }
 .tl-more dt { color: var(--muted); }
 
 /* ---------- Tasks / companions / settings ---------- */
-.idea-chips { display: flex; gap: 8px; overflow-x: auto; margin: 12px -16px 18px; padding: 0 16px 2px; scrollbar-width: none; }
-.idea-chips::-webkit-scrollbar { display: none; }
-.idea-chips button { flex: none; white-space: nowrap; padding: 10px 15px; border-radius: 999px; background: var(--tint); font-size: 14px; font-weight: 500; }
-.idea-chips button:hover { background: var(--y-soft); }
+.idea-chips { margin-bottom: 18px; }
 .task-list li { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
 .task-list li.is-off .task-title { color: var(--muted); }
 .task-list li.is-off .task-icon { opacity: 0.5; }
@@ -1027,11 +1022,10 @@ div.row { cursor: default; }
 div.row:hover { background: none; }
 
 /* ---------- rule packs ---------- */
-.packs { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px; padding: 0 16px 2px; scrollbar-width: none; }
-.packs::-webkit-scrollbar { display: none; }
-.packs button { flex: none; padding: 12px 16px; border-radius: 20px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); display: flex; flex-direction: column; gap: 3px; line-height: 1.4; white-space: normal; transition: background 0.15s; }
+.packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.packs button { height: 44px; padding: 0 6px; border-radius: 20px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--line); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background 0.15s; }
 .packs button:hover { background: var(--tint); }
-.packs b { font-size: 16px; }
+.packs b { font-size: 14px; }
 .sheet .rule-list .rule { cursor: default; }
 .sheet .rule-list .rule:hover { background: none; }
 

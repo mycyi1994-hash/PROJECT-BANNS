@@ -100,11 +100,11 @@ export function parseRule(text: string): RuleDraft | null {
   return null;
 }
 
-export const ruleTemplates = (): { prompt: string }[] => [
-  { prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
-  { prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") },
-  { prompt: t("레버리지는 5배까지만", "Cap leverage at 5x") },
-  { prompt: t("하루 손실 100 USDC 넘으면 멈춰줘", "Stop me after losing 100 USDC in a day") },
+export const ruleTemplates = (): { label: string; prompt: string }[] => [
+  { label: t("손실 뒤 30분 멈춤", "Pause after a loss"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
+  { label: t("새벽 주문 막기", "No late-night orders"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") },
+  { label: t("레버리지 5배까지", "Leverage up to 5x"), prompt: t("레버리지는 5배까지만", "Cap leverage at 5x") },
+  { label: t("하루 손실 100 USDC", "Daily loss 100 USDC"), prompt: t("하루 손실 100 USDC 넘으면 멈춰줘", "Stop me after losing 100 USDC in a day") },
 ];
 
 function ruleApproval(draft: RuleDraft, s?: Store): Approval {
