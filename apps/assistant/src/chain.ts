@@ -19,6 +19,7 @@ type Deployment = {
   steps: Record<string, Proof>;
   /** Present once scripts/factory.cjs has run: visitors can then make their own vault. */
   factory?: string;
+  venue?: string;
   people?: { cafe: string; jimin: string; attacker: string };
 };
 

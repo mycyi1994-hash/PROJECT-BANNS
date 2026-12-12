@@ -86,7 +86,8 @@ In the attack lab the app (viem, loaded only when the wallet button is pressed):
 1. asks the injected wallet for an account and for BNB testnet (chain 97);
 2. makes a fresh agent key in the browser and calls the factory from the wallet, so the wallet is the vault's owner;
 3. sends each attack with the agent key straight to an RPC, with a fixed gas limit so the refusal is mined, then reads the custom error by replaying the call one block earlier;
-4. asks the wallet for one EIP-712 `Bann` signature, pays it once, and lets the attacker try to swap the payee and replay it.
+4. asks the wallet for one EIP-712 `Bann` signature, pays it once, and lets the attacker try to swap the payee and replay it;
+5. for the trade after a loss, has the agent key open a 300 order on the mock venue, mark it worth 246 and close it, then try a second order. If the visitor has a pause rule in the app and the vault has none, the wallet sends `setRules` first. If the vault is already inside a pause, the losing trade is skipped. An order that no rule stopped is closed again.
 
 The agent key and the vault address are kept in the browser's storage. That is acceptable only because the vault holds mock tokens; the attacks in the lab are exactly the case where that key is stolen.
 

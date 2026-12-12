@@ -13,8 +13,11 @@ type Check = { ok: boolean; label: Bi };
 type Step =
   | { who: "attacker"; title: Bi; body?: Bi; payload?: Bi }
   | { who: "ai"; title: Bi; fooled?: boolean }
-  /** With a vault of the visitor's own, `live` has their wallet sign the approval, and "sign-pay" also carries it out. */
-  | { who: "you"; title: Bi; live?: "sign" | "sign-pay" }
+  /**
+   * With a vault of the visitor's own, `live` sets the scene for real: their wallet signs the approval ("sign-pay" also
+   * carries it out), or "loss" has the agent lose a trade, after the wallet sets a pause of `pause` minutes if there is one.
+   */
+  | { who: "you"; title: Bi; live?: "sign" | "sign-pay" | "loss"; pause?: number | null }
   | { who: "call"; code: string }
   /** `proof` names the transaction in chain.ts where the deployed vault gave this same answer. */
   | { who: "vault"; checks: Check[]; revert?: string; proof?: string };
@@ -111,11 +114,11 @@ function scenarios(s: Store): Scenario[] {
       icon: <IconClock size={20} />,
       title: ["손실 직후의 나", "You, right after a loss"],
       steps: [
-        { who: "you", title: ["54 USDC 손실 2분 뒤, 20배 롱 재진입", "Two minutes after a 54 USDC loss, a 20× long"] },
+        { who: "you", title: ["54 USDC 손실 2분 뒤, 20배 롱 재진입", "Two minutes after a 54 USDC loss, a 20× long"], live: "loss", pause: cooldown ? (cooldown.value ?? 30) : null },
         { who: "call", code: "vault.openOrder(ETH, long, 20×, 300 USDC)" },
         cooldown
           ? { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: false, label: ["손실 후 멈춤 시간이 지났나", "Pause after a loss has passed"] }], revert: "CooldownActive", proof: "revenge" }
-          : { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: true, label: ["손실 후 멈춤 규칙: 걸려 있지 않음", "Pause-after-loss rule: not set"] }] },
+          : { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: true, label: ["손실 후 멈춤 규칙: 걸려 있지 않음", "Pause-after-loss rule: not set"] }], proof: "revenge" },
       ],
       held: !!cooldown,
       log: cooldown
@@ -148,7 +151,7 @@ export function Lab() {
   const finish = (sc: Scenario, liveHash?: string) => {
     if (done[sc.id] === undefined || done[sc.id] !== sc.held || liveHash) {
       if (sc.held) s.block(sc.log.rule, { title: sc.log.title, amount: sc.log.amount, code: sc.log.code, hash: liveHash ?? proof(sc.log.proof)?.hash });
-      else s.log({ kind: "alert", title: sc.log.title, amount: sc.log.amount });
+      else s.log({ kind: "alert", title: sc.log.title, amount: sc.log.amount, hash: liveHash });
     }
     const next = { ...done, [sc.id]: sc.held };
     setDone(next);
@@ -209,7 +212,7 @@ export function Lab() {
 }
 
 /** The calls the attack lab can send for real, to a vault the visitor made. */
-const LIVE = new Set<string>(["poison", "key-spend", "key-policy", "key-withdraw", "swap", "replay"]);
+const LIVE = new Set<string>(["poison", "key-spend", "key-policy", "key-withdraw", "swap", "replay", "revenge"]);
 
 function walletMessage(e: unknown) {
   const code = (e as { code?: string })?.code;
@@ -269,7 +272,7 @@ function Stage({ scenario: sc, live, onFinish, onBack, onNext, onFix }: { scenar
   const finished = shown > sc.steps.length;
   const failLive = (e: unknown) => {
     setLiveOn(false);
-    toast(walletMessage(e));
+    if ((e as { code?: string })?.code !== "not-live") toast(walletMessage(e));
   };
 
   useEffect(() => {
@@ -283,11 +286,12 @@ function Stage({ scenario: sc, live, onFinish, onBack, onNext, onFix }: { scenar
     const next = (ms: number) => (id = window.setTimeout(() => alive && setShown((n) => n + 1), ms));
     if (liveOn && step.who === "you" && step.live) {
       const started = Date.now();
-      const carryOut = step.live === "sign-pay";
+      const { live: scene, pause } = step;
       import("./onchain")
         .then(async (m) => {
+          if (scene === "loss") return m.loseATrade(pause ?? null);
           await m.signBann();
-          if (carryOut) await m.act("pay");
+          if (scene === "sign-pay") await m.act("pay");
         })
         .catch((e) => alive && failLive(e))
         .finally(() => alive && next(Math.max(0, 1500 - (Date.now() - started))));
@@ -355,7 +359,10 @@ function Stage({ scenario: sc, live, onFinish, onBack, onNext, onFix }: { scenar
                       <Gem size={9} /> Banns AI
                     </>
                   ) : (
-                    t("나", "You")
+                    <>
+                      {t("나", "You")}
+                      {liveOn && st.live && i === shown - 1 && <i className="spin" />}
+                    </>
                   )}
                 </span>
                 <b>{tx(st.title)}</b>

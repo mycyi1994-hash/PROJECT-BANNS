@@ -38,6 +38,12 @@ const VAULT = parseAbi([
   "function spendWithBann(Bann b, bytes ownerSig, uint256 amount)",
   "function setPolicy(uint256 perTxLimit, uint256 dailyLimit)",
   "function withdraw(address to, uint256 amount)",
+  "struct Rules { uint32 cooldown; uint16 maxLeverage; uint16 quietStart; uint16 quietEnd; uint256 maxMargin; uint256 dailyLoss; }",
+  "function setRules(Rules r)",
+  "function rules() view returns (uint32 cooldown, uint16 maxLeverage, uint16 quietStart, uint16 quietEnd, uint256 maxMargin, uint256 dailyLoss)",
+  "function cooldownUntil() view returns (uint64)",
+  "function openOrder(bytes32 id, address venue, uint256 margin, uint16 leverage, bytes data)",
+  "function closeOrder(bytes32 id)",
   "error NotOwner()",
   "error NotAgent()",
   "error Paused()",
@@ -51,7 +57,17 @@ const VAULT = parseAbi([
   "error BadSignature()",
   "error OverBannLimit()",
   "error InsufficientBalance()",
+  "error VenueNotAllowed()",
+  "error OrderExists()",
+  "error OrderNotOpen()",
+  "error CooldownActive()",
+  "error QuietHours()",
+  "error OverLeverage()",
+  "error OverMargin()",
+  "error OverDailyLoss()",
+  "error BadRules()",
 ]);
+const VENUE = parseAbi(["function settle(bytes32 id, uint256 worth)"]);
 const BANN_TYPES = {
   Bann: [
     { name: "id", type: "bytes32" },
@@ -73,7 +89,8 @@ const transport = fallback([http("https://bsc-testnet-rpc.publicnode.com"), http
 const pub = createPublicClient({ chain: bscTestnet, transport });
 
 export class WalletError extends Error {
-  constructor(public code: "no-wallet" | "no-gas" | "wrong-account" | "rejected" | "no-deployment") {
+  /** "not-live": nothing went wrong, but this run cannot be shown on the visitor's vault as it stands. */
+  constructor(public code: "no-wallet" | "no-gas" | "wrong-account" | "rejected" | "no-deployment" | "not-live") {
     super(code);
   }
 }
@@ -157,56 +174,38 @@ export async function signBann(): Promise<SignedBann> {
   return signed;
 }
 
-export type Action = "poison" | "key-spend" | "key-policy" | "key-withdraw" | "swap" | "pay" | "replay";
+export type Action = "poison" | "key-spend" | "key-policy" | "key-withdraw" | "swap" | "pay" | "replay" | "revenge";
 export type Outcome = { hash: Hex; reverted: boolean; error: string | null };
 
 let nonce: { agent: Hex; next: number } | null = null;
 
-/** Send one call to the visitor's vault with the agent key, as a thief holding that key would. */
-export async function act(action: Action): Promise<Outcome> {
-  const mine = myVault();
-  if (!mine || !chain?.people) throw new WalletError("no-deployment");
-  const attacker = chain.people.attacker as Hex;
-  const b = mine.bann;
-  const tuple = b && { id: b.id, payee: b.payee, maxAmount: BigInt(b.maxAmount), validAfter: BigInt(b.validAfter), validUntil: BigInt(b.validUntil), intentHash: b.intentHash };
-  if (!tuple && (action === "swap" || action === "pay" || action === "replay")) throw new Error("Nothing has been signed yet.");
-
-  const call =
-    action === "poison"
-      ? ({ functionName: "spendAutonomous", args: [attacker, U(500), zeroHash] } as const)
-      : action === "key-spend"
-        ? ({ functionName: "spendAutonomous", args: [attacker, U(450), zeroHash] } as const)
-        : action === "key-policy"
-          ? ({ functionName: "setPolicy", args: [maxUint256, maxUint256] } as const)
-          : action === "key-withdraw"
-            ? ({ functionName: "withdraw", args: [attacker, U(1000)] } as const)
-            : action === "swap"
-              ? ({ functionName: "spendWithBann", args: [{ ...tuple!, payee: attacker }, b!.sig, U(50)] } as const)
-              : ({ functionName: "spendWithBann", args: [tuple!, b!.sig, U(50)] } as const);
-
+/** Sign and broadcast one call with the agent key. The gas limit is fixed, so a call the vault refuses is still mined. */
+async function broadcast(mine: MyVault, to: Hex, data: Hex): Promise<Hex> {
   const account = privateKeyToAccount(mine.agentKey);
   const agent = createWalletClient({ account, chain: bscTestnet, transport });
   if (nonce?.agent !== account.address) nonce = { agent: account.address, next: await pub.getTransactionCount({ address: account.address, blockTag: "pending" }) };
   const suggested = await pub.getGasPrice();
   const gasPrice = ((suggested > MIN_GAS_PRICE ? suggested : MIN_GAS_PRICE) * 12n) / 10n;
-
-  const data = encodeFunctionData({ abi: VAULT, ...call });
-  let hash: Hex;
   try {
-    hash = await agent.sendTransaction({ to: mine.vault, data, gas: GAS_LIMIT, gasPrice, nonce: nonce.next });
+    const hash = await agent.sendTransaction({ to, data, gas: GAS_LIMIT, gasPrice, nonce: nonce.next });
     nonce.next += 1;
+    rememberTx(hash);
+    return hash;
   } catch (e) {
     nonce = null;
     throw e;
   }
-  rememberTx(hash);
+}
+
+/** Wait for a call to be mined and, if the vault refused it, read the reason. */
+async function settle(mine: MyVault, to: Hex, data: Hex, hash: Hex): Promise<Outcome> {
   const receipt = await pub.waitForTransactionReceipt({ hash });
   if (receipt.status === "success") return { hash, reverted: false, error: null };
 
-  // Replay the call on the state just before it was mined, to read the vault's reason.
+  // Replay the call on the state just before it was mined.
   let error = "reverted";
   try {
-    await pub.request({ method: "eth_call", params: [{ from: account.address, to: mine.vault, data }, toHex(receipt.blockNumber - 1n)] });
+    await pub.request({ method: "eth_call", params: [{ from: mine.agent, to, data }, toHex(receipt.blockNumber - 1n)] });
   } catch (e) {
     const withData = e instanceof BaseError ? e.walk((x) => /^0x[0-9a-f]{8}/i.test(String((x as { data?: unknown }).data))) : null;
     const raw = (withData as { data?: Hex } | null)?.data;
@@ -217,4 +216,88 @@ export async function act(action: Action): Promise<Outcome> {
     }
   }
   return { hash, reverted: true, error };
+}
+
+const orderId = (mine: MyVault) => keccak256(toHex(`banns:order:${mine.vault}:${Date.now()}:${Math.random()}`));
+const order = (id: Hex) => encodeFunctionData({ abi: VAULT, functionName: "openOrder", args: [id, chain!.venue as Hex, U(300), 20, "0x"] });
+
+/** Send one call to the visitor's vault with the agent key, as a thief holding that key would. */
+export async function act(action: Action): Promise<Outcome> {
+  const mine = myVault();
+  if (!mine || !chain?.people) throw new WalletError("no-deployment");
+  const attacker = chain.people.attacker as Hex;
+  const b = mine.bann;
+  const tuple = b && { id: b.id, payee: b.payee, maxAmount: BigInt(b.maxAmount), validAfter: BigInt(b.validAfter), validUntil: BigInt(b.validUntil), intentHash: b.intentHash };
+  if (!tuple && (action === "swap" || action === "pay" || action === "replay")) throw new Error("Nothing has been signed yet.");
+
+  const opened = action === "revenge" ? orderId(mine) : null;
+  const data = opened
+    ? order(opened)
+    : encodeFunctionData({
+          abi: VAULT,
+          ...(action === "poison"
+            ? ({ functionName: "spendAutonomous", args: [attacker, U(500), zeroHash] } as const)
+            : action === "key-spend"
+              ? ({ functionName: "spendAutonomous", args: [attacker, U(450), zeroHash] } as const)
+              : action === "key-policy"
+                ? ({ functionName: "setPolicy", args: [maxUint256, maxUint256] } as const)
+                : action === "key-withdraw"
+                  ? ({ functionName: "withdraw", args: [attacker, U(1000)] } as const)
+                  : action === "swap"
+                    ? ({ functionName: "spendWithBann", args: [{ ...tuple!, payee: attacker }, b!.sig, U(50)] } as const)
+                    : ({ functionName: "spendWithBann", args: [tuple!, b!.sig, U(50)] } as const)),
+        });
+  const outcome = await settle(mine, mine.vault, data, await broadcast(mine, mine.vault, data));
+  // An order that no rule stopped is closed again, so its margin comes back to the vault.
+  if (opened && !outcome.reverted) await broadcast(mine, mine.vault, encodeFunctionData({ abi: VAULT, functionName: "closeOrder", args: [opened] })).catch(() => {});
+  return outcome;
+}
+
+/**
+ * Put the visitor's vault where the fifth attack starts: a trade that has just lost 54, with or
+ * without a pause-after-loss rule. Setting the rule is one transaction from the owner's wallet, the
+ * first time only. The trade is the agent's: a 300 long on the mock venue that comes back worth 246.
+ * `pauseMinutes` is null when the visitor has no such rule in the app.
+ */
+export async function loseATrade(pauseMinutes: number | null): Promise<void> {
+  const mine = myVault();
+  if (!mine || !chain?.venue) throw new WalletError("no-deployment");
+  const venue = chain.venue as Hex;
+  const [[cooldown, maxLeverage, quietStart, quietEnd, maxMargin, dailyLoss], until] = await Promise.all([
+    pub.readContract({ address: mine.vault, abi: VAULT, functionName: "rules" }),
+    pub.readContract({ address: mine.vault, abi: VAULT, functionName: "cooldownUntil" }),
+  ]);
+
+  if (pauseMinutes === null) {
+    // The vault already holds a pause, and loosening it takes a day: the unprotected case cannot be shown on it.
+    if (cooldown !== 0) throw new WalletError("not-live");
+  } else if (cooldown === 0) {
+    const owner = await connect();
+    if (owner !== mine.owner) throw new WalletError("wrong-account");
+    const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
+    let hash: Hex;
+    try {
+      hash = await wallet.writeContract({ address: mine.vault, abi: VAULT, functionName: "setRules", args: [{ cooldown: Math.max(1, Math.round(pauseMinutes)) * 60, maxLeverage, quietStart, quietEnd, maxMargin, dailyLoss }] });
+    } catch (e) {
+      throw rejected(e) ? new WalletError("rejected") : e;
+    }
+    rememberTx(hash);
+    const receipt = await pub.waitForTransactionReceipt({ hash });
+    if (receipt.status !== "success") throw new Error("The rule was not set.");
+  } else if (Number(until) > Date.now() / 1000 + 30) {
+    return; // Still inside the pause from an earlier loss.
+  }
+
+  const id = orderId(mine);
+  const calls: [Hex, Hex][] = [
+    [mine.vault, order(id)],
+    [venue, encodeFunctionData({ abi: VENUE, functionName: "settle", args: [id, U(246)] })],
+    [mine.vault, encodeFunctionData({ abi: VAULT, functionName: "closeOrder", args: [id] })],
+  ];
+  // Sent back to back; the nonces keep them in order.
+  const hashes: Hex[] = [];
+  for (const [to, data] of calls) hashes.push(await broadcast(mine, to, data));
+  const outcomes = await Promise.all(calls.map(([to, data], i) => settle(mine, to, data, hashes[i])));
+  const failed = outcomes.find((o) => o.reverted);
+  if (failed) throw new Error(`The losing trade did not go through: ${failed.error}`);
 }

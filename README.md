@@ -31,7 +31,7 @@ This is a prototype with no users yet, on testnet only. The table is the honest 
 | `packages/contracts` · `BannsVault.sol` | Real Solidity, 24 Hardhat tests pass. **Deployed on BNB Smart Chain testnet** at [`0x451424d2…D919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919), with every attack sent to it as a real transaction (see [On-chain proof](#on-chain-proof)). Not audited, not on mainnet. |
 | `packages/core` · agent kernel | Real TypeScript, 38 tests pass. Policy engine, injection data-flow check, signed approvals (Ed25519 + ML-DSA-65), hash-chained audit log, vault model. |
 | Differential test | The Hardhat test writes 22 vault steps to JSON. The TypeScript vault model replays them and must match the contract on every step. Passing. |
-| `apps/assistant` · the trader app | Real UI on **sample data**, with one live part: in the attack lab, a browser wallet on BNB testnet makes **your own vault**, and four of the five attacks are then sent to it as real transactions. Without a wallet, each refusal links to the same call refused by the shared testnet vault. No exchange is connected; other addresses and hashes on screen are placeholders. |
+| `apps/assistant` · the trader app | Real UI on **sample data**, with one live part: in the attack lab, a browser wallet on BNB testnet makes **your own vault**, and all five attacks are then sent to it as real transactions. Without a wallet, each refusal links to the same call refused by the shared testnet vault. No exchange is connected; other addresses and hashes on screen are placeholders. |
 
 What the contract enforces today:
 
@@ -45,7 +45,7 @@ What the contract enforces today:
 What is not done yet:
 
 - **No real venue.** The order gate is tested against a mock venue. Adapters for PancakeSwap and an on-chain perpetuals venue come next.
-- **Only the attack lab calls the contract.** Everything else in the app (assets, rules, briefing, connections) is sample data. In the lab, the fifth attack ("You, right after a loss") still plays the recorded run on the shared vault, and rules are not yet signed from your wallet.
+- **Only the attack lab calls the contract.** Everything else in the app (assets, rules, briefing, connections) is sample data. Of the trading rules, only the pause after a loss is set from your wallet, and only when the lab needs it; the other rules you set in the app stay in the app.
 - **The wallet flow is tested with a scripted wallet only.** It ran end to end on BNB testnet with a stand-in for the browser wallet; it has not been tried across wallet apps. The AI key for your vault is made in the browser and kept in its storage, which is fine for testnet and not for real funds.
 - **Raising a spending limit is instant** in the contract. The app shows a 24-hour wait for it; only trading rules have that wait on-chain.
 - **The TypeScript model** and the differential test cover the spending lanes, not the order gate.
@@ -77,7 +77,7 @@ The token is a mock stablecoin and the venue is a mock, both deployed by the sam
 
 ### Try it on your own vault
 
-Open the [attack lab](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=lab) in a browser with a wallet (MetaMask or similar) that holds a little testnet BNB (0.004 tBNB is enough), and press **Make my vault**. One transaction to the factory at [`0x95aE53E3…415D`](https://testnet.bscscan.com/address/0x95aE53E351691ec5f812cec1D846C51f5f78415D) ([source on Sourcify](https://repo.sourcify.dev/97/0x95aE53E351691ec5f812cec1D846C51f5f78415D)) deploys a `BannsVault` that you own, puts 1,000 mock USDT in it and gives a fresh AI key 0.002 tBNB for gas. From then on the lab sends each attack to your vault with that AI key, asks your wallet to sign the approval that the attacker then tries to swap and replay, and links every stamp to your own transaction.
+Open the [attack lab](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=lab) in a browser with a wallet (MetaMask or similar) that holds a little testnet BNB (0.004 tBNB is enough), and press **Make my vault**. One transaction to the factory at [`0x95aE53E3…415D`](https://testnet.bscscan.com/address/0x95aE53E351691ec5f812cec1D846C51f5f78415D) ([source on Sourcify](https://repo.sourcify.dev/97/0x95aE53E351691ec5f812cec1D846C51f5f78415D)) deploys a `BannsVault` that you own, puts 1,000 mock USDT in it and gives a fresh AI key 0.002 tBNB for gas. From then on the lab sends each attack to your vault with that AI key, asks your wallet to sign the approval that the attacker then tries to swap and replay, and links every stamp to your own transaction. The fifth attack is a real trade: the AI key opens a 300 long on the mock venue, it comes back worth 246, and the same key tries a 20× long again. With no pause rule the vault lets it through (and the lab closes it again). Set the pause in the app, and the lab has your wallet send `setRules` once; from then on the same order is refused with `CooldownActive`.
 
 ## How it works
 
@@ -149,7 +149,7 @@ docs/                 architecture, threat model, application notes
 
 ## Roadmap
 
-1. Set and sign trading rules from your wallet in the app (making your own testnet vault and signing approvals is done).
+1. Every trading rule you set in the app signed from your wallet (your own testnet vault, signed approvals and the pause after a loss are done).
 2. Venue adapters behind the order gate: PancakeSwap, then an on-chain perpetuals venue.
 3. Read-only exchange keys for real positions and history.
 4. Passkey (WebAuthn) signer, so the approval key lives in the phone's secure enclave.
