@@ -43,7 +43,7 @@
 
 ## Known limits
 
-- **Prototype.** The vault has not been audited and is not deployed. Do not use with real funds.
+- **Prototype.** The vault has not been audited and is deployed on testnet only. Do not use with real funds.
 - **A venue is trusted once allowlisted.** The order gate limits what the agent can ask a venue to do; it cannot limit what the venue does with the margin. Only a mock venue exists so far.
 - **Centralized exchanges are outside the vault.** An order placed with an exchange API key never reaches the contract. The mitigation there is trade-only keys with withdrawals off.
 - **The owner can always withdraw.** Trading rules guard orders through the vault. They are a commitment device, not a lock on the owner's money.

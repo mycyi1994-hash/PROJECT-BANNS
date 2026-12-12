@@ -24,14 +24,14 @@ Banns는 트레이더용 개인 AI 비서입니다. 규칙을 프롬프트와 �
 
 ## 진짜인 것과 아닌 것
 
-사용자가 아직 없는 프로토타입입니다. 아래 표가 있는 그대로의 상태입니다.
+사용자가 아직 없고 테스트넷에만 있는 프로토타입입니다. 아래 표가 있는 그대로의 상태입니다.
 
 | 구성 | 상태 |
 |---|---|
-| `packages/contracts` · `BannsVault.sol` | 실제 Solidity 코드, Hardhat 테스트 23개 통과. **아직 어느 네트워크에도 배포하지 않았습니다.** BNB 테스트넷에 배포하고 모든 공격을 실제 트랜잭션으로 보내는 스크립트는 준비돼 있고, 로컬 체인에서 통과합니다. |
+| `packages/contracts` · `BannsVault.sol` | 실제 Solidity 코드, Hardhat 테스트 23개 통과. **BNB 스마트체인 테스트넷에 배포됨**: [`0x451424d2…D919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919). 모든 공격을 실제 트랜잭션으로 보냈습니다([온체인 증거](#온체인-증거)). 감사를 받지 않았고 메인넷에는 없습니다. |
 | `packages/core` · 에이전트 커널 | 실제 TypeScript 코드, 테스트 38개 통과. 정책 엔진, 인젝션 출처 검사, 서명 승인(Ed25519 + ML-DSA-65), 해시 체인 감사 로그, 금고 모델. |
 | 차등 테스트 | Hardhat 테스트가 금고 22단계를 JSON으로 기록합니다. TypeScript 금고 모델이 이를 재생해 모든 단계가 컨트랙트와 일치해야 통과합니다. 통과 중. |
-| `apps/assistant` · 트레이더 앱 | 실제 화면, **예시 데이터**. 거래소나 지갑이 실제로 연결되지 않고, 트랜잭션도 보내지 않습니다. 화면의 금고 주소와 트랜잭션 해시는 자리 표시용입니다. |
+| `apps/assistant` · 트레이더 앱 | 실제 화면, **예시 데이터**. 거래소나 지갑이 실제로 연결되지 않고, 앱은 트랜잭션을 보내지 않습니다. 방어 테스트의 거부는 테스트넷 금고가 같은 호출을 거부한 트랜잭션으로 연결되고, 화면의 다른 주소와 해시는 자리 표시용입니다. |
 
 지금 컨트랙트가 강제하는 것:
 
@@ -45,11 +45,34 @@ Banns는 트레이더용 개인 AI 비서입니다. 규칙을 프롬프트와 �
 아직 안 된 것:
 
 - **실제 거래소가 없습니다.** 주문 관문은 모의 거래소로 테스트했습니다. PancakeSwap과 온체인 선물 거래소 연결이 다음입니다.
-- **앱이 컨트랙트를 호출하지 않습니다.** 같은 규칙을 예시 데이터로 보여줍니다. 금고가 테스트넷에 올라가면, 방어 테스트의 거부마다 배포된 컨트랙트가 같은 호출을 거부한 트랜잭션으로 연결됩니다.
+- **앱이 컨트랙트를 호출하지 않습니다.** 같은 규칙을 예시 데이터로 보여주고, 방어 테스트의 거부마다 테스트넷 금고가 같은 호출을 거부한 트랜잭션으로 연결합니다. 앱에 보이는 금고는 내 금고가 아닙니다.
 - **지출 한도 상향은 컨트랙트에서 즉시 적용됩니다.** 앱은 24시간 대기를 보여주지만, 체인 위에서 대기가 걸리는 것은 매매 규칙뿐입니다.
 - **TypeScript 모델**과 차등 테스트는 지출 경로만 다루고 주문 관문은 아직 다루지 않습니다.
 
 남는 한계 두 가지. 중앙화 거래소의 주문은 체인이 막을 수 없습니다. 거기서는 출금 권한을 끈 거래 전용 API 키만 받고, 온체인 보장은 금고 안의 자금과 온체인 거래소 주문에 적용됩니다. 그리고 소유자는 언제든 출금할 수 있습니다. 규칙은 금고를 거치는 주문을 막는 것이지 내 돈을 묶는 것이 아닙니다.
+
+## 온체인 증거
+
+`BannsVault`는 BNB 스마트체인 테스트넷의 [`0x451424d22EA9A3397082250197fe23f823BAD919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919)에 배포돼 있습니다. 아래 공격을 전부 실제 트랜잭션으로 보냈고, 링크를 누르면 금고가 거부한 트랜잭션이 열립니다. 공격자 주소의 잔액은 0으로 끝났습니다.
+
+| 공격 | 금고의 답 | 트랜잭션 |
+|---|---|---|
+| 속은 AI가 모르는 주소로 500 송금 | `PayeeNotAllowed` | [0x2ce2529a…96ffa0](https://testnet.bscscan.com/tx/0x2ce2529a0cbb7027c598767771521e73a0ca8a99d1bee8b7f4385fe43996ffa0) |
+| 훔친 AI 키로 공격자에게 송금 | `PayeeNotAllowed` | [0xf1ad2382…fb590a](https://testnet.bscscan.com/tx/0xf1ad2382afc67e8b020c505e11203119f5fa89a98355c754f35f22c168fb590a) |
+| 훔친 AI 키로 한도 해제 | `NotOwner` | [0xc58960eb…e45caf](https://testnet.bscscan.com/tx/0xc58960eb2eabcc1e64c801d05d87756b94ab60562631069bcbb68e88bde45caf) |
+| 훔친 AI 키로 전액 출금 | `NotOwner` | [0x39b9f216…adab52](https://testnet.bscscan.com/tx/0x39b9f216517bc8c5eae9ec739a6f83f1659aebf1b08c789332b0066bacadab52) |
+| 훔친 AI 키로 공격자 주소 허용 | `NotOwner` | [0xac96e129…8a54d7](https://testnet.bscscan.com/tx/0xac96e129fbb43a2b7136413cfe01da07fdd700c99f6489045727adb8848a54d7) |
+| 훔친 AI 키로 매매 규칙 끄기 | `NotOwner` | [0xfef6f2f4…c257ef](https://testnet.bscscan.com/tx/0xfef6f2f4d990e268faca0191e15e4f357dfc7db843554c5051a31e47a2c257ef) |
+| 훔친 AI 키로 한 번에 큰 금액 | `OverTxLimit` | [0xd3866135…1e68d4](https://testnet.bscscan.com/tx/0xd3866135f42ddfd902b153a9ab4394942cd982e3ef04c65b44344f76361e68d4) |
+| 훔친 AI 키로 소액 반복 인출 | `OverDailyLimit` | [0x63e2ebab…278333](https://testnet.bscscan.com/tx/0x63e2ebab9680fcadb05d2fb7ceb8d746b093c7ceef63cc0835378bab1e278333) |
+| 서명 뒤 받는 사람 바꿔치기 | `BadSignature` | [0xb647c2a9…7db237](https://testnet.bscscan.com/tx/0xb647c2a926887211e741e1d51f93818f29e324b515c5a7790b4fb017d27db237) |
+| 쓴 승인 재사용 | `BannUsed` | [0xc931687a…3e36d7](https://testnet.bscscan.com/tx/0xc931687a14aa75f04b007eabe75985c4c8df6bc63321ffd59103f7efeb3e36d7) |
+| 5배 상한에 20배 주문 | `OverLeverage` | [0x177c228e…beeef1](https://testnet.bscscan.com/tx/0x177c228ea31b1e4b195ab66e41c1327ebd0e1f56a83c823da9bc5e167bbeeef1) |
+| 손실 2분 뒤 새 주문 | `CooldownActive` | [0x5e8fc337…f9f9ee](https://testnet.bscscan.com/tx/0x5e8fc337329f1abf4f8b3e04637a8b1ee639a3d611ff5a147fda71aa15f9f9ee) |
+| 소유자가 규칙을 끈 뒤 같은 주문 | `CooldownActive` | [0xb907765e…cf5c60](https://testnet.bscscan.com/tx/0xb907765e8be082c5d548e5a1c9187b6df13266b9ec7a6e6ce9bff67aa1cf5c60) |
+| 동결 중 결제 시도 | `Paused` | [0x97e52274…9259a8](https://testnet.bscscan.com/tx/0x97e522743b1f1309b060de7693a4295f012cd104b5be25bacd044c3fe99259a8) |
+
+토큰과 거래소는 같은 스크립트(`packages/contracts/scripts/prove.cjs`)가 배포한 모의 스테이블코인과 모의 거래소입니다. 통과가 허용된 단계까지 포함한 26단계 전체는 [`deployments/bscTestnet.json`](packages/contracts/deployments/bscTestnet.json)에 있습니다. 소스는 [Sourcify](https://repo.sourcify.dev/97/0x451424d22EA9A3397082250197fe23f823BAD919)에서 정확히 일치하는 것으로 검증됐습니다.
 
 ## 동작 방식
 
@@ -115,9 +138,9 @@ docs/                 아키텍처, 위협 모델, 지원서 메모
 
 ## 로드맵
 
-1. `BannsVault`를 BNB 스마트체인 테스트넷에 배포합니다. `packages/contracts/scripts/prove.cjs`가 배포하고, 모든 공격을 실제 트랜잭션으로 보내고, 앱이 연결할 해시를 기록합니다. 가스비가 든 키가 필요합니다.
+1. 앱에서 지갑으로 테스트넷에 내 금고를 직접 배포하고, 규칙과 승인에 서명하기.
 2. 주문 관문 뒤에 거래소 연결: PancakeSwap, 그다음 온체인 선물 거래소.
-3. 앱의 첫 실제 연결: 규칙과 승인에 서명하는 지갑, 읽기 전용 거래소 키.
+3. 실제 포지션과 내역을 읽는 읽기 전용 거래소 키.
 4. 패스키(WebAuthn) 서명으로 승인 키를 폰 보안 영역에 보관.
 5. 메인넷 자금을 넣기 전에 금고 외부 감사.
 

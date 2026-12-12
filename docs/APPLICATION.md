@@ -8,13 +8,13 @@ S6 facts used here: starts February 2027, 10 weeks (5 online, 5 in Hong Kong), u
 
 ## Before you submit / 제출 전에 채울 것
 
-These three are empty today, and they are what a reviewer checks first. Fill them in, or say plainly that they are empty.
+Two of these three are still empty, and they are what a reviewer checks first. Fill them in, or say plainly that they are empty.
 
-지금 비어 있는 세 가지입니다. 심사관이 가장 먼저 확인하는 항목이니, 채우거나 비어 있다고 그대로 쓰세요.
+세 가지 중 두 가지가 아직 비어 있습니다. 심사관이 가장 먼저 확인하는 항목이니, 채우거나 비어 있다고 그대로 쓰세요.
 
 | | Now / 지금 | Put here / 여기에 넣을 것 |
 |---|---|---|
-| On-chain proof / 온체인 증거 | Contract not deployed / 미배포 | BNB testnet vault address, one reverted attack transaction / 테스트넷 금고 주소, 차단된 공격 트랜잭션 1건 |
+| On-chain proof / 온체인 증거 | **Done / 완료**: [`0x451424d22EA9A3397082250197fe23f823BAD919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919) on BNB testnet, 14 refused attack transactions / BNB 테스트넷, 거부된 공격 트랜잭션 14건 | Link the README section "On-chain proof" / README의 "온체인 증거" 링크 |
 | Users / 사용자 | 0 | Number of traders who tried it, two or three quotes / 써 본 트레이더 수, 인용 2~3개 |
 | Team / 팀 | Not in this file / 이 파일에 없음 | Why you: trading and security background / 왜 이 팀인가: 매매·보안 경력 |
 
@@ -34,7 +34,7 @@ Banns treats both as the same problem: a rule that nothing enforces. In the app 
 
 The app also does the daily work that makes a trader open it: positions, a trade journal with a weekly report, a liquidation what-if, a briefing, and an attack lab where you watch five attacks fail against your own vault.
 
-What exists today, stated plainly: the app runs on sample data. The vault contract (23 tests) enforces payee allowlists, per-transaction and daily limits, signed single-use approvals, an owner-only freeze, and the trading rules: a pause after a loss the vault measures itself, leverage and margin caps, quiet hours, a daily loss limit, and a 24-hour wait before any rule can be loosened. The trading rules are tested against a mock venue; no real venue is connected yet. The kernel has 38 tests, and a differential test replays the contract's spending behaviour against its TypeScript model.
+What exists today, stated plainly: the vault contract is deployed on BNB Smart Chain testnet (0x451424d22EA9A3397082250197fe23f823BAD919), and 14 attacks were sent to it as real transactions and refused; the README links each one. The app runs on sample data and does not call the contract yet. The contract (23 tests) enforces payee allowlists, per-transaction and daily limits, signed single-use approvals, an owner-only freeze, and the trading rules: a pause after a loss the vault measures itself, leverage and margin caps, quiet hours, a daily loss limit, and a 24-hour wait before any rule can be loosened. The trading rules are tested against a mock venue; no real venue is connected yet. The kernel has 38 tests, and a differential test replays the contract's spending behaviour against its TypeScript model.
 
 **KO.** 트레이더가 AI 비서에게 거래소 키와 지갑을 맡기고 있습니다. 여기서 두 가지가 무너집니다. AI가 속습니다. 오염된 메일이나 게시글 하나로 모델이 공격자에게 돈을 보낼 수 있고, "모델이 먼저 묻는다"는 프롬프트 속 한 줄입니다. 그리고 트레이더가 자기 규칙을 깹니다. 손실 2분 뒤 20배로 다시 들어갑니다. 규칙이 머릿속에만 있었기 때문입니다.
 
@@ -42,7 +42,7 @@ Banns는 둘을 같은 문제로 봅니다. 아무도 강제하지 않는 규칙
 
 트레이더가 매일 열 이유도 앱에 있습니다. 포지션, 매매 일지와 주간 리포트, 청산 시뮬레이션, 브리핑, 내 금고에 공격 다섯 가지가 막히는 것을 보는 방어 테스트.
 
-지금 있는 것을 그대로 쓰면: 앱은 예시 데이터로 동작합니다. 금고 컨트랙트(테스트 23개)는 허용 주소, 건당·하루 한도, 1회용 서명 승인, 소유자 전용 동결, 그리고 매매 규칙을 강제합니다. 금고가 직접 계산한 손실 뒤의 멈춤, 레버리지·증거금 상한, 주문 금지 시간, 하루 손실 한도, 규칙을 느슨하게 바꿀 때의 24시간 대기입니다. 매매 규칙은 모의 거래소로 테스트했고, 실제 거래소는 아직 연결하지 않았습니다. 커널은 테스트 38개가 있고, 차등 테스트가 컨트랙트의 지출 동작을 TypeScript 모델과 대조합니다.
+지금 있는 것을 그대로 쓰면: 금고 컨트랙트는 BNB 스마트체인 테스트넷(0x451424d22EA9A3397082250197fe23f823BAD919)에 배포돼 있고, 공격 14건을 실제 트랜잭션으로 보내 전부 거부됐습니다. README에 건별 링크가 있습니다. 앱은 예시 데이터로 동작하고 아직 컨트랙트를 호출하지 않습니다. 컨트랙트(테스트 23개)는 허용 주소, 건당·하루 한도, 1회용 서명 승인, 소유자 전용 동결, 그리고 매매 규칙을 강제합니다. 금고가 직접 계산한 손실 뒤의 멈춤, 레버리지·증거금 상한, 주문 금지 시간, 하루 손실 한도, 규칙을 느슨하게 바꿀 때의 24시간 대기입니다. 매매 규칙은 모의 거래소로 테스트했고, 실제 거래소는 아직 연결하지 않았습니다. 커널은 테스트 38개가 있고, 차등 테스트가 컨트랙트의 지출 동작을 TypeScript 모델과 대조합니다.
 
 ## Why now?
 
@@ -84,9 +84,9 @@ Banns also applies the limit to the owner. A rule you set calmly still holds whe
 
 ## How far along are you?
 
-**EN.** Working prototype, no users yet. Live app: https://mycyi1994-hash.github.io/PROJECT-BANNS/ (sample data). Open source: github.com/mycyi1994-hash/PROJECT-BANNS. Vault contract with 23 tests (spending limits, signed approvals, trading rules with a 24-hour loosening delay), kernel with 38 tests, a differential test between the two, Korean and English app. Not yet done: testnet deployment, a real venue behind the order gate, real exchange and wallet connections.
+**EN.** Working prototype, no users yet. Live app: https://mycyi1994-hash.github.io/PROJECT-BANNS/ (sample data). Open source: github.com/mycyi1994-hash/PROJECT-BANNS. Vault contract with 23 tests (spending limits, signed approvals, trading rules with a 24-hour loosening delay), kernel with 38 tests, a differential test between the two, Korean and English app. On BNB Smart Chain testnet at 0x451424d22EA9A3397082250197fe23f823BAD919, source verified on Sourcify. Not yet done: a real venue behind the order gate, real exchange and wallet connections in the app.
 
-**KO.** 동작하는 프로토타입, 아직 사용자 없음. 앱은 위 주소에서 예시 데이터로 열립니다. 저장소 공개. 금고 컨트랙트 테스트 23개(지출 한도, 서명 승인, 매매 규칙과 24시간 완화 대기), 커널 테스트 38개, 둘 사이의 차등 테스트, 한국어·영어 앱. 아직 안 된 것: 테스트넷 배포, 주문 관문 뒤의 실제 거래소, 실제 거래소·지갑 연결.
+**KO.** 동작하는 프로토타입, 아직 사용자 없음. 앱은 위 주소에서 예시 데이터로 열립니다. 저장소 공개. 금고 컨트랙트 테스트 23개(지출 한도, 서명 승인, 매매 규칙과 24시간 완화 대기), 커널 테스트 38개, 둘 사이의 차등 테스트, 한국어·영어 앱. BNB 스마트체인 테스트넷 0x451424d22EA9A3397082250197fe23f823BAD919에 배포, Sourcify에서 소스 검증. 아직 안 된 것: 주문 관문 뒤의 실제 거래소, 앱의 실제 거래소·지갑 연결.
 
 ## Business model (hypotheses)
 
@@ -100,10 +100,10 @@ Banns also applies the limit to the owner. A rule you set calmly still holds whe
 ## What would you do in the 10 weeks?
 
 **EN.**
-- Weeks 1–5 (online): vault on BNB Smart Chain testnet with the attack lab showing real reverted transactions; PancakeSwap behind the order gate; a wallet that signs rules and approvals, and a read-only exchange connection; closed beta with 50 traders.
+- Weeks 1–5 (online): a wallet in the app that deploys your own testnet vault and signs rules and approvals; PancakeSwap behind the order gate; a read-only exchange connection; closed beta with 50 traders.
 - Weeks 6–10 (Hong Kong): passkey signer; one on-chain perpetuals venue on BNB Chain behind the order gate; external review of the vault; demo day with beta numbers: rules set per user, orders the vault refused, attacks blocked, weekly active traders.
 
-**KO.** 1–5주(온라인): BNB 스마트체인 테스트넷 금고와 실제로 되돌려진 트랜잭션을 보여주는 방어 테스트, 주문 관문 뒤에 PancakeSwap, 규칙과 승인에 서명하는 지갑과 읽기 전용 거래소 연결, 트레이더 50명 클로즈드 베타. 6–10주(홍콩): 패스키 서명, 주문 관문 뒤에 BNB 체인 온체인 선물 거래소 한 곳, 금고 외부 검토, 베타 지표(사용자당 규칙 수, 금고가 거부한 주문, 차단한 공격, 주간 활성 트레이더)로 데모데이.
+**KO.** 1–5주(온라인): 앱에서 지갑으로 내 테스트넷 금고를 배포하고 규칙과 승인에 서명, 주문 관문 뒤에 PancakeSwap, 읽기 전용 거래소 연결, 트레이더 50명 클로즈드 베타. 6–10주(홍콩): 패스키 서명, 주문 관문 뒤에 BNB 체인 온체인 선물 거래소 한 곳, 금고 외부 검토, 베타 지표(사용자당 규칙 수, 금고가 거부한 주문, 차단한 공격, 주간 활성 트레이더)로 데모데이.
 
 ## Biggest risks
 

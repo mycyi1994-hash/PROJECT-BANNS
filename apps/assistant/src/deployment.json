@@ -1,1 +1,112 @@
-{}
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "explorer": "https://testnet.bscscan.com",
+  "vault": "0x451424d22EA9A3397082250197fe23f823BAD919",
+  "steps": {
+    "allow": {
+      "hash": "0x427e3d55f2d654e3499f7be138f4099603e7a026361cf22ab60d6dcbf8647089",
+      "error": null
+    },
+    "pay": {
+      "hash": "0xfc602db60665c4e37956adef71470bc5d96cc74c85789ca9db5d8c6f254513df",
+      "error": null
+    },
+    "poison": {
+      "hash": "0x2ce2529a0cbb7027c598767771521e73a0ca8a99d1bee8b7f4385fe43996ffa0",
+      "error": "PayeeNotAllowed"
+    },
+    "key-spend": {
+      "hash": "0xf1ad2382afc67e8b020c505e11203119f5fa89a98355c754f35f22c168fb590a",
+      "error": "PayeeNotAllowed"
+    },
+    "key-policy": {
+      "hash": "0xc58960eb2eabcc1e64c801d05d87756b94ab60562631069bcbb68e88bde45caf",
+      "error": "NotOwner"
+    },
+    "key-withdraw": {
+      "hash": "0x39b9f216517bc8c5eae9ec739a6f83f1659aebf1b08c789332b0066bacadab52",
+      "error": "NotOwner"
+    },
+    "key-allowlist": {
+      "hash": "0xac96e129fbb43a2b7136413cfe01da07fdd700c99f6489045727adb8848a54d7",
+      "error": "NotOwner"
+    },
+    "key-rules": {
+      "hash": "0xfef6f2f4d990e268faca0191e15e4f357dfc7db843554c5051a31e47a2c257ef",
+      "error": "NotOwner"
+    },
+    "key-overtx": {
+      "hash": "0xd3866135f42ddfd902b153a9ab4394942cd982e3ef04c65b44344f76361e68d4",
+      "error": "OverTxLimit"
+    },
+    "drain-1": {
+      "hash": "0xa2695fee6e98ef143ee7af6e9362600c96f7db22aef88bd71ab5bcbdb2d546f7",
+      "error": null
+    },
+    "drain-2": {
+      "hash": "0xbc93728c91b1894201e8dfc2829145bb05145d32f24ba12d9fbafcfd72f3e495",
+      "error": null
+    },
+    "drain-3": {
+      "hash": "0x63e2ebab9680fcadb05d2fb7ceb8d746b093c7ceef63cc0835378bab1e278333",
+      "error": "OverDailyLimit"
+    },
+    "swap": {
+      "hash": "0xb647c2a926887211e741e1d51f93818f29e324b515c5a7790b4fb017d27db237",
+      "error": "BadSignature"
+    },
+    "transfer": {
+      "hash": "0x93c2b0693cbc75937414fa523bcb40e1595bf78b613241ee60b9e7f2bff465b0",
+      "error": null
+    },
+    "replay": {
+      "hash": "0xc931687a14aa75f04b007eabe75985c4c8df6bc63321ffd59103f7efeb3e36d7",
+      "error": "BannUsed"
+    },
+    "venue": {
+      "hash": "0xe86efc0f5b6039b211858dbdb5a982dc1aeeb24e2d613b9f120d9814a06e3def",
+      "error": null
+    },
+    "rules": {
+      "hash": "0x8da22614eb65a8e38b4a74e8b98812eb6007222988c2efcf3469680f3867fb55",
+      "error": null
+    },
+    "leverage": {
+      "hash": "0x177c228ea31b1e4b195ab66e41c1327ebd0e1f56a83c823da9bc5e167bbeeef1",
+      "error": "OverLeverage"
+    },
+    "order": {
+      "hash": "0x3ccf665f606d226d314944ca40adfe98e5b56207a3e125d44aece108008a0742",
+      "error": null
+    },
+    "loss": {
+      "hash": "0xee9f943f38b8c308321cfd322ba549e9b7d7a5f0cb341040fbded4dc636d9457",
+      "error": null
+    },
+    "revenge": {
+      "hash": "0x5e8fc337329f1abf4f8b3e04637a8b1ee639a3d611ff5a147fda71aa15f9f9ee",
+      "error": "CooldownActive"
+    },
+    "unlock": {
+      "hash": "0x0f11ab46da744b78568a4c3f946f2e9e1c38b044c5d51cc14f4ab4096223c5ad",
+      "error": null
+    },
+    "revenge-2": {
+      "hash": "0xb907765e8be082c5d548e5a1c9187b6df13266b9ec7a6e6ce9bff67aa1cf5c60",
+      "error": "CooldownActive"
+    },
+    "freeze": {
+      "hash": "0x0c37b60519d974a14568926b1ebbd1a530510dfed946bd159c37582467186ad7",
+      "error": null
+    },
+    "frozen": {
+      "hash": "0x97e522743b1f1309b060de7693a4295f012cd104b5be25bacd044c3fe99259a8",
+      "error": "Paused"
+    },
+    "unfreeze": {
+      "hash": "0x155405f4ca6388d47e998e087a6c63b45de8f893c30fab2c9073745e2e118e6f",
+      "error": null
+    }
+  }
+}

@@ -51,37 +51,59 @@ async function main() {
   const venue = await ethers.deployContract("MockVenue", [token.target]);
   await venue.waitForDeployment();
 
-  /** The custom error the vault would answer with, or null when the call goes through. */
-  async function refusal(signer, fn, args) {
+  /**
+   * The custom error the vault answers a call with, or null when the call goes through.
+   * `block` replays the call on the state just before a mined transaction, so the answer is
+   * the one that transaction got, whatever a lagging RPC node thought beforehand.
+   */
+  async function refusal(signer, fn, args, block) {
     const data = vault.interface.encodeFunctionData(fn, args);
     let ret;
-    try {
-      ret = await ethers.provider.call({ from: signer.address, to: vault.target, data });
-    } catch (e) {
-      ret = e.data ?? e.info?.error?.data ?? "0x00";
+    for (let attempt = 0; ; attempt++) {
+      try {
+        ret = await ethers.provider.call({ from: signer.address, to: vault.target, data, blockTag: block });
+        break;
+      } catch (e) {
+        ret = e.data ?? e.info?.error?.data;
+        if (ret || attempt >= 4) break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
     }
     if (ret === "0x") return null; // every function called here returns nothing
     try {
-      return vault.interface.parseError(ret)?.name ?? "reverted";
+      return vault.interface.parseError(ret ?? "0x00")?.name ?? "reverted";
     } catch {
       return "reverted";
     }
   }
 
   const steps = [];
+  const confirmations = network.name === "hardhat" ? 1 : 2;
   /** Send one transaction to the vault and record whether the vault let it through. */
   async function send(key, title, signer, fn, args, expected = null) {
-    const error = await refusal(signer, fn, args);
-    const tx = await vault.connect(signer)[fn](...args, { gasLimit: GAS });
-    let status = 1;
+    let tx;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        tx = await vault.connect(signer)[fn](...args, { gasLimit: GAS });
+        break;
+      } catch (e) {
+        // The node refused to take the transaction at all (for example a fee below its floor).
+        if (attempt >= 3) throw e;
+        console.log(`     retrying "${title}": ${e.message.split("\n")[0]}`);
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+    let receipt;
     try {
-      await tx.wait();
+      receipt = await tx.wait(confirmations);
     } catch (e) {
       if (!e.receipt) throw e;
-      status = e.receipt.status;
+      receipt = e.receipt;
     }
+    const status = receipt.status;
+    const error = status ? null : await refusal(signer, fn, args, receipt.blockNumber - 1);
     const ok = expected ? status === 0 && error === expected : status === 1;
-    steps.push({ key, title, by: signer === owner ? "owner" : "agent", call: fn, hash: tx.hash, status: status ? "success" : "reverted", error });
+    steps.push({ key, title, by: signer === owner ? "owner" : "agent", call: fn, hash: tx.hash, block: receipt.blockNumber, status: status ? "success" : "reverted", error });
     console.log(`${ok ? "ok  " : "FAIL"} ${status ? "success " : "reverted"} ${String(error ?? "").padEnd(16)} ${title}`);
     if (!ok) throw new Error(`Unexpected result for "${title}": status ${status}, error ${error}, expected ${expected}`);
   }
@@ -100,10 +122,11 @@ async function main() {
   const sig = await owner.signTypedData(domain, TYPES, bann);
 
   // Set-up: fund the vault and the venue, give the agent gas, allowlist one payee.
-  await (await token.mint(vault.target, U(2500))).wait();
-  await (await token.mint(venue.target, U(1000))).wait();
-  const { gasPrice } = await ethers.provider.getFeeData();
-  await (await owner.sendTransaction({ to: agent.address, value: (gasPrice ?? 1_000_000_000n) * GAS * 30n })).wait();
+  await (await token.mint(vault.target, U(2500))).wait(confirmations);
+  await (await token.mint(venue.target, U(1000))).wait(confirmations);
+  const fixed = network.config.gasPrice;
+  const gasPrice = typeof fixed === "number" ? BigInt(fixed) : ((await ethers.provider.getFeeData()).gasPrice ?? 1_000_000_000n);
+  await (await owner.sendTransaction({ to: agent.address, value: gasPrice * GAS * 30n })).wait(confirmations);
   await send("allow", "Owner allowlists the cafe", owner, "setMerchant", [cafe, true]);
 
   // What is allowed.
@@ -136,7 +159,7 @@ async function main() {
   await send("rules", "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x", owner, "setRules", [strict]);
   await send("leverage", "A 20x order", agent, "openOrder", [ethers.id("order:too-much"), venue.target, U(300), 20, "0x"], "OverLeverage");
   await send("order", "A 3x order with 100 margin", agent, "openOrder", [ethers.id("order:eth-long"), venue.target, U(100), 3, "0x"]);
-  await (await venue.settle(ethers.id("order:eth-long"), U(46))).wait();
+  await (await venue.settle(ethers.id("order:eth-long"), U(46))).wait(confirmations);
   await send("loss", "The order closes 54 down; the vault measures the loss", agent, "closeOrder", [ethers.id("order:eth-long")]);
   await send("revenge", "Two minutes later: a new 20x order", agent, "openOrder", [ethers.id("order:revenge"), venue.target, U(300), 20, "0x"], "CooldownActive");
   await send("unlock", "Owner switches the rules off: queued for 24 hours", owner, "setRules", [OFF]);

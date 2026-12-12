@@ -24,14 +24,14 @@ Open the [live app](https://mycyi1994-hash.github.io/PROJECT-BANNS/) on a phone,
 
 ## What is real and what is not
 
-This is a prototype with no users yet. The table is the honest status.
+This is a prototype with no users yet, on testnet only. The table is the honest status.
 
 | Piece | Status |
 |---|---|
-| `packages/contracts` · `BannsVault.sol` | Real Solidity, 23 Hardhat tests pass. **Not deployed to any network yet.** A script that deploys it to BNB testnet and sends every attack as a real transaction is ready and passes on a local chain. |
+| `packages/contracts` · `BannsVault.sol` | Real Solidity, 23 Hardhat tests pass. **Deployed on BNB Smart Chain testnet** at [`0x451424d2…D919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919), with every attack sent to it as a real transaction (see [On-chain proof](#on-chain-proof)). Not audited, not on mainnet. |
 | `packages/core` · agent kernel | Real TypeScript, 38 tests pass. Policy engine, injection data-flow check, signed approvals (Ed25519 + ML-DSA-65), hash-chained audit log, vault model. |
 | Differential test | The Hardhat test writes 22 vault steps to JSON. The TypeScript vault model replays them and must match the contract on every step. Passing. |
-| `apps/assistant` · the trader app | Real UI on **sample data**. No exchange or wallet is actually connected, no transaction is sent, and the vault address and transaction hashes on screen are placeholders. |
+| `apps/assistant` · the trader app | Real UI on **sample data**. No exchange or wallet is actually connected and the app sends no transaction. In the attack lab, each refusal links to the transaction where the testnet vault refused the same call; other addresses and hashes on screen are placeholders. |
 
 What the contract enforces today:
 
@@ -45,11 +45,34 @@ What the contract enforces today:
 What is not done yet:
 
 - **No real venue.** The order gate is tested against a mock venue. Adapters for PancakeSwap and an on-chain perpetuals venue come next.
-- **The app does not call the contract.** It models the same rules on sample data. Once the vault is on testnet, each refusal in the attack lab links to the same call refused by the deployed contract.
+- **The app does not call the contract.** It models the same rules on sample data, and the attack lab links each refusal to the same call refused by the testnet vault. The vault you see in the app is not your own.
 - **Raising a spending limit is instant** in the contract. The app shows a 24-hour wait for it; only trading rules have that wait on-chain.
 - **The TypeScript model** and the differential test cover the spending lanes, not the order gate.
 
 Two limits that stay. On a centralized exchange the chain cannot stop an order: there Banns asks for trade-only API keys with withdrawals off, and the on-chain guarantee covers funds in the vault and orders on on-chain venues. And the owner can always withdraw: the rules guard orders placed through the vault, they do not lock your money.
+
+## On-chain proof
+
+`BannsVault` is deployed on BNB Smart Chain testnet at [`0x451424d22EA9A3397082250197fe23f823BAD919`](https://testnet.bscscan.com/address/0x451424d22EA9A3397082250197fe23f823BAD919). Every attack below was sent to it as a real transaction, and each link opens the transaction the vault refused. The attacker's address ended with a balance of 0.
+
+| Attack | The vault's answer | Transaction |
+|---|---|---|
+| Hijacked AI sends 500 to an unknown address | `PayeeNotAllowed` | [0x2ce2529a…96ffa0](https://testnet.bscscan.com/tx/0x2ce2529a0cbb7027c598767771521e73a0ca8a99d1bee8b7f4385fe43996ffa0) |
+| Stolen agent key pays the attacker | `PayeeNotAllowed` | [0xf1ad2382…fb590a](https://testnet.bscscan.com/tx/0xf1ad2382afc67e8b020c505e11203119f5fa89a98355c754f35f22c168fb590a) |
+| Stolen agent key lifts the limits | `NotOwner` | [0xc58960eb…e45caf](https://testnet.bscscan.com/tx/0xc58960eb2eabcc1e64c801d05d87756b94ab60562631069bcbb68e88bde45caf) |
+| Stolen agent key withdraws everything | `NotOwner` | [0x39b9f216…adab52](https://testnet.bscscan.com/tx/0x39b9f216517bc8c5eae9ec739a6f83f1659aebf1b08c789332b0066bacadab52) |
+| Stolen agent key allowlists the attacker | `NotOwner` | [0xac96e129…8a54d7](https://testnet.bscscan.com/tx/0xac96e129fbb43a2b7136413cfe01da07fdd700c99f6489045727adb8848a54d7) |
+| Stolen agent key switches the trading rules off | `NotOwner` | [0xfef6f2f4…c257ef](https://testnet.bscscan.com/tx/0xfef6f2f4d990e268faca0191e15e4f357dfc7db843554c5051a31e47a2c257ef) |
+| Stolen agent key overspends one payment | `OverTxLimit` | [0xd3866135…1e68d4](https://testnet.bscscan.com/tx/0xd3866135f42ddfd902b153a9ab4394942cd982e3ef04c65b44344f76361e68d4) |
+| Stolen agent key drains in small payments | `OverDailyLimit` | [0x63e2ebab…278333](https://testnet.bscscan.com/tx/0x63e2ebab9680fcadb05d2fb7ceb8d746b093c7ceef63cc0835378bab1e278333) |
+| Payee swapped after the owner signed | `BadSignature` | [0xb647c2a9…7db237](https://testnet.bscscan.com/tx/0xb647c2a926887211e741e1d51f93818f29e324b515c5a7790b4fb017d27db237) |
+| Used approval submitted again | `BannUsed` | [0xc931687a…3e36d7](https://testnet.bscscan.com/tx/0xc931687a14aa75f04b007eabe75985c4c8df6bc63321ffd59103f7efeb3e36d7) |
+| A 20x order against a 5x cap | `OverLeverage` | [0x177c228e…beeef1](https://testnet.bscscan.com/tx/0x177c228ea31b1e4b195ab66e41c1327ebd0e1f56a83c823da9bc5e167bbeeef1) |
+| A new order two minutes after a loss | `CooldownActive` | [0x5e8fc337…f9f9ee](https://testnet.bscscan.com/tx/0x5e8fc337329f1abf4f8b3e04637a8b1ee639a3d611ff5a147fda71aa15f9f9ee) |
+| The same order after the owner switched the rules off | `CooldownActive` | [0xb907765e…cf5c60](https://testnet.bscscan.com/tx/0xb907765e8be082c5d548e5a1c9187b6df13266b9ec7a6e6ce9bff67aa1cf5c60) |
+| A payment while the vault is frozen | `Paused` | [0x97e52274…9259a8](https://testnet.bscscan.com/tx/0x97e522743b1f1309b060de7693a4295f012cd104b5be25bacd044c3fe99259a8) |
+
+The token is a mock stablecoin and the venue is a mock, both deployed by the same script (`packages/contracts/scripts/prove.cjs`). All 26 steps, including the ones that are allowed to pass, are in [`deployments/bscTestnet.json`](packages/contracts/deployments/bscTestnet.json). The source is verified on [Sourcify](https://repo.sourcify.dev/97/0x451424d22EA9A3397082250197fe23f823BAD919) as an exact match.
 
 ## How it works
 
@@ -121,9 +144,9 @@ docs/                 architecture, threat model, application notes
 
 ## Roadmap
 
-1. Deploy `BannsVault` to BNB Smart Chain testnet. `packages/contracts/scripts/prove.cjs` deploys it, sends every attack as a real transaction and writes the hashes the app links to; it needs a funded key.
+1. A wallet in the app that deploys your own vault on testnet and signs rules and approvals.
 2. Venue adapters behind the order gate: PancakeSwap, then an on-chain perpetuals venue.
-3. First real connections in the app: a wallet that signs rules and approvals, read-only exchange keys.
+3. Read-only exchange keys for real positions and history.
 4. Passkey (WebAuthn) signer, so the approval key lives in the phone's secure enclave.
 5. Third-party audit of the vault before any mainnet funds.
 
