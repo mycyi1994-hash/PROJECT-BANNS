@@ -259,35 +259,33 @@ function useRealScenes(): Scene[] {
   return s.venues.some((v) => v.connected) ? list : [];
 }
 
-/** Shown until something is connected: what the screen looks like once money moves. */
+/** Shown until something is connected: the same four kinds of scene the real screen has, with made-up numbers. */
 function exampleScenes(): Scene[] {
   const climb = Array.from({ length: 32 }, (_, i) => 20 + i * 2.2 + Math.sin(i * 0.9) * 7);
   return [
     {
-      id: "x-arb",
-      tag: t("차익거래", "Arbitrage"),
-      amount: 4.4,
-      step: 2.2,
+      id: "x-week",
+      tag: t("지난주", "Last week"),
+      amount: 212.4,
       fmt: signed,
       tone: "up",
       to: "connect",
-      every: 2300,
       art: (
         <Shuttle
           fast
           left={
-            <Tile sub="$692.1">
-              <Logo id={"binance" as LogoId} size={52} />
+            <Tile>
+              <Gem size={32} />
             </Tile>
           }
           right={
-            <Tile sub="$694.3">
-              <Logo id={"pancake" as LogoId} size={52} />
+            <Tile>
+              <Logo id={"binance" as LogoId} size={52} />
             </Tile>
           }
-          out={coin("BNB")}
           back={coin("USDC")}
-          gain="+$2.20"
+          gain="+"
+          tone="up"
         />
       ),
     },
@@ -305,6 +303,29 @@ function exampleScenes(): Scene[] {
       to: "connect",
       every: 700,
       art: <Ride points={climb} tone="up" />,
+    },
+    {
+      id: "x-swap",
+      tag: t("스왑", "Swap"),
+      amount: 0.43,
+      fmt: (n) => `+${num(n, 2)} BNB`,
+      to: "connect",
+      art: (
+        <Shuttle
+          left={
+            <Tile>
+              <TokenIcon token="USDC" size={52} />
+            </Tile>
+          }
+          right={
+            <Tile>
+              <TokenIcon token="BNB" size={52} />
+            </Tile>
+          }
+          out={coin("USDC")}
+          back={coin("BNB")}
+        />
+      ),
     },
     {
       id: "x-guard",

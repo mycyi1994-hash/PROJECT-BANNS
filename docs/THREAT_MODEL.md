@@ -1,5 +1,7 @@
 # Threat model
 
+> This document covers the kernel (`packages/core`) and the vault contract (`packages/contracts`). Its examples (bookings, inbox, friends' agents) come from the earlier kernel demo in `apps/web`. The trader app is `apps/assistant`, and the [README](../README.md) says which of its rules the contract enforces today.
+
 ## What we protect
 
 1. The user's money.

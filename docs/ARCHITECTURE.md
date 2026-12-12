@@ -1,5 +1,7 @@
 # Architecture
 
+> This document covers the kernel (`packages/core`) and the vault contract (`packages/contracts`). Its examples (bookings, inbox, friends' agents) come from the earlier kernel demo in `apps/web`. The trader app is `apps/assistant`, and the [README](../README.md) says which of its rules the contract enforces today.
+
 Banns splits a personal agent into a part that may be wrong (the model) and a part that must not be (the kernel, the user's device and the vault). Everything that can move money or speak for the user goes through the second part.
 
 ```

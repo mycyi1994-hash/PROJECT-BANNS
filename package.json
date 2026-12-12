@@ -2,7 +2,7 @@
   "name": "banns",
   "private": true,
   "version": "0.1.0",
-  "description": "Banns — a personal AI agent that asks before it acts. Signed intent mandates, programmable stablecoin spending, injection-proof by design.",
+  "description": "Banns — a personal AI assistant for traders. You set trading rules in plain words and an on-chain vault keeps them, even if the AI is hijacked.",
   "license": "MIT",
   "type": "module",
   "workspaces": [

@@ -6,81 +6,119 @@ Draft answers for the company and product part of the application. English is th
 
 S6 facts used here: starts February 2027, 10 weeks (5 online, 5 in Hong Kong), up to $500K per team ($150K SAFE-T for 5% plus $350K uncapped SAFE-T), applications close Dec 28 at 23:59 GMT-8, theme "Built for Real Impact, Built for Trust", focus areas Security, Privacy & Trust (including post-quantum migration and crypto agility); Practical AI; Programmable Money & Markets; AI in Bio & Health. Sources: [YZi Labs](https://www.yzilabs.com/easy-residency), [KuCoin news](https://www.kucoin.com/news/flash/yzi-labs-announces-easy-residency-6-to-launch-in-feb-2027-with-500k-max-investment-per-project), [ChainCatcher](https://www.chaincatcher.com/en/article/2311232).
 
+## Before you submit / 제출 전에 채울 것
+
+These three are empty today, and they are what a reviewer checks first. Fill them in, or say plainly that they are empty.
+
+지금 비어 있는 세 가지입니다. 심사관이 가장 먼저 확인하는 항목이니, 채우거나 비어 있다고 그대로 쓰세요.
+
+| | Now / 지금 | Put here / 여기에 넣을 것 |
+|---|---|---|
+| On-chain proof / 온체인 증거 | Contract not deployed / 미배포 | BNB testnet vault address, one reverted attack transaction / 테스트넷 금고 주소, 차단된 공격 트랜잭션 1건 |
+| Users / 사용자 | 0 | Number of traders who tried it, two or three quotes / 써 본 트레이더 수, 인용 2~3개 |
+| Team / 팀 | Not in this file / 이 파일에 없음 | Why you: trading and security background / 왜 이 팀인가: 매매·보안 경력 |
+
 ---
 
 ## One-liner
 
-**EN.** Banns is a personal AI agent that asks before it acts: every irreversible action is a signed, post-quantum notice of intent you approve on your phone, and payments run from an on-chain vault that enforces exactly what you signed.
+**EN.** Banns is a personal AI assistant for traders whose rules are kept by an on-chain vault: you say a rule in plain words and sign it once, and after that the vault refuses anything outside it, even if the AI is hijacked.
 
-**KO.** Banns는 행동하기 전에 먼저 묻는 개인 AI 에이전트입니다. 되돌릴 수 없는 모든 행동은 폰에서 승인하는 양자내성 서명 의도 공고가 되고, 결제는 서명한 범위만 허용하는 온체인 볼트에서 나갑니다.
+**KO.** Banns는 트레이더용 개인 AI 비서입니다. 규칙을 말로 정하고 한 번 서명하면 체인 위 금고가 그 규칙을 지킵니다. AI가 탈취돼도 금고는 규칙 밖의 일을 거부합니다.
 
 ## What are you building?
 
-**EN.** Personal agents that book, pay and message for you are taking off; in Korea, Pickle reported about 400,000 monthly users within weeks of launch. They all share one weak point: the moment the agent does something you can't undo. A model that reads one poisoned email or web page can be steered into paying the wrong wallet, and "the model will ask first" lives in a prompt, not in a security boundary.
+**EN.** Traders are handing AI assistants their exchange keys and wallets. Two things go wrong. The AI gets fooled: one poisoned email or post can steer a model into sending funds to an attacker, and "the model will ask first" is a line in a prompt. And the trader breaks their own rules: two minutes after a loss they re-enter at 20x, because the rule only lived in their head.
 
-Banns moves that boundary into code. The model only proposes tool calls. A kernel tracks where every value came from; a payee that appeared only in untrusted content is refused before the user is even asked. Everything irreversible becomes a *bann*, a canonical description of exactly what will happen, signed on the user's phone with Ed25519 + ML-DSA-65. Payments then go through BannsVault on BNB Chain, which checks the same mandate on-chain: payee, cap, expiry, single use, revocation. Small allowlisted payments run on their own inside on-chain daily limits, so the agent stays useful.
+Banns treats both as the same problem: a rule that nothing enforces. In the app you say a rule ("block orders for 30 minutes after a loss", "leverage up to 5x", "never send to an address I haven't approved"), sign it once on your phone, and it is stored in BannsVault on BNB Chain. The AI only proposes. A kernel tracks where every value came from and refuses a payee that appeared only in an untrusted message. Whatever gets past that still has to pass the vault, which only the owner's device can change.
 
-The prototype is open source: the kernel (38 tests), the vault contract (14 Hardhat tests, plus a differential test that replays the contract's behaviour against the TypeScript model), a red-team suite of 8 attacks that all fail, and a Korean/English demo app.
+The app also does the daily work that makes a trader open it: positions, a trade journal with a weekly report, a liquidation what-if, a briefing, and an attack lab where you watch five attacks fail against your own vault.
 
-**KO.** 예약·결제·메시지를 대신하는 개인 에이전트가 빠르게 퍼지고 있습니다(한국에서 Pickle은 출시 몇 주 만에 MAU 약 40만을 밝혔습니다). 공통 약점은 되돌릴 수 없는 일을 하는 순간입니다. 오염된 메일·웹페이지 하나로 모델이 엉뚱한 지갑에 돈을 보낼 수 있고, "모델이 먼저 묻는다"는 약속은 프롬프트 안에 있을 뿐 보안 경계가 아닙니다.
+What exists today, stated plainly: the app runs on sample data. The vault contract (14 tests) enforces payee allowlists, per-transaction and daily limits, signed single-use approvals and an owner-only freeze. The trading rules (pause after a loss, leverage cap, daily loss limit) are modelled in the app and are the next piece of contract work. The kernel has 38 tests, and a differential test replays the contract's behaviour against its TypeScript model.
 
-Banns는 그 경계를 코드로 옮깁니다. 모델은 도구 호출을 제안만 하고, 커널이 모든 값의 출처를 추적해 비신뢰 콘텐츠에서만 나온 수취인은 사용자에게 묻기도 전에 거부합니다. 되돌릴 수 없는 일은 모두 공고(bann)가 되고, 사용자가 폰에서 Ed25519 + ML-DSA-65로 서명합니다. 결제는 BNB 체인의 BannsVault가 같은 위임을 온체인에서 다시 검증합니다(수취인, 상한, 만료, 1회용, 취소). 허용 가맹점 소액 결제는 온체인 일일 한도 안에서 알아서 처리돼 편의성도 유지됩니다.
+**KO.** 트레이더가 AI 비서에게 거래소 키와 지갑을 맡기고 있습니다. 여기서 두 가지가 무너집니다. AI가 속습니다. 오염된 메일이나 게시글 하나로 모델이 공격자에게 돈을 보낼 수 있고, "모델이 먼저 묻는다"는 프롬프트 속 한 줄입니다. 그리고 트레이더가 자기 규칙을 깹니다. 손실 2분 뒤 20배로 다시 들어갑니다. 규칙이 머릿속에만 있었기 때문입니다.
 
-프로토타입은 오픈소스입니다: 커널(테스트 38개), 볼트 컨트랙트(Hardhat 테스트 14개 + 컨트랙트와 TS 모델의 차등 테스트), 공격 8종이 모두 실패하는 레드팀, 한국어/영어 데모 앱.
+Banns는 둘을 같은 문제로 봅니다. 아무도 강제하지 않는 규칙입니다. 앱에서 규칙을 말하고("손실 나면 30분 주문 막아줘", "레버리지 5배까지", "허용 안 한 주소로는 보내지 마"), 폰에서 한 번 서명하면 BNB 체인의 BannsVault에 저장됩니다. AI는 제안만 합니다. 커널이 모든 값의 출처를 추적해 믿을 수 없는 메시지에서만 나온 받는 주소를 거부합니다. 그걸 통과해도 금고를 다시 통과해야 하고, 금고는 소유자 기기만 바꿀 수 있습니다.
+
+트레이더가 매일 열 이유도 앱에 있습니다. 포지션, 매매 일지와 주간 리포트, 청산 시뮬레이션, 브리핑, 내 금고에 공격 다섯 가지가 막히는 것을 보는 방어 테스트.
+
+지금 있는 것을 그대로 쓰면: 앱은 예시 데이터로 동작합니다. 금고 컨트랙트(테스트 14개)는 허용 주소, 건당·하루 한도, 1회용 서명 승인, 소유자 전용 동결을 강제합니다. 매매 규칙(손실 뒤 멈춤, 레버리지 상한, 하루 손실 한도)은 앱에서만 동작하고, 다음 컨트랙트 작업입니다. 커널은 테스트 38개가 있고, 차등 테스트가 컨트랙트 동작을 TypeScript 모델과 대조합니다.
 
 ## Why now?
 
-**EN.** Three things landed at once. Consumer agents went mainstream and started touching money and phone calls. Prompt injection moved from papers to production: Pickle's CEO said the service saw more than 500 automated injection attempts in five days ([Edaily](https://en.edaily.co.kr/news/eda202611255107/)). And NIST's post-quantum signatures (FIPS 204) are standardized while most wallets and agents still sign with keys a future quantum computer can forge. The approvals people give agents today need to stay valid and unforgeable for years.
+**EN.** Agents now hold money, and the failures are public.
 
-**KO.** 세 가지가 동시에 왔습니다. 소비자 에이전트가 대중화되며 돈과 전화를 다루기 시작했고, 프롬프트 인젝션이 논문에서 실서비스 문제가 됐고(Pickle 대표는 5일간 500건 이상의 자동 인젝션 시도를 밝힘), NIST 양자내성 서명(FIPS 204)이 표준이 됐지만 대부분의 지갑·에이전트는 아직 미래 양자컴퓨터로 위조 가능한 키로 서명합니다. 지금 에이전트에게 주는 승인은 수년간 위조 불가능해야 합니다.
+- An AI agent guarding a prize pool was talked into paying it out, about $47,000, on the 482nd attempt ([The Block, Nov 2024](https://www.theblock.co/post/328747)).
+- A prompt injection delivered with a free NFT reportedly got an agent-controlled wallet to send out about $174,000 ([Cointelegraph, May 2026](https://cointelegraph.com/news/grok-bankr-wallet-free-nft-prompt-injection)).
+- No attacker is needed: an agent lost about $440,000 through a chain of its own errors ([KuCoin news, Feb 2026](https://www.kucoin.com/news/flash/ai-agent-lobstar-wilde-loses-440-000-in-solana-transfer-error)).
+- Before AI, the same shape: 3Commas confirmed a leak of users' exchange API keys in December 2022, and one analysis put verified user losses at about $27M across 86 users ([Cointelegraph](https://cointelegraph.com/news/3commas-ceo-confirms-api-key-leak-following-warning-from-cz), [HAPI analysis](https://forklog.com/en/api-key-leaks-and-exchange-inaction-a-hapi-analysis-of-the-3commas-incident/)).
+
+In every case the limit on what the agent could do was in software the attacker could reach. The fix is not a smarter model. It is a limit the model cannot change.
+
+**KO.** 에이전트가 돈을 쥐기 시작했고, 사고가 공개적으로 나고 있습니다. 상금을 지키던 AI 에이전트가 482번째 시도에서 설득당해 약 4만 7천 달러를 내줬습니다. 무료 NFT에 실린 프롬프트 인젝션으로 에이전트가 관리하던 지갑에서 약 17만 4천 달러가 빠져나간 것으로 보도됐습니다. 공격자가 없어도 사고가 납니다. 에이전트 하나는 자기 오류가 이어져 약 44만 달러를 잃었습니다. AI 이전에도 같은 구조였습니다. 3Commas는 2022년 12월 사용자 거래소 API 키 유출을 인정했고, 한 분석은 확인된 사용자 피해를 86명, 약 2,700만 달러로 집계했습니다.
+
+모든 사례에서 에이전트가 할 수 있는 일의 한계가 공격자가 닿을 수 있는 소프트웨어 안에 있었습니다. 해법은 더 똑똑한 모델이 아니라, 모델이 바꿀 수 없는 한계입니다.
 
 ## Which S6 focus areas?
 
-**EN.** Security, Privacy & Trust (primary): hybrid post-quantum approvals with a crypto-agile verify policy, provenance-based injection defense, device-key encrypted memory, minimal-disclosure agent-to-agent protocol. Practical AI: a consumer assistant for real errands. Programmable Money & Markets: on-chain spending mandates and stablecoin settlement between agents.
+**EN.** Security, Privacy & Trust (primary): limits enforced by a contract instead of a prompt, provenance-based injection defense, hybrid post-quantum approval signatures (Ed25519 + ML-DSA-65) with a crypto-agile verify policy. Practical AI: a daily assistant for traders. Programmable Money & Markets: spending and trading rules as on-chain policy on BNB Chain.
 
-**KO.** 보안·프라이버시·신뢰(주력), 실용 AI, 프로그래머블 머니·마켓. 세 영역이 한 제품 안에서 맞물립니다.
+**KO.** 보안·프라이버시·신뢰(주력): 프롬프트가 아니라 컨트랙트가 강제하는 한도, 출처 기반 인젝션 방어, 암호 민첩성을 갖춘 하이브리드 양자내성 승인 서명. 실용 AI: 트레이더가 매일 쓰는 비서. 프로그래머블 머니·마켓: 지출·매매 규칙을 BNB 체인의 온체인 정책으로.
 
-## How is this different from Pickle and other assistants?
+## How is this different?
 
-**EN.** Pickle proved the demand and the agent-to-agent social loop. Public reviews describe its safeguards as service-side: authorized staff can view conversations and memories to run the service ([Carly's review](https://www.usecarly.com/blog/pickle-ai/)), disclosure settings don't fully limit processing by the service or model providers, and its card payments with BC Card were still being verified ([Edaily](https://en.edaily.co.kr/news/eda202611255107/)). Card access is time-limited with no early off switch ([Datapopcorn](https://datapopcorn.ai/blog/en/pickle-ai-agent-guide)).
+**EN.**
 
-Banns makes the guarantees verifiable by the user instead of promised by the operator: the approval key is on the user's phone, the agent key cannot approve anything, spending limits live in a contract, memory is ciphertext to the operator, and friends' agents see free/busy only. The kernel is also usable as a trust layer under other agents.
+| | Where the limit lives | If the bot or AI is compromised |
+|---|---|---|
+| Trading bots on exchange API keys | The bot's server | Attacker trades with every key the server holds |
+| Telegram and custodial bots | The bot's own wallet | Attacker holds the funds |
+| AI agents with a wallet | The prompt | Attacker tells the model what to do |
+| **Banns** | A contract only your device can change | Attacker is held to your allowlist and daily limit |
 
-**KO.** Pickle은 수요와 에이전트 간 소셜 루프를 증명했습니다. 다만 공개 리뷰를 보면 안전장치가 운영사 쪽에 있습니다(권한 있는 직원이 대화·기억 열람 가능, 공개 설정이 처리 범위를 완전히 제한하지 않음, BC카드 결제는 검증 단계, 카드 접근 조기 해제 버튼 없음). Banns는 이를 운영사의 약속이 아니라 사용자가 검증할 수 있는 구조로 바꿉니다: 승인 키는 사용자 폰에, 에이전트 키는 승인 불가, 한도는 컨트랙트에, 기억은 운영사에게 암호문, 친구 에이전트는 빈 시간만. 커널은 다른 에이전트 밑에 까는 신뢰 레이어로도 쓸 수 있습니다.
+Banns also applies the limit to the owner. A rule you set calmly still holds when you are not calm, and loosening it takes 24 hours.
+
+**KO.** 거래소 API 키로 도는 매매 봇은 한계가 봇 서버에 있어서, 서버가 뚫리면 공격자가 모든 키로 매매합니다. 텔레그램·수탁형 봇은 봇의 지갑에 자금이 있어서 공격자가 자금을 쥡니다. 지갑을 가진 AI 에이전트는 한계가 프롬프트에 있어서 공격자가 모델에게 시키면 됩니다. Banns는 한계가 내 기기만 바꿀 수 있는 컨트랙트에 있어서, 뚫려도 공격자는 내 허용 주소와 하루 한도 안에 갇힙니다.
+
+그리고 Banns는 이 한계를 소유자 본인에게도 적용합니다. 차분할 때 건 규칙은 차분하지 않을 때도 유지되고, 느슨하게 바꾸려면 24시간이 걸립니다.
 
 ## How far along are you?
 
-**EN.** Working prototype, no users yet. Open source at github.com/mycyi1994-hash/PROJECT-BANNS: agent kernel with Claude Opus 5.5 planner, BannsVault contract with tests, differential test between contract and model, red-team suite, bilingual demo. Next: testnet deployment on BNB Smart Chain and opBNB, passkey signer, first real connectors, closed beta in Seoul and Hong Kong.
+**EN.** Working prototype, no users yet. Live app: https://mycyi1994-hash.github.io/PROJECT-BANNS/ (sample data). Open source: github.com/mycyi1994-hash/PROJECT-BANNS. Vault contract with 14 tests, kernel with 38 tests, a differential test between the two, Korean and English app. Not yet done: testnet deployment, trading rules in the contract, real exchange and wallet connections.
 
-**KO.** 동작하는 프로토타입, 아직 사용자 없음. 위 저장소에 전부 공개. 다음 단계: BNB 스마트체인·opBNB 테스트넷 배포, 패스키 서명, 첫 실제 커넥터, 서울·홍콩 클로즈드 베타.
+**KO.** 동작하는 프로토타입, 아직 사용자 없음. 앱은 위 주소에서 예시 데이터로 열립니다. 저장소 공개. 금고 컨트랙트 테스트 14개, 커널 테스트 38개, 둘 사이의 차등 테스트, 한국어·영어 앱. 아직 안 된 것: 테스트넷 배포, 컨트랙트의 매매 규칙, 실제 거래소·지갑 연결.
 
 ## Business model (hypotheses)
 
 **EN.**
-1. Consumer subscription with usage tiers, the model Pickle and others use outside Korea.
-2. A small fee on mandate-lane payments executed through the vault.
-3. The Banns kernel and vault as a trust layer for other agent apps and wallets that need human approval, spending limits and audit (B2B, per active user).
+1. Subscription for the assistant: journal, reports, briefing, alerts. Rules and the vault stay free, because safety should not be the paid tier.
+2. A small fee on swaps and orders routed through the vault.
+3. The rule vault as a component for other trading bots, wallets and agent apps that need limits their own servers cannot lift (B2B, per active vault).
 
-**KO.** ① 사용량 기반 소비자 구독 ② 볼트 위임 레인 결제에 소액 수수료 ③ 다른 에이전트 앱·지갑에 승인·한도·감사 기능을 붙이는 신뢰 레이어(B2B, 활성 사용자당 과금). 모두 검증할 가설입니다.
+**KO.** ① 비서 구독(일지, 리포트, 브리핑, 알림). 규칙과 금고는 무료로 둡니다. 안전이 유료 등급이어서는 안 됩니다. ② 금고를 거치는 스왑·주문에 소액 수수료. ③ 자기 서버로는 풀 수 없는 한도가 필요한 다른 매매 봇·지갑·에이전트 앱에 규칙 금고를 부품으로 제공(B2B, 활성 금고당 과금). 모두 검증할 가설입니다.
 
 ## What would you do in the 10 weeks?
 
 **EN.**
-- Weeks 1–5 (online): testnet vault, passkey (ERC-1271) signer, calendar + email + one booking partner behind the kernel, 50-person closed beta in Seoul.
-- Weeks 6–10 (Hong Kong): stablecoin on-ramp partner, HK merchants on the autonomous lane allowlist, external review of the vault and kernel, demo day with live beta metrics: banns approved vs. objected, injections blocked, time saved per task.
+- Weeks 1–5 (online): vault on BNB Smart Chain testnet with the attack lab showing real reverted transactions; order gate in the contract (pause after a loss, leverage cap, daily loss limit, timelock on loosening); read-only exchange connection, a wallet and PancakeSwap; closed beta with 50 traders.
+- Weeks 6–10 (Hong Kong): passkey signer; one on-chain perpetuals venue on BNB Chain behind the order gate; external review of the vault; demo day with beta numbers: rules set per user, orders the vault refused, attacks blocked, weekly active traders.
 
-**KO.** 1–5주(온라인): 테스트넷 볼트, 패스키 서명, 캘린더·메일·예약 파트너 연동, 서울 50명 클로즈드 베타. 6–10주(홍콩): 스테이블코인 온램프 파트너, 홍콩 가맹점 자율 레인 등록, 볼트·커널 외부 검토, 실제 베타 지표(승인/반대 비율, 차단한 인젝션, 작업당 절약 시간)로 데모데이.
+**KO.** 1–5주(온라인): BNB 스마트체인 테스트넷 금고와 실제로 되돌려진 트랜잭션을 보여주는 방어 테스트, 컨트랙트 주문 관문(손실 뒤 멈춤, 레버리지 상한, 하루 손실 한도, 완화 시 대기), 읽기 전용 거래소 연결·지갑·PancakeSwap, 트레이더 50명 클로즈드 베타. 6–10주(홍콩): 패스키 서명, 주문 관문 뒤에 BNB 체인 온체인 선물 거래소 한 곳, 금고 외부 검토, 베타 지표(사용자당 규칙 수, 금고가 거부한 주문, 차단한 공격, 주간 활성 트레이더)로 데모데이.
 
 ## Biggest risks
 
-**EN.** Approval fatigue (mitigated by the autonomous lane and pre-approved bann templates); connector coverage versus incumbents with large teams; regulation of agent-initiated payments (mitigated by keeping custody with the user's vault and starting with stablecoins in Hong Kong's licensing regime); smart-contract risk (audit before mainnet).
+**EN.**
+- **Centralized exchanges.** The chain cannot stop an order placed on a CEX. There we rely on trade-only keys with withdrawals off; the full guarantee covers the vault and on-chain venues. Most volume is still on CEXs, so this is the largest product risk.
+- **Rules that annoy.** A rule that blocks a good trade gets removed. Mitigation: the 24-hour removal wait, and the journal showing what each rule saved.
+- **Smart-contract risk.** The vault holds funds. Audit before mainnet; low limits first.
+- **No traction yet.** The first milestone is 50 traders using it weekly, before anything else.
 
-**KO.** 승인 피로(자율 레인과 사전 승인 템플릿으로 완화), 큰 팀 대비 커넥터 범위, 에이전트 결제 규제(자산은 사용자 볼트에 두고 홍콩 스테이블코인 제도 안에서 시작), 컨트랙트 위험(메인넷 전 감사).
+**KO.** 중앙화 거래소: CEX 주문은 체인이 막을 수 없습니다. 거기서는 출금 권한을 끈 거래 전용 키에 기대고, 완전한 보장은 금고와 온체인 거래소에 적용됩니다. 거래량 대부분이 아직 CEX에 있으므로 가장 큰 제품 위험입니다. 귀찮은 규칙: 좋은 매매를 막은 규칙은 지워집니다. 24시간 해제 대기와, 규칙이 지켜 준 금액을 보여주는 일지로 완화합니다. 컨트랙트 위험: 금고가 자금을 보관하므로 메인넷 전 감사, 처음엔 낮은 한도. 견인력 없음: 다른 무엇보다 먼저 트레이더 50명의 주간 사용이 첫 목표입니다.
 
 ---
 
 ## "Building with AI" section
 
-**EN.** Link the repository. It was built with Claude Code, and the product itself runs on Claude through a manual Messages API tool loop so every call passes the kernel's approval gate. The skill in [`skills/banns-tool-author`](../skills/banns-tool-author/SKILL.md) is the procedure we give our coding agent for adding a tool to Banns without weakening the kernel.
+**EN.** Link the repository. It was built with Claude Code. The kernel's planner runs Claude through a manual Messages API tool loop, so every tool call passes the kernel's approval gate before it runs. The skill in [`skills/banns-tool-author`](../skills/banns-tool-author/SKILL.md) is the procedure we give our coding agent for adding a tool without weakening the kernel.
 
-**KO.** 이 저장소 링크를 넣으세요. Claude Code로 만들었고, 제품 자체도 Messages API 수동 도구 루프로 Claude를 돌려 모든 호출이 커널 승인 게이트를 지나게 했습니다. [`skills/banns-tool-author`](../skills/banns-tool-author/SKILL.md)는 커널 안전성을 해치지 않고 새 도구를 추가하는 절차를 코딩 에이전트에게 주는 스킬입니다.
+**KO.** 이 저장소 링크를 넣으세요. Claude Code로 만들었습니다. 커널의 플래너는 Messages API 수동 도구 루프로 Claude를 돌려서, 모든 도구 호출이 실행 전에 커널 승인 게이트를 지납니다. [`skills/banns-tool-author`](../skills/banns-tool-author/SKILL.md)는 커널 안전성을 해치지 않고 새 도구를 추가하는 절차를 코딩 에이전트에게 주는 스킬입니다.
