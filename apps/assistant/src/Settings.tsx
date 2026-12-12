@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { IconBell, IconBolt, IconPlus, IconShieldCheck, IconChevronRight, IconClock, IconGlobe, IconInfo, IconKey, IconLogout, IconMoon, IconShield, IconSnow, IconSpeaker, IconTrash, IconUser } from "./icons";
+import { IconBell, IconBolt, IconPlus, IconShieldCheck, IconChevronRight, IconClock, IconGlobe, IconInfo, IconLogout, IconMoon, IconShield, IconSnow, IconSpeaker, IconTrash, IconUser } from "./icons";
 import { getLang, num, setLang, t, type Lang } from "./i18n";
-import { short } from "./model";
 import { timeLabel, type Profile } from "./Onboarding";
 import { checks, checkupScore } from "./Checkup";
 import { loadDone } from "./Lab";
@@ -35,7 +34,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <span className="avatar big">{profile.name.slice(0, 1).toUpperCase()}</span>
         <span>
           <b>{profile.name}</b>
-          <small>{profile.email || t("이메일 없음", "No email")}</small>
+          {profile.email && <small>{profile.email}</small>}
         </span>
         <IconChevronRight size={18} />
       </button>
@@ -88,11 +87,10 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       </Group>
 
       <Group title={t("보안", "Security")}>
-        <Row icon={<IconShieldCheck size={19} />} label={t("보안 점검", "Security checkup")} onClick={() => go("checkup")} value={t(`${score}점`, `${score} / 100`)} />
-        <Row icon={<IconShield size={19} />} label={t("내 금고", "My vault")} onClick={() => go("rules")} value={`${status.label} · ${short(s.vault.address)}`} />
+        <Row icon={<IconShieldCheck size={19} />} label={t("보안 점검", "Security checkup")} onClick={() => go("checkup")} value={String(score)} />
+        <Row icon={<IconShield size={19} />} label={t("내 금고", "My vault")} onClick={() => go("rules")} value={status.label} />
         <Row icon={<IconShield size={19} />} label={t("하루 한도", "Daily limit")} onClick={() => go("rules")} value={`${num(s.vault.dailyLimit)} USDC`} />
         <Row icon={<IconSnow size={19} />} label={t("긴급 정지", "Emergency freeze")} onClick={() => go("rules")} value={s.vault.paused ? t("정지됨", "Frozen") : t("꺼짐", "Off")} />
-        <Row icon={<IconKey size={19} />} label={t("이 기기의 서명 키", "This device's signing key")} value={t("안전 영역에 보관", "In secure enclave")} />
         <Row icon={<IconShield size={19} />} label={t("방어 테스트", "Attack lab")} onClick={() => go("lab")} value={`${Object.values(loadDone()).filter(Boolean).length}/5`} />
       </Group>
 
@@ -121,8 +119,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       <Group title={t("정보", "About")}>
         <Row icon={<IconInfo size={19} />} label={t("Banns 정보", "About Banns")} onClick={() => setSheet("about")} value="0.9.0" />
       </Group>
-
-      <p className="fine center">{t("투자 조언이 아니에요", "Not investment advice")}</p>
 
       {sheet === "name" && (
         <Sheet label={t("이름 바꾸기", "Change name")} onClose={() => setSheet(null)}>
@@ -198,7 +194,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       {sheet === "clear" && (
         <Confirm
           title={t("모든 대화를 지울까요?", "Delete all chats?")}
-          body={t("규칙과 활동 기록은 남아요", "Rules and activity stay")}
           cta={t("지우기", "Delete")}
           onClose={() => setSheet(null)}
           onYes={() => {
@@ -210,7 +205,6 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       {sheet === "reset" && (
         <Confirm
           title={t("처음부터 다시 설정할까요?", "Start over?")}
-          body={t("프로필, 대화, 연결이 지워져요", "Profile, chats and connections are removed")}
           cta={t("다시 설정", "Start over")}
           onClose={() => setSheet(null)}
           onYes={onRestart}
@@ -300,11 +294,10 @@ function Row({ icon, label, value, onClick, children, danger }: { icon: React.Re
   );
 }
 
-function Confirm({ title, body, cta, onClose, onYes }: { title: string; body: string; cta: string; onClose: () => void; onYes: () => void }) {
+function Confirm({ title, cta, onClose, onYes }: { title: string; cta: string; onClose: () => void; onYes: () => void }) {
   return (
     <Sheet label={title} onClose={onClose}>
       <SheetHead title={title} onClose={onClose} />
-      <p className="sheet-sub">{body}</p>
       <div className="sheet-actions">
         <button className="btn-ghost" onClick={onClose}>
           {t("취소", "Cancel")}

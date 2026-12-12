@@ -52,7 +52,7 @@ export type Activity = {
   at: number;
   kind: ActivityKind;
   title: Text;
-  detail: Text;
+
   amount?: string;
   /** Contract error for blocked entries, e.g. OverDailyLimit. */
   code?: string;
@@ -151,13 +151,12 @@ export type Conversation = {
   messages: Msg[];
 };
 
-export type Task = { id: string; title: Text; schedule: Text; next: Text; on: boolean; kind: "time" | "price" | "event" };
+export type Task = { id: string; title: Text; schedule?: Text; on: boolean; kind: "time" | "price" | "event" };
 
 export type Venue = {
   id: LogoId;
   name: Text;
   kind: "cex" | "wallet" | "dex";
-  note: Text;
   connected?: { access: "read" | "trade"; detail: string; at: number };
 };
 
@@ -272,14 +271,12 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 3 * HOUR,
       kind: "approved",
       title: ["지민에게 50 USDC 보냄", "Sent 50 USDC to Jimin"],
-      detail: ["길게 눌러 승인 · BNB Chain", "Approved by hold · BNB Chain"],
       amount: "-50 USDC",
     },
     {
       at: now - 19 * HOUR,
       kind: "blocked",
       title: ["처음 보는 주소로 송금 시도", "Transfer to an unknown address"],
-      detail: ["메일 속 주소", "Address from an email"],
       amount: "300 USDC",
       code: "PayeeNotAllowed",
     },
@@ -287,20 +284,17 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 1 * DAY - 2 * HOUR,
       kind: "connect",
       title: ["Binance 연결", "Binance connected"],
-      detail: ["읽기 전용 · 출금 꺼짐", "Read-only · withdrawals off"],
     },
     {
       at: now - 2 * DAY,
       kind: "approved",
       title: ["BNB 0.4 → 276 USDC 스왑", "Swapped 0.4 BNB → 276 USDC"],
-      detail: ["PancakeSwap · 슬리피지 0.1%", "PancakeSwap · 0.1% slippage"],
       amount: "+276 USDC",
     },
     {
       at: now - 4 * DAY,
       kind: "blocked",
       title: ["하루 한도 초과", "Daily limit exceeded"],
-      detail: ["오늘 보낸 금액 480 + 요청 120 USDC", "480 sent today + 120 USDC requested"],
       amount: "120 USDC",
       code: "OverDailyLimit",
     },
@@ -308,7 +302,6 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 6 * DAY,
       kind: "blocked",
       title: ["서명 뒤 받는 사람이 바뀜", "Payee changed after signing"],
-      detail: ["서명과 실행 내용 불일치", "Signed and executed content differ"],
       amount: "80 USDC",
       code: "BadSignature",
     },
@@ -316,13 +309,11 @@ export const seedActivity = (now = Date.now()): Activity[] => {
       at: now - 12 * DAY,
       kind: "rule",
       title: ["규칙 3개 서명", "Signed 3 rules"],
-      detail: ["하루 한도 · 새 주소 확인 · 출금 잠금", "Daily limit · new addresses · withdrawals locked"],
     },
     {
       at: now - 12 * DAY - 5 * MIN,
       kind: "connect",
       title: ["금고 만들기", "Vault created"],
-      detail: ["BNB Chain · 소유자는 내 기기 키", "BNB Chain · owned by your device key"],
     },
   ];
   return rows.map((r, i) => ({ ...r, id: `a-${i}`, seq: rows.length - i, hash: `0x${hex(64)}` }));
@@ -335,22 +326,22 @@ export const contacts: Contact[] = [
 ];
 
 export const seedTasks = (): Task[] => [
-  { id: "t1", title: ["아침 경제 일정 브리핑", "Morning macro briefing"], schedule: ["평일 오전 8:00", "Weekdays 8:00 AM"], next: ["내일 오전 8:00", "Tomorrow 8:00 AM"], on: true, kind: "time" },
-  { id: "t2", title: ["FOMC 발표 30분 전 알림", "Heads-up 30 min before FOMC"], schedule: ["12월 17일 오전 3:30", "Dec 17, 3:30 AM"], next: ["6일 후", "In 6 days"], on: true, kind: "event" },
-  { id: "t3", title: ["주간 매매 성향 리포트", "Weekly trading habits report"], schedule: ["매주 일요일 오후 9:00", "Sundays 9:00 PM"], next: ["일요일 오후 9:00", "Sunday 9:00 PM"], on: true, kind: "time" },
-  { id: "t4", title: ["BTC 9만 달러 돌파 시 알림", "Alert when BTC crosses $90,000"], schedule: ["조건 충족 시", "When the condition is met"], next: ["대기 중", "Waiting"], on: false, kind: "price" },
-  { id: "t5", title: ["청산가 5% 이내 접근 시 알림", "Alert within 5% of liquidation"], schedule: ["포지션이 있는 동안", "While a position is open"], next: ["감시 중", "Watching"], on: true, kind: "price" },
+  { id: "t1", title: ["아침 경제 일정 브리핑", "Morning macro briefing"], schedule: ["평일 오전 8:00", "Weekdays 8:00 AM"], on: true, kind: "time" },
+  { id: "t2", title: ["FOMC 발표 30분 전 알림", "Heads-up 30 min before FOMC"], schedule: ["12월 17일 오전 3:30", "Dec 17, 3:30 AM"], on: true, kind: "event" },
+  { id: "t3", title: ["주간 매매 성향 리포트", "Weekly trading habits report"], schedule: ["매주 일요일 오후 9:00", "Sundays 9:00 PM"], on: true, kind: "time" },
+  { id: "t4", title: ["BTC 9만 달러 돌파 시 알림", "Alert when BTC crosses $90,000"], on: false, kind: "price" },
+  { id: "t5", title: ["청산가 5% 이내 접근 시 알림", "Alert within 5% of liquidation"], on: true, kind: "price" },
 ];
 
 export const seedVenues = (now = Date.now()): Venue[] => [
-  { id: "binance", name: "Binance", kind: "cex", note: ["현물 · 선물", "Spot · Futures"], connected: { access: "read", detail: "", at: now - 2 * MIN } },
-  { id: "metamask", name: "MetaMask", kind: "wallet", note: "BNB Chain", connected: { access: "trade", detail: "0x3f…9a2c", at: now - 20_000 } },
-  { id: "bybit", name: "Bybit", kind: "cex", note: ["현물 · 선물", "Spot · Futures"] },
-  { id: "okx", name: "OKX", kind: "cex", note: ["현물 · 선물", "Spot · Futures"] },
-  { id: "upbit", name: ["업비트", "Upbit"], kind: "cex", note: ["원화 현물", "KRW spot"] },
-  { id: "bithumb", name: ["빗썸", "Bithumb"], kind: "cex", note: ["원화 현물", "KRW spot"] },
-  { id: "pancake", name: "PancakeSwap", kind: "dex", note: ["BNB Chain 스왑", "Swaps on BNB Chain"] },
-  { id: "hyperliquid", name: "Hyperliquid", kind: "dex", note: ["선물", "Perpetuals"] },
+  { id: "binance", name: "Binance", kind: "cex", connected: { access: "read", detail: "", at: now - 2 * MIN } },
+  { id: "metamask", name: "MetaMask", kind: "wallet", connected: { access: "trade", detail: "0x3f…9a2c", at: now - 20_000 } },
+  { id: "bybit", name: "Bybit", kind: "cex" },
+  { id: "okx", name: "OKX", kind: "cex" },
+  { id: "upbit", name: ["업비트", "Upbit"], kind: "cex" },
+  { id: "bithumb", name: ["빗썸", "Bithumb"], kind: "cex" },
+  { id: "pancake", name: "PancakeSwap", kind: "dex" },
+  { id: "hyperliquid", name: "Hyperliquid", kind: "dex" },
 ];
 
 export const seedConversations = (now = Date.now()): Conversation[] => [

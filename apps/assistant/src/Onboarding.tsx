@@ -111,7 +111,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
       <main className="ob-body" key={step}>
         {step === "welcome" && <Welcome onEmail={() => go("email")} onSocial={() => go("name")} />}
         {step === "email" && <EmailStep value={p.email} onChange={(v) => set("email", v)} onNext={() => go("code")} onBack={back} />}
-        {step === "code" && <CodeStep email={p.email} onNext={() => go("name")} onBack={back} />}
+        {step === "code" && <CodeStep onNext={() => go("name")} onBack={back} />}
         {step === "name" && (
           <Ask title={t("어떻게 불러드릴까요?", "What should I call you?")}>
             <form
@@ -187,12 +187,6 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
                 </button>
               ))}
             </div>
-            <div className="ob-preview">
-              <div className="ob-preview-head">
-                <span className="logo-dot" /> Banns · {timeLabel(p.briefing)}
-              </div>
-              {t("22:30 미국 물가 발표", "US inflation at 10:30 PM")}
-            </div>
             <button className="btn-dark wide" onClick={() => go("limit")}>
               {t("다음", "Next")}
             </button>
@@ -220,9 +214,6 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
               <IconCheck size={30} />
             </div>
             <h1>{t(`준비됐어요, ${p.name || "회원"}님`, `All set, ${p.name || "friend"}`)}</h1>
-            <p className="muted">
-              {t(`브리핑 ${timeLabel(p.briefing)} · 하루 한도 ${num(p.dailyLimit)} USDC`, `Briefing ${timeLabel(p.briefing)} · daily limit ${num(p.dailyLimit)} USDC`)}
-            </p>
             <button className="btn-dark wide" autoFocus onClick={() => onDone({ ...p, name: p.name || guest })}>
               {t("시작하기", "Get started")}
             </button>
@@ -269,7 +260,6 @@ function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => v
       <div className="ob-hero">
         <Character color="#f3ba2f" size={156} listening />
         <h1>Banns</h1>
-        <p>{t("내가 말로 정한 규칙을, 체인이 대신 지켜주는 AI 비서", "The AI assistant whose rules are kept by the chain, not by the AI")}</p>
       </div>
       <div className="ob-actions">
         <button className="btn-outline wide" onClick={onSocial}>
@@ -337,7 +327,7 @@ function EmailStep({ value, onChange, onNext, onBack }: { value: string; onChang
   );
 }
 
-function CodeStep({ email, onNext, onBack }: { email: string; onNext: () => void; onBack: () => void }) {
+function CodeStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }) {
   const [digits, setDigits] = useState<string[]>(Array(6).fill(""));
   const [wait, setWait] = useState(30);
   const [checking, setChecking] = useState(false);
@@ -398,17 +388,6 @@ function CodeStep({ email, onNext, onBack }: { email: string; onNext: () => void
   return (
     <Ask
       title={t("메일함을 확인해 주세요", "Check your inbox")}
-      sub={
-        getLang() === "ko" ? (
-          <>
-            <b>{email}</b>로 6자리 코드를 보냈어요.
-          </>
-        ) : (
-          <>
-            A 6-digit code was sent to <b>{email}</b>.
-          </>
-        )
-      }
     >
       <div className="ob-code">
         {[0, 1, 2].map(box)}
@@ -429,11 +408,10 @@ function CodeStep({ email, onNext, onBack }: { email: string; onNext: () => void
   );
 }
 
-function Ask({ title, sub, children }: { title: string; sub?: ReactNode; children: ReactNode }) {
+function Ask({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="ob-ask">
       <h1>{title}</h1>
-      {sub && <p className="ob-sub">{sub}</p>}
       {children}
     </div>
   );

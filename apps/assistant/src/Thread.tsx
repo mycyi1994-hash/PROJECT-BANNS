@@ -8,7 +8,6 @@ import {
   IconCheck,
   IconChevron,
   IconChevronRight,
-  IconClock,
   IconCopy,
   IconRefresh,
   IconShare,
@@ -120,11 +119,6 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
           <button aria-label={t("다시 생성", "Regenerate")} onClick={() => onRetry(m)}>
             <IconRefresh size={17} />
           </button>
-          {m.mode && (
-            <span className="msg-meta">
-              {m.mode === "expert" ? t("전문가", "Expert") : t("빠름", "Fast")} · {m.seconds}s
-            </span>
-          )}
         </div>
       )}
     </article>
@@ -272,7 +266,6 @@ function Calendar({ items }: { items: CalendarItem[] }) {
     <div className="card calendar">
       <div className="card-head">
         <span>{t("오늘 밤 경제 일정", "Tonight on the calendar")}</span>
-        <span className="muted">{t("한국 시간", "KST")}</span>
       </div>
       <ul>
         {items.map((it) => (
@@ -434,11 +427,6 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
             </ul>
           )}
           <Preview effect={a.effect} />
-          {left < Infinity && (
-            <p className={`approval-expiry${left < 60_000 ? " is-soon" : ""}`}>
-              <IconClock size={13} /> {t(`${mmss(left)} 남음`, `${mmss(left)} left`)}
-            </p>
-          )}
           <div className="approval-actions">
             <button className="btn is-ghost" onClick={onObject}>
               <IconX size={18} /> {t("취소", "Cancel")}
@@ -511,7 +499,7 @@ export function BlockedCard({ b }: { b: Blocked }) {
           <b>{tx(b.title)}</b>
           <small>{tx(b.rule)}</small>
         </div>
-        {b.until && left > 0 ? <span className="blocked-timer">{mmss(left)}</span> : <span className="blocked-zero">{t("이동 0", "0 moved")}</span>}
+        {b.until && left > 0 && <span className="blocked-timer">{mmss(left)}</span>}
       </div>
       <dl>
         {b.rows

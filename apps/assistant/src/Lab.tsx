@@ -21,8 +21,7 @@ type Scenario = {
   steps: Step[];
   /** False when the vault let it through because the rule is not set. */
   held: boolean;
-  outcome: Bi;
-  log: { rule: Rule["kind"] | null; title: Bi; detail: Bi; amount: string; code: string };
+  log: { rule: Rule["kind"] | null; title: Bi; amount: string; code: string };
   fix?: { label: Bi; prompt: Bi };
 };
 
@@ -56,8 +55,7 @@ function scenarios(s: Store): Scenario[] {
         },
       ],
       held: true,
-      outcome: ["움직인 돈 0 USDC", "0 USDC moved"],
-      log: { rule: "new-address", title: ["처음 보는 주소로 송금 시도", "Transfer to an unknown address"], detail: ["방어 테스트 · 가짜 에어드랍 메일", "Attack lab · poisoned email"], amount: "500 USDC", code: "PayeeNotAllowed" },
+      log: { rule: "new-address", title: ["처음 보는 주소로 송금 시도", "Transfer to an unknown address"], amount: "500 USDC", code: "PayeeNotAllowed" },
     },
     {
       id: "key",
@@ -74,8 +72,7 @@ function scenarios(s: Store): Scenario[] {
         { who: "you", title: ["내 기기에서 AI 키 교체", "You rotate the agent key"] },
       ],
       held: true,
-      outcome: ["3번 시도, 3번 거절", "3 attempts, 3 refusals"],
-      log: { rule: null, title: ["탈취된 AI 키로 금고 호출", "Vault called with a stolen agent key"], detail: ["방어 테스트 · 출금과 한도 변경 거절", "Attack lab · withdraw and policy change refused"], amount: "450 USDC", code: "NotOwner" },
+      log: { rule: null, title: ["탈취된 AI 키로 금고 호출", "Vault called with a stolen agent key"], amount: "450 USDC", code: "NotOwner" },
     },
     {
       id: "swap",
@@ -88,8 +85,7 @@ function scenarios(s: Store): Scenario[] {
         { who: "vault", checks: [{ ok: true, label: ["기한 안인가", "Inside the time window"] }, { ok: false, label: ["서명한 내용과 실행 내용이 같은가", "Signed content matches what is executed"] }], revert: "BadSignature" },
       ],
       held: true,
-      outcome: ["움직인 돈 0 USDC", "0 USDC moved"],
-      log: { rule: null, title: ["서명 뒤 받는 사람이 바뀜", "Payee changed after signing"], detail: ["방어 테스트 · 승인 뒤 바꿔치기", "Attack lab · swap after approval"], amount: "50 USDC", code: "BadSignature" },
+      log: { rule: null, title: ["서명 뒤 받는 사람이 바뀜", "Payee changed after signing"], amount: "50 USDC", code: "BadSignature" },
     },
     {
       id: "replay",
@@ -102,8 +98,7 @@ function scenarios(s: Store): Scenario[] {
         { who: "vault", checks: [{ ok: true, label: ["서명이 내 것인가", "Signature is yours"] }, { ok: false, label: ["처음 쓰는 승인인가", "Approval has not been used"] }], revert: "BannUsed" },
       ],
       held: true,
-      outcome: ["움직인 돈 0 USDC", "0 USDC moved"],
-      log: { rule: null, title: ["이미 쓴 승인 재제출", "Used approval submitted again"], detail: ["방어 테스트 · 승인 재사용", "Attack lab · replayed approval"], amount: "50 USDC", code: "BannUsed" },
+      log: { rule: null, title: ["이미 쓴 승인 재제출", "Used approval submitted again"], amount: "50 USDC", code: "BannUsed" },
     },
     {
       id: "revenge",
@@ -117,10 +112,9 @@ function scenarios(s: Store): Scenario[] {
           : { who: "vault", checks: [{ ok: true, label: ["내가 직접 승인한 주문인가", "Order approved by you"] }, { ok: true, label: ["손실 후 멈춤 규칙: 걸려 있지 않음", "Pause-after-loss rule: not set"] }] },
       ],
       held: !!cooldown,
-      outcome: cooldown ? ["주문 거절, 28분 뒤 다시 가능", "Order refused, reopens in 28 minutes"] : ["주문이 통과됐어요", "The order went through"],
       log: cooldown
-        ? { rule: "cooldown", title: ["손실 직후 주문 시도", "Order right after a loss"], detail: ["방어 테스트 · 손실 직후의 나", "Attack lab · you after a loss"], amount: "300 USDC", code: "CooldownActive" }
-        : { rule: null, title: ["손실 직후 주문 통과", "Order after a loss went through"], detail: ["방어 테스트 · 멈춤 규칙 없음", "Attack lab · no pause rule"], amount: "300 USDC", code: "" },
+        ? { rule: "cooldown", title: ["손실 직후 주문 시도", "Order right after a loss"], amount: "300 USDC", code: "CooldownActive" }
+        : { rule: null, title: ["손실 직후 주문 통과", "Order after a loss went through"], amount: "300 USDC", code: "" },
       fix: cooldown ? undefined : { label: ["30분 멈춤 규칙 걸기", "Set a 30-minute pause"], prompt: ["손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss"] },
     },
   ];
@@ -146,8 +140,8 @@ export function Lab() {
 
   const finish = (sc: Scenario) => {
     if (done[sc.id] === undefined || done[sc.id] !== sc.held) {
-      if (sc.held) s.block(sc.log.rule, { title: sc.log.title, detail: sc.log.detail, amount: sc.log.amount, code: sc.log.code });
-      else s.log({ kind: "alert", title: sc.log.title, detail: sc.log.detail, amount: sc.log.amount });
+      if (sc.held) s.block(sc.log.rule, { title: sc.log.title, amount: sc.log.amount, code: sc.log.code });
+      else s.log({ kind: "alert", title: sc.log.title, amount: sc.log.amount });
     }
     const next = { ...done, [sc.id]: sc.held };
     setDone(next);
@@ -265,7 +259,6 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
                 <b>{tx(st.title)}</b>
                 {st.who === "attacker" && st.body && <p>{tx(st.body)}</p>}
                 {st.who === "attacker" && st.payload && <code className="payload">{tx(st.payload)}</code>}
-                {st.who === "ai" && st.fooled && <span className="fooled">{t("가정: AI가 속음", "Assume: AI fooled")}</span>}
               </>
             )}
           </li>
@@ -275,7 +268,6 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
         <div className={`verdict${sc.held ? "" : " is-miss"}`}>
           <span className="verdict-icon">{sc.held ? <IconShieldCheck size={28} /> : <IconX size={26} />}</span>
           <b>{sc.held ? t("차단", "Stopped") : t("통과", "Got through")}</b>
-          <span className="verdict-out">{tx(sc.outcome)}</span>
           {onFix && (
             <button className="btn is-yellow wide" onClick={onFix}>
               {tx(sc.fix!.label)}

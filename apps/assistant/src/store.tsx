@@ -76,7 +76,7 @@ function load(dailyLimit: number): Persisted {
   };
 }
 
-export type LogInput = { kind: ActivityKind; title: Text; detail: Text; amount?: string; code?: string };
+export type LogInput = { kind: ActivityKind; title: Text; amount?: string; code?: string };
 
 export type Store = Persisted & {
   market: Market;
@@ -90,7 +90,7 @@ export type Store = Persisted & {
   balance: (token: TokenId) => number;
   hasRule: (kind: Rule["kind"]) => Rule | undefined;
   /** Apply a signed approval. Returns the on-chain receipt. */
-  execute: (effect: Effect, title: Text, detail: Text, amount?: string) => Receipt;
+  execute: (effect: Effect, title: Text, amount?: string) => Receipt;
   log: (entry: LogInput) => void;
   /** Count a refusal against the rule that caused it and record it. */
   block: (kind: Rule["kind"] | null, entry: Omit<LogInput, "kind">) => void;
@@ -199,7 +199,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
       price,
       balance,
       hasRule: (kind) => state.rules.find((r) => r.kind === kind && r.status === "active"),
-      execute(effect, title, detail, amount) {
+      execute(effect, title, amount) {
         const receipt: Receipt = { hash: txHash(), block: 46_218_000 + Math.floor(Math.random() * 9000), fee: "$0.03", at: Date.now() };
         // A closed position writes its own journal entry.
         if (effect.kind === "close") {
@@ -245,7 +245,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
           }
           const kind: ActivityKind = effect.kind === "rule" ? "rule" : effect.kind === "freeze" ? "freeze" : "approved";
           const seq = (next.activity[0]?.seq ?? 0) + 1;
-          return { ...next, activity: [{ id: uid(), seq, at: receipt.at, kind, title, detail, amount, hash: receipt.hash }, ...next.activity] };
+          return { ...next, activity: [{ id: uid(), seq, at: receipt.at, kind, title, amount, hash: receipt.hash }, ...next.activity] };
         });
         return receipt;
       },
@@ -265,7 +265,6 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
           return push(next, {
             kind: "rule",
             title: [`규칙 서명: ${typeof rule.title === "string" ? rule.title : rule.title[0]}`, `Rule signed: ${typeof rule.title === "string" ? rule.title : rule.title[1]}`],
-            detail: ["BNB Chain 금고에 저장", "Stored in the vault on BNB Chain"],
           });
         });
         return rule;
@@ -274,7 +273,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
         setState((x) =>
           push(
             { ...x, rules: x.rules.map((r) => (r.id === id && !r.builtin ? { ...r, status: "unlocking", unlockAt: Date.now() + DAY_MS } : r)) },
-            { kind: "rule", title: ["규칙 해제 요청", "Rule removal requested"], detail: ["24시간 뒤 해제", "Unlocks in 24 hours"] },
+            { kind: "rule", title: ["규칙 해제 요청", "Rule removal requested"] },
           ),
         );
       },
@@ -287,8 +286,8 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
           push(
             applyLimit(x, nLimit),
             later
-              ? { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 올리기 요청`, `Requested a higher daily limit: ${num(nLimit)} USDC`], detail: ["24시간 뒤 적용", "Applies in 24 hours"] }
-              : { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 낮춤`, `Daily limit lowered to ${num(nLimit)} USDC`], detail: ["바로 적용", "Applied at once"] },
+              ? { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 올리기 요청`, `Requested a higher daily limit: ${num(nLimit)} USDC`] }
+              : { kind: "rule", title: [`하루 한도 ${num(nLimit)} USDC로 낮춤`, `Daily limit lowered to ${num(nLimit)} USDC`] },
           ),
         );
         return later ? "later" : "now";
@@ -301,8 +300,8 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
           push(
             { ...x, vault: { ...x.vault, paused } },
             paused
-              ? { kind: "freeze", title: ["긴급 정지", "Emergency freeze"], detail: ["송금 · 주문 정지", "Transfers · orders stopped"] }
-              : { kind: "freeze", title: ["정지 해제", "Freeze lifted"], detail: ["송금 · 주문 재개", "Transfers · orders resumed"] },
+              ? { kind: "freeze", title: ["긴급 정지", "Emergency freeze"] }
+              : { kind: "freeze", title: ["정지 해제", "Freeze lifted"] },
           ),
         );
       },

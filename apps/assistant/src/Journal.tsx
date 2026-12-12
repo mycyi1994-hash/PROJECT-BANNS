@@ -44,7 +44,6 @@ export function Journal() {
       <section className="hero">
         <small>{t("지난주 실현 손익", "Realized last week")}</small>
         <b className={`hero-num ${w.net >= 0 ? "up" : "down"}`}>{signed(w.net)}</b>
-        <span className="muted small">{t(`거래 ${w.trades.length} · 승률 ${w.winRate}%`, `${w.trades.length} trades · ${w.winRate}% win rate`)}</span>
       </section>
 
       <button className="report-entry" onClick={() => go("report")}>
@@ -97,7 +96,7 @@ export function Journal() {
                       <span className="row-text">
                         <b>{tradeName(x)}</b>
                         <small>
-                          {clock(x.closedAt)} · <i className={`why is-${MOODS[x.mood].tone}`}>{tx(MOODS[x.mood].label)}</i>
+                          <i className={`why is-${MOODS[x.mood].tone}`}>{tx(MOODS[x.mood].label)}</i>
                         </small>
                       </span>
                       <span className="row-end">

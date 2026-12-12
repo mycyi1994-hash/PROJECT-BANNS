@@ -3,7 +3,7 @@ import { useApp } from "./app-context";
 import { IconBolt, IconChevronRight, IconGhost } from "./icons";
 import { BellButton } from "./Inbox";
 import { loadDone } from "./Lab";
-import { num, pct, t, usd } from "./i18n";
+import { pct, t, usd } from "./i18n";
 import { useStore, vaultStatus } from "./store";
 import { tourSeen } from "./Tour";
 import { Gem, useCountUp } from "./ui";
@@ -49,9 +49,7 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
             <Gem size={10} /> {t("금고", "Vault")}
           </span>
           <b>{vaultStatus(s).label}</b>
-          <span className="glance-sub">
-            {t(`규칙 ${s.rules.length}개 · 오늘 ${num(s.remaining)} 남음`, `${s.rules.length} rules · ${num(s.remaining)} left today`)}
-          </span>
+          <span className="glance-sub" />
           <IconChevronRight size={16} />
         </button>
       </div>
@@ -67,15 +65,13 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
   const labFresh = !Object.keys(loadDone()).length;
   const lab = (
     <button key="lab" role="listitem" className="proposal is-lab" onClick={() => go("lab")}>
-      <small className="proposal-tag">
-        <IconBolt size={11} /> {t("방어 테스트", "Attack lab")}
-      </small>
-      <b>{t("가짜 메일로 공격해 보기", "Attack it with a fake email")}</b>
+      <b>
+        <IconBolt size={13} /> {t("방어 테스트", "Attack lab")}
+      </b>
     </button>
   );
   const tour = !tourSeen() && (
     <button key="tour" role="listitem" className="proposal is-tour" onClick={startTour}>
-      <small className="proposal-tag">{t("시작", "Start")}</small>
       <b>{t("3분 둘러보기", "3-minute tour")}</b>
     </button>
   );
@@ -85,10 +81,6 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
       {list.map((p, i) => [
         i === 1 && labFresh ? lab : null,
         <button key={p.id} role="listitem" className={`proposal${p.hot ? " is-hot" : ""}`} onClick={() => onPick(p.prompt)}>
-          <small className="proposal-tag">
-            {p.hot && <i className="proposal-dot" aria-hidden="true" />}
-            {p.tag}
-          </small>
           <b>{p.title}</b>
         </button>,
       ])}

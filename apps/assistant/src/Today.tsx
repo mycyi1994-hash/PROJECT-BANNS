@@ -2,7 +2,7 @@ import { useApp } from "./app-context";
 import { Change, PortfolioCard } from "./cards";
 import { IconAlarm, IconChevronRight, IconLock, IconShield, IconTrend } from "./icons";
 import { locale, t, tx, usd, type Bi } from "./i18n";
-import { TOKENS, liqDistance, type TokenId } from "./model";
+import { liqDistance, type TokenId } from "./model";
 import { DAY_NAMES, useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
 import { Spark, Stars, TokenIcon } from "./ui";
@@ -32,11 +32,6 @@ const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi 
 ];
 
 
-function inTime(h: number) {
-  if (h < 24) return t(`${h}시간 후`, `in ${h}h`);
-  const d = Math.round(h / 24);
-  return t(`${d}일 후`, `in ${d}d`);
-}
 
 function Mood({ value }: { value: number }) {
   const label = value < 25 ? t("극심한 공포", "Extreme fear") : value < 45 ? t("공포", "Fear") : value < 55 ? t("중립", "Neutral") : value < 75 ? t("탐욕", "Greed") : t("극심한 탐욕", "Extreme greed");
@@ -138,7 +133,6 @@ export function Today() {
               <button onClick={() => ask(tx(e.ask))}>
                 <div className="event-when">
                   <b>{tx(e.when)}</b>
-                  <span>{inTime(e.inHours)}</span>
                 </div>
                 <div className="event-body">
                   <div className="cal-title">
@@ -165,7 +159,6 @@ export function Today() {
                   <TokenIcon token={tk} size={36} />
                   <span className="row-text">
                     <b>{tk}</b>
-                    <small>{tx(TOKENS[tk].name)}</small>
                   </span>
                   <Spark points={m.points} up={m.change >= 0} />
                   <span className="row-end">

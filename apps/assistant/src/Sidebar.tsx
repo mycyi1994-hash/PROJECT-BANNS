@@ -18,9 +18,8 @@ import {
   IconShieldCheck,
   IconTrash,
   IconUsers,
-  IconWave,
 } from "./icons";
-import { ago, t, tx } from "./i18n";
+import { t, tx } from "./i18n";
 import type { Conversation } from "./model";
 import { loadDone } from "./Lab";
 import { useStore } from "./store";
@@ -60,10 +59,6 @@ export function Sidebar(p: Props) {
     <li key={c.id} className={`conv${c.id === p.activeId && p.view === "chat" ? " is-active" : ""}`}>
       <button className="conv-main" onClick={() => p.onOpen(c.id)}>
         <span className="conv-title">{tx(c.title)}</span>
-        <span className="conv-when">
-          {c.voice && <IconWave size={13} />}
-          {ago(c.at)}
-        </span>
       </button>
       <button className="conv-more" aria-label={t(`${tx(c.title)} 메뉴`, `Menu for ${tx(c.title)}`)} onClick={() => setMenuFor(menuFor === c.id ? null : c.id)}>
         <IconMore size={16} />
@@ -93,12 +88,12 @@ export function Sidebar(p: Props) {
   );
 
   const nav: [View, React.ReactNode, string, string?][] = [
-    ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? t(`새 알림 ${unread}`, `${unread} new`) : undefined],
+    ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
     ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
     ["rules", <IconShield key="i" />, t("내 규칙", "My rules"), String(s.rules.length)],
-    ["checkup", <IconShieldCheck key="i" />, t("보안 점검", "Security checkup"), t(`${checkupScore(checks(s))}점`, `${checkupScore(checks(s))}`)],
+    ["checkup", <IconShieldCheck key="i" />, t("보안 점검", "Security checkup"), String(checkupScore(checks(s)))],
     ["lab", <IconBolt key="i" />, t("방어 테스트", "Attack lab"), `${Object.values(loadDone()).filter(Boolean).length}/5`],
-    ["activity", <IconList key="i" />, t("활동 기록", "Activity"), blockedCount ? t(`차단 ${blockedCount}`, `${blockedCount} blocked`) : undefined],
+    ["activity", <IconList key="i" />, t("활동 기록", "Activity"), blockedCount ? String(blockedCount) : undefined],
     ["journal", <IconCopy key="i" />, t("매매 일지", "Trade journal")],
     ["tasks", <IconAlarm key="i" />, t("예약 작업", "Scheduled")],
     ["companions", <IconUsers key="i" />, t("컴패니언", "Companions")],

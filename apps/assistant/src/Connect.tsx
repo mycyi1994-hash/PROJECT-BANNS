@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconLock, IconPlus, IconShield } from "./icons";
-import { ago, num, t, tx, usd } from "./i18n";
+import { num, t, tx } from "./i18n";
 import type { Venue } from "./model";
 import { useStore, vaultStatus } from "./store";
 import { Logo, Sheet, SheetHead } from "./ui";
@@ -24,14 +24,7 @@ export function ConnectPage() {
         <Logo id={v.id} />
         <span className="venue-text">
           <b>{tx(v.name)}</b>
-          {v.connected ? (
-            <small className="synced">
-              {v.connected.detail && `${v.connected.detail} · `}
-              {t(`${ago(v.connected.at, s.now)} 동기화`, `Synced ${ago(v.connected.at, s.now)}`)}
-            </small>
-          ) : (
-            <small>{tx(v.note)}</small>
-          )}
+          {v.connected?.detail && <small>{v.connected.detail}</small>}
         </span>
         {v.connected ? (
           <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? t("읽기 전용", "Read only") : t("주문 가능", "Can trade")}</span>
@@ -55,7 +48,6 @@ export function ConnectPage() {
       <div className="connect-head">
         <div>
           <h1>{t("연결", "Connect")}</h1>
-          <p className="muted">{t(`계정 ${mine.length}개 · ${usd(s.total, 0)}`, `${mine.length} accounts · ${usd(s.total, 0)}`)}</p>
         </div>
         <button className={`vault-chip is-${status.tone}`} onClick={() => setVault(true)}>
           <span className="vault-gem" aria-hidden="true" />
@@ -90,7 +82,7 @@ export function ConnectPage() {
           onClose={() => setOpen(null)}
           onDone={(next, msg, logTitle) => {
             s.setVenues(s.venues.map((v) => (v.id === next.id ? next : v)));
-            if (logTitle) s.log({ kind: "connect", title: logTitle, detail: next.connected ? (next.connected.access === "read" ? ["읽기 전용 · 출금 권한 없음", "Read only · no withdrawal permission"] : ["주문 가능 · 출금 권한 없음", "Can trade · no withdrawal permission"]) : ["저장된 키를 지웠어요", "Stored key deleted"] });
+            if (logTitle) s.log({ kind: "connect", title: logTitle });
             setOpen(null);
             toast(msg);
           }}
@@ -232,7 +224,6 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
               <button key={a} role="radio" aria-checked={access === a} className={`ob-choice${access === a ? " is-on" : ""}`} onClick={() => setAccess(a)}>
                 <b>
                   {label}
-                  {a === "read" && <em className="rec">{t("추천", "Recommended")}</em>}
                 </b>
                 <span className="ob-radio">{access === a && <IconCheck size={14} />}</span>
               </button>

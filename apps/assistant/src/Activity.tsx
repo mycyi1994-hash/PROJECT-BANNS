@@ -99,7 +99,6 @@ export function Activity() {
                   <span className="tl-icon">{icon(a.kind)}</span>
                   <span className="tl-text">
                     <b>{tx(a.title)}</b>
-                    <small>{tx(a.detail)}</small>
                   </span>
                   <span className="tl-end">
                     {a.amount && <b>{a.amount}</b>}

@@ -198,7 +198,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     const a = card.approval;
     if (a.expiresAt && Date.now() > a.expiresAt) return;
     const d = describeEffect(a);
-    const receipt = store.execute(a.effect, d.title, d.detail, d.amount);
+    const receipt = store.execute(a.effect, d.title, d.amount);
     setCard(msgId, index, (x) => ({ ...x, status: "approved", receipt }));
     setToast(tx(a.done));
   }

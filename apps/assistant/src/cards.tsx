@@ -1,7 +1,7 @@
 import { useApp } from "./app-context";
 import { IconChevronRight } from "./icons";
 import { num, pct, t, tx, usd } from "./i18n";
-import { TOKENS, liqDistance, liqPrice, pnl, type Position, type TokenId } from "./model";
+import { liqDistance, liqPrice, pnl, type Position, type TokenId } from "./model";
 import { useStore } from "./store";
 import { AreaChart, Logo, Meter, TokenIcon, useCountUp } from "./ui";
 
@@ -155,7 +155,6 @@ export function QuoteCard({ token }: { token: TokenId }) {
         <TokenIcon token={token} size={38} />
         <div>
           <b>{token}</b>
-          <small>{tx(TOKENS[token].name)}</small>
         </div>
         <div className="quote-price">
           <b>{usd(price)}</b>

@@ -159,7 +159,7 @@ export function Portfolio() {
                 </span>
                 <span className="row-end">
                   <b>{usd(value, 0)}</b>
-                  {TOKENS[token].stable ? <small className="muted">{tx(TOKENS[token].name)}</small> : <Change value={s.market[token as TokenId].change} />}
+                  {!TOKENS[token].stable && <Change value={s.market[token as TokenId].change} />}
                 </span>
               </button>
             </li>
@@ -176,7 +176,6 @@ export function Portfolio() {
                 <Logo id={v.id} size={38} />
                 <span className="row-text">
                   <b>{tx(v.name)}</b>
-                  <small>{v.connected!.access === "read" ? t("읽기 전용", "Read-only") : t("주문 가능", "Can trade")}</small>
                 </span>
                 <span className="row-end">
                   <b>{usd(value, 0)}</b>

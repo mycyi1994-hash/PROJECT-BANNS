@@ -143,7 +143,6 @@ export function Rules() {
           {rulePacks().map((p) => (
             <button key={p.id} onClick={() => setPack(p)}>
               <b>{p.name}</b>
-              <em>{t(`규칙 ${p.prompts.length}개`, `${p.prompts.length} rules`)}</em>
             </button>
           ))}
         </div>
@@ -166,14 +165,12 @@ export function Rules() {
                     {tx(r.title)}
                     {r.kind === "daily-limit" && r.value ? ` ${num(r.value)} USDC` : ""}
                   </b>
-                  {r.kind === "daily-limit" && s.vault.pendingLimit ? (
-                    <small>{t(`${wait(s.vault.pendingLimit.at - s.now)} 뒤 ${num(s.vault.pendingLimit.value)} USDC`, `${num(s.vault.pendingLimit.value)} USDC in ${wait(s.vault.pendingLimit.at - s.now)}`)}</small>
-                  ) : r.status === "unlocking" && r.unlockAt ? (
-                    <small>{t(`${wait(r.unlockAt - s.now)} 뒤 해제`, `Unlocks in ${wait(r.unlockAt - s.now)}`)}</small>
-                  ) : r.blocked ? (
-                    <small>{t(`차단 ${r.blocked}번`, `Refused ${r.blocked}`)}</small>
-                  ) : null}
                 </span>
+                {r.kind === "daily-limit" && s.vault.pendingLimit ? (
+                  <span className="rule-wait">{wait(s.vault.pendingLimit.at - s.now)}</span>
+                ) : r.status === "unlocking" && r.unlockAt ? (
+                  <span className="rule-wait">{wait(r.unlockAt - s.now)}</span>
+                ) : null}
                 {r.builtin ? <IconLock size={16} className="muted" /> : <IconChevronRight size={17} className="muted" />}
               </button>
             </li>
@@ -297,20 +294,16 @@ function PackSheet({ pack, onClose, onDone }: { pack: Pack; onClose: () => void;
     <Sheet label={pack.name} onClose={onClose} tall>
       <SheetHead lead={<span className="rule-icon">{<IconShield size={19} />}</span>} title={pack.name} onClose={onClose} />
       <ul className="rule-list">
-        {drafts.map((d) => {
-          const has = s.rules.find((r) => r.kind === d.kind && !r.builtin);
-          return (
-            <li key={d.kind}>
-              <div className="rule">
-                <span className="rule-icon">{ruleIcon(d.kind)}</span>
-                <span className="rule-text">
-                  <b>{tx(d.title)}</b>
-                  {has && <small>{t(`교체: ${tx(has.title)}`, `Replaces: ${tx(has.title)}`)}</small>}
-                </span>
-              </div>
-            </li>
-          );
-        })}
+        {drafts.map((d) => (
+          <li key={d.kind}>
+            <div className="rule">
+              <span className="rule-icon">{ruleIcon(d.kind)}</span>
+              <span className="rule-text">
+                <b>{tx(d.title)}</b>
+              </span>
+            </div>
+          </li>
+        ))}
       </ul>
       {step < 0 ? (
         <HoldButton label={t(`길게 눌러 ${drafts.length}개 서명`, `Hold to sign all ${drafts.length}`)} onDone={() => setStep(0)} />
