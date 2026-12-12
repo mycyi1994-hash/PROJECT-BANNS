@@ -2,7 +2,7 @@
 
 **The personal AI agent that asks before it acts.**
 
-[한국어 README](README.ko.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [S6 application notes](docs/APPLICATION.md)
+[Live app](https://mycyi1994-hash.github.io/PROJECT-BANNS/) · [한국어 README](README.ko.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [S6 application notes](docs/APPLICATION.md)
 
 Personal agents can now book tables, pay bills and talk to your friends' agents. The weak point is the moment they do something you can't undo. A model that read one poisoned email or web page can send money to the wrong place, and "the model promised to ask first" is not a security boundary.
 

@@ -2,7 +2,7 @@
 
 **행동하기 전에 먼저 묻는 개인 AI 에이전트.**
 
-[English README](README.md) · [아키텍처](docs/ARCHITECTURE.md) · [위협 모델](docs/THREAT_MODEL.md) · [S6 지원서 메모](docs/APPLICATION.md)
+[앱 열기](https://mycyi1994-hash.github.io/PROJECT-BANNS/) · [English README](README.md) · [아키텍처](docs/ARCHITECTURE.md) · [위협 모델](docs/THREAT_MODEL.md) · [S6 지원서 메모](docs/APPLICATION.md)
 
 이제 개인 AI 에이전트는 식당을 예약하고, 공과금을 내고, 친구의 에이전트와 약속을 잡습니다. 문제는 되돌릴 수 없는 일을 하는 순간입니다. 오염된 메일이나 웹페이지 하나만 읽어도 모델은 엉뚱한 곳으로 돈을 보낼 수 있고, "모델이 먼저 묻겠다고 했다"는 보안 경계가 될 수 없습니다.
 
