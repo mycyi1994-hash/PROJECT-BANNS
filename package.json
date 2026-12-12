@@ -2,20 +2,22 @@
   "name": "banns",
   "private": true,
   "version": "0.1.0",
-  "description": "Banns — a personal AI agent that asks before it acts. Signed intent mandates, programmable stablecoin spending, injection-proof by design.",
+  "description": "Banns — a personal AI assistant for traders. You set trading rules in plain words and an on-chain vault keeps them, even if the AI is hijacked.",
   "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/core",
     "packages/contracts",
-    "apps/web"
+    "apps/web",
+    "apps/assistant"
   ],
   "scripts": {
-    "test": "npm run test -w @banns/core && npm run test -w @banns/contracts",
-    "typecheck": "npm run typecheck -w @banns/core && npm run typecheck -w @banns/web",
+    "test": "npm run test -w @banns/core && npm run test -w @banns/contracts && npm run fuzz -w @banns/contracts",
+    "typecheck": "npm run typecheck -w @banns/core && npm run typecheck -w @banns/web && npm run typecheck -w @banns/assistant",
     "dev": "npm run dev -w @banns/web",
-    "build": "npm run build -w @banns/web",
-    "start": "npm run start -w @banns/web"
+    "build": "npm run build -w @banns/web && npm run build -w @banns/assistant",
+    "start": "npm run start -w @banns/web",
+    "dev:assistant": "npm run dev -w @banns/assistant"
   },
   "engines": {
     "node": ">=20"

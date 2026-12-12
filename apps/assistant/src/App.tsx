@@ -1,0 +1,478 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ask, describeEffect } from "./api";
+import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
+import { Activity } from "./Activity";
+import { CompanionView } from "./CompanionView";
+import { CompanionsPage } from "./Companions";
+import { Composer, VoiceDock } from "./Composer";
+import { ConnectPage } from "./Connect";
+import { Home, Proposals } from "./Home";
+import { BellButton, Inbox } from "./Inbox";
+import { resetInbox } from "./inbox";
+import { Journal } from "./Journal";
+import { resetJournal } from "./journal";
+import { Checkup } from "./Checkup";
+import { Tour, markTourSeen, resetTour } from "./Tour";
+import { Report } from "./Report";
+import { IconChevronLeft, IconCompose, IconGhost, IconMenu } from "./icons";
+import { t, tx, useLang } from "./i18n";
+import { Lab } from "./Lab";
+import { APPROVAL_WINDOW, companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
+import { Onboarding, type Profile } from "./Onboarding";
+import { Overview } from "./Overview";
+import { Portfolio } from "./Portfolio";
+import { Rules } from "./Rules";
+import { Settings } from "./Settings";
+import { Sidebar } from "./Sidebar";
+import { useSpeech } from "./speech";
+import { StoreProvider, useStore } from "./store";
+import { TasksPage } from "./Tasks";
+import { Thread } from "./Thread";
+import { Today } from "./Today";
+
+const PROFILE_KEY = "banns.profile.v2";
+const CHATS_KEY = "banns.chats.v3";
+
+function read<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+function write(key: string, value: unknown) {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage unavailable: keep it in memory only */
+  }
+}
+
+export default function App() {
+  useLang();
+  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY));
+  if (!profile)
+    return (
+      <Onboarding
+        onDone={(p) => {
+          write(PROFILE_KEY, p);
+          setProfile(p);
+        }}
+      />
+    );
+  return (
+    <StoreProvider dailyLimit={profile.dailyLimit}>
+      <Main
+        profile={profile}
+        onProfile={(p) => {
+          write(PROFILE_KEY, p);
+          setProfile(p);
+        }}
+        onRestart={() => {
+          write(PROFILE_KEY, null);
+          write(CHATS_KEY, null);
+          setProfile(null);
+        }}
+      />
+    </StoreProvider>
+  );
+}
+
+const TABS: Tab[] = ["overview", "chat", "today", "connect"];
+const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
+const VIEWS: View[] = ["overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
+function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
+  const store = useStore();
+  const storeRef = useRef(store);
+  storeRef.current = store;
+
+  // Home-screen shortcuts open a screen directly (?view=today).
+  const [stack, setStack] = useState<View[]>(() => {
+    const v = new URLSearchParams(window.location.search).get("view") as View | null;
+    return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
+  });
+  const [tour, setTour] = useState<number | null>(null);
+  const view = stack[stack.length - 1];
+  const [conversations, setConversations] = useState<Conversation[]>(() => read<Conversation[]>(CHATS_KEY) ?? seedConversations());
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
+  const [companionId, setCompanionId] = useState(companions[0].id);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [expert, setExpert] = useState(false);
+  const [voice, setVoice] = useState(false);
+  const [streamingId, setStreamingId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const run = useRef(0);
+  const speech = useSpeech();
+
+  const isPrivate = privateMsgs !== null;
+  const active = conversations.find((c) => c.id === activeId) ?? null;
+  const messages = isPrivate ? privateMsgs : active?.messages ?? [];
+
+  useEffect(() => write(CHATS_KEY, conversations), [conversations]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), 2400);
+    return () => window.clearTimeout(id);
+  }, [toast]);
+
+  const go = (v: View) => {
+    setSidebarOpen(false);
+    setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
+  };
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["overview"]));
+
+  function writeMessages(fn: (m: Msg[]) => Msg[], convId: string | null, priv: boolean) {
+    if (priv) {
+      setPrivateMsgs((m) => fn(m ?? []));
+      return;
+    }
+    setConversations((list) => list.map((c) => (c.id === convId ? { ...c, messages: fn(c.messages) } : c)));
+  }
+
+  function stop() {
+    run.current += 1;
+    setStreamingId(null);
+  }
+
+  async function send(text: string, opts: { voice?: boolean; into?: string; fresh?: boolean } = {}) {
+    const trimmed = text.trim();
+    if (!trimmed || streamingId) return;
+    const mine = ++run.current;
+    // "fresh" starts a new conversation no matter which one was open when the caller was created.
+    let convId = opts.fresh ? null : (opts.into ?? activeId);
+    const priv = isPrivate && !opts.into && !opts.fresh;
+    if (!priv && !convId) {
+      convId = uid();
+      const title = trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
+      setConversations((list) => [{ id: convId!, title, at: Date.now(), voice: opts.voice, messages: [] }, ...list]);
+      setActiveId(convId);
+    }
+    setStack(["chat"]);
+    setSidebarOpen(false);
+    const replyId = uid();
+    const mode = expert ? "expert" : "fast";
+    writeMessages(
+      (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode }],
+      convId,
+      priv,
+    );
+    setStreamingId(replyId);
+    const [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name }), sleep(expert ? 1100 : 450)]);
+    if (run.current !== mine) return;
+    const full = reply.text;
+    for (let i = 0; i < full.length; ) {
+      i = Math.min(full.length, i + 4);
+      const part = full.slice(0, i);
+      writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: part, seconds: reply.seconds } : x)), convId, priv);
+      await sleep(16);
+      if (run.current !== mine) return;
+    }
+    const expiresAt = Date.now() + APPROVAL_WINDOW;
+    const cards = reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
+    writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
+    setStreamingId(null);
+    if (opts.voice && speech.speakerOn) speech.say(replyId, full);
+  }
+
+  function setCard(msgId: string, index: number, fn: (a: Extract<NonNullable<Msg["cards"]>[number], { type: "approval" }>["approval"]) => typeof a) {
+    writeMessages(
+      (m) =>
+        m.map((x) =>
+          x.id === msgId && x.cards
+            ? { ...x, cards: x.cards.map((c, i) => (i === index && c.type === "approval" ? { ...c, approval: fn(c.approval) } : c)) }
+            : x,
+        ),
+      activeId,
+      isPrivate,
+    );
+  }
+
+  function approve(msgId: string, index: number) {
+    const card = messages.find((x) => x.id === msgId)?.cards?.[index];
+    if (!card || card.type !== "approval" || card.approval.status !== "pending") return;
+    const a = card.approval;
+    if (a.expiresAt && Date.now() > a.expiresAt) return;
+    const d = describeEffect(a);
+    const receipt = store.execute(a.effect, d.title, d.amount);
+    setCard(msgId, index, (x) => ({ ...x, status: "approved", receipt }));
+    setToast(tx(a.done));
+  }
+
+  function object(msgId: string, index: number) {
+    setCard(msgId, index, (x) => ({ ...x, status: "objected" }));
+    setToast(t("취소했어요", "Cancelled"));
+  }
+
+  function openConversation(id: string) {
+    stop();
+    speech.stop();
+    setPrivateMsgs(null);
+    setVoice(false);
+    setActiveId(id);
+    setStack(["chat"]);
+    setSidebarOpen(false);
+    const c = conversations.find((x) => x.id === id);
+    const prompt = seedPrompts[id];
+    if (c && !c.messages.length && prompt) window.setTimeout(() => void send(tx(prompt), { into: id }), 0);
+  }
+
+  function newChat() {
+    stop();
+    speech.stop();
+    setPrivateMsgs(null);
+    setActiveId(null);
+    setVoice(false);
+    setStack(["chat"]);
+    setSidebarOpen(false);
+  }
+
+  function togglePrivate() {
+    stop();
+    setActiveId(null);
+    setPrivateMsgs((p) => (p === null ? [] : null));
+  }
+
+  const app: AppApi = useMemo(
+    () => ({
+      view,
+      go,
+      back,
+      toast: setToast,
+      ask: (text: string) => {
+        setPrivateMsgs(null);
+        setActiveId(null);
+        window.setTimeout(() => void send(text, { fresh: true }), 0);
+      },
+      name: profile.name,
+      explain: profile.experience !== "pro",
+      startTour: () => setTour(0),
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [view, profile.name, profile.experience, streamingId, activeId, isPrivate, expert],
+  );
+
+  const companion = companions.find((c) => c.id === companionId)!;
+  const empty = view === "chat" && messages.length === 0;
+
+  const pageTitle: Record<Page, string> = {
+    portfolio: t("자산", "Assets"),
+    rules: t("내 규칙", "My rules"),
+    lab: t("방어 테스트", "Attack lab"),
+    activity: t("활동 기록", "Activity"),
+    tasks: t("예약 작업", "Scheduled"),
+    companions: t("컴패니언", "Companions"),
+    settings: t("설정", "Settings"),
+    inbox: t("알림", "Notifications"),
+    journal: t("매매 일지", "Trade journal"),
+    report: t("주간 리포트", "Weekly report"),
+    checkup: t("보안 점검", "Security checkup"),
+  };
+
+  if (view === "companion") {
+    return (
+      <AppCtx.Provider value={app}>
+        <CompanionView companion={companion} onClose={back} onSwitch={(id) => setCompanionId(id)} onSettings={() => go("settings")} />
+      </AppCtx.Provider>
+    );
+  }
+
+  const tab = isTab(view);
+
+  return (
+    <AppCtx.Provider value={app}>
+      <div className={`app${sidebarOpen ? " sidebar-open" : ""}${isPrivate ? " is-private" : ""}`}>
+        <Sidebar
+          name={profile.name}
+          email={profile.email}
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          conversations={conversations}
+          activeId={isPrivate ? null : activeId}
+          view={view}
+          onOpen={openConversation}
+          onNew={newChat}
+          onGo={go}
+          onDelete={(id) => {
+            setConversations((list) => list.filter((c) => c.id !== id));
+            if (activeId === id) setActiveId(null);
+          }}
+          onPin={(id) => setConversations((list) => list.map((c) => (c.id === id ? { ...c, pinned: !c.pinned } : c)))}
+        />
+        {sidebarOpen && <div className="scrim" onClick={() => setSidebarOpen(false)} />}
+
+        <main className="main">
+          <header className="topbar">
+            {tab ? (
+              <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
+                <IconMenu />
+              </button>
+            ) : (
+              <button className="round-btn" aria-label={t("뒤로", "Back")} onClick={back}>
+                <IconChevronLeft />
+              </button>
+            )}
+            {tab ? (
+              <nav className="seg" aria-label={t("화면", "Screens")}>
+                <button className={view === "overview" ? "on" : ""} onClick={() => go("overview")}>
+                  {t("개요", "Home")}
+                </button>
+                <button className={view === "chat" ? "on" : ""} onClick={() => go("chat")}>
+                  {t("질문", "Ask")}
+                </button>
+                <button className={view === "today" ? "on" : ""} onClick={() => go("today")}>
+                  {t("브리핑", "Today")}
+                </button>
+                <button className={view === "connect" ? "on" : ""} onClick={() => go("connect")}>
+                  {t("연결", "Connect")}
+                </button>
+              </nav>
+            ) : (
+              <div className="topbar-title">{pageTitle[view as Page]}</div>
+            )}
+            {view === "chat" && (empty || isPrivate) ? (
+              <button
+                className={`round-btn${isPrivate ? " is-on" : ""}`}
+                aria-label={isPrivate ? t("비공개 채팅 끄기", "Leave private chat") : t("비공개 채팅", "Private chat")}
+                aria-pressed={isPrivate}
+                onClick={togglePrivate}
+              >
+                <IconGhost />
+              </button>
+            ) : view === "today" || view === "overview" ? (
+              <BellButton />
+            ) : tab ? (
+              <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
+                <IconCompose />
+              </button>
+            ) : (
+              <span className="round-spacer" />
+            )}
+          </header>
+          {tour !== null && (
+            <Tour
+              step={tour}
+              onStep={setTour}
+              onEnd={() => {
+                markTourSeen();
+                setTour(null);
+              }}
+            />
+          )}
+
+          {view === "chat" && (
+            <>
+              <div className="scroll">
+                {empty ? (
+                  <Home isPrivate={isPrivate} />
+                ) : (
+                  <Thread
+                    messages={messages}
+                    streamingId={streamingId}
+                    speakingId={speech.currentId}
+                    onSpeak={(m) => speech.say(m.id, m.text)}
+                    onCopy={(m) => {
+                      navigator.clipboard?.writeText(m.text).catch(() => {});
+                      setToast(t("복사했어요", "Copied"));
+                    }}
+                    onRetry={(m) => {
+                      const idx = messages.findIndex((x) => x.id === m.id);
+                      const prev = messages[idx - 1];
+                      if (prev) void send(prev.text);
+                    }}
+                    onApprove={approve}
+                    onObject={object}
+                    onAsk={(q) => void send(q)}
+                    onFeedback={() => setToast(t("반영했어요", "Noted"))}
+                  />
+                )}
+              </div>
+              <div className="dock">
+                {empty && !isPrivate && !voice && <Proposals onPick={(q) => void send(q)} />}
+                {voice ? (
+                  <VoiceDock
+                    speech={speech}
+                    busy={!!streamingId}
+                    onUtterance={(x) => void send(x, { voice: true })}
+                    onExit={() => {
+                      setVoice(false);
+                      speech.stop();
+                      stop();
+                    }}
+                    onSend={(x) => void send(x, { voice: true })}
+                  />
+                ) : (
+                  <Composer
+                    dark={isPrivate}
+                    expert={expert}
+                    busy={!!streamingId}
+                    speech={speech}
+                    onToggleExpert={() => setExpert((e) => !e)}
+                    onSend={(x) => void send(x)}
+                    onStop={stop}
+                    onVoice={() => setVoice(true)}
+                    onAttach={() => setToast(t("첨부는 준비 중이에요", "Attachments are not available yet"))}
+                  />
+                )}
+              </div>
+            </>
+          )}
+
+          {view !== "chat" && (
+            <div className="scroll" key={view}>
+              {view === "overview" && <Overview />}
+              {view === "today" && <Today />}
+              {view === "connect" && <ConnectPage />}
+              {view === "portfolio" && <Portfolio />}
+              {view === "rules" && <Rules />}
+              {view === "lab" && <Lab />}
+              {view === "activity" && <Activity />}
+              {view === "tasks" && <TasksPage />}
+              {view === "inbox" && <Inbox />}
+              {view === "journal" && <Journal />}
+              {view === "report" && <Report />}
+              {view === "checkup" && <Checkup />}
+              {view === "companions" && (
+                <CompanionsPage
+                  onOpen={(id) => {
+                    setCompanionId(id);
+                    go("companion");
+                  }}
+                />
+              )}
+              {view === "settings" && (
+                <Settings
+                  profile={profile}
+                  onProfile={onProfile}
+                  onRestart={() => {
+                    store.reset();
+                    resetJournal();
+                    resetInbox();
+                    resetTour();
+                    onRestart();
+                  }}
+                  onClearChats={() => {
+                    setConversations([]);
+                    setActiveId(null);
+                    setToast(t("모든 대화를 지웠어요", "All chats deleted"));
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </main>
+
+        {toast && (
+          <div className="toast" role="status">
+            {toast}
+          </div>
+        )}
+      </div>
+    </AppCtx.Provider>
+  );
+}

@@ -1,0 +1,278 @@
+import { useState } from "react";
+import { useApp } from "./app-context";
+import { IconCheck, IconChevronLeft, IconChevronRight, IconLock, IconPlus, IconShield } from "./icons";
+import { t, tx } from "./i18n";
+import type { Venue } from "./model";
+import { useStore, vaultStatus } from "./store";
+import { Logo, Sheet, SheetHead } from "./ui";
+
+type Kind = Venue["kind"];
+type Access = "read" | "trade";
+
+export function ConnectPage() {
+  const s = useStore();
+  const { toast, go } = useApp();
+  const [open, setOpen] = useState<Venue | null>(null);
+  const [vault, setVault] = useState(false);
+  const mine = s.venues.filter((v) => v.connected);
+  const rest = (kinds: Kind[]) => s.venues.filter((v) => !v.connected && kinds.includes(v.kind));
+  const status = vaultStatus(s);
+
+  const row = (v: Venue) => (
+    <li key={v.id}>
+      <button className="venue" onClick={() => setOpen(v)}>
+        <Logo id={v.id} />
+        <span className="venue-text">
+          <b>{tx(v.name)}</b>
+        </span>
+        {v.connected ? (
+          <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? t("읽기 전용", "Read only") : t("주문 가능", "Can trade")}</span>
+        ) : (
+          <span className="add" aria-hidden="true">
+            <IconPlus size={16} />
+          </span>
+        )}
+      </button>
+    </li>
+  );
+
+  const groups: [string, Venue[]][] = [
+    [t("내 계정", "My accounts"), mine],
+    [t("거래소", "Exchanges"), rest(["cex"])],
+    [t("탈중앙 거래소 · 지갑", "DEXs · Wallets"), rest(["dex", "wallet"])],
+  ];
+
+  return (
+    <div className="page">
+      <div className="connect-head">
+        <div>
+          <h1>{t("연결", "Connect")}</h1>
+        </div>
+        <button className={`vault-chip is-${status.tone}`} onClick={() => setVault(true)}>
+          <span className="vault-gem" aria-hidden="true" />
+          {t("금고", "Vault")}
+          <i aria-hidden="true" />
+        </button>
+      </div>
+
+      {groups
+        .filter(([, list]) => list.length)
+        .map(([label, list]) => (
+          <section key={label} className="venue-group">
+            <h2>{label}</h2>
+            <ul className="venues">{list.map(row)}</ul>
+          </section>
+        ))}
+
+
+      {vault && (
+        <VaultSheet
+          onClose={() => setVault(false)}
+          onRules={() => {
+            setVault(false);
+            go("rules");
+          }}
+        />
+      )}
+      {open && (
+        <ConnectSheet
+          venue={open}
+          onClose={() => setOpen(null)}
+          onDone={(next, msg, logTitle) => {
+            s.setVenues(s.venues.map((v) => (v.id === next.id ? next : v)));
+            if (logTitle) s.log({ kind: "connect", title: logTitle });
+            setOpen(null);
+            toast(msg);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function VaultSheet({ onClose, onRules }: { onClose: () => void; onRules: () => void }) {
+  const s = useStore();
+  const status = vaultStatus(s);
+  return (
+    <Sheet label={t("Banns 금고", "Banns vault")} onClose={onClose}>
+      <div className="vault-hero">
+        <span className="vault-gem big" aria-hidden="true" />
+        <b>{t("Banns 금고", "Banns vault")}</b>
+        <span className={`status is-${status.tone}`}>
+          <i /> {status.label}
+        </span>
+      </div>
+      <ul className="promises">
+        <li>
+          <span>
+            <IconShield size={18} />
+          </span>
+          <div>
+            <b>{t("출금 권한은 받지 않아요", "No withdrawal permission")}</b>
+          </div>
+        </li>
+        <li>
+          <span>
+            <IconCheck size={18} />
+          </span>
+          <div>
+            <b>{t("주문은 매번 내 승인을 받아요", "Every order needs your approval")}</b>
+          </div>
+        </li>
+        <li>
+          <span>
+            <i className="vault-gem tiny" />
+          </span>
+          <div>
+            <b>{t("한도와 규칙은 체인이 지켜요", "Limits and rules are kept on-chain")}</b>
+          </div>
+        </li>
+      </ul>
+      <div className="sheet-actions">
+        <button className="btn-ghost" onClick={onClose}>
+          {t("닫기", "Close")}
+        </button>
+        <button className="btn-dark" onClick={onRules}>
+          {t("내 규칙 보기", "See my rules")} <IconChevronRight size={16} />
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () => void; onDone: (v: Venue, msg: string, logTitle?: [string, string]) => void }) {
+  const [step, setStep] = useState<"access" | "key" | "checking">("access");
+  const [access, setAccess] = useState<Access>(venue.connected?.access ?? "read");
+  const [key, setKey] = useState("");
+  const [secret, setSecret] = useState("");
+  const [withdraw, setWithdraw] = useState(false);
+  const [check, setCheck] = useState(0);
+  const isCex = venue.kind === "cex";
+  const name = tx(venue.name);
+
+  const checks = isCex
+    ? [t("키 형식 확인", "Key format"), t("읽기 권한 확인", "Read permission"), t("출금 권한이 꺼져 있는지 확인", "Withdrawal permission is off")]
+    : [t("지갑 서명 확인", "Wallet signature"), t("BNB Chain 금고와 연결", "Linking to your vault on BNB Chain"), t("잔고 불러오기", "Loading balances")];
+
+  // Keys typed here are never stored or sent in this build; only the connection state is kept.
+  const finish = () => {
+    setStep("checking");
+    checks.forEach((_, i) => window.setTimeout(() => setCheck(i + 1), 450 * (i + 1)));
+    window.setTimeout(
+      () =>
+        onDone(
+          { ...venue, connected: { access, detail: isCex ? "" : "0x3f…9a2c", at: Date.now() } },
+          t(`${name} 연결 완료`, `${name} connected`),
+          [`${name} 연결`, `Connected ${name}`],
+        ),
+      450 * checks.length + 500,
+    );
+  };
+
+  return (
+    <Sheet label={t(`${name} 연결`, `Connect ${name}`)} onClose={onClose}>
+      <SheetHead
+        title={venue.connected ? t(`${name} 관리`, `Manage ${name}`) : t(`${name} 연결`, `Connect ${name}`)}
+        onClose={onClose}
+        lead={
+          step === "key" ? (
+            <button className="round-btn small" aria-label={t("뒤로", "Back")} onClick={() => setStep("access")}>
+              <IconChevronLeft size={18} />
+            </button>
+          ) : (
+            <Logo id={venue.id} size={36} />
+          )
+        }
+      />
+
+      {step === "checking" && (
+        <ol className="run-steps in-sheet" aria-live="polite">
+          {checks.map((c, i) => (
+            <li key={c} className={i < check ? "is-done" : i === check ? "is-now" : ""}>
+              <span className="run-dot">{i < check ? <IconCheck size={13} /> : null}</span>
+              {c}
+            </li>
+          ))}
+        </ol>
+      )}
+
+      {step === "access" && (
+        <>
+          <div className="ob-choices" role="radiogroup">
+            {(
+              [
+                ["read", t("읽기만", "Read only")],
+                ["trade", t("주문까지", "Read and trade")],
+              ] as [Access, string][]
+            ).map(([a, label]) => (
+              <button key={a} role="radio" aria-checked={access === a} className={`ob-choice${access === a ? " is-on" : ""}`} onClick={() => setAccess(a)}>
+                <b>
+                  {label}
+                </b>
+                <span className="ob-radio">{access === a && <IconCheck size={14} />}</span>
+              </button>
+            ))}
+            <div className="ob-choice is-locked" aria-disabled="true">
+              <b>{t("출금", "Withdraw")}</b>
+              <span className="lock">
+                <IconLock size={13} /> {t("잠김", "Locked")}
+              </span>
+            </div>
+          </div>
+          {venue.connected ? (
+            <div className="sheet-actions">
+              <button
+                className="btn-ghost danger-text"
+                onClick={() => onDone({ ...venue, connected: undefined }, t(`${name} 연결 해제`, `${name} disconnected`), [`${name} 연결 해제`, `Disconnected ${name}`])}
+              >
+                {t("연결 끊기", "Disconnect")}
+              </button>
+              <button className="btn-dark" onClick={() => onDone({ ...venue, connected: { ...venue.connected!, access } }, t("권한을 바꿨어요", "Permission updated"))}>
+                {t("저장", "Save")}
+              </button>
+            </div>
+          ) : (
+            <button className="btn-dark wide" onClick={() => (isCex ? setStep("key") : finish())}>
+              {isCex ? t("다음", "Next") : t("지갑으로 서명하기", "Sign with wallet")}
+            </button>
+          )}
+        </>
+      )}
+
+      {step === "key" && (
+        <form
+          className="ob-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (key && secret && withdraw) finish();
+          }}
+        >
+          <ol className="key-steps">
+            <li>{t(`${name} API 관리 열기`, `Open API Management on ${name}`)}</li>
+            <li>
+              {access === "read"
+                ? t("읽기만 켜고 키 만들기", "Create a read-only key")
+                : t("읽기 · 거래만 켜고 키 만들기", "Create a read and trade key")}
+            </li>
+            <li>{t("아래에 붙여넣기", "Paste it below")}</li>
+          </ol>
+          <label className="ob-label" htmlFor="api-key">
+            {t("API 키", "API key")}
+          </label>
+          <input id="api-key" className="ob-input" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("붙여넣기", "Paste")} autoComplete="off" />
+          <label className="ob-label" htmlFor="api-secret">
+            {t("시크릿 키", "Secret key")}
+          </label>
+          <input id="api-secret" className="ob-input" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={t("붙여넣기", "Paste")} autoComplete="off" />
+          <label className="check">
+            <input type="checkbox" checked={withdraw} onChange={(e) => setWithdraw(e.target.checked)} />
+            <span>{t("출금 권한 꺼짐", "Withdrawals are off")}</span>
+          </label>
+          <button className="btn-dark wide" disabled={!key || !secret || !withdraw}>
+            {t("연결하기", "Connect")}
+          </button>
+        </form>
+      )}
+    </Sheet>
+  );
+}

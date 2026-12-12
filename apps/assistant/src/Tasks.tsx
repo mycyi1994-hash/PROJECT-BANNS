@@ -1,0 +1,69 @@
+import { useState } from "react";
+import { IconAlarm, IconPlus, IconTrash, IconTrend, IconClock } from "./icons";
+import { t, tx } from "./i18n";
+import { uid, type Task } from "./model";
+import { useStore } from "./store";
+import { Empty, Toggle } from "./ui";
+
+const icon = (k: Task["kind"]) => (k === "price" ? <IconTrend size={18} /> : k === "event" ? <IconAlarm size={18} /> : <IconClock size={18} />);
+
+export function TasksPage() {
+  const s = useStore();
+  const [draft, setDraft] = useState("");
+  const add = (title: string) => {
+    const price = /\d/.test(title) && /(넘|돌파|아래|이하|cross|above|below|hits?)/i.test(title);
+    s.setTasks((ts) => [
+      {
+        id: uid(),
+        title,
+        on: true,
+        kind: price ? "price" : "time",
+      },
+      ...ts,
+    ]);
+  };
+  const ideas: [string, string][] = [
+    [t("매일 아침 환율", "Daily FX rate"), t("매일 아침 9시에 환율 알려줘", "Tell me the FX rate every morning at 9")],
+    [t("ETH 3,000달러 알림", "ETH below $3,000"), t("ETH 3,000달러 아래로 가면 알려줘", "Alert me if ETH drops below $3,000")],
+  ];
+  return (
+    <div className="page">
+      <form
+        className="rule-input"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!draft.trim()) return;
+          add(draft.trim());
+          setDraft("");
+        }}
+      >
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={t("예: 매일 아침 9시에 환율 알려줘", "e.g. Tell me the FX rate at 9 AM")} aria-label={t("새 작업", "New task")} />
+        <button className="send-btn" type="submit" disabled={!draft.trim()} aria-label={t("추가", "Add")}>
+          <IconPlus size={18} />
+        </button>
+      </form>
+      <div className="idea-chips">
+        {ideas.map(([label, prompt]) => (
+          <button key={label} onClick={() => add(prompt)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {!s.tasks.length && <Empty title={t("예약 없음", "Nothing scheduled")} />}
+      <ul className="task-list">
+        {s.tasks.map((x) => (
+          <li key={x.id} className={x.on ? "" : "is-off"}>
+            <span className="task-icon">{icon(x.kind)}</span>
+            <div className="task-main">
+              <div className="task-title">{tx(x.title)}</div>
+            </div>
+            <button className="icon-btn" aria-label={t(`${tx(x.title)} 삭제`, `Delete ${tx(x.title)}`)} onClick={() => s.setTasks((ts) => ts.filter((y) => y.id !== x.id))}>
+              <IconTrash size={18} />
+            </button>
+            <Toggle on={x.on} onChange={() => s.setTasks((ts) => ts.map((y) => (y.id === x.id ? { ...y, on: !y.on } : y)))} label={t(`${tx(x.title)} 켜기`, `Turn on ${tx(x.title)}`)} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}

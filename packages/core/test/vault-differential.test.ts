@@ -9,7 +9,7 @@ import type { Address } from "viem";
 import { type Hex, VaultError, VaultModel } from "../src/index.js";
 
 interface Step {
-  op: "spendAutonomous" | "spendWithBann" | "revokeBann" | "setPaused";
+  op: "spendAutonomous" | "spendWithBann" | "revokeBann" | "setPaused" | "setPolicy" | "applyPolicy";
   caller: "owner" | "agent" | "stranger";
   ts: number;
   expect: string;
@@ -66,6 +66,8 @@ describe("VaultModel ≡ BannsVault.sol (differential vectors)", () => {
           );
         } else if (s.op === "revokeBann") model.revokeBann(who[s.caller], s.args![0] as Hex, s.ts);
         else if (s.op === "setPaused") model.setPaused(who[s.caller], s.args![0] as boolean, s.ts);
+        else if (s.op === "setPolicy") model.setPolicy(who[s.caller], BigInt(s.args![0] as string), BigInt(s.args![1] as string), s.ts);
+        else if (s.op === "applyPolicy") model.applyPolicy(s.ts);
       } catch (err) {
         if (!(err instanceof VaultError)) throw err;
         got = err.code;

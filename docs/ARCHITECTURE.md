@@ -1,5 +1,7 @@
 # Architecture
 
+> This document covers the kernel (`packages/core`) and the vault contract (`packages/contracts`). Its examples (bookings, inbox, friends' agents) come from the earlier kernel demo in `apps/web`. The trader app is `apps/assistant`, and the [README](../README.md) says which of its rules the contract enforces today.
+
 Banns splits a personal agent into a part that may be wrong (the model) and a part that must not be (the kernel, the user's device and the vault). Everything that can move money or speak for the user goes through the second part.
 
 ```
@@ -68,10 +70,43 @@ domain: { name: "BannsVault", version: "1", chainId, verifyingContract }
 
 - **Autonomous lane** `spendAutonomous(payee, amount, intentHash)`: agent only; payee must be allowlisted; `amount ≤ perTxLimit`; daily total `≤ dailyLimit`, reset at each UTC day boundary.
 - **Mandate lane** `spendWithBann(bann, ownerSig, amount)`: agent only; `validAfter ≤ now ≤ validUntil`; not revoked; not used; `amount ≤ maxAmount`; signature from the owner via OpenZeppelin `SignatureChecker` (EOA or ERC-1271).
-- Owner controls: `setPolicy`, `setMerchant`, `setPaused` (freezes both lanes), `revokeBann`, `setAgent`, `setOwner`, `withdraw`.
+- **Order gate** `openOrder({id, venue, market, long, margin, leverage, limit})`: agent only; the venue and the market at that venue must be allowlisted; the request is typed end to end, with no free-form bytes and no recipient, and the venue receives only those fields; refused during the pause after a loss, in quiet hours, above the leverage or margin cap, or once the day's realised loss has reached its limit. The vault approves exactly `margin` to the venue for the call. `closeOrder(id)` (agent, owner, or the venue for a liquidation) calls the venue and measures the loss from the vault's own balance change, then starts the pause and adds to the day's loss.
+- **Trading rules** `setRules(rules)`: owner only. Rules at least as strict as the current ones apply at once; anything looser is queued and `applyRules()` works only after `RULE_DELAY` (24 hours). `cancelRules()` drops a queued change.
+- **Slippage cap** `rules.maxSlippageBps` (0 = off): the vault passes it to the venue on every `open` and `close`. When the owner closes, it passes 0, so a rule can never trap the owner in a position.
+- **PancakeSwap adapter** (`PancakeSpotVenue.sol`): an `IBannsVenue` over a PancakeSwap v2 router. `open` takes the vault's stablecoin, swaps it for the listed token along a route the adapter builds itself and keeps the token for that vault under the order id; `close` sells it straight back to the vault. Long and 1x only (`SpotOnly`), listed tokens only (`UnknownMarket`). With a cap set, the fill is compared with a Chainlink price and refused beyond the cap (`SlippageTooHigh`), or if the price is older than `maxPriceAge` (`StalePrice`). No owner, nothing to configure after deployment.
+- **Spending limits** `setPolicy(perTx, daily)`: owner only. Lowering applies at once; raising either limit is queued and `applyPolicy()` works only after the wait. `cancelPolicy()` drops a queued raise.
+- **Withdrawal delay** `setWithdrawDelay(seconds)` (at most 30 days): owner only, off by default. While it is set, `withdraw` needs a matching `requestWithdraw` that has waited the delay; `spendWithBann` needs the bann to have been shown to the vault with `announceBann` and to have waited the delay; a venue allowlisted from then on becomes usable only after the delay; and raising limits or shortening the delay waits for the delay or 24 hours, whichever is longer. Lengthening the delay is instant and drops anything requested or announced before. The property tested: with a delay set, the owner key alone cannot move more than the daily pocket money out sooner than the delay, even by making itself the agent.
+- **Refusals as events** `attempt(calldata)`: agent only. The vault calls itself with the given calldata and treats the agent as the caller, so every check runs as it would on a direct call. If the call reverts, nothing changes, `refusals` goes up by one and `Refused(caller, selector, reason, callHash)` is emitted, where `reason` is the selector of the custom error.
+- Other owner controls: `setMerchant`, `setVenue`, `setMarket`, `setPaused` (freezes spending and new orders; closing stays possible), `revokeBann`, `setAgent`, `setOwner`.
 - `anchorAudit(root, seq)` records the audit chain's Merkle root.
 
-`packages/core/src/vault.ts` is a TypeScript model of the same rules, used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 22 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
+`packages/core/src/vault.ts` is a TypeScript model of the two spending lanes and the wait on raising limits (not the order gate, the withdrawal delay or `attempt`), used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 31 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
+
+## Property tests (`packages/contracts/fuzz`)
+
+Foundry's `forge`, installed from npm (`@foundry-rs/forge`), with the handful of cheatcodes it needs declared in `Vm.sol`, so there is no library checkout. Hardhat still builds and runs everything else. `npm run fuzz -w @banns/contracts` runs them; `npm test` includes them.
+
+- `HijackedAgent.t.sol`: an owner who behaves, the agent key in the wrong hands and an outsider around one vault. The handler keeps its own ledger of what the owner's settings allowed at each moment and compares every call that went through against it.
+- `StolenOwnerKey.t.sol`: the owner key itself is stolen while a withdrawal delay is set. One invariant: until the delay has passed, no more than the daily pocket money per day leaves the vault.
+- `PancakeVenue.t.sol`: the adapter on a constant-product pool whose price is pushed around, with a moving and sometimes stale feed.
+- `VaultFuzz.t.sol`: one-shot properties, including that `attempt` decides exactly like a direct call (the same call is run both ways from one snapshot and the resulting states compared).
+- `scripts/mutants.cjs`: removes one check at a time from a temporary copy of the contracts and reports whether the property tests notice.
+
+The seed is fixed in `foundry.toml`, so CI runs the same sequences every time.
+
+## Your own vault from the app (`BannsTestnetFactory.sol`, `apps/assistant/src/onchain.ts`)
+
+Testnet only. `BannsTestnetFactory.create(agent, perTxLimit, dailyLimit)` deploys a `BannsVault` with the factory as temporary owner, allowlists the mock venue, hands ownership to the caller, mints 1,000 mock USDT into the vault and forwards the attached tBNB to the agent address for gas. It holds no funds and has no owner. It is not part of the product on mainnet, where a vault is funded by its owner.
+
+In the attack lab the app (viem, loaded only when the wallet button is pressed):
+
+1. asks the injected wallet for an account and for BNB testnet (chain 97);
+2. makes a fresh agent key in the browser and calls the factory from the wallet, so the wallet is the vault's owner;
+3. sends each attack with the agent key straight to an RPC, with a fixed gas limit so the refusal is mined, then reads the custom error by replaying the call one block earlier;
+4. asks the wallet for one EIP-712 `Bann` signature, pays it once, and lets the attacker try to swap the payee and replay it;
+5. for the trade after a loss, has the agent key open a 300 order on the mock venue, mark it worth 246 and close it, then try a second order. If the visitor has a pause rule in the app and the vault has none, the wallet sends `setRules` first. If the vault is already inside a pause, the losing trade is skipped. An order that no rule stopped is closed again.
+
+The agent key and the vault address are kept in the browser's storage. That is acceptable only because the vault holds mock tokens; the attacks in the lab are exactly the case where that key is stolen.
 
 ## Agent-to-agent (`packages/core/src/a2a.ts`)
 

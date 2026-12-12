@@ -12,6 +12,9 @@
  *  2. Mandate lane: anything else needs an owner-signed EIP-712 bann. Each bann is
  *     single-use, time-boxed, payee-bound and amount-capped, and the owner can revoke
  *     it at any time before it is used.
+ *
+ * Lowering a limit is instant and raising one waits a day, as in the contract. The model
+ * does not cover the contract's order gate, withdrawal delay or `attempt`.
  */
 import type { Address } from "viem";
 import { recoverTypedDataAddress, getAddress } from "viem";
@@ -31,7 +34,9 @@ export type VaultErrorCode =
   | "BannUsed"
   | "BadSignature"
   | "OverBannLimit"
-  | "InsufficientBalance";
+  | "InsufficientBalance"
+  | "NoPendingPolicy"
+  | "PolicyLocked";
 
 export class VaultError extends Error {
   constructor(public readonly code: VaultErrorCode, detail?: string) {
@@ -45,6 +50,7 @@ export type VaultEvent =
   | { name: "BannExecuted"; id: Hex; payee: Address; amount: bigint; intentHash: Hex; at: number }
   | { name: "BannRevoked"; id: Hex; at: number }
   | { name: "PolicyUpdated"; perTxLimit: bigint; dailyLimit: bigint; at: number }
+  | { name: "PolicyQueued"; perTxLimit: bigint; dailyLimit: bigint; effectiveAt: number; at: number }
   | { name: "MerchantSet"; merchant: Address; allowed: boolean; at: number }
   | { name: "PausedSet"; paused: boolean; at: number }
   | { name: "Deposit"; from: string; amount: bigint; at: number }
@@ -70,6 +76,8 @@ export class VaultModel {
   agent: Address;
   perTxLimit: bigint;
   dailyLimit: bigint;
+  /** A raise of the limits that is waiting out its day. */
+  pendingPolicy: { perTxLimit: bigint; dailyLimit: bigint; at: number } | null = null;
   paused = false;
   balance = 0n;
   spentToday = 0n;
@@ -117,11 +125,28 @@ export class VaultModel {
     return this.emit({ name: "Deposit", from, amount, at: now });
   }
 
+  /** Lowering the limits applies at once. Raising either one is queued for a day. */
   setPolicy(caller: Address, perTxLimit: bigint, dailyLimit: bigint, now: number): Hex {
     this.onlyOwner(caller);
-    this.perTxLimit = perTxLimit;
-    this.dailyLimit = dailyLimit;
-    return this.emit({ name: "PolicyUpdated", perTxLimit, dailyLimit, at: now });
+    if (perTxLimit <= this.perTxLimit && dailyLimit <= this.dailyLimit) {
+      this.perTxLimit = perTxLimit;
+      this.dailyLimit = dailyLimit;
+      this.pendingPolicy = null;
+      return this.emit({ name: "PolicyUpdated", perTxLimit, dailyLimit, at: now });
+    }
+    this.pendingPolicy = { perTxLimit, dailyLimit, at: now + DAY };
+    return this.emit({ name: "PolicyQueued", perTxLimit, dailyLimit, effectiveAt: now + DAY, at: now });
+  }
+
+  /** Put queued limits into force once their day has passed. Anyone may call it. */
+  applyPolicy(now: number): Hex {
+    const p = this.pendingPolicy;
+    if (!p) throw new VaultError("NoPendingPolicy");
+    if (now < p.at) throw new VaultError("PolicyLocked");
+    this.perTxLimit = p.perTxLimit;
+    this.dailyLimit = p.dailyLimit;
+    this.pendingPolicy = null;
+    return this.emit({ name: "PolicyUpdated", perTxLimit: p.perTxLimit, dailyLimit: p.dailyLimit, at: now });
   }
 
   setMerchant(caller: Address, merchant: Address, allowed: boolean, now: number): Hex {

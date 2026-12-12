@@ -71,6 +71,8 @@ export function vaultLabel(lang: Lang, e: VaultEvent): { title: string; amount?:
       return { title: e.paused ? (ko ? "볼트 동결" : "Vault paused") : ko ? "볼트 재개" : "Vault resumed" };
     case "PolicyUpdated":
       return { title: ko ? "한도 변경" : "Limits updated" };
+    case "PolicyQueued":
+      return { title: ko ? "한도 상향 대기 중" : "Limit raise waiting" };
   }
 }
 

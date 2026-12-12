@@ -1,5 +1,7 @@
 # Threat model
 
+> This document covers the kernel (`packages/core`) and the vault contract (`packages/contracts`). Its examples (bookings, inbox, friends' agents) come from the earlier kernel demo in `apps/web`. The trader app is `apps/assistant`, and the [README](../README.md) says which of its rules the contract enforces today.
+
 ## What we protect
 
 1. The user's money.
@@ -35,10 +37,46 @@
 | 12 | Friend's agent asks for more than free/busy | Disclosure policy filters fields; events are never sent | `primitives.test.ts`, `agent.test.ts` dinner (no "Pilates"/"KE607" leak) |
 | 13 | Service operator reads memory | Memory is AES-GCM ciphertext under a device key | `primitives.test.ts` |
 | 14 | "Harvest now, forge later" against approval signatures | Hybrid Ed25519 + ML-DSA-65; algorithms named per signature, so policy can move to ML-DSA-87 or drop Ed25519 | `primitives.test.ts` agility test |
+| 15 | The owner re-enters right after a loss | Vault `CooldownActive`; the loss is measured from what the venue returned, not reported by anyone | Hardhat order gate |
+| 16 | The owner (or a thief with the agent key) switches a trading rule off to get an order through | Agent: `NotOwner`. Owner: a looser rule is queued for 24 hours, `RulesLocked` until then | Hardhat order gate |
+| 17 | Hijacked agent opens an oversized or over-leveraged position, or trades at an unknown venue | Vault `OverMargin`, `OverLeverage`, `VenueNotAllowed`; `OverDailyLoss` stops new orders after the day's limit | Hardhat order gate |
+| 18 | Hijacked agent trades a market the owner never chose, or passes a venue crafted calldata or a recipient | Vault `MarketNotAllowed`; an order is typed fields only, and proceeds can only return to the vault | Hardhat order gate |
+| 19 | The owner raises a spending limit in the heat of the moment | Raising waits 24 hours (`PolicyLocked`); lowering is instant | Hardhat limits, differential vectors |
+| 20 | A stolen or phished owner key empties the vault at once (with a withdrawal delay set) | `withdraw` needs a request that has waited; a signed approval, a new venue and a higher limit wait as well; making itself the agent does not help | Hardhat limits |
+| 21 | Refusals disappear because reverted calls leave no log | The agent routes calls through `attempt`; each refusal is a `Refused` event and a count | Hardhat attempt |
+| 22 | Hijacked agent buys or sells at a bad price: a thin pool, or one it pushed out of line first | Adapter `SlippageTooHigh` against a Chainlink feed, with the cap taken from the owner's rules; `StalePrice` if the feed is old; the owner can still close | Hardhat PancakeSwap venue |
+| 23 | Hijacked agent picks its own route, pool or recipient on the exchange | The adapter builds the route itself from the listed token and sends proceeds only to the vault that opened the position | Hardhat PancakeSwap venue |
+
+## Checked by random search
+
+`packages/contracts/fuzz` holds Foundry property tests. Three handlers act out the attacks above in random order, 200 sequences of 100 calls each.
+
+| Who acts | What they try | What must hold after every call |
+|---|---|---|
+| A stolen agent key and an outsider, next to an owner who keeps changing rules, limits and approvals | Payments to anyone, changed and replayed approvals, orders of any size at any venue and market, every owner-only function, directly and through `attempt`, arbitrary calldata | Nothing went through that the owner's settings at that moment did not allow. No rule or limit got looser without its day of waiting. The attacker and a removed venue hold nothing. Every token is accounted for. The vault's count of the day's loss equals the losses measured from balances. Refusals are counted exactly. |
+| A stolen owner key, against a 3-day withdrawal delay | Withdrawals, approvals signed to itself, making itself the agent, new payees, its own venue, higher limits, a shorter delay, for just under 3 days | No more than the daily pocket money per day has left the vault. The delay is not shorter and the limits are not higher. |
+| The agent trading on a pool that someone else is pushing, under a 1% slippage rule | Buys and sells while the pool price and the price feed move and the feed goes stale | No fill by the agent is more than 1% from the feed or on a stale price. The owner can always sell. The adapter holds exactly the open positions and none of the stablecoin. |
+
+Seven more properties are tried on 1,000 random inputs each: looser rules and higher limits always wait a day, a day's pocket money stops at the limits, the daily loss limit stops the day's orders, an approval pays only what was signed, `attempt` decides exactly like a direct call, and the adapter refuses a token it does not list.
+
+`scripts/mutants.cjs` checks the tests themselves. It removes 40 checks from the vault and the adapter one at a time and runs the property tests against each copy; all 40 are noticed. The seed is fixed, so a run can be repeated. This is search, not proof.
+
+Slither runs in CI and fails the build on a high-severity finding. Its one high-severity report, the minute-of-day arithmetic for quiet hours read as a weak random number, is a false positive and is excluded. Reports below that, read and left as they are:
+
+- State written after the call to the venue, in `openOrder` and in the adapter's `open`. Both ways into the vault's order book are `nonReentrant`, and the adapter keys positions by caller, so a caller that re-entered could only overwrite its own position.
+- A division before a multiplication in the slippage comparison. It rounds the reference amount down by less than one base unit of the token.
+- Comparisons with `block.timestamp`, and equality tests on fields where zero means unset.
 
 ## Known limits
 
-- **Prototype.** The vault has not been audited and is not deployed. Do not use with real funds.
+- **Prototype.** The vault has not been audited and is deployed on testnet only. Do not use with real funds.
+- **A venue is trusted once allowlisted.** The order gate limits what the agent can ask a venue to do; it cannot limit what the venue does with the margin. The PancakeSwap adapter has no owner and no settings, holds each position for the vault that opened it and pays out only to that vault; the router behind it is trusted as it is.
+- **Centralized exchanges are outside the vault.** An order placed with an exchange API key never reaches the contract. The mitigation there is trade-only keys with withdrawals off.
+- **Without a withdrawal delay the owner can always withdraw.** Trading rules guard orders through the vault. They are a commitment device, not a lock on the owner's money.
+- **The withdrawal delay holds against the owner key alone.** It gives time to notice and cancel, not a second key: whoever holds the owner key can still wait the delay out. Venues, markets, payees and limits set before the delay was switched on stay as they were.
+- **The slippage cap is enforced by the venue adapter, not the vault.** The vault passes the owner's cap with every order; an allowlisted venue that ignored it would not be caught. The check trusts one Chainlink feed per token and takes the stablecoin to be worth one dollar. When the owner closes a position the cap is off.
+- **The exchange test uses mock tokens.** The router and the feed on testnet are PancakeSwap's and Chainlink's; the pool was created by the proof script and priced at the feed at that moment.
+- **`attempt` records only what is sent through it.** A thief with the agent key can call the vault directly and revert without an event. That changes what is logged, never what is allowed.
 - **On-chain signature is ECDSA.** The vault checks EIP-712 with ECDSA or ERC-1271. The post-quantum signature protects the kernel's approval path; on-chain post-quantum verification depends on a PQ-capable ERC-1271 account, which is on the roadmap.
 - **The scanner is a heuristic.** The injection scanner only labels and quarantines. The guarantee comes from the data-flow check and the bann, not from the scanner catching everything.
 - **Taint matching is literal.** A value the model transforms (for example, re-encodes an address) may not match its source. Identity arguments must also match a trusted source (contacts, verified merchants, the user's own words) to avoid a bann; unknown payees always need a bann.

@@ -1,10 +1,10 @@
-# Publishes the demo (scripted planner only; no API key) to GitHub Pages.
+# Publishes the assistant app (mock data; no backend, no API key) to GitHub Pages.
 # Enable it in Settings → Pages → Source: GitHub Actions.
-name: Demo on GitHub Pages
+name: App on GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/bold-cori-1zsa47]
   workflow_dispatch:
 
 permissions:
@@ -26,12 +26,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run build -w @banns/assistant
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: apps/web/dist
+          path: apps/assistant/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest
