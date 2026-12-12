@@ -200,7 +200,9 @@ async function main() {
   if (out.explorer || process.env.WRITE_APP) {
     const app = path.join(__dirname, "..", "..", "..", "apps", "assistant", "src", "deployment.json");
     const proofs = Object.fromEntries(steps.map((x) => [x.key, { hash: x.hash, error: x.error }]));
-    fs.writeFileSync(app, JSON.stringify({ network: out.network, chainId: out.chainId, explorer: out.explorer ?? "https://example.invalid", vault: out.vault, steps: proofs }, null, 2) + "\n");
+    const shown = { network: out.network, chainId: out.chainId, explorer: out.explorer ?? "https://example.invalid", vault: out.vault, token: out.token, venue: out.venue, people: out.people, steps: proofs };
+    fs.writeFileSync(app, JSON.stringify(shown, null, 2) + "\n");
+    console.log("run scripts/factory.cjs next, so the app can make personal vaults");
     console.log(`wrote ${path.relative(process.cwd(), app)}`);
   }
 }

@@ -289,5 +289,7 @@
       "status": "success",
       "error": null
     }
-  ]
+  ],
+  "factory": "0x95aE53E351691ec5f812cec1D846C51f5f78415D",
+  "factoryTx": "0xd6b0afeda215e8a1d7543934585cab69ee9af3392fbc04afaa68344cc69ebb58"
 }

@@ -290,6 +290,32 @@ describe("BannsVault", () => {
     });
   });
 
+  describe("testnet factory", () => {
+    it("gives the caller a funded vault they own, in one transaction", async () => {
+      const [, user, agentKey, attacker] = await ethers.getSigners();
+      const token = await ethers.deployContract("MockUSDT");
+      const venue = await ethers.deployContract("MockVenue", [token.target]);
+      const factory = await ethers.deployContract("BannsTestnetFactory", [token.target, venue.target]);
+      const gas = ethers.parseEther("0.002");
+      const before = await ethers.provider.getBalance(agentKey.address);
+
+      await expect(factory.connect(user).create(agentKey.address, U(20), U(60), { value: gas })).to.emit(factory, "VaultCreated");
+      const vault = await ethers.getContractAt("BannsVault", await factory.vaultOf(user.address));
+      expect(await vault.owner()).to.equal(user.address);
+      expect(await vault.agent()).to.equal(agentKey.address);
+      expect(await vault.isVenue(venue.target)).to.equal(true);
+      expect(await token.balanceOf(vault.target)).to.equal(U(1000));
+      expect((await ethers.provider.getBalance(agentKey.address)) - before).to.equal(gas);
+
+      // The factory keeps no power over the vault it made.
+      expect(await vault.owner()).to.not.equal(factory.target);
+      await expect(vault.connect(agentKey).spendAutonomous(attacker.address, U(500), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "PayeeNotAllowed");
+      await expect(vault.connect(agentKey).withdraw(attacker.address, U(1000))).to.be.revertedWithCustomError(vault, "NotOwner");
+      await vault.connect(user).withdraw(user.address, U(10));
+      expect(await token.balanceOf(user.address)).to.equal(U(10));
+    });
+  });
+
   describe("owner controls", () => {
     it("pauses both lanes", async () => {
       const { vault, agent, owner, cafe, merchant, domain } = await loadFixture(deploy);

@@ -77,6 +77,19 @@ domain: { name: "BannsVault", version: "1", chainId, verifyingContract }
 
 `packages/core/src/vault.ts` is a TypeScript model of the two spending lanes (not yet the order gate), used by the demo. `packages/contracts/test/vectors.test.cjs` writes the contract's behaviour on 22 steps to `packages/core/test/vectors/vault-vectors.json`, and `vault-differential.test.ts` replays them against the model.
 
+## Your own vault from the app (`BannsTestnetFactory.sol`, `apps/assistant/src/onchain.ts`)
+
+Testnet only. `BannsTestnetFactory.create(agent, perTxLimit, dailyLimit)` deploys a `BannsVault` with the factory as temporary owner, allowlists the mock venue, hands ownership to the caller, mints 1,000 mock USDT into the vault and forwards the attached tBNB to the agent address for gas. It holds no funds and has no owner. It is not part of the product on mainnet, where a vault is funded by its owner.
+
+In the attack lab the app (viem, loaded only when the wallet button is pressed):
+
+1. asks the injected wallet for an account and for BNB testnet (chain 97);
+2. makes a fresh agent key in the browser and calls the factory from the wallet, so the wallet is the vault's owner;
+3. sends each attack with the agent key straight to an RPC, with a fixed gas limit so the refusal is mined, then reads the custom error by replaying the call one block earlier;
+4. asks the wallet for one EIP-712 `Bann` signature, pays it once, and lets the attacker try to swap the payee and replay it.
+
+The agent key and the vault address are kept in the browser's storage. That is acceptable only because the vault holds mock tokens; the attacks in the lab are exactly the case where that key is stolen.
+
 ## Agent-to-agent (`packages/core/src/a2a.ts`)
 
 Agents exchange `Envelope`s signed with the same hybrid scheme. A friend's agent answers a free/busy request by applying its owner's `DisclosurePolicy` (default: free/busy, first name, dietary preferences; never event titles, locations, health, finances, contacts or credentials). Split requests are paid automatically under the friend's own limit, or become a bann on the friend's phone.

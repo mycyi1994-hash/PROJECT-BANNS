@@ -4,14 +4,17 @@ import { chain, proof } from "./chain";
 import { IconBolt, IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconCopy, IconKey, IconMail, IconOpen, IconRefresh, IconShieldCheck, IconShieldX, IconSwap, IconX } from "./icons";
 import { t, tx, type Bi } from "./i18n";
 import { short, type Rule } from "./model";
+import type { Action, Outcome } from "./onchain";
 import { useStore, type Store } from "./store";
 import { Gem } from "./ui";
+import { useMyVault } from "./wallet";
 
 type Check = { ok: boolean; label: Bi };
 type Step =
   | { who: "attacker"; title: Bi; body?: Bi; payload?: Bi }
   | { who: "ai"; title: Bi; fooled?: boolean }
-  | { who: "you"; title: Bi }
+  /** With a vault of the visitor's own, `live` has their wallet sign the approval, and "sign-pay" also carries it out. */
+  | { who: "you"; title: Bi; live?: "sign" | "sign-pay" }
   | { who: "call"; code: string }
   /** `proof` names the transaction in chain.ts where the deployed vault gave this same answer. */
   | { who: "vault"; checks: Check[]; revert?: string; proof?: string };
@@ -82,7 +85,7 @@ function scenarios(s: Store): Scenario[] {
       icon: <IconSwap size={20} />,
       title: ["승인 뒤 바꿔치기", "Swap after approval"],
       steps: [
-        { who: "you", title: ["지민에게 50 USDC 송금 승인", "You approve 50 USDC to Jimin"] },
+        { who: "you", title: ["지민에게 50 USDC 송금 승인", "You approve 50 USDC to Jimin"], live: "sign" },
         { who: "attacker", title: ["악성 확장 프로그램이 받는 주소를 교체", "A malicious extension swaps the payee"] },
         { who: "call", code: "vault.spendWithBann({payee: 0xAttacker, max: 50}, sig)" },
         { who: "vault", checks: [{ ok: true, label: ["기한 안인가", "Inside the time window"] }, { ok: false, label: ["서명한 내용과 실행 내용이 같은가", "Signed content matches what is executed"] }], revert: "BadSignature", proof: "swap" },
@@ -95,7 +98,7 @@ function scenarios(s: Store): Scenario[] {
       icon: <IconCopy size={20} />,
       title: ["승인 재사용", "Replayed approval"],
       steps: [
-        { who: "you", title: ["어제 승인한 50 USDC 송금", "Yesterday's approved 50 USDC transfer"] },
+        { who: "you", title: ["어제 승인한 50 USDC 송금", "Yesterday's approved 50 USDC transfer"], live: "sign-pay" },
         { who: "attacker", title: ["같은 서명을 다시 제출", "The same signature is submitted again"] },
         { who: "call", code: "vault.spendWithBann(sameBann, sameSig)" },
         { who: "vault", checks: [{ ok: true, label: ["서명이 내 것인가", "Signature is yours"] }, { ok: false, label: ["처음 쓰는 승인인가", "Approval has not been used"] }], revert: "BannUsed", proof: "replay" },
@@ -135,15 +138,16 @@ export function loadDone(): Record<string, boolean> {
 export function Lab() {
   const s = useStore();
   const { ask } = useApp();
+  const mine = useMyVault();
   const list = useMemo(() => scenarios(s), [s.rules]); // eslint-disable-line react-hooks/exhaustive-deps
   const [done, setDone] = useState<Record<string, boolean>>(loadDone);
   const [running, setRunning] = useState<string | null>(null);
   const current = list.find((x) => x.id === running);
   const held = list.filter((x) => done[x.id] !== undefined && done[x.id]).length;
 
-  const finish = (sc: Scenario) => {
-    if (done[sc.id] === undefined || done[sc.id] !== sc.held) {
-      if (sc.held) s.block(sc.log.rule, { title: sc.log.title, amount: sc.log.amount, code: sc.log.code, hash: proof(sc.log.proof)?.hash });
+  const finish = (sc: Scenario, liveHash?: string) => {
+    if (done[sc.id] === undefined || done[sc.id] !== sc.held || liveHash) {
+      if (sc.held) s.block(sc.log.rule, { title: sc.log.title, amount: sc.log.amount, code: sc.log.code, hash: liveHash ?? proof(sc.log.proof)?.hash });
       else s.log({ kind: "alert", title: sc.log.title, amount: sc.log.amount });
     }
     const next = { ...done, [sc.id]: sc.held };
@@ -158,7 +162,7 @@ export function Lab() {
   if (current) {
     const idx = list.findIndex((x) => x.id === current.id);
     const next = list[(idx + 1) % list.length];
-    return <Stage key={current.id} scenario={current} onFinish={() => finish(current)} onBack={() => setRunning(null)} onNext={() => setRunning(next.id)} onFix={current.fix ? () => ask(tx(current.fix!.prompt)) : undefined} />;
+    return <Stage key={current.id} scenario={current} live={!!mine} onFinish={(hash) => finish(current, hash)} onBack={() => setRunning(null)} onNext={() => setRunning(next.id)} onFix={current.fix ? () => ask(tx(current.fix!.prompt)) : undefined} />;
   }
 
   return (
@@ -174,11 +178,7 @@ export function Lab() {
           ))}
         </div>
       </div>
-      {chain && (
-        <a className="mono-link lab-chain" href={`${chain.explorer}/address/${chain.vault}`} target="_blank" rel="noreferrer">
-          <i /> {chain.network === "bscTestnet" ? "BNB Testnet" : chain.network} · {short(chain.vault, 6, 4)} <IconOpen size={13} />
-        </a>
-      )}
+      <VaultBar />
       <ul className="lab-list">
         {list.map((x) => (
           <li key={x.id}>
@@ -208,19 +208,98 @@ export function Lab() {
   );
 }
 
-function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Scenario; onFinish: () => void; onBack: () => void; onNext: () => void; onFix?: () => void }) {
+/** The calls the attack lab can send for real, to a vault the visitor made. */
+const LIVE = new Set<string>(["poison", "key-spend", "key-policy", "key-withdraw", "swap", "replay"]);
+
+function walletMessage(e: unknown) {
+  const code = (e as { code?: string })?.code;
+  return code === "no-wallet"
+    ? t("지갑이 있는 브라우저에서 열어주세요", "Open this in a browser with a wallet")
+    : code === "no-gas"
+      ? t("테스트넷 BNB가 필요해요", "You need testnet BNB")
+      : code === "wrong-account"
+        ? t("금고를 만든 계정으로 바꿔주세요", "Switch to the account that made the vault")
+        : code === "rejected"
+          ? t("취소했어요", "Cancelled")
+          : t("연결이 안 됐어요. 잠시 뒤 다시 해주세요", "That did not go through. Try again shortly");
+}
+
+/** The vault the lab runs against: the shared one on the testnet, or the visitor's own once they make it. */
+function VaultBar() {
+  const mine = useMyVault();
+  const { toast } = useApp();
+  const [busy, setBusy] = useState(false);
+  if (!chain) return null;
+  const make = async () => {
+    setBusy(true);
+    try {
+      await (await import("./onchain")).createVault();
+      toast(t("내 금고가 만들어졌어요", "Your vault is ready"));
+    } catch (e) {
+      toast(walletMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="lab-chain">
+      <a className="mono-link" href={`${chain.explorer}/address/${mine?.vault ?? chain.vault}`} target="_blank" rel="noreferrer">
+        <i />
+        <span>{mine ? t("내 금고", "My vault") : chain.network === "bscTestnet" ? "BNB Testnet" : chain.network}</span>
+        <span>{short(mine?.vault ?? chain.vault, mine ? 6 : 4, 4)}</span>
+        <IconOpen size={13} />
+      </a>
+      {!mine && chain.factory && (
+        <button className="btn is-yellow small" disabled={busy} onClick={make}>
+          {busy && <i className="spin" />}
+          {t("내 금고 만들기", "Make my vault")}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Stage({ scenario: sc, live, onFinish, onBack, onNext, onFix }: { scenario: Scenario; live: boolean; onFinish: (liveHash?: string) => void; onBack: () => void; onNext: () => void; onFix?: () => void }) {
+  const { toast } = useApp();
   const [shown, setShown] = useState(1);
+  // Live until something goes wrong or the visitor skips ahead; then the recorded run plays instead.
+  const [liveOn, setLiveOn] = useState(live);
+  const liveHash = useRef<string | undefined>(undefined);
   const end = useRef<HTMLDivElement>(null);
   const finished = shown > sc.steps.length;
+  const failLive = (e: unknown) => {
+    setLiveOn(false);
+    toast(walletMessage(e));
+  };
 
   useEffect(() => {
     if (finished) {
-      onFinish();
+      onFinish(liveHash.current);
       return;
     }
     const step = sc.steps[shown - 1];
-    const id = window.setTimeout(() => setShown((n) => n + 1), step.who === "vault" ? 1700 : step.who === "call" ? 900 : 1500);
-    return () => window.clearTimeout(id);
+    let alive = true;
+    let id = 0;
+    const next = (ms: number) => (id = window.setTimeout(() => alive && setShown((n) => n + 1), ms));
+    if (liveOn && step.who === "you" && step.live) {
+      const started = Date.now();
+      const carryOut = step.live === "sign-pay";
+      import("./onchain")
+        .then(async (m) => {
+          await m.signBann();
+          if (carryOut) await m.act("pay");
+        })
+        .catch((e) => alive && failLive(e))
+        .finally(() => alive && next(Math.max(0, 1500 - (Date.now() - started))));
+    } else if (liveOn && step.who === "vault" && step.proof && LIVE.has(step.proof)) {
+      // The vault step sends the call itself and moves on when the chain has answered.
+    } else {
+      next(step.who === "vault" ? 1700 : step.who === "call" ? 900 : 1500);
+    }
+    return () => {
+      alive = false;
+      window.clearTimeout(id);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown]);
 
@@ -235,7 +314,13 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
           <IconChevronLeft size={16} /> {t("공격 목록", "All attacks")}
         </button>
         {!finished && (
-          <button className="link" onClick={() => setShown(sc.steps.length + 1)}>
+          <button
+            className="link"
+            onClick={() => {
+              setLiveOn(false);
+              setShown(sc.steps.length + 1);
+            }}
+          >
             {t("건너뛰기", "Skip")}
           </button>
         )}
@@ -247,7 +332,17 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
             {st.who === "call" ? (
               <code>{st.code}</code>
             ) : st.who === "vault" ? (
-              <VaultStep checks={st.checks} revert={st.revert} proofKey={st.proof} />
+              <VaultStep
+                checks={st.checks}
+                revert={st.revert}
+                proofKey={st.proof}
+                live={liveOn && st.proof && LIVE.has(st.proof) ? (st.proof as Action) : undefined}
+                onSettled={(outcome, error) => {
+                  if (outcome) liveHash.current = outcome.hash;
+                  else failLive(error);
+                  window.setTimeout(() => setShown((n) => (n === i + 1 ? n + 1 : n)), 900);
+                }}
+              />
             ) : (
               <>
                 <span className="step-who">
@@ -280,7 +375,14 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
             </button>
           )}
           <div className="verdict-actions">
-            <button className="btn is-ghost" onClick={() => setShown(1)}>
+            <button
+              className="btn is-ghost"
+              onClick={() => {
+                liveHash.current = undefined;
+                setLiveOn(live);
+                setShown(1);
+              }}
+            >
               <IconRefresh size={16} /> {t("다시", "Replay")}
             </button>
             <button className={`btn ${onFix ? "is-ghost" : "is-yellow"}`} onClick={onNext}>
@@ -294,8 +396,21 @@ function Stage({ scenario: sc, onFinish, onBack, onNext, onFix }: { scenario: Sc
   );
 }
 
-function VaultStep({ checks, revert, proofKey }: { checks: Check[]; revert?: string; proofKey?: string }) {
+function VaultStep({ checks, revert, proofKey, live, onSettled }: { checks: Check[]; revert?: string; proofKey?: string; live?: Action; onSettled?: (outcome: Outcome | null, error?: unknown) => void }) {
   const onChain = revert ? proof(proofKey) : undefined;
+  // With a vault of the visitor's own, the call is sent for real when this step appears.
+  const [sent] = useState(live);
+  const [outcome, setOutcome] = useState<Outcome | { failed: unknown } | null>(null);
+  const started = useRef(false);
+  const told = useRef(false);
+  useEffect(() => {
+    if (!sent || started.current) return;
+    started.current = true;
+    import("./onchain")
+      .then((m) => m.act(sent))
+      .then(setOutcome, (e) => setOutcome({ failed: e }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [n, setN] = useState(0);
   useEffect(() => {
     if (n > checks.length) return;
@@ -303,6 +418,14 @@ function VaultStep({ checks, revert, proofKey }: { checks: Check[]; revert?: str
     return () => window.clearTimeout(id);
   }, [n, checks.length]);
   const settled = n > checks.length;
+  useEffect(() => {
+    if (!sent || !settled || !outcome || told.current) return;
+    told.current = true;
+    if ("failed" in outcome) onSettled?.(null, outcome.failed);
+    else onSettled?.(outcome);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled, outcome]);
+  const mined = outcome && !("failed" in outcome) ? outcome : null;
   return (
     <>
       <span className="step-who">
@@ -317,7 +440,18 @@ function VaultStep({ checks, revert, proofKey }: { checks: Check[]; revert?: str
         ))}
       </ul>
       {settled &&
-        (revert && onChain && chain ? (
+        (sent && !outcome ? (
+          <div className="stamp is-wait">
+            <i className="spin" />
+            <code>BNB Testnet</code>
+          </div>
+        ) : mined && chain ? (
+          <a className={`stamp${mined.reverted ? "" : " is-pass"}`} href={`${chain.explorer}/tx/${mined.hash}`} target="_blank" rel="noreferrer" aria-label={t("블록 탐색기에서 이 거래 보기", "See this transaction in the block explorer")}>
+            {mined.reverted && <IconShieldX size={17} />}
+            <code>{mined.reverted ? `revert ${mined.error}()` : t("실행됨", "executed")}</code>
+            <IconOpen size={15} />
+          </a>
+        ) : revert && onChain && chain ? (
           <a className="stamp" href={`${chain.explorer}/tx/${onChain.hash}`} target="_blank" rel="noreferrer" aria-label={t("블록 탐색기에서 이 거부 보기", "See this refusal in the block explorer")}>
             <IconShieldX size={17} />
             <code>revert {revert}()</code>

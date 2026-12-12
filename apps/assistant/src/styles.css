@@ -653,9 +653,14 @@ button.card:active { transform: scale(0.987); }
 .stamp { display: inline-flex; align-items: center; gap: 8px; margin-top: 12px; padding: 7px 12px; border-radius: 12px; border: 2px solid var(--down); color: var(--down); transform: rotate(-2deg); animation: stamp 0.28s cubic-bezier(0.2, 1.4, 0.4, 1); }
 .stamp code { font-size: 14px; font-weight: 700; letter-spacing: 0; }
 a.stamp { text-decoration: none; }
-.lab-chain { margin: 0 4px 14px; text-decoration: none; }
+.lab-chain { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; margin: 0 4px 14px; }
+.lab-chain a { text-decoration: none; gap: 7px; }
+.lab-chain .btn { flex: none; gap: 8px; }
+.spin { width: 14px; height: 14px; border-radius: 999px; border: 2px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; flex: none; }
+.stamp.is-wait { border-color: var(--line); color: var(--muted); transform: none; animation: none; }
 dd a.mono-link { text-decoration: none; }
-.lab-chain i { width: 6px; height: 6px; border-radius: 999px; background: var(--up); }
+.lab-chain a svg { flex: none; }
+.lab-chain a i { flex: none; width: 6px; height: 6px; border-radius: 999px; background: var(--up); }
 dd .mono-link + .mono-link { margin-left: 10px; }
 .stamp.is-pass { border-color: var(--warn); color: var(--warn); }
 @keyframes stamp { from { transform: rotate(-2.6deg) scale(1.91); opacity: 0; } }
