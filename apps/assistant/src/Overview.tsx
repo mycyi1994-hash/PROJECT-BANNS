@@ -49,13 +49,22 @@ function Burst({ n }: { n: number }) {
 
 /** The mascot carries something from the left node to the right one and comes back with the result. */
 function Shuttle(p: { left: ReactNode; right: ReactNode; out?: ReactNode; back?: ReactNode; gain?: string; tone?: "up" | "down"; fast?: boolean }) {
+  const win = !!p.gain && p.tone !== "down";
   return (
     <div className={`shuttle${p.fast ? " is-fast" : ""}`}>
-      <i className="track" />
+      <span className="track">
+        {win && (
+          <>
+            <i />
+            <i />
+            <i />
+          </>
+        )}
+      </span>
       <i className="ground" />
       <div className="node is-l">
         {p.left}
-        {p.gain && p.tone !== "down" && <Burst n={p.fast ? 10 : 6} />}
+        {win && <Burst n={p.fast ? 16 : 12} />}
       </div>
       <div className="node is-r">{p.right}</div>
       {p.gain && <b className={`gain ${p.tone ?? "up"}`}>{p.gain}</b>}
@@ -101,8 +110,14 @@ function Ride({ points, tone }: { points: number[]; tone: "up" | "down" }) {
     <div className={`ride is-${tone}`}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path className="ride-area" d={`${d}L${last.x} 100L${line[0].x} 100Z`} />
-        <path className="ride-line" d={d} />
+        <path className="ride-line" d={d} pathLength={100} />
+        <path className="ride-glint" d={d} pathLength={100} />
       </svg>
+      {tone === "up" &&
+        [0.3, 0.55, 0.8].map((k, i) => {
+          const q = line[Math.round(k * (line.length - 1))];
+          return <i key={k} className="ride-pop" style={{ left: `${q.x}%`, top: `${q.y}%`, animationDelay: `${0.5 + i * 0.9}s` }} />;
+        })}
       <i className="ride-now" style={{ left: `${last.x}%`, top: `${last.y}%` }} />
       <div className="rider" ref={rider} style={{ left: `${last.x}%`, top: `${last.y}%` }}>
         <Character color={GOLD} size={104} />
@@ -114,7 +129,7 @@ function Ride({ points, tone }: { points: number[]; tone: "up" | "down" }) {
 /** Something comes for the vault; the mascot steps in and it bounces off. */
 function Guard() {
   return (
-    <div className="guard">
+    <div className="ov-guard">
       <i className="ground" />
       <div className="node is-l">
         <Tile>
@@ -126,8 +141,16 @@ function Guard() {
           <IconBolt size={32} />
         </Tile>
       </div>
+      <i className="shot is-3" />
+      <i className="shot is-2" />
       <i className="shot" />
-      <i className="ring" />
+      <i className="ov-ring" />
+      <i className="ov-ring is-2" />
+      <span className="sparks" aria-hidden="true">
+        {Array.from({ length: 10 }, (_, i) => (
+          <i key={i} style={{ "--a": `${36 * i}deg` } as CSSProperties} />
+        ))}
+      </span>
       <div className="runner">
         <Character color={GOLD} size={124} />
       </div>
@@ -301,7 +324,11 @@ function Amount({ scene, loops }: { scene: Scene; loops: number }) {
   const [on, setOn] = useState(false);
   useEffect(() => setOn(true), []);
   const v = useCountUp(on ? scene.amount + loops * (scene.step ?? 0) : 0, 500);
-  return <b className={`hero-num ${scene.tone ?? ""}`}>{scene.fmt(v)}</b>;
+  return (
+    <b key={loops} className={`hero-num ${scene.tone ?? ""}${loops ? " is-tick" : ""}`}>
+      {scene.fmt(v)}
+    </b>
+  );
 }
 
 export function Overview() {
@@ -336,7 +363,7 @@ export function Overview() {
   return (
     <div className="page overview">
       <div
-        className={`stage${demo ? " is-demo" : ""}`}
+        className={`ov-stage${demo ? " is-demo" : ""}`}
         key={scene.id}
         role="button"
         tabIndex={0}
@@ -346,13 +373,11 @@ export function Overview() {
         onPointerCancel={() => (downX.current = null)}
         onKeyDown={(e) => e.key === "Enter" && show(at + 1)}
       >
-        {demo && (
-          <span className="twinkles" aria-hidden="true">
-            {Array.from({ length: 9 }, (_, k) => (
-              <i key={k} />
-            ))}
-          </span>
-        )}
+        <span className="twinkles" aria-hidden="true">
+          {Array.from({ length: demo ? 9 : 5 }, (_, k) => (
+            <i key={k} />
+          ))}
+        </span>
         {scene.art}
         <span className="stage-tag">{scene.tag}</span>
         {demo && <em className="stage-note">{t("예시", "Example")}</em>}

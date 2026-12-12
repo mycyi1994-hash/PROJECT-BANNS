@@ -39,6 +39,19 @@ type Props = {
   onAsk: (q: string) => void;
 };
 
+/** A 42-character address breaks mid-word in a bubble; show its two ends and keep the rest in the tooltip. */
+function shortAddresses(text: string) {
+  return text.split(/(0x[0-9a-fA-F]{40})/).map((x, i) =>
+    i % 2 ? (
+      <span key={i} className="addr" title={x}>
+        {x.slice(0, 6)}…{x.slice(-4)}
+      </span>
+    ) : (
+      x
+    ),
+  );
+}
+
 export function Thread(p: Props) {
   const end = useRef<HTMLDivElement>(null);
   const last = p.messages[p.messages.length - 1];
@@ -53,7 +66,7 @@ export function Thread(p: Props) {
           <div key={m.id} className="msg-user">
             <div className="bubble">
               {m.voice && <IconWave size={14} />}
-              {m.text}
+              <span>{shortAddresses(m.text)}</span>
             </div>
           </div>
         ) : (
