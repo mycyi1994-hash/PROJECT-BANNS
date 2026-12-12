@@ -21,7 +21,13 @@ async function main() {
     ["contracts/BannsVault.sol:BannsVault", d.vault, d.deployTx],
     ["contracts/BannsTestnetFactory.sol:BannsTestnetFactory", d.factory, d.factoryTx],
     ["contracts/PancakeSpotVenue.sol:PancakeSpotVenue", d.dex?.adapter, d.dex?.deployTx],
-  ].filter(([, address]) => address);
+  ];
+  const passkey = path.join(__dirname, "..", "deployments", `passkey-${network.name}.json`);
+  if (fs.existsSync(passkey)) {
+    const k = JSON.parse(fs.readFileSync(passkey, "utf8"));
+    targets.push(["contracts/PasskeyOwner.sol:PasskeyOwner", k.passkeyOwner, k.deployTx]);
+  }
+  targets.splice(0, targets.length, ...targets.filter(([, address]) => address));
 
   for (const [id, address, creationTransactionHash] of targets) {
     const [file, name] = id.split(":");

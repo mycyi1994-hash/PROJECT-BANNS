@@ -8,6 +8,7 @@
     "test": "hardhat test",
     "fuzz": "node ../../node_modules/@foundry-rs/forge/bin.mjs test",
     "mutants": "node scripts/mutants.cjs",
+    "passkey": "hardhat run scripts/passkey-browser.cjs",
     "slither": "slither . --compile-force-framework hardhat --filter-paths \"node_modules|contracts/test\" --exclude weak-prng --fail-high",
     "deploy:bsc-testnet": "hardhat run scripts/deploy.cjs --network bscTestnet",
     "prove:bsc-testnet": "hardhat run scripts/prove.cjs --network bscTestnet",
