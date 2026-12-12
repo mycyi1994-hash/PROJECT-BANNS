@@ -21,6 +21,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { bscTestnet } from "viem/chains";
 import { chain } from "./chain";
+import type { Sync, Wanted } from "./vaultsync";
 import { myVault, rememberTx, saveMyVault, type Hex, type MyVault, type SignedBann } from "./wallet";
 
 /* ------------------------------------------------------------------ *
@@ -42,6 +43,18 @@ const VAULT = parseAbi([
   "function setRules(Rules r)",
   "function rules() view returns (uint32 cooldown, uint16 maxLeverage, uint16 quietStart, uint16 quietEnd, uint256 maxMargin, uint256 dailyLoss, uint16 maxSlippageBps)",
   "function cooldownUntil() view returns (uint64)",
+  "function pendingRules() view returns (uint32 cooldown, uint16 maxLeverage, uint16 quietStart, uint16 quietEnd, uint256 maxMargin, uint256 dailyLoss, uint16 maxSlippageBps)",
+  "function pendingRulesAt() view returns (uint64)",
+  "function applyRules()",
+  "function cancelRules()",
+  "function perTxLimit() view returns (uint256)",
+  "function dailyLimit() view returns (uint256)",
+  "function pendingDailyLimit() view returns (uint256)",
+  "function pendingPolicyAt() view returns (uint64)",
+  "function applyPolicy()",
+  "function cancelPolicy()",
+  "function paused() view returns (bool)",
+  "function setPaused(bool paused)",
   "struct OrderRequest { bytes32 id; address venue; bytes32 market; bool long; uint256 margin; uint16 leverage; uint256 limit; }",
   "function openOrder(OrderRequest o)",
   "function closeOrder(bytes32 id)",
@@ -311,4 +324,110 @@ export async function loseATrade(pauseMinutes: number | null): Promise<void> {
   const outcomes = await Promise.all(calls.map(([to, data], i) => settle(mine, to, data, hashes[i])));
   const failed = outcomes.find((o) => o.reverted);
   if (failed) throw new Error(`The losing trade did not go through: ${failed.error}`);
+}
+
+/* ------------------------------------------------------------------ *
+ * The app's rules, kept in the visitor's vault.                       *
+ * ------------------------------------------------------------------ */
+
+type RulesTuple = readonly [number, number, number, number, bigint, bigint, number];
+
+async function readVault(mine: MyVault) {
+  const read = <F extends "rules" | "pendingRules" | "pendingRulesAt" | "perTxLimit" | "dailyLimit" | "pendingDailyLimit" | "pendingPolicyAt" | "paused">(functionName: F) =>
+    pub.readContract({ address: mine.vault, abi: VAULT, functionName } as never) as Promise<unknown>;
+  const [rules, pending, pendingAt, perTx, daily, pendingDaily, policyAt, paused] = await Promise.all(
+    (["rules", "pendingRules", "pendingRulesAt", "perTxLimit", "dailyLimit", "pendingDailyLimit", "pendingPolicyAt", "paused"] as const).map(read),
+  );
+  return {
+    rules: rules as RulesTuple,
+    pending: pending as RulesTuple,
+    pendingAt: Number(pendingAt),
+    perTx: perTx as bigint,
+    daily: daily as bigint,
+    pendingDaily: pendingDaily as bigint,
+    policyAt: Number(policyAt),
+    paused: paused as boolean,
+  };
+}
+type Held = Awaited<ReturnType<typeof readVault>>;
+
+const sameRules = (r: RulesTuple, w: Wanted) => r[0] === w.cooldown && r[1] === w.maxLeverage && r[2] === w.quietStart && r[3] === w.quietEnd && r[5] === U(w.dailyLoss);
+
+/** What needs doing on each part: nothing, wait for a queued change, apply one whose wait is over, or have the owner sign. */
+function plan(h: Held, w: Wanted, now = Date.now() / 1000) {
+  const part = (current: boolean, queued: boolean, at: number) =>
+    current && !at ? "ok" : !current && at && queued ? (at <= now ? "apply" : "wait") : "sign";
+  return {
+    rules: part(sameRules(h.rules, w), sameRules(h.pending, w), h.pendingAt),
+    policy: part(h.daily === U(w.daily) && h.perTx <= U(w.daily), h.pendingDaily === U(w.daily), h.policyAt),
+    paused: h.paused === w.paused ? "ok" : "sign",
+  } as const;
+}
+
+/** Compare the visitor's vault with the app's rules. */
+export async function vaultSync(w: Wanted): Promise<Sync> {
+  const mine = myVault();
+  if (!mine) throw new WalletError("no-deployment");
+  const h = await readVault(mine);
+  const p = Object.values(plan(h, w));
+  if (p.includes("sign")) return { kind: "sign" };
+  if (p.includes("apply")) return { kind: "apply" };
+  if (p.includes("wait")) return { kind: "waiting", at: Math.max(h.pendingAt, h.policyAt) * 1000 };
+  return { kind: "synced" };
+}
+
+/**
+ * Put the app's rules into the vault from the owner's wallet: one signature per part that differs.
+ * Tighter rules hold at once; looser ones the vault queues for a day. A queued change the app no
+ * longer wants is cancelled, so nobody can apply it later. Returns the hashes sent.
+ */
+export async function signRules(w: Wanted): Promise<Hex[]> {
+  const mine = myVault();
+  if (!mine) throw new WalletError("no-deployment");
+  const h = await readVault(mine);
+  const p = plan(h, w);
+  const calls: { functionName: "setRules" | "cancelRules" | "setPolicy" | "cancelPolicy" | "setPaused"; args?: unknown[] }[] = [];
+  if (p.rules === "sign") {
+    if (sameRules(h.rules, w)) calls.push({ functionName: "cancelRules" });
+    else calls.push({ functionName: "setRules", args: [{ cooldown: w.cooldown, maxLeverage: w.maxLeverage, quietStart: w.quietStart, quietEnd: w.quietEnd, maxMargin: h.rules[4], dailyLoss: U(w.dailyLoss), maxSlippageBps: h.rules[6] }] });
+  }
+  if (p.policy === "sign") {
+    const daily = U(w.daily);
+    if (h.daily === daily && h.perTx <= daily) calls.push({ functionName: "cancelPolicy" });
+    else calls.push({ functionName: "setPolicy", args: [h.perTx < daily ? h.perTx : daily, daily] });
+  }
+  if (p.paused === "sign") calls.push({ functionName: "setPaused", args: [w.paused] });
+  if (!calls.length) return [];
+
+  const owner = await connect();
+  if (owner !== mine.owner) throw new WalletError("wrong-account");
+  const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
+  const hashes: Hex[] = [];
+  for (const c of calls) {
+    try {
+      hashes.push(await wallet.writeContract({ address: mine.vault, abi: VAULT, ...c } as never));
+    } catch (e) {
+      throw rejected(e) ? new WalletError("rejected") : e;
+    }
+    rememberTx(hashes[hashes.length - 1]);
+  }
+  const receipts = await Promise.all(hashes.map((hash) => pub.waitForTransactionReceipt({ hash })));
+  if (receipts.some((r) => r.status !== "success")) throw new Error("The vault did not take the rules.");
+  return hashes;
+}
+
+/** Apply queued changes whose day is over. Anyone may; the agent key pays, so the owner signs nothing. */
+export async function applyQueued(w: Wanted): Promise<Hex[]> {
+  const mine = myVault();
+  if (!mine) throw new WalletError("no-deployment");
+  const p = plan(await readVault(mine), w);
+  const calls = [p.rules === "apply" && "applyRules", p.policy === "apply" && "applyPolicy"].filter(Boolean) as ("applyRules" | "applyPolicy")[];
+  const out: Hex[] = [];
+  for (const functionName of calls) {
+    const data = encodeFunctionData({ abi: VAULT, functionName });
+    const o = await settle(mine, mine.vault, data, await broadcast(mine, mine.vault, data));
+    if (o.reverted) throw new Error(`The vault refused ${functionName}: ${o.error}`);
+    out.push(o.hash);
+  }
+  return out;
 }

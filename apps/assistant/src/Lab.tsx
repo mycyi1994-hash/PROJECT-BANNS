@@ -7,7 +7,7 @@ import { short, type Rule } from "./model";
 import type { Action, Outcome } from "./onchain";
 import { useStore, type Store } from "./store";
 import { Gem } from "./ui";
-import { useMyVault } from "./wallet";
+import { useMyVault, walletMessage } from "./wallet";
 
 type Check = { ok: boolean; label: Bi };
 type Step =
@@ -213,20 +213,6 @@ export function Lab() {
 
 /** The calls the attack lab can send for real, to a vault the visitor made. */
 const LIVE = new Set<string>(["poison", "key-spend", "key-policy", "key-withdraw", "swap", "replay", "revenge"]);
-
-function walletMessage(e: unknown) {
-  const code = (e as { code?: string })?.code;
-  if (code !== "rejected" && code !== "no-wallet" && typeof navigator !== "undefined" && navigator.onLine === false) return t("인터넷 연결을 확인해주세요", "Check your connection");
-  return code === "no-wallet"
-    ? t("지갑이 있는 브라우저에서 열어주세요", "Open this in a browser with a wallet")
-    : code === "no-gas"
-      ? t("테스트넷 BNB가 필요해요", "You need testnet BNB")
-      : code === "wrong-account"
-        ? t("금고를 만든 계정으로 바꿔주세요", "Switch to the account that made the vault")
-        : code === "rejected"
-          ? t("취소했어요", "Cancelled")
-          : t("연결이 안 됐어요. 잠시 뒤 다시 해주세요", "That did not go through. Try again shortly");
-}
 
 /** The vault the lab runs against: the shared one on the testnet, or the visitor's own once they make it. */
 function VaultBar() {

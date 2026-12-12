@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { copyAnd } from "./clipboard";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
@@ -7,6 +7,8 @@ import { mmss, num, wait, t, tx } from "./i18n";
 import { short, type Rule } from "./model";
 import { cooldownLeft, useStore, vaultStatus } from "./store";
 import { Gem, HoldButton, Meter, Sheet, SheetHead } from "./ui";
+import { wanted, type Sync } from "./vaultsync";
+import { useMyVault, walletMessage } from "./wallet";
 
 const ruleIcon = (kind: Rule["kind"], size = 19) =>
   kind === "daily-limit" ? (
@@ -122,7 +124,10 @@ export function Rules() {
 
       <section className="section">
         <div className="section-row">
-          <h2 className="section-title">{t("적용 중", "In force")}</h2>
+          <span className="section-lead">
+            <h2 className="section-title">{t("적용 중", "In force")}</h2>
+            <ChainChip />
+          </span>
           <button className="link" onClick={() => go("checkup")}>
             {t("보안 점검", "Security checkup")}
           </button>
@@ -183,6 +188,87 @@ export function Rules() {
       )}
       {open && <RuleSheet rule={s.rules.find((r) => r.id === open.id) ?? open} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+/**
+ * Whether the visitor's own vault on the testnet holds the rules listed here. A change made on this
+ * page asks the wallet straight away; one made elsewhere waits for a tap. A queued change whose day
+ * is over is applied with the agent key, so the owner signs nothing for it.
+ */
+function ChainChip() {
+  const s = useStore();
+  const mine = useMyVault();
+  const { toast } = useApp();
+  const w = wanted(s.rules, s.vault);
+  const key = JSON.stringify(w);
+  const [sync, setSync] = useState<Sync | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [tick, setTick] = useState(0);
+  const seen = useRef<string | null>(null);
+  const applied = useRef<string | null>(null);
+
+  const run = async (kind: "sign" | "apply") => {
+    setBusy(true);
+    try {
+      const m = await import("./onchain");
+      const hashes = kind === "sign" ? await m.signRules(w) : await m.applyQueued(w);
+      if (hashes.length) s.log({ kind: "rule", title: ["금고에 규칙 기록", "Rules written to the vault"], hash: hashes[hashes.length - 1] });
+      setSync(await m.vaultSync(w));
+    } catch (e) {
+      toast(walletMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!mine) return;
+    let alive = true;
+    import("./onchain")
+      .then((m) => m.vaultSync(w))
+      .then((x) => {
+        if (!alive) return;
+        setSync(x);
+        const changed = seen.current !== null && seen.current !== key;
+        seen.current = key;
+        if (x.kind === "sign" && changed) void run("sign");
+        if (x.kind === "apply" && applied.current !== key) {
+          applied.current = key;
+          void run("apply");
+        }
+      })
+      .catch(() => alive && setSync(null));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mine?.vault, key, tick]);
+
+  // Look again when a queued change's day is over.
+  useEffect(() => {
+    if (sync?.kind !== "waiting") return;
+    const id = window.setTimeout(() => setTick((n) => n + 1), Math.max(1000, sync.at - Date.now() + 5000));
+    return () => window.clearTimeout(id);
+  }, [sync]);
+
+  if (!mine || !sync) return null;
+  if (sync.kind === "synced")
+    return (
+      <span className="status is-up">
+        <IconCheck size={12} /> {t("체인", "On chain")}
+      </span>
+    );
+  if (sync.kind === "waiting")
+    return (
+      <span className="status is-warn">
+        <IconClock size={12} /> {wait(sync.at - s.now)}
+      </span>
+    );
+  return (
+    <button className="status is-warn" disabled={busy} onClick={() => run(sync.kind === "sign" ? "sign" : "apply")}>
+      {busy ? <span className="spin" aria-hidden style={{ width: 10, height: 10 }} /> : <IconLock size={12} />} {sync.kind === "sign" ? t("서명", "Sign") : t("적용", "Apply")}
+    </button>
   );
 }
 

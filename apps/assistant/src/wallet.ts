@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { chain } from "./chain";
+import { t } from "./i18n";
 
 /* ------------------------------------------------------------------ *
  * The visitor's own vault on the testnet, once they have made one.    *
@@ -72,4 +73,19 @@ export function rememberTx(hash: string) {
   } catch {
     /* in memory only */
   }
+}
+
+/** A short line for a wallet call that did not go through. */
+export function walletMessage(e: unknown) {
+  const code = (e as { code?: string })?.code;
+  if (code !== "rejected" && code !== "no-wallet" && typeof navigator !== "undefined" && navigator.onLine === false) return t("인터넷 연결을 확인해주세요", "Check your connection");
+  return code === "no-wallet"
+    ? t("지갑이 있는 브라우저에서 열어주세요", "Open this in a browser with a wallet")
+    : code === "no-gas"
+      ? t("테스트넷 BNB가 필요해요", "You need testnet BNB")
+      : code === "wrong-account"
+        ? t("금고를 만든 계정으로 바꿔주세요", "Switch to the account that made the vault")
+        : code === "rejected"
+          ? t("취소했어요", "Cancelled")
+          : t("연결이 안 됐어요. 잠시 뒤 다시 해주세요", "That did not go through. Try again shortly");
 }
