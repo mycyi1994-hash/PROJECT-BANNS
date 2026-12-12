@@ -411,7 +411,7 @@ export function Overview() {
         <div className="ov-dots">
           {scenes.map((x, k) => (
             <button key={x.id} className={k === at ? "on" : ""} aria-label={`${k + 1} / ${scenes.length}`} onClick={() => show(k)}>
-              {k === at && !still() && <i onAnimationEnd={() => show(at + 1)} />}
+              <span>{k === at && !still() && <i onAnimationEnd={() => show(at + 1)} />}</span>
             </button>
           ))}
         </div>

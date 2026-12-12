@@ -3,7 +3,6 @@ import {
   IconArrowUp,
   IconBack15,
   IconBulb,
-  IconClip,
   IconFwd15,
   IconMic,
   IconMicOff,
@@ -50,14 +49,11 @@ type ComposerProps = {
   onSend: (text: string) => void;
   onStop: () => void;
   onVoice: () => void;
-  onAttach: () => void;
 };
 
 export function Composer(p: ComposerProps) {
   const [text, setText] = useState("");
-  const [dictating, setDictating] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  const stopDictation = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const el = ref.current;
@@ -72,24 +68,6 @@ export function Composer(p: ComposerProps) {
     setText("");
   };
 
-  const dictate = () => {
-    if (dictating) {
-      stopDictation.current?.();
-      setDictating(false);
-      return;
-    }
-    const stopFn = p.speech.listen(
-      (heard) => setText(heard),
-      () => setDictating(false),
-    );
-    if (stopFn) {
-      stopDictation.current = stopFn;
-      setDictating(true);
-    } else {
-      setText(t("오늘 밤 중요한 경제 일정 알려줘", "What matters on the calendar tonight?"));
-    }
-  };
-
   return (
     <div className="composer-wrap">
       <Player speech={p.speech} />
@@ -98,7 +76,7 @@ export function Composer(p: ComposerProps) {
           ref={ref}
           rows={1}
           value={text}
-          placeholder={dictating ? t("듣고 있어요…", "Listening…") : t("무엇이든 물어보세요", "Ask anything")}
+          placeholder={t("무엇이든 물어보세요", "Ask anything")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -109,20 +87,10 @@ export function Composer(p: ComposerProps) {
           aria-label={t("메시지", "Message")}
         />
         <div className="composer-row">
-          <button className="icon-btn" aria-label={t("파일 첨부", "Attach a file")} onClick={p.onAttach}>
-            <IconClip size={19} />
-          </button>
           <button className={`chip${p.expert ? " is-on" : ""}`} onClick={p.onToggleExpert} aria-pressed={p.expert}>
             <IconBulb size={17} /> {t("전문가", "Expert")}
           </button>
           <span className="grow" />
-          <button
-            className={`icon-btn${dictating ? " is-rec" : ""}`}
-            aria-label={dictating ? t("받아쓰기 중지", "Stop dictation") : t("받아쓰기", "Dictate")}
-            onClick={dictate}
-          >
-            <IconMic size={19} />
-          </button>
           {p.busy ? (
             <button className="send-btn" aria-label={t("중지", "Stop")} onClick={p.onStop}>
               <IconStop size={16} />
@@ -132,8 +100,8 @@ export function Composer(p: ComposerProps) {
               <IconArrowUp size={18} />
             </button>
           ) : (
-            <button className="speak-btn" onClick={p.onVoice}>
-              <IconWave size={17} /> {t("말하기", "Talk")}
+            <button className="send-btn" aria-label={t("말하기", "Talk")} onClick={p.onVoice}>
+              <IconWave size={19} />
             </button>
           )}
         </div>

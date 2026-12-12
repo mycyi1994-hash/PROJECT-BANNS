@@ -95,13 +95,18 @@ function VaultSheet({ onClose, onRules }: { onClose: () => void; onRules: () => 
   const status = vaultStatus(s);
   return (
     <Sheet label={t("Banns 금고", "Banns vault")} onClose={onClose}>
-      <div className="vault-hero">
-        <span className="vault-gem big" aria-hidden="true" />
-        <b>{t("Banns 금고", "Banns vault")}</b>
-        <span className={`status is-${status.tone}`}>
-          <i /> {status.label}
-        </span>
-      </div>
+      <SheetHead
+        lead={<span className="vault-gem" aria-hidden="true" />}
+        title={
+          <>
+            {t("Banns 금고", "Banns vault")}{" "}
+            <span className={`status is-${status.tone}`}>
+              <i /> {status.label}
+            </span>
+          </>
+        }
+        onClose={onClose}
+      />
       <ul className="promises">
         <li>
           <span>
@@ -128,14 +133,9 @@ function VaultSheet({ onClose, onRules }: { onClose: () => void; onRules: () => 
           </div>
         </li>
       </ul>
-      <div className="sheet-actions">
-        <button className="btn-ghost" onClick={onClose}>
-          {t("닫기", "Close")}
-        </button>
-        <button className="btn-dark" onClick={onRules}>
-          {t("내 규칙 보기", "See my rules")} <IconChevronRight size={16} />
-        </button>
-      </div>
+      <button className="btn-dark wide" onClick={onRules}>
+        {t("내 규칙 보기", "See my rules")} <IconChevronRight size={16} />
+      </button>
     </Sheet>
   );
 }

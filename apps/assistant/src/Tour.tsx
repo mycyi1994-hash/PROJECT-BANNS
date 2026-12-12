@@ -107,21 +107,12 @@ export function Tour({ step, onStep, onEnd }: { step: number; onStep: (n: number
             <i key={i} className={i < step ? "is-done" : i === step ? "is-now" : ""} />
           ))}
         </div>
-        <span className="tour-count">
-          {step + 1}/{STEPS.length}
-        </span>
         <button className="tour-x" aria-label={t("둘러보기 닫기", "Close tour")} onClick={onEnd}>
           <IconX size={16} />
         </button>
       </div>
-      <b>{t(x.title[0], x.title[1])}</b>
-      {x.task && (
-        <div className={`tour-task${done ? " is-done" : ""}`}>
-          <i>{done && <IconCheck size={12} />}</i>
-          {t(x.task.label[0], x.task.label[1])}
-        </div>
-      )}
-      <div className="tour-actions">
+      <div className="tour-main">
+        <b>{t(x.title[0], x.title[1])}</b>
         {step > 0 && !last && (
           <button className="tour-back" onClick={() => onStep(step - 1)}>
             {t("이전", "Back")}
@@ -131,6 +122,12 @@ export function Tour({ step, onStep, onEnd }: { step: number; onStep: (n: number
           {last ? t("시작하기", "Start") : x.task && !done ? t("건너뛰기", "Skip") : t("다음", "Next")}
         </button>
       </div>
+      {x.task && (
+        <div className={`tour-task${done ? " is-done" : ""}`}>
+          <i>{done && <IconCheck size={12} />}</i>
+          {t(x.task.label[0], x.task.label[1])}
+        </div>
+      )}
     </div>
   );
 }

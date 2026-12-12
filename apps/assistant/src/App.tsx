@@ -430,7 +430,6 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     onApprove={approve}
                     onObject={object}
                     onAsk={(q) => void send(q)}
-                    onFeedback={() => setToast(t("반영했어요", "Noted"))}
                   />
                 )}
               </div>
@@ -458,7 +457,6 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     onSend={(x) => void send(x)}
                     onStop={stop}
                     onVoice={() => setVoice(true)}
-                    onAttach={() => setToast(t("첨부는 준비 중이에요", "Attachments are not available yet"))}
                   />
                 )}
               </div>

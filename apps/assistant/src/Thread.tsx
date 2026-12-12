@@ -9,13 +9,10 @@ import {
   IconChevronRight,
   IconCopy,
   IconRefresh,
-  IconShare,
   IconShield,
   IconShieldX,
   IconSnow,
   IconSpeaker,
-  IconThumbDown,
-  IconThumbUp,
   IconWave,
   IconX,
 } from "./icons";
@@ -35,7 +32,6 @@ type Props = {
   onRetry: (m: Msg) => void;
   onApprove: (msgId: string, card: number) => void;
   onObject: (msgId: string, card: number) => void;
-  onFeedback: (good: boolean) => void;
   onAsk: (q: string) => void;
 };
 
@@ -78,9 +74,8 @@ export function Thread(p: Props) {
   );
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onFeedback, onAsk, isLast }: Props & { m: Msg; isLast: boolean }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, isLast }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
-  const [vote, setVote] = useState<0 | 1 | -1>(0);
   const thinking = streaming && !m.text;
   return (
     <article className="msg-ai">
@@ -101,29 +96,6 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
         <div className="msg-actions">
           <button aria-label={t("복사", "Copy")} onClick={() => onCopy(m)}>
             <IconCopy size={17} />
-          </button>
-          <button aria-label={t("공유", "Share")} onClick={() => onCopy(m)}>
-            <IconShare size={17} />
-          </button>
-          <button
-            aria-label={t("좋아요", "Good answer")}
-            className={vote === 1 ? "is-on" : ""}
-            onClick={() => {
-              setVote(1);
-              onFeedback(true);
-            }}
-          >
-            <IconThumbUp size={17} />
-          </button>
-          <button
-            aria-label={t("싫어요", "Bad answer")}
-            className={vote === -1 ? "is-on" : ""}
-            onClick={() => {
-              setVote(-1);
-              onFeedback(false);
-            }}
-          >
-            <IconThumbDown size={17} />
           </button>
           <button aria-label={t("읽어주기", "Read aloud")} className={speakingId === m.id ? "is-on" : ""} onClick={() => onSpeak(m)}>
             <IconSpeaker size={17} />

@@ -1,7 +1,6 @@
 import { proposals } from "./api";
 import { useApp } from "./app-context";
 import { IconBolt, IconChevronRight, IconGhost } from "./icons";
-import { BellButton } from "./Inbox";
 import { loadDone } from "./Lab";
 import { pct, t, usd } from "./i18n";
 import { useStore, vaultStatus } from "./store";
@@ -33,10 +32,7 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
   const frozen = s.vault.paused;
   return (
     <div className="home">
-      <div className="home-top">
-        <p className="home-hi">{greeting(name)}</p>
-        <BellButton className="round-btn small" />
-      </div>
+      <p className="home-hi">{greeting(name)}</p>
       <div className="glance">
         <button className="glance-row" onClick={() => go("portfolio")}>
           <span className="glance-label">{t("총자산", "Total")}</span>

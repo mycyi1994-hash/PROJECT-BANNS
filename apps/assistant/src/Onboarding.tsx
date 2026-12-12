@@ -110,7 +110,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
         )}
       </header>
 
-      <main className="ob-body" key={step}>
+      <main className={`ob-body${step === "welcome" || quiet ? "" : " is-ask"}`} key={step}>
         {step === "welcome" && <Welcome onEmail={() => go("email")} onSocial={() => go("name")} />}
         {step === "email" && <EmailStep value={p.email} onChange={(v) => set("email", v)} onNext={() => go("code")} onBack={back} />}
         {step === "code" && <CodeStep onNext={() => go("name")} onBack={back} />}
@@ -184,14 +184,18 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
           <Ask title={t("브리핑은 몇 시에 받을까요?", "When do you want your briefing?")}>
             <div className="ob-times">
               {["07:00", "08:00", "09:00", "12:00", "21:00"].map((x) => (
-                <button key={x} className={`ob-chip${p.briefing === x ? " is-on" : ""}`} onClick={() => set("briefing", x)}>
+                <button
+                  key={x}
+                  className={`ob-chip${p.briefing === x ? " is-on" : ""}`}
+                  onClick={() => {
+                    set("briefing", x);
+                    window.setTimeout(() => go("limit"), 180);
+                  }}
+                >
                   {t(`${Number(x.slice(0, 2))}시`, timeLabel(x).replace(":00", ""))}
                 </button>
               ))}
             </div>
-            <button className="btn-dark wide" onClick={() => go("limit")}>
-              {t("다음", "Next")}
-            </button>
           </Ask>
         )}
         {step === "limit" && (
