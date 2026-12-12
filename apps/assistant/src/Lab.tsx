@@ -216,6 +216,7 @@ const LIVE = new Set<string>(["poison", "key-spend", "key-policy", "key-withdraw
 
 function walletMessage(e: unknown) {
   const code = (e as { code?: string })?.code;
+  if (code !== "rejected" && code !== "no-wallet" && typeof navigator !== "undefined" && navigator.onLine === false) return t("인터넷 연결을 확인해주세요", "Check your connection");
   return code === "no-wallet"
     ? t("지갑이 있는 브라우저에서 열어주세요", "Open this in a browser with a wallet")
     : code === "no-gas"

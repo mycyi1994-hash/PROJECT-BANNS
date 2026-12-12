@@ -4,7 +4,7 @@ import { PositionCard, TOKEN_COLOR } from "./cards";
 import { num, pct, t, usd } from "./i18n";
 import { TOKENS, liqPrice, pnl, type Position } from "./model";
 import { useStore } from "./store";
-import { AreaChart, Chips, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
+import { AreaChart, Chips, Empty, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
 
 type Range = "1D" | "1W" | "1M";
 
@@ -71,13 +71,16 @@ export function Portfolio() {
       />
 
 
-      <section className="section">
-        {s.positions.map((p) => (
-          <PositionCard key={p.id} position={p} onOpen={() => setOpen(p)} />
-        ))}
-      </section>
+      {s.positions.length > 0 && (
+        <section className="section">
+          {s.positions.map((p) => (
+            <PositionCard key={p.id} position={p} onOpen={() => setOpen(p)} />
+          ))}
+        </section>
+      )}
 
       <section className="section">
+        {!tokens.length && !s.positions.length && <Empty title={t("자산 없음", "No assets")} />}
         <ul className="rows">
           {tokens.map(({ token, value }) => (
             <li key={token}>

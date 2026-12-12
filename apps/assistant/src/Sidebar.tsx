@@ -131,7 +131,7 @@ export function Sidebar(p: Props) {
               {t("대화", "Chats")} <IconChevron size={16} className={allOpen ? "" : "rot"} />
             </button>
             {allOpen && <ul>{rest.map(item)}</ul>}
-            {q && pinned.length + rest.length === 0 && <p className="side-empty">{t(`“${query}”와 맞는 대화가 없어요`, `No chats match “${query}”`)}</p>}
+            {pinned.length + rest.length === 0 && <p className="side-empty">{q ? t("결과 없음", "No results") : t("대화 없음", "No chats")}</p>}
           </section>
         </div>
 

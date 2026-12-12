@@ -140,6 +140,8 @@ export type Msg = {
   seconds?: number;
   voice?: boolean;
   cards?: Card[];
+  /** The answer never arrived. */
+  failed?: boolean;
 };
 
 export type Conversation = {

@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Boundary } from "./Boundary";
+import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
 import { ask, describeEffect } from "./api";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
@@ -136,6 +138,17 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   useEffect(() => write(CHATS_KEY, conversations), [conversations]);
 
   useEffect(() => {
+    const off = () => setToast(t("오프라인이에요", "You are offline"));
+    const on = () => setToast(t("다시 연결됐어요", "Back online"));
+    window.addEventListener("offline", off);
+    window.addEventListener("online", on);
+    return () => {
+      window.removeEventListener("offline", off);
+      window.removeEventListener("online", on);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), 2400);
     return () => window.clearTimeout(id);
@@ -205,7 +218,16 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       priv,
     );
     setStreamingId(replyId);
-    const [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name }), sleep(expert ? 1100 : 450)]);
+    let reply: Awaited<ReturnType<typeof ask>>;
+    try {
+      [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name }), sleep(expert ? 1100 : 450)]);
+    } catch (e) {
+      console.error(e);
+      if (run.current !== mine) return;
+      writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, failed: true } : x)), convId, priv);
+      setStreamingId(null);
+      return;
+    }
     if (run.current !== mine) return;
     const full = reply.text;
     for (let i = 0; i < full.length; ) {
@@ -407,6 +429,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             />
           )}
 
+          <Boundary key={view}>
           {view === "chat" && (
             <>
               <div className="scroll">
@@ -419,13 +442,15 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     speakingId={speech.currentId}
                     onSpeak={(m) => speech.say(m.id, m.text)}
                     onCopy={(m) => {
-                      navigator.clipboard?.writeText(m.text).catch(() => {});
-                      setToast(t("복사했어요", "Copied"));
+                      copyAnd(m.text, setToast);
                     }}
                     onRetry={(m) => {
                       const idx = messages.findIndex((x) => x.id === m.id);
                       const prev = messages[idx - 1];
-                      if (prev) void send(prev.text);
+                      if (!prev) return;
+                      // An answer that never came is replaced, not stacked under a second copy of the question.
+                      if (!m.text && !m.cards?.length) writeMessages((list) => list.filter((x) => x.id !== m.id && x.id !== prev.id), activeId, isPrivate);
+                      void send(prev.text);
                     }}
                     onApprove={approve}
                     onObject={object}
@@ -505,6 +530,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               )}
             </div>
           )}
+          </Boundary>
         </main>
 
         {toast && <Toast key={toast}>{toast}</Toast>}

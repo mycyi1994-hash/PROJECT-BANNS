@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "./app-context";
-import { IconCheck, IconChevronRight, IconShare, IconShieldCheck } from "./icons";
+import { IconCheck, IconChevronRight, IconClock, IconMoon, IconShare, IconShieldCheck, IconShieldX, IconTrend } from "./icons";
 import { getLang, locale, num, t, tx } from "./i18n";
-import { DAY_NAMES, useJournal, weekStats, type WeekStats } from "./journal";
+import { DAY_NAMES, tradePnl, useJournal, weekStats, type WeekStats } from "./journal";
 import { DAY_MS } from "./model";
 import { useStore } from "./store";
-import { Sheet, SheetHead, Toggle } from "./ui";
+import { Empty, Sheet, SheetHead, Toggle } from "./ui";
 
 const SLIDES = 5;
 const signed = (n: number, d = 2) => `${n >= 0 ? "+" : "-"}$${num(Math.abs(n), d)}`;
@@ -17,22 +17,54 @@ function useVaultWeek() {
   const s = useStore();
   const since = s.now - 7 * DAY_MS;
   const blocked = s.activity.filter((a) => a.kind === "blocked" && a.at >= since);
-  const kept = blocked.reduce((sum, a) => sum + (parseFloat((a.amount ?? "").replace(/[^0-9.]/g, "")) || 0), 0);
-  return { blocked, kept };
+  const size = (a: { amount?: string }) => parseFloat((a.amount ?? "").replace(/[^0-9.]/g, "")) || 0;
+  const kept = blocked.reduce((sum, a) => sum + size(a), 0);
+  // The largest few, each with its share of the total, for the stacked picture.
+  const top = [...blocked].sort((a, b) => size(b) - size(a)).slice(0, 4).map((a) => ({ ...a, size: size(a) }));
+  return { blocked, kept, top };
 }
 
-export function Bars({ w, labels = true }: { w: WeekStats; labels?: boolean }) {
-  const max = Math.max(...w.days.map((d) => Math.abs(d.net)), 1);
+export function Bars({ w, labels = true, peaks = false }: { w: WeekStats; labels?: boolean; peaks?: boolean }) {
+  const nets = w.days.map((d) => d.net);
+  const max = Math.max(...nets.map(Math.abs), 1);
+  const best = Math.max(...nets);
+  const worst = Math.min(...nets);
   return (
     <div className="daybars" aria-hidden="true">
-      {w.days.map((d, i) => (
+      {w.days.map((d, i) => {
+        const h = (Math.abs(d.net) / max) * (peaks ? 44 : 50);
+        const side = d.net >= 0 ? "bottom" : "top";
+        return (
         <div key={i}>
           <div className="daybar">
-            <i className={d.net >= 0 ? "is-up" : "is-down"} style={{ height: `${(Math.abs(d.net) / max) * 50}%`, [d.net >= 0 ? "bottom" : "top"]: "50%" }} />
+            <i className={d.net >= 0 ? "is-up" : "is-down"} style={{ height: `${h}%`, [side]: "50%" }} />
+            {peaks && d.net !== 0 && (d.net === best || d.net === worst) && <em style={{ [side]: `calc(${50 + h}% + 6px)` }}>{signed(d.net, 0)}</em>}
           </div>
           {labels && <span>{tx(DAY_NAMES[i])}</span>}
         </div>
-      ))}
+        );
+      })}
+    </div>
+  );
+}
+
+/** The week's running total, trade by trade, drawn to fill whatever room it is given. */
+function Curve({ w }: { w: WeekStats }) {
+  const steps = [...w.trades].sort((a, b) => a.closedAt - b.closedAt).reduce<number[]>((acc, x) => [...acc, acc[acc.length - 1] + tradePnl(x)], [0]);
+  const lo = Math.min(...steps);
+  const hi = Math.max(...steps);
+  const span = hi - lo || 1;
+  const x = (i: number) => (i / Math.max(1, steps.length - 1)) * 93;
+  const y = (v: number) => 92 - ((v - lo) / span) * 84;
+  const line = steps.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(2)} ${y(v).toFixed(2)}`).join(" ");
+  return (
+    <div className="story-curve" aria-hidden="true">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <path className="curve-area" d={`${line} L100 ${y(steps[steps.length - 1]).toFixed(2)} L100 100 L0 100 Z`} />
+        <path className="curve-zero" d={`M0 ${y(0).toFixed(2)} L100 ${y(0).toFixed(2)}`} />
+        <path className="curve-line" d={line} />
+      </svg>
+      <i style={{ top: `${y(steps[steps.length - 1])}%` }} />
     </div>
   );
 }
@@ -55,10 +87,18 @@ export function Report() {
   const rate = (b: { n: number; wins: number }) => (b.n ? Math.round((b.wins / b.n) * 100) : 0);
 
   const fixes = [
-    { kind: "cooldown" as const, label: t("손실 뒤 30분 멈춤", "30-minute pause after a loss"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
-    { kind: "night" as const, label: t("새벽 1시 이후 주문 막기", "No orders after 1 AM"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") },
-    { kind: "leverage" as const, label: t("레버리지 5배까지만", "Cap leverage at 5x"), prompt: t("레버리지 5배 넘으면 막아줘", "Block leverage above 5x") },
+    { kind: "cooldown" as const, icon: <IconClock size={22} />, label: t("손실 뒤 30분 멈춤", "30-minute pause after a loss"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") },
+    { kind: "night" as const, icon: <IconMoon size={22} />, label: t("새벽 1시 이후 주문 막기", "No orders after 1 AM"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") },
+    { kind: "leverage" as const, icon: <IconTrend size={22} />, label: t("레버리지 5배까지만", "Cap leverage at 5x"), prompt: t("레버리지 5배 넘으면 막아줘", "Block leverage above 5x") },
   ];
+
+  if (!w.trades.length) {
+    return (
+      <div className="page">
+        <Empty title={t("지난주 매매 없음", "No trades last week")} />
+      </div>
+    );
+  }
 
   return (
     <div className="page report-page">
@@ -78,13 +118,14 @@ export function Report() {
             <i className="story-mark" aria-hidden="true" />
             <h2>{weekRange(w)}</h2>
             <b className="story-big">{signed(w.net)}</b>
+            <Curve w={w} />
           </div>
         )}
 
         {i === 1 && (
           <div className="story-body" key="1">
             <h2>{t("요일별 손익", "By day")}</h2>
-            <Bars w={w} />
+            <Bars w={w} peaks />
           </div>
         )}
 
@@ -97,11 +138,11 @@ export function Report() {
                 [t("계획 밖", "Off-plan"), rate(w.unplanned)] as const,
               ].map(([label, v]) => (
                 <li key={label}>
-                  <span>{label}</span>
                   <b>{v}%</b>
                   <i>
-                    <em style={{ width: `${v}%` }} />
+                    <em style={{ height: `${v}%` }} />
                   </i>
+                  <span>{label}</span>
                 </li>
               ))}
             </ul>
@@ -113,6 +154,15 @@ export function Report() {
             <IconShieldCheck size={36} />
             <h2>{t(`금고가 막은 요청 ${vault.blocked.length}건`, `${vault.blocked.length} requests refused`)}</h2>
             <b className="story-big">${num(vault.kept)}</b>
+            <ul className="story-held">
+              {vault.top.map((a, k) => (
+                <li key={k} style={{ flexGrow: Math.max(1, a.size) }}>
+                  <IconShieldX size={18} />
+                  <span>{tx(a.title)}</span>
+                  {a.amount && <b>{a.amount}</b>}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -125,6 +175,7 @@ export function Report() {
                 return (
                   <li key={f.kind}>
                     <button disabled={has} onClick={() => ask(f.prompt)}>
+                      <span className="fix-icon">{f.icon}</span>
                       <b>{f.label}</b>
                       {has ? <IconCheck size={18} /> : <IconChevronRight size={18} />}
                     </button>

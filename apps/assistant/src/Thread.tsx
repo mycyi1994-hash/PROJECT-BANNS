@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { copyAnd } from "./clipboard";
 import { useApp } from "./app-context";
 import { PortfolioCard, PositionCard, QuoteCard } from "./cards";
 import {
@@ -77,9 +78,19 @@ export function Thread(p: Props) {
 function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, isLast }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
+  // Nothing to show and nothing on the way: the answer failed, or was stopped before its first word.
+  const lost = !streaming && !m.text && !m.cards?.length;
   return (
     <article className="msg-ai">
-      {thinking ? (
+      {lost ? (
+        <div className="msg-lost">
+          <span>{m.failed ? t("답을 못 받았어요", "No answer came back") : t("멈췄어요", "Stopped")}</span>
+          <button className="btn small" onClick={() => onRetry(m)}>
+            <IconRefresh size={15} />
+            {t("다시 시도", "Try again")}
+          </button>
+        </div>
+      ) : thinking ? (
         <div className="thinking">
           <span className="dot" />
           <span className="dot" />
@@ -452,8 +463,7 @@ function ApprovalCard({ a, onApprove, onObject }: { a: Approval; onApprove: () =
                   <button
                     className="mono-link"
                     onClick={() => {
-                      navigator.clipboard?.writeText(a.receipt!.hash).catch(() => {});
-                      toast(t("해시를 복사했어요", "Hash copied"));
+                      copyAnd(a.receipt!.hash, toast);
                     }}
                   >
                     {short(a.receipt.hash, 8, 6)} <IconCopy size={13} />

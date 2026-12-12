@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { copyAnd } from "./clipboard";
 import { useApp } from "./app-context";
 import { txUrl } from "./chain";
 import { IconCheck, IconCopy, IconLink, IconOpen, IconShield, IconShieldCheck, IconShieldX, IconSnow, IconAlert } from "./icons";
@@ -107,8 +108,7 @@ export function Activity() {
                         <button
                           className="mono-link"
                           onClick={() => {
-                            navigator.clipboard?.writeText(a.hash).catch(() => {});
-                            toast(t("해시를 복사했어요", "Hash copied"));
+                            copyAnd(a.hash, toast);
                           }}
                         >
                           {short(a.hash, 8, 6)} <IconCopy size={13} />

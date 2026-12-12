@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { copyAnd } from "./clipboard";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
 import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock, IconMoon, IconShield, IconSnow, IconTrend, IconUser, IconWallet } from "./icons";
@@ -378,8 +379,7 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
               <button
                 className="mono-link"
                 onClick={() => {
-                  navigator.clipboard?.writeText(r.tx).catch(() => {});
-                  toast(t("해시를 복사했어요", "Hash copied"));
+                  copyAnd(r.tx, toast);
                 }}
               >
                 {short(r.tx, 8, 6)} <IconCopy size={13} />
