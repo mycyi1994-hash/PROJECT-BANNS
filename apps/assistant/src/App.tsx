@@ -19,6 +19,7 @@ import { t, tx, useLang } from "./i18n";
 import { Lab } from "./Lab";
 import { APPROVAL_WINDOW, companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
 import { Onboarding, type Profile } from "./Onboarding";
+import { Overview } from "./Overview";
 import { Portfolio } from "./Portfolio";
 import { Rules } from "./Rules";
 import { Settings } from "./Settings";
@@ -79,9 +80,9 @@ export default function App() {
   );
 }
 
-const TABS: Tab[] = ["chat", "today", "connect"];
+const TABS: Tab[] = ["overview", "chat", "today", "connect"];
 const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
-const VIEWS: View[] = ["chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
+const VIEWS: View[] = ["overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
@@ -92,7 +93,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   // Home-screen shortcuts open a screen directly (?view=today).
   const [stack, setStack] = useState<View[]>(() => {
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
-    return v && v !== "companion" && v !== "chat" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["chat", v]) : ["chat"];
+    return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
   });
   const [tour, setTour] = useState<number | null>(null);
   const view = stack[stack.length - 1];
@@ -124,7 +125,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setSidebarOpen(false);
     setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
   };
-  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["chat"]));
+  const back = () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["overview"]));
 
   function writeMessages(fn: (m: Msg[]) => Msg[], convId: string | null, priv: boolean) {
     if (priv) {
@@ -318,6 +319,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             )}
             {tab ? (
               <nav className="seg" aria-label={t("화면", "Screens")}>
+                <button className={view === "overview" ? "on" : ""} onClick={() => go("overview")}>
+                  {t("개요", "Home")}
+                </button>
                 <button className={view === "chat" ? "on" : ""} onClick={() => go("chat")}>
                   {t("질문", "Ask")}
                 </button>
@@ -340,7 +344,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               >
                 <IconGhost />
               </button>
-            ) : view === "today" ? (
+            ) : view === "today" || view === "overview" ? (
               <BellButton />
             ) : tab ? (
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
@@ -421,6 +425,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
           {view !== "chat" && (
             <div className="scroll" key={view}>
+              {view === "overview" && <Overview />}
               {view === "today" && <Today />}
               {view === "connect" && <ConnectPage />}
               {view === "portfolio" && <Portfolio />}

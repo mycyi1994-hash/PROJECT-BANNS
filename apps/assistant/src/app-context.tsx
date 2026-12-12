@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-export type Tab = "chat" | "today" | "connect";
+export type Tab = "overview" | "chat" | "today" | "connect";
 export type Page = "portfolio" | "rules" | "lab" | "activity" | "tasks" | "companions" | "settings" | "inbox" | "journal" | "report" | "checkup";
 export type View = Tab | Page | "companion";
 
