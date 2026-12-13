@@ -1,0 +1,340 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { Store } from "../src/store";
+import { WatchService, type Dial, type Phone } from "../src/service";
+import { Binance, readOnly, position, type Feed } from "../src/exchange";
+import { app } from "../src/http";
+import { intent } from "../src/intent";
+import { twiml } from "../src/phone";
+import { subscription } from "../src/push";
+import type { Observation } from "../shared/engine";
+import type { Action } from "../shared/session";
+
+const startTime = Date.parse("2026-12-14T14:40:00Z");
+const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" } as const;
+const breach: Action = { type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" };
+class FakePhone implements Phone {
+  suffix = "0000";
+  calls: Dial[] = [];
+  words: string[] = [];
+  stopped: number[] = [];
+  async dial(call: Dial) {
+    this.calls.push(call);
+  }
+  speak(_id: number, text: string) {
+    this.words.push(text);
+  }
+  hangup(id: number) {
+    this.stopped.push(id);
+  }
+  get id() {
+    return this.calls.at(-1)!.id;
+  }
+  get pin() {
+    return this.calls.at(-1)!.prompt.replace(/\D/g, "").slice(0, 4);
+  }
+}
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+async function rehearsal() {
+  let now = startTime;
+  const phone = new FakePhone();
+  const service = new WatchService(new Store(":memory:", "rehearsal", "A"), { phone, now: () => now });
+  service.command(arm);
+  await settle();
+  now += 1000;
+  service.command(breach);
+  await settle();
+  return {
+    phone,
+    service,
+    add: (sec: number) => {
+      now += sec * 1000;
+    },
+  };
+}
+test("phone greeting has no account data, consent bound to one call, fresh followups", async () => {
+  const { phone, service } = await rehearsal();
+  try {
+    assert.equal(phone.calls.length, 1);
+    assert(!phone.calls[0].prompt.includes("99500"));
+    assert(!JSON.stringify(service.view).includes('"pin"'));
+    const id = phone.id;
+    await service.reply(id, "Why?");
+    assert.equal(phone.words.length, 0);
+    assert(service.connected(id));
+    assert(!service.connected(id));
+    await service.reply(id, "Why?");
+    assert.equal(phone.words.length, 0);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    assert.match(phone.words[0], /99,500/);
+    service.command({ ...breach, mark: 99900 });
+    await settle();
+    await service.reply(id, "What about now?");
+    assert.match(phone.words.at(-1)!, /99,900/);
+    await service.reply(id, "please close this position");
+    assert.match(phone.words.at(-1)!, /read-only/);
+    await service.reply(id, "risk acknowledged");
+    assert(service.view.state.records[0].acknowledged);
+    service.command({ type: "stop" });
+    assert.equal(phone.stopped[0], id);
+    await assert.rejects(service.question("What about now?", id));
+  } finally {
+    service.close();
+  }
+});
+test("three incorrect call numbers hang up without spoken prices", async () => {
+  const { phone, service } = await rehearsal();
+  service.connected(phone.id);
+  for (let i = 0; i < 3; i++) assert.throws(() => service.command({ type: "verify", id: phone.id, code: "0000" }));
+  assert.equal(service.view.call, undefined);
+  assert.equal(phone.words.length, 0);
+  assert.equal(service.view.state.records[0].delivery, "failed");
+  service.close();
+});
+test("timeout, repeated ticks and late carrier callbacks never create a second dial", async () => {
+  const { phone, service, add } = await rehearsal();
+  add(150);
+  await service.tick();
+  service.ended(phone.id);
+  assert.equal(service.view.call, undefined);
+  assert.equal(service.view.state.records[0].delivery, "missed");
+  assert.equal(phone.calls.length, 1);
+  service.close();
+});
+test("failed carrier dispatch produces missed-call fallback without retry", async () => {
+  const phone = new FakePhone();
+  phone.dial = async (c) => {
+    phone.calls.push(c);
+    throw Error("declined");
+  };
+  const service = new WatchService(new Store(":memory:", "rehearsal", "B"), { phone, now: () => startTime });
+  service.command(arm);
+  await settle();
+  service.command(breach);
+  await settle();
+  await service.tick();
+  assert.equal(service.view.state.records[0].delivery, "failed");
+  assert.equal(phone.calls.length, 1);
+  service.close();
+});
+test("a canceled in-flight read cannot call after withdrawal, acknowledgment, recovery or expiry", async (t) => {
+  for (const pick of ["stop", "ack", "recover", "expiry", "lost"])
+    await t.test(pick, async () => {
+      let now = startTime;
+      const phone = new FakePhone();
+      let pending!: (result: Observation) => void;
+      const mock = () => ({ mark: 100000, liq: 99500, side: "LONG" as const, at: now });
+      const feed: Feed = {
+        start() {},
+        stop() {},
+        inspect: async () => mock(),
+        read: async (force) => (force ? new Promise<Observation>((resolve) => (pending = resolve)) : mock()),
+      };
+      const store = new Store(":memory:", "live", "owner");
+      const data = store.read(now);
+      data.push = { endpoint: "https://web.push.apple.com/a", keys: { p256dh: "", auth: "" } };
+      store.commit(data);
+      const service = new WatchService(store, { feed, phone, now: () => now, push: async () => {} });
+      assert.throws(() => service.command(arm), /probe/);
+      await service.inspect();
+      service.command(arm);
+      await settle();
+      const id = service.view.state.open!;
+      assert(id);
+      if (pick === "stop") service.command({ type: "stop" });
+      if (pick === "ack") service.command({ type: "ack", id });
+      if (pick === "expiry") now = service.view.state.rule.until;
+      pending(pick === "lost" ? "unavailable" : { ...mock(), liq: pick === "recover" ? 94000 : 99500 });
+      await settle();
+      assert.equal(phone.calls.length, 0);
+      service.close();
+    });
+});
+test("shadow inspects a real shaped observation but cannot call or inject samples", async () => {
+  const data = async () => ({ mark: 100000, liq: 99900, side: "LONG" as const, at: startTime });
+  const feed: Feed = { start() {}, stop() {}, inspect: data, read: data };
+  const phone = new FakePhone();
+  const service = new WatchService(new Store(":memory:", "shadow", "A"), { feed, phone, now: () => startTime });
+  await service.inspect();
+  service.command(arm);
+  await settle();
+  assert.equal(service.view.state.records[0].delivery, "shadow");
+  assert.equal(phone.calls.length, 0);
+  assert.throws(() => service.command(breach));
+  service.close();
+});
+test("SQLite restart retains dial reservation and separates accounts and modes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "banns-db-"));
+  const file = join(dir, "state.db");
+  try {
+    const store = new Store(file, "live", "owner");
+    const now = startTime;
+    const data = store.read(now);
+    data.push = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "x", auth: "x" } };
+    store.commit(data);
+    const read = async () => ({ mark: 100000, liq: 99800, side: "LONG" as const, at: now });
+    const feed: Feed = { start() {}, stop() {}, inspect: read, read };
+    const phone = new FakePhone();
+    const options = { phone, feed, now: () => now };
+    const service = new WatchService(store, options);
+    await service.inspect();
+    service.command(arm);
+    await settle();
+    assert.equal(phone.calls.length, 1);
+    service.close();
+    const restarted = new WatchService(new Store(file, "live", "owner"), options);
+    await restarted.tick();
+    assert.equal(phone.calls.length, 1);
+    assert.equal(restarted.view.state.records[0].delivery, "failed");
+    restarted.close();
+    for (const [mode, account] of [
+      ["live", "different"],
+      ["demo", "owner"],
+    ] as const) {
+      const other = new Store(file, mode, account);
+      assert.equal(other.read(now).book.state.records.length, 0);
+      other.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+const permissions = {
+  enableReading: true,
+  enableWithdrawals: false,
+  enableInternalTransfer: false,
+  enableMargin: false,
+  enableFutures: false,
+  permitsUniversalTransfer: false,
+  enableSpotAndMarginTrading: false,
+  enableVanillaOptions: false,
+  enableFixReadOnly: true,
+};
+const account = { dualSidePosition: false, multiAssetsMargin: false };
+const symbols = [{ symbol: "BTCUSDT", marginType: "ISOLATED" }];
+const positionRow = {
+  symbol: "BTCUSDT",
+  positionSide: "BOTH",
+  positionAmt: "-0.200",
+  markPrice: "100000.0",
+  liquidationPrice: "102000.0",
+};
+test("Binance permission check rejects missing and write-enabled flags", () => {
+  assert(readOnly(permissions));
+  for (const k of Object.keys(permissions)) {
+    if (k === "enableReading" || k === "enableFixReadOnly") continue;
+    assert(!readOnly({ ...permissions, [k]: true }));
+    assert(!readOnly({ ...permissions, [k]: undefined }));
+  }
+  assert(!readOnly({ ...permissions, enablePortfolioMarginTrading: true }));
+  assert(!readOnly({ ...permissions, enableReading: false }));
+});
+test("position parsing distinguishes unsupported, closed and missing", () => {
+  const p = [positionRow];
+  assert.equal(position({ ...account, dualSidePosition: true }, symbols, p, 1), "unsupported");
+  assert.equal(position({ ...account, multiAssetsMargin: true }, symbols, p, 1), "unsupported");
+  assert.equal(position(account, [{ ...symbols[0], marginType: "CROSSED" }], p, 1), "unsupported");
+  assert.equal(position(account, symbols, [...p, ...p], 1), "unsupported");
+  assert.equal(position(account, symbols, [{ ...p[0], positionSide: "LONG" }], 1), "unsupported");
+  assert.equal(position(account, symbols, [{ ...p[0], liquidationPrice: "0" }], 1), "unavailable");
+  assert.equal(position(account, symbols, [{ ...p[0], positionAmt: null }], 1), "unavailable");
+  assert.equal(position(account, symbols, [], 1), "closed");
+  assert.equal(position(account, symbols, null, 1), "unavailable");
+  assert.deepEqual(position(account, symbols, p, 1), { side: "SHORT", mark: 100000, liq: 102000, at: 1 });
+});
+test("account preflight issues only the four expected GETs and fails closed", async () => {
+  const paths: string[] = [];
+  const fake: typeof fetch = async (url, init) => {
+    const { pathname } = new URL(String(url));
+    assert.equal(init?.method, "GET");
+    paths.push(pathname);
+    return Response.json([permissions, account, symbols, [positionRow]][paths.length - 1] ?? {});
+  };
+  const client = new Binance({ key: "test", secret: "fixture" }, fake);
+  assert.equal(typeof (await client.inspect()), "object");
+  assert.deepEqual(paths, [
+    "/sapi/v1/account/apiRestrictions",
+    "/fapi/v1/accountConfig",
+    "/fapi/v1/symbolConfig",
+    "/fapi/v3/positionRisk",
+  ]);
+  assert.equal(await client.inspect(), "unsupported");
+  assert.equal(paths.length, 5);
+});
+test("OpenAI is optional, cannot override policy, and output is restricted to known intents", async () => {
+  let calls = 0;
+  const fake: typeof fetch = async (_url, init) => {
+    calls++;
+    assert(!String(init?.body).includes("98765"));
+    assert.equal(JSON.parse(String(init?.body)).store, false);
+    return Response.json({
+      output: [
+        {
+          type: "message",
+          content: [{ type: "output_text", text: JSON.stringify({ intent: calls === 1 ? "why" : "arbitrary words" }) }],
+        },
+      ],
+    });
+  };
+  assert.equal(await intent("sell now", "mock", undefined, fake), "trade");
+  assert.equal(calls, 0);
+  assert.equal(await intent("98765", "mock", undefined, fake), "why");
+  assert.equal(await intent("explain", "mock", undefined, fake), "unknown");
+  assert.equal(
+    await intent("explain", "mock", undefined, async () => {
+      throw Error("timeout");
+    }),
+    "unknown",
+  );
+});
+test("Korean ConversationRelay is interruptible and has no recording verb", () => {
+  const xml = twiml("wss://example.org/relay", { id: 123, lang: "ko", prompt: "확인 & 통화", seconds: 120 });
+  assert.match(xml, /language="ko-KR"/);
+  assert.match(xml, /interruptible="speech"/);
+  assert.match(xml, /확인 &amp; 통화/);
+  assert.doesNotMatch(xml, /Record/);
+});
+test("unrecognized push destinations and missing keys are rejected", () => {
+  assert.throws(() => subscription({ endpoint: "https://other.example.org", keys: {} }));
+  assert.throws(() => subscription({ endpoint: "https://fcm.googleapis.com/test", keys: { auth: "", p256dh: "" } }));
+});
+test("HTTP API requires the owner, has no caching and does not expose credentials", async () => {
+  const s = new WatchService(new Store(":memory:", "demo", "http"), {});
+  const server = app(s, "/unused", "private-test-token", "http://localhost:80");
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const url = "http://127.0.0.1:" + a.port + "/api/night/state";
+  const headers = { Authorization: "Bearer private-test-token" };
+  try {
+    const blocked = await fetch(url);
+    assert.equal(blocked.status, 403);
+    const { request } = await import("node:http");
+    const get = (auth: boolean) =>
+      new Promise<{ status: number; data: string }>((resolve, reject) => {
+        request(url, { headers: { host: "localhost", ...(auth ? headers : {}) } }, (res) => {
+          let data = "";
+          assert.equal(res.headers["cache-control"], "no-store");
+          res
+            .setEncoding("utf8")
+            .on("data", (c) => (data += c))
+            .on("end", () => resolve({ data, status: res.statusCode! }));
+        })
+          .on("error", reject)
+          .end();
+      });
+    assert.equal((await get(false)).status, 401);
+    const response = await get(true);
+    assert.equal(response.status, 200);
+    assert(!response.data.includes("private-test-token"));
+  } finally {
+    server.close();
+    s.close();
+  }
+});

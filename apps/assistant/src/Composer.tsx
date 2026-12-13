@@ -118,49 +118,24 @@ type VoiceProps = {
   onExit: () => void;
 };
 
-const utterances = () => [
-  t("오늘 밤 중요한 일정 있어?", "Anything important tonight?"),
-  t("ETH 롱 청산 위험 알려줘", "How close is my ETH long to liquidation?"),
-  t("손절하면 1시간 동안 새 주문 막아줘", "Block new orders for 1 hour after a stop-loss"),
-];
-
 export function VoiceDock(p: VoiceProps) {
   const [muted, setMuted] = useState(false);
   const [heard, setHeard] = useState("");
   const [text, setText] = useState("");
-  const demoIdx = useRef(0);
+  const [micError, setMicError] = useState(false);
   const speaking = p.speech.playing;
-  const listening = !muted && !p.busy && !speaking;
+  const listening = !muted && !p.busy && !speaking && !micError;
 
-  // Listen whenever it is the user's turn. Real recognition where the browser allows it;
-  // where it is missing or refused, a scripted utterance plays so the flow can be seen end to end.
+  // Never fabricate a command when microphone access fails.
   const [round, setRound] = useState(0);
   useEffect(() => {
     if (!listening) return;
     let cancelled = false;
-    let demoTimer: number | null = null;
-    const runDemo = () => {
-      const all = utterances();
-      if (cancelled || demoIdx.current >= all.length) return;
-      const line = all[demoIdx.current];
-      let i = 0;
-      demoTimer = window.setInterval(() => {
-        i += 1;
-        setHeard(line.slice(0, i));
-        if (i >= line.length) {
-          window.clearInterval(demoTimer!);
-          demoTimer = window.setTimeout(() => {
-            if (cancelled) return;
-            demoIdx.current += 1;
-            setHeard("");
-            p.onUtterance(line);
-          }, 500);
-        }
-      }, 70);
-    };
+    const fail = () => { if (!cancelled) setMicError(true); };
     let gotSpeech = false;
     const stopFn = p.speech.listen(
       (said, final) => {
+        if (cancelled) return;
         gotSpeech = true;
         setHeard(said);
         if (final && said.trim()) {
@@ -172,21 +147,17 @@ export function VoiceDock(p: VoiceProps) {
         // Silence ended the session: listen again.
         if (!cancelled && !gotSpeech) setRound((r) => r + 1);
       },
-      runDemo,
+      fail,
     );
-    if (!stopFn) runDemo();
+    if (!stopFn) fail();
     return () => {
       cancelled = true;
       stopFn?.();
-      if (demoTimer) {
-        window.clearInterval(demoTimer);
-        window.clearTimeout(demoTimer);
-      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening, round]);
 
-  const status = muted ? t("마이크 꺼짐", "Mic off") : p.busy ? t("생각하는 중", "Thinking") : speaking ? t("말하는 중", "Speaking") : heard || t("말씀하세요", "Go ahead");
+  const status = micError ? t("마이크를 사용할 수 없어요. 직접 입력해 주세요.", "Mic unavailable. Type instead.") : muted ? t("마이크 꺼짐", "Mic off") : p.busy ? t("생각하는 중", "Thinking") : speaking ? t("말하는 중", "Speaking") : heard || t("말씀하세요", "Go ahead");
 
   return (
     <div className="composer-wrap">
@@ -205,7 +176,7 @@ export function VoiceDock(p: VoiceProps) {
           className={`pill-btn${muted ? " is-alert" : ""}`}
           aria-label={muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
           aria-pressed={muted}
-          onClick={() => setMuted((m) => !m)}
+          onClick={() => { setMicError(false); setMuted(micError ? false : !muted); }}
         >
           {muted ? <IconMicOff /> : <IconMic />}
         </button>

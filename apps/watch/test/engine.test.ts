@@ -1,0 +1,259 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  acknowledge,
+  distance,
+  distanceText,
+  initial,
+  latest,
+  learn,
+  nextKst,
+  observe,
+  review,
+  start,
+  stop,
+  summarize,
+  type Effect,
+  type Observation,
+  type Snapshot,
+} from "../shared/engine";
+import { answer, classify, parseDraft } from "../shared/voice";
+import { change, create, metrics, stepDemo } from "../shared/session";
+
+const base = Date.parse("2026-12-14T14:40:00Z");
+const rule = { threshold: 3, delay: 15, arm: "dialog", lang: "ko", until: base + 8 * 3600000 } as const;
+const sample = (t: number, liq = 98000, mark = 100000, side: Snapshot["side"] = "LONG"): Snapshot => ({
+  at: base + t * 1000,
+  liq,
+  mark,
+  side,
+});
+function rig(threshold = 3) {
+  const s = initial("demo", base);
+  start(s, { ...rule, threshold }, base);
+  const events: Effect[] = [];
+  const at = (t: number, input: Observation = sample(t), confirm = true) => {
+    const e = observe(s, input, base + t * 1000, confirm);
+    events.push(...e);
+    return e;
+  };
+  const wait = () => {
+    for (const t of [0, 5, 10]) at(t);
+  };
+  const calls = () => events.filter((x) => x === "dial").length;
+  return { s, events, at, wait, calls };
+}
+
+test("01 flat mark with a changed liquidation estimate triggers only after 15s and fresh confirmation", () => {
+  const { s, at, wait, calls } = rig();
+  at(0, sample(0, 94000));
+  wait();
+  assert.deepEqual(at(15, undefined, false), ["recheck"]);
+  assert.equal(calls(), 0);
+  at(15);
+  assert.equal(calls(), 1);
+  assert.equal(latest(s)?.before?.liq, 94000);
+});
+test("02 same mark, other account remains quiet", () => {
+  const { at, events } = rig();
+  for (let i = 0; i < 100; i++) at(i, sample(i, 94000));
+  assert.deepEqual(events, []);
+});
+test("03 recovery on the last read cancels", () => {
+  const { s, at, wait, calls } = rig();
+  wait();
+  at(15, undefined, false);
+  at(15, sample(15, 95500));
+  assert.equal(s.logs[0].kind, "canceled");
+  assert.equal(calls(), 0);
+});
+test("04 user limit is evaluated before rounding", () => {
+  const { at, wait, calls } = rig(1.9999);
+  wait();
+  at(15);
+  assert.equal(calls(), 0);
+});
+for (const [label, value] of [
+  ["05 stale observation", sample(9)],
+  ["06 unavailable estimate", sample(15, 0)],
+  ["nonfinite liquidation", sample(15, NaN)],
+  ["zero mark", sample(15, 90000, 0)],
+  ["invalid mark", sample(15, 90000, Infinity)],
+  ["future input", sample(16)],
+  ["21 disconnect", "unavailable"],
+] as [string, Observation][])
+  test(label, () => {
+    const { s, at, wait, calls } = rig();
+    wait();
+    at(15, value);
+    assert.equal(s.health, "degraded");
+    assert.equal(s.current, undefined);
+    assert.equal(s.pending, undefined);
+    assert.equal(calls(), 0);
+    assert.doesNotMatch(answer(s, "now", base + 15000), /\d/);
+  });
+test("07 confirmed flat closes incident", () => {
+  const { s, at, wait } = rig();
+  wait();
+  at(15, "closed");
+  assert.equal(s.open, undefined);
+  assert.equal(s.records[0].closed, base + 15000);
+});
+test("08 acknowledgment on last tick suppresses call", () => {
+  const { s, at, wait, calls } = rig();
+  wait();
+  acknowledge(s, s.open!, base + 14900);
+  at(15);
+  assert.equal(calls(), 0);
+});
+test("09 revocation stops all later effects", () => {
+  const { s, at, wait, calls } = rig();
+  wait();
+  stop(s, base + 11000);
+  at(15, sample(15, 99999));
+  assert.equal(calls(), 0);
+  assert.equal(s.current, undefined);
+});
+test("10 inclusive threshold", () => {
+  const { at, calls } = rig();
+  for (let i = 0; i <= 15; i++) at(i, sample(i, 97000));
+  assert.equal(calls(), 1);
+});
+test("11 urgent at exactly 1% still needs recheck", () => {
+  const { at, calls } = rig();
+  assert.deepEqual(at(0, sample(0, 99000), false), ["notify", "recheck"]);
+  assert.equal(calls(), 0);
+  at(1, sample(1, 99000));
+  assert.equal(calls(), 1);
+});
+test("12 short position uses inverse direction", () => {
+  const { at, calls } = rig();
+  for (let i = 0; i <= 15; i++) at(i, sample(i, 102000, 100000, "SHORT"));
+  assert.equal(calls(), 1);
+});
+test("13 crossing estimate demands verification without claiming liquidation", () => {
+  const { s, at } = rig();
+  at(1, sample(1, 102000));
+  assert.equal(distance(s.current!), -2);
+  assert.match(answer(s, "now", s.now), /거래소/);
+});
+test("14 unknown account mode blocks monitoring", () => {
+  const { s, at, wait, calls } = rig();
+  wait();
+  at(15, "unsupported");
+  assert.equal(calls(), 0);
+  assert.equal(s.health, "unsupported");
+});
+test("15 window ends exactly on schedule across KST midnight", () => {
+  const { s, at, calls } = rig();
+  assert.equal(nextKst(base, "07:00"), Date.parse("2026-12-14T22:00:00Z"));
+  at(8 * 3600, sample(8 * 3600, 99500));
+  assert(!s.active);
+  assert.equal(calls(), 0);
+});
+test("16 final read unavailable cancels a pending decision", () => {
+  const { at, wait, calls } = rig();
+  wait();
+  at(15, undefined, false);
+  at(15, "unavailable");
+  assert.equal(calls(), 0);
+});
+test("17 repeated input never rings twice", () => {
+  const { at, wait, calls } = rig();
+  wait();
+  at(15);
+  at(15);
+  at(16, sample(16, 99999));
+  assert.equal(calls(), 1);
+});
+test("18 out of order data cannot trigger", () => {
+  const { at, s, calls } = rig();
+  at(5, sample(5, 94000));
+  at(4, sample(4, 99999));
+  at(6, sample(3, 99999));
+  assert.equal(calls(), 0);
+  assert.equal(s.current?.liq, 94000);
+});
+for (const length of [59, 60])
+  test((length === 60 ? "19" : "22") + " recovery held for " + length + " seconds", () => {
+    const { at, calls } = rig();
+    at(0, sample(0, 99500));
+    for (let t = 1; t <= 1 + length; t++) at(t, sample(t, 96000));
+    at(length + 2, sample(length + 2, 99500));
+    assert.equal(calls(), length === 60 ? 2 : 1);
+  });
+test("20 a feed gap restarts the delay", () => {
+  const { at, s, calls } = rig();
+  at(0);
+  at(15);
+  assert.equal(s.pending, base + 15000);
+  assert.equal(calls(), 0);
+});
+test("23 acknowledgment is distinct from resolution", () => {
+  const { at, s, calls } = rig();
+  at(0);
+  assert.throws(() => acknowledge(s, 678, base));
+  acknowledge(s, s.open!, base);
+  assert.deepEqual(at(1, sample(1, 99000)), ["notify"]);
+  assert(s.open);
+  assert.equal(calls(), 0);
+});
+test("24 urgent breach during wait bypasses delay", () => {
+  const { at, calls } = rig();
+  at(0);
+  at(1, sample(1, 99500));
+  assert.equal(calls(), 1);
+});
+test("1.01% in-call read, no invented cause and no trading", () => {
+  const { s, at } = rig();
+  at(0, sample(0, 94000));
+  at(1);
+  at(2, sample(2, 98000, 99000));
+  assert.equal(distanceText(s.current!), "1.01%");
+  assert.match(answer(s, "why", s.now, latest(s)), /원인은 확인되지/);
+  assert.match(answer(s, "now", s.now), /1.01%/);
+  for (const text of ["정리해 줘", "출금해", "Why not sell now?", "close my position", "주문 취소"]) {
+    assert.equal(classify(text), "trade");
+    assert.match(answer(s, "trade", s.now), /조회만/);
+  }
+});
+test("rule drafts require a single clear time and threshold", () => {
+  assert.deepEqual(parseDraft("아침 7시까지 3% 남으면 깨워줘"), { threshold: 3, end: "07:00" });
+  assert.deepEqual(parseDraft("Wake me at 2.5 percent until 7 pm"), { threshold: 2.5, end: "19:00" });
+  for (const text of ["7시 13%", "7시 2% 3%", "7시 9시 3%", "취소해 3% 07:00", "2%"])
+    assert.equal(parseDraft(text), null);
+});
+test("a suggestion needs explicit approval and counts only labelled outcomes", () => {
+  const b = create("demo", base);
+  change(b, { type: "example" }, base);
+  assert.deepEqual(learn(b.state), { compared: 3, avoided: 2, delayed: 1, harmful: 0, suggest: true });
+  assert.equal(summarize(b.state).nights, 3);
+  assert.equal(b.state.rule.delay, 15);
+  review(b.state, b.state.records[0].id, "useful", base);
+  assert(!learn(b.state).suggest);
+  assert.throws(() => change(b, { type: "suggestion" }, base));
+  review(b.state, b.state.records[0].id, "noise", base);
+  change(b, { type: "suggestion" }, base);
+  assert.equal(b.state.rule.delay, 30);
+  assert(!learn(b.state).suggest);
+});
+test("a push-only drill cannot call, scores once, after 60s counts as a miss", () => {
+  const b = create("demo", base);
+  change(b, { type: "arm", ...rule, arm: "push", end: "07:00", consent: true }, base);
+  change(b, { type: "simulate", side: "LONG", mark: 100000, liq: 99000, status: "ok" }, base + 1000);
+  for (let n = 1; n <= 65; n++) stepDemo(b, base + n * 1000);
+  assert(!b.call);
+  const score = { type: "score", id: b.state.open!, change: "liq", inside: true } as const;
+  change(b, score, base + 65000);
+  assert.equal(metrics(b.state)[0].correct, 0);
+  assert.throws(() => change(b, score, base + 65000));
+});
+test("demo input and sample history cannot be injected into a live or shadow watch", () => {
+  for (const mode of ["live", "shadow"] as const) {
+    const b = create(mode, base);
+    assert.throws(() => change(b, { type: "simulate", side: "LONG", mark: 100000, liq: 94000, status: "ok" }, base));
+    assert.throws(() => change(b, { type: "example" }, base));
+    assert.throws(() => change(b, { type: "advance" }, base));
+    assert.throws(() => change(b, { type: "arm", ...rule, end: "07:00", consent: false }, base));
+  }
+});

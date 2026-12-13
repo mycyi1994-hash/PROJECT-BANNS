@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
 import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
@@ -55,7 +55,16 @@ function write(key: string, value: unknown) {
   }
 }
 
+const NightWatch = lazy(() => import("./night/NightWatch"));
+
 export default function App() {
+  if (new URLSearchParams(location.search).get("view") === "watch") {
+    return <Suspense fallback={<div className="page">Night Watch…</div>}><NightWatch /></Suspense>;
+  }
+  return <Assistant />;
+}
+
+function Assistant() {
   useLang();
   const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY));
   if (!profile)

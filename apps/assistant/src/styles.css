@@ -1353,3 +1353,8 @@ div.row:active { background: none; }
   .twinkles i { opacity: 0.6; scale: 1; }
   .ov-dots i { transform: none; }
 }
+
+.night-link { text-decoration:none; display:flex; align-items:center; gap:10px; padding:14px 16px; background:#1b2235; border-radius:16px; color:#fcd535; font-weight:700; margin-bottom:10px; }
+.night-link span { flex:1; color:white; }
+.night-link small { color:#d8deeb; font-size:13px; font-weight:500; }
+.ob-actions .night-link { margin:0; }

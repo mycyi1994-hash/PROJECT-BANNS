@@ -1,0 +1,262 @@
+import { createHmac } from "node:crypto";
+import WebSocket from "ws";
+import { FRESH, type Observation } from "../shared/engine";
+
+export interface Feed {
+  inspect(): Promise<Observation>;
+  start(wake: () => void): void;
+  stop(): void;
+  read(force: boolean): Promise<Observation>;
+}
+type Row = Record<string, unknown>;
+const row = (o: unknown): o is Row => !!o && typeof o === "object" && !Array.isArray(o);
+const writeFlags = [
+  "enableWithdrawals",
+  "enableInternalTransfer",
+  "enableMargin",
+  "enableFutures",
+  "permitsUniversalTransfer",
+  "enableVanillaOptions",
+  "enableSpotAndMarginTrading",
+];
+export function readOnly(p: unknown) {
+  return (
+    row(p) &&
+    p.enableReading === true &&
+    writeFlags.every((key) => p[key] === false) &&
+    Object.entries(p).every(
+      ([k, v]) => !/^enable|^permits/.test(k) || ["enableReading", "enableFixReadOnly"].includes(k) || v === false,
+    )
+  );
+}
+export function position(account: unknown, symbols: unknown, positions: unknown, at: number): Observation {
+  if (
+    !row(account) ||
+    account.dualSidePosition !== false ||
+    account.multiAssetsMargin !== false ||
+    !Array.isArray(symbols) ||
+    symbols.length !== 1 ||
+    !row(symbols[0]) ||
+    symbols[0].symbol !== "BTCUSDT" ||
+    symbols[0].marginType !== "ISOLATED"
+  )
+    return "unsupported";
+  if (!Array.isArray(positions)) return "unavailable";
+  if (!positions.length) return "closed";
+  if (positions.length !== 1 || !row(positions[0])) return "unsupported";
+  const p = positions[0];
+  if (
+    p.symbol !== "BTCUSDT" ||
+    p.positionSide !== "BOTH" ||
+    (p.marginType !== undefined && String(p.marginType).toUpperCase() !== "ISOLATED")
+  )
+    return "unsupported";
+  const decimal = (x: unknown) => (typeof x === "string" && /^-?\d+(?:\.\d+)?$/.test(x) ? Number(x) : NaN);
+  const amount = decimal(p.positionAmt),
+    mark = decimal(p.markPrice),
+    liq = decimal(p.liquidationPrice);
+  if (!Number.isFinite(amount)) return "unavailable";
+  if (amount === 0) return "closed";
+  if (!Number.isFinite(mark) || !Number.isFinite(liq) || mark <= 0 || liq <= 0) return "unavailable";
+  return { side: amount > 0 ? "LONG" : "SHORT", mark, liq, at };
+}
+
+type Key = { key: string; secret: string };
+type Route =
+  | "/sapi/v1/account/apiRestrictions"
+  | "/fapi/v1/accountConfig"
+  | "/fapi/v1/symbolConfig"
+  | "/fapi/v3/positionRisk";
+const fapi = "https://fapi.binance.com";
+const stream = "wss://fstream.binance.com";
+/** There is intentionally no generic authenticated proxy, order endpoint or writable client. */
+export class Binance implements Feed {
+  private running = false;
+  private generation = 0;
+  private dirty = 0;
+  private coldUntil = 0;
+  private cache?: { o: Observation; at: number; version: number };
+  private allowedUntil = 0;
+  private mark?: { value: number; at: number };
+  private sockets: WebSocket[] = [];
+  private timers: NodeJS.Timeout[] = [];
+  private wake = () => {};
+  constructor(
+    private readonly keys: Key,
+    private readonly http = fetch,
+  ) {}
+  private async request(url: string, method: "GET" | "POST" | "PUT") {
+    if (Date.now() < this.coldUntil) throw Error("backoff");
+    const r = await this.http(url, {
+      method,
+      redirect: "error",
+      signal: AbortSignal.timeout(2600),
+      headers: { "X-MBX-APIKEY": this.keys.key },
+    });
+    if (!r.ok) {
+      if ([429, 418].includes(r.status))
+        this.coldUntil = Date.now() + 1000 * Math.max(60, Number(r.headers.get("retry-after")) || 0);
+      throw Error("exchange");
+    }
+    return r.json() as Promise<unknown>;
+  }
+  private get(route: Route) {
+    const q = new URLSearchParams();
+    if (route.endsWith("Risk") || route.endsWith("symbolConfig")) q.set("symbol", "BTCUSDT");
+    q.set("recvWindow", "5000");
+    q.set("timestamp", String(Date.now()));
+    const sig = createHmac("sha256", this.keys.secret).update(q.toString()).digest("hex");
+    const base = route.startsWith("/sapi") ? "https://api.binance.com" : fapi;
+    return this.request(base + route + "?" + q + "&signature=" + sig, "GET");
+  }
+  private async permission(force: boolean) {
+    if (!force && Date.now() < this.allowedUntil) return true;
+    this.allowedUntil = 0;
+    if (!readOnly(await this.get("/sapi/v1/account/apiRestrictions"))) return false;
+    this.allowedUntil = Date.now() + 60000;
+    return true;
+  }
+  private async snapshot(at: number) {
+    const [a, s, p] = await Promise.all([
+      this.get("/fapi/v1/accountConfig"),
+      this.get("/fapi/v1/symbolConfig"),
+      this.get("/fapi/v3/positionRisk"),
+    ]);
+    return position(a, s, p, at);
+  }
+  async inspect(): Promise<Observation> {
+    try {
+      if (!(await this.permission(true))) return "unsupported";
+      return await this.snapshot(Date.now());
+    } catch {
+      return "unavailable";
+    }
+  }
+  start(wake: () => void) {
+    if (this.running) return;
+    this.wake = wake;
+    this.running = true;
+    void this.connect(++this.generation);
+  }
+  stop() {
+    this.running = false;
+    this.generation++;
+    this.reset();
+    this.allowedUntil = 0;
+  }
+  private reset() {
+    this.cache = this.mark = undefined;
+    for (const t of this.timers) clearTimeout(t);
+    this.timers = [];
+    for (const s of this.sockets) s.terminate();
+    this.sockets = [];
+  }
+  private async connect(gen: number) {
+    const current = () => this.running && this.generation === gen;
+    const reconnect = () => {
+      if (!current()) return;
+      const next = ++this.generation;
+      this.reset();
+      this.wake();
+      this.timers.push(setTimeout(() => void this.connect(next), 5000));
+    };
+    try {
+      if (!current()) return;
+      if (!(await this.permission(false))) throw Error("permissions");
+      if (!current()) return;
+      const lease = await this.request(fapi + "/fapi/v1/listenKey", "POST");
+      if (!current()) return;
+      if (!row(lease) || typeof lease.listenKey !== "string" || !lease.listenKey) throw Error("stream");
+      const listenKey = lease.listenKey;
+      const open = (path: string, market: boolean) => {
+        const ws = new WebSocket(stream + path, { handshakeTimeout: 6000, maxPayload: 1 << 20 });
+        this.sockets.push(ws);
+        ws.on("close", reconnect);
+        ws.on("error", reconnect);
+        let pong = Date.now();
+        ws.on("pong", () => {
+          pong = Date.now();
+        });
+        this.timers.push(
+          setInterval(() => {
+            if (Date.now() - pong > 45000 || (market && Date.now() - (this.mark?.at ?? 0) > FRESH)) reconnect();
+            else if (ws.readyState === WebSocket.OPEN) ws.ping();
+          }, 15000),
+        );
+        ws.on("message", (raw) => {
+          if (!current()) return;
+          try {
+            const e = JSON.parse(raw.toString());
+            if (market) {
+              if (
+                e.e !== "markPriceUpdate" ||
+                e.s !== "BTCUSDT" ||
+                !(Number(e.p) > 0) ||
+                !Number.isFinite(+e.p) ||
+                !Number.isSafeInteger(e.E) ||
+                e.E > Date.now() + 1000 ||
+                e.E <= (this.mark?.at ?? 0)
+              )
+                return;
+              const first = !this.mark;
+              this.mark = { value: +e.p, at: Math.min(Date.now(), e.E) };
+              if (first) this.wake();
+            } else if (e.e === "listenKeyExpired") reconnect();
+            else if (["ACCOUNT_UPDATE", "ACCOUNT_CONFIG_UPDATE", "MARGIN_CALL", "ORDER_TRADE_UPDATE"].includes(e.e)) {
+              this.dirty++;
+              this.wake();
+            }
+          } catch {
+            reconnect();
+          }
+        });
+      };
+      open("/market/ws/btcusdt@markPrice@1s", true);
+      open("/private/ws/" + encodeURIComponent(listenKey), false);
+      this.timers.push(
+        setInterval(() => {
+          void this.request(fapi + "/fapi/v1/listenKey", "PUT")
+            .then((x) => {
+              if (!row(x) || (x.listenKey && x.listenKey !== listenKey)) reconnect();
+            })
+            .catch(reconnect);
+        }, 25 * 60000),
+      );
+    } catch {
+      reconnect();
+    }
+  }
+  private ready() {
+    return (
+      this.running &&
+      this.sockets.length === 2 &&
+      this.sockets.every((w) => w.readyState === WebSocket.OPEN) &&
+      this.mark &&
+      Date.now() - this.mark.at <= FRESH
+    );
+  }
+  async read(force = false): Promise<Observation> {
+    const generation = this.generation;
+    try {
+      if (!this.ready()) return "unavailable";
+      if (!(await this.permission(force))) return "unsupported";
+      const at = Date.now(),
+        version = this.dirty;
+      if (force || !this.cache || this.cache.version !== version || at - this.cache.at >= 2500) {
+        const fresh = await this.snapshot(at);
+        if (generation !== this.generation || version !== this.dirty || !this.ready()) return "unavailable";
+        this.cache = { o: fresh, at, version };
+      }
+      const o = this.cache.o,
+        m = this.mark;
+      if (!m || !this.ready() || generation !== this.generation || Date.now() - this.cache.at > FRESH)
+        return "unavailable";
+      if (typeof o === "string") return o;
+      // A pre-dial or on-call read uses both prices from the same new REST snapshot.
+      return force || m.at <= o.at ? o : { ...o, mark: m.value };
+    } catch {
+      this.cache = undefined;
+      return "unavailable";
+    }
+  }
+}

@@ -31,7 +31,7 @@ export function useSpeech() {
   const [speakerOn, setSpeakerOn] = useState(true);
   const text = useRef("");
   const tick = useRef<number | null>(null);
-  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+  const canSpeak = typeof window !== "undefined" && !!window.speechSynthesis && "SpeechSynthesisUtterance" in window;
 
   const clearTick = () => {
     if (tick.current) window.clearInterval(tick.current);
@@ -174,6 +174,7 @@ export function useSpeech() {
     cycleRate,
     stop,
     listen,
+    canSpeak,
     canListen: typeof window !== "undefined" && !!getRecognition(),
   };
 }

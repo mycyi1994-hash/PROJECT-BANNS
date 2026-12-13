@@ -1,0 +1,152 @@
+import { distance, distanceText, valid, type State, type Incident, type Language } from "./engine";
+
+export const intents = ["why", "now", "rule", "trade", "unknown"] as const;
+export type Intent = (typeof intents)[number];
+export function classify(text: string): Intent {
+  if (
+    /정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|레버리지|청산해|sell|buy|trade|close|order|transfer|withdraw|change|cancel/i.test(
+      text,
+    )
+  )
+    return "trade";
+  if (/왜|이유|전화|달라|바뀌|변했|변화|why|changed|trigger/i.test(text)) return "why";
+  if (/규칙|기준|시간|언제까지|rule|until|threshold/i.test(text)) return "rule";
+  if (/지금|현재|거리|가격|어때|상태|남았|청산|다시|now|current|left|status|check|price|distance/i.test(text))
+    return "now";
+  return "unknown";
+}
+export const kstTime = (at: number) => new Date(at + 9 * 3600000).toISOString().slice(11, 19);
+export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+/** Only these templates can emit prices. The model has no write or acknowledgment channel. */
+export function answer(s: State, intent: Intent, now: number, r?: Incident, lang: Language = s.rule.lang): string {
+  const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
+  if (intent === "trade")
+    return t(
+      "저는 조회만 할 수 있어요. 주문은 거래소에서, 감시 설정은 반스 앱에서 직접 확인해 주세요.",
+      "I have read-only access. Open your exchange for orders or Banns for watch settings.",
+    );
+  if (intent === "unknown")
+    return t(
+      "전화한 이유, 현재 청산가까지의 거리, 설정한 기준 중 무엇이 궁금하세요?",
+      "Ask why I called, how close you are now, or what rule you set.",
+    );
+  if (!s.active || now >= s.rule.until)
+    return t("감시 시간이 끝났어요. 거래소를 직접 확인해 주세요.", "Monitoring has ended. Check your exchange.");
+  if (intent === "rule")
+    return t(
+      "한국 시간 " +
+        kstTime(s.rule.until).slice(0, 5) +
+        "까지 " +
+        s.rule.threshold +
+        "% 이하에서 " +
+        s.rule.delay +
+        "초간 지켜봐요. 1% 이하면 기다리지 않고 다시 확인해요.",
+      "Until " +
+        kstTime(s.rule.until).slice(0, 5) +
+        " Korea time, the limit is " +
+        s.rule.threshold +
+        " percent for " +
+        s.rule.delay +
+        " seconds. At one percent I recheck immediately.",
+    );
+  if (s.health === "closed")
+    return t(
+      "감시하던 포지션이 더 이상 조회되지 않아요. 거래소에서 직접 확인해 주세요.",
+      "The position is no longer open. Verify this on the exchange.",
+    );
+  const c = s.current;
+  if (!c || s.health !== "ok" || !valid(c, now))
+    return t(
+      "최신 계좌 값을 확인하지 못했어요. 거래소에서 직접 확인해 주세요.",
+      "I cannot verify a current reading. Check your exchange directly.",
+    );
+  if (distance(c) <= 0)
+    return t(
+      "표시가격이 예상 청산가에 도달했거나 지났어요. 실제 청산 여부는 거래소에서 확인해 주세요.",
+      "The mark has reached or passed the estimate. Check the exchange to confirm the outcome.",
+    );
+  if (intent === "why" && r) {
+    const b = r.before,
+      x = r.trigger;
+    const mark = b && b.mark !== x.mark ? price(b.mark) + " → " + price(x.mark) : price(x.mark);
+    const liq = b && b.liq !== x.liq ? price(b.liq) + " → " + price(x.liq) : price(x.liq);
+    const ko =
+      b && b.liq !== x.liq
+        ? "예상 청산가가 " + price(b.liq) + "에서 " + price(x.liq) + "로 바뀌었어요. 원인은 확인되지 않았어요."
+        : "당시 예상 청산가는 " + price(x.liq) + "였어요.";
+    const crossing = distance(x) <= 0;
+    return t(
+      "감지 당시 " +
+        (b && b.mark === x.mark
+          ? "표시가격은 " + mark + " 그대로였어요."
+          : b
+            ? "표시가격이 " + price(b.mark) + "에서 " + price(x.mark) + "로 바뀌었어요."
+            : "표시가격은 " + mark + "였어요.") +
+        " " +
+        ko +
+        " " +
+        (crossing
+          ? "당시 예상 청산가에 도달했어요."
+          : "거리가 " + distanceText(x) + "라서 " + r.rule.threshold + "% 기준에 걸렸어요."),
+      "At detection the mark was " +
+        mark.replace(" → ", " moving to ") +
+        ". Estimated liquidation was " +
+        liq.replace(" → ", " moving to ") +
+        ". " +
+        (crossing
+          ? "The estimate was reached."
+          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit.") +
+        " I cannot verify the cause.",
+    );
+  }
+  return t(
+    kstTime(c.at) +
+      " 기준, 비트코인 " +
+      (c.side === "LONG" ? "롱" : "숏") +
+      " 표시가격은 " +
+      price(c.mark) +
+      ", 예상 청산가는 " +
+      price(c.liq) +
+      "예요. 차이는 " +
+      price(Math.abs(c.mark - c.liq)) +
+      " USDT, 약 " +
+      distanceText(c) +
+      "예요.",
+    "As of " +
+      kstTime(c.at) +
+      " Korea time, the BTC " +
+      c.side.toLowerCase() +
+      " mark is " +
+      price(c.mark) +
+      ", estimated liquidation " +
+      price(c.liq) +
+      ". The gap is " +
+      price(Math.abs(c.mark - c.liq)) +
+      " USDT, about " +
+      distanceText(c) +
+      ".",
+  );
+}
+
+/** A draft only. Require one unambiguous percentage and KST clock time. */
+export function parseDraft(text: string) {
+  const raw = text
+    .trim()
+    .toLowerCase()
+    .replace(/퍼센트|프로|percent/g, "%");
+  if (
+    /취소|변경하지|하지 ?마|말고|아니|don't|not |cancel|내일모레|eth|이더|숏|short|utc|gmt|korea time zone/i.test(raw)
+  )
+    return null;
+  const pct = [...raw.matchAll(/(\d+(?:\.\d+)?)\s*%/g)];
+  const clock = [
+    ...raw.matchAll(/(아침|오전|오후|저녁|새벽|밤)?\s*(\d{1,2})(?::([0-5]\d)|\s*시(?:\s*([0-5]?\d)분)?|\s*(am|pm))/g),
+  ];
+  if (pct.length !== 1 || clock.length !== 1) return null;
+  const [, part, hour, colon, min, en] = clock[0];
+  let h = Number(hour);
+  const threshold = Number(pct[0][1]);
+  if (threshold < 1 || threshold > 3 || h > 23 || ((part || en) && (h > 12 || !h))) return null;
+  if (part || en) h = (h % 12) + (["오후", "저녁", "밤"].includes(part) || en === "pm" ? 12 : 0);
+  return { threshold, end: String(h).padStart(2, "0") + ":" + String(colon ?? min ?? 0).padStart(2, "0") };
+}

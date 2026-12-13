@@ -1,0 +1,224 @@
+import { useEffect, useRef, useState } from "react";
+import { getLang, t } from "../i18n";
+import { change, create, stepDemo, type Action, type Session, type View } from "../../../watch/shared/session";
+import { answer, classify } from "../../../watch/shared/voice";
+
+const params = new URLSearchParams(location.search);
+export const remote = params.get("server") === "1";
+export const nano = params.get("ref") === "nano";
+export const entry = "?view=watch" + (remote ? "&server=1" : "") + (nano ? "&ref=nano" : "");
+const key = "banns.night.demo.v1";
+function restore(): Session {
+  try {
+    const data = JSON.parse(localStorage.getItem(key) ?? "null");
+    if (data?.state.mode === "demo" && Array.isArray(data.state.records)) {
+      if (data.state.active && Date.now() - data.state.now > 5000) change(data, { type: "stop" }, Date.now());
+      return data;
+    }
+  } catch {
+    /* unavailable storage */
+  }
+  return create("demo", Date.now(), getLang());
+}
+export type Act = (action: Action) => Promise<boolean>;
+export function useNight() {
+  const [view, setView] = useState<View | undefined>(() => (remote ? undefined : restore()));
+  const [locked, setLocked] = useState(false),
+    [stale, setStale] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const owner = useRef(""),
+    current = useRef(view),
+    revision = useRef(0),
+    sending = useRef(false);
+  const put = (v: View) => {
+    current.current = v;
+    setView(v);
+    setStale(false);
+    if (!remote)
+      try {
+        localStorage.setItem(key, JSON.stringify(v));
+      } catch {
+        /* memory only */
+      }
+  };
+  async function api(path: string, input?: unknown) {
+    const r = await fetch("/api/night/" + path, {
+      method: input ? "POST" : "GET",
+      cache: "no-store",
+      redirect: "error",
+      headers: {
+        ...(owner.current ? { Authorization: "Bearer " + owner.current } : {}),
+        "Content-Type": "application/json",
+      },
+      signal: AbortSignal.timeout(5500),
+      body: input ? JSON.stringify(input) : undefined,
+    });
+    if (r.status === 401) {
+      owner.current = "";
+      current.current = undefined;
+      setView(undefined);
+      setLocked(true);
+      throw Error("locked");
+    }
+    if (!r.headers.get("content-type")?.includes("application/json")) throw Error("offline");
+    const result = await r.json();
+    if (!r.ok) throw Error(result.error);
+    return result;
+  }
+  const update = async () => {
+    if (sending.current) return;
+    if (!remote) {
+      const b = current.current;
+      if (!b?.state.active) return;
+      const v = structuredClone(b);
+      stepDemo(v, Math.max(v.state.now + 1000, Date.now()));
+      put(v);
+      return;
+    }
+    const id = ++revision.current;
+    try {
+      const v = await api("state");
+      if (id === revision.current) {
+        put(v);
+        setLocked(false);
+      }
+    } catch (e) {
+      if (id === revision.current && (e as Error).message !== "locked") setStale(true);
+    }
+  };
+  useEffect(() => {
+    let timer: number,
+      closed = false;
+    const poll = async () => {
+      if (!locked) await update();
+      if (!closed) timer = window.setTimeout(poll, 1000);
+    };
+    void poll();
+    const refresh = () => {
+      if (!document.hidden && remote && !locked) void update();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      closed = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [locked]);
+  const fail = (e: unknown) => {
+    const code = (e as Error).message;
+    const msg: Record<string, string> = {
+      probe: t("연결 확인을 다시 실행하세요.", "Run the account check again."),
+      code: t("통화 번호가 일치하지 않아요.", "Call number did not match."),
+      push: t("이 기기에서 푸시를 먼저 연결해 주세요.", "Enable push on this device first."),
+      locked: t("서버 접속 코드를 확인하세요.", "Check your access token."),
+      policy: t("기준은 1~3% 사이로 설정하세요.", "Choose a limit from 1 to 3%."),
+      sample: t("0보다 큰 가격을 입력하세요.", "Enter prices above zero."),
+      call: t("통화 상태가 변경됐어요. 다시 확인해 주세요.", "Call status changed. Please check again."),
+    };
+    setError(
+      msg[code] ??
+        t(
+          "요청을 완료하지 못했어요. 연결과 현재 상태를 확인하세요.",
+          "Request failed. Check the connection and watch status.",
+        ),
+    );
+  };
+  const act: Act = async (action) => {
+    if (sending.current || !current.current) return false;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    ++revision.current;
+    try {
+      if (remote) put(await api("action", action));
+      else {
+        const v = action.type === "erase" ? create("demo", Date.now(), getLang()) : structuredClone(current.current);
+        if (action.type !== "erase") change(v, action, Math.max(Date.now(), v.state.now));
+        put(v);
+      }
+      return true;
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const ask = async (text: string, id: number): Promise<string> => {
+    const v = current.current;
+    if (!v || v.call?.stage !== "talk" || v.call.id !== id) throw Error("call");
+    if (remote) return (await api("question", { text, id })).text;
+    return answer(
+      v.state,
+      classify(text),
+      v.state.now,
+      v.state.records.find((r) => r.id === id),
+      getLang(),
+    );
+  };
+  const inspect = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError("");
+    ++revision.current;
+    try {
+      put(await api("inspect", {}));
+    } catch (e) {
+      fail(e);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  const subscribe = async () => {
+    try {
+      if (!view?.config?.vapid || !("PushManager" in window) || !("Notification" in window)) throw Error("push");
+      if ((await Notification.requestPermission()) !== "granted") throw Error("push");
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise<never>((_, reject) => setTimeout(() => reject(Error("push")), 6000)),
+      ]);
+      const subscription =
+        (await reg.pushManager.getSubscription()) ??
+        (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: view.config.vapid }));
+      await api("push", subscription.toJSON());
+      await update();
+    } catch {
+      setError(
+        t(
+          "푸시 등록 실패. HTTPS와 알림 권한을 확인하세요. iPhone은 홈 화면에 추가한 앱에서 실행하세요.",
+          "Push unavailable. Check HTTPS, notification permission and home screen installation on iPhone.",
+        ),
+      );
+    }
+  };
+  function lock() {
+    ++revision.current;
+    owner.current = "";
+    current.current = undefined;
+    setView(undefined);
+    setLocked(true);
+  }
+  return {
+    view,
+    locked,
+    stale,
+    busy,
+    act,
+    ask,
+    inspect,
+    subscribe,
+    error,
+    setError,
+    lock,
+    login: async (value: string) => {
+      owner.current = value.trim();
+      setError("");
+      await update();
+      if (!current.current && !owner.current) fail(Error("locked"));
+    },
+  };
+}

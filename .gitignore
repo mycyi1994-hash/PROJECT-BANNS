@@ -12,3 +12,8 @@ coverage/
 *.log
 .DS_Store
 packages/contracts/deployments/hardhat.json
+
+apps/watch/data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

@@ -1,3 +1,4 @@
+import { NightLink } from "./NightLink";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useApp, type View } from "./app-context";
 import { Character } from "./Character";
@@ -383,6 +384,7 @@ export function Overview() {
   const tour = !tourSeen();
   return (
     <div className="page overview">
+      <NightLink />
       <div
         className={`ov-stage${demo ? " is-demo" : ""}`}
         key={scene.id}

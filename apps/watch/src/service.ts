@@ -1,0 +1,408 @@
+import { randomInt } from "node:crypto";
+import {
+  type Effect,
+  type Language,
+  type Observation,
+  type State,
+  latest,
+  log,
+  observe,
+  pstn,
+  simulated,
+  stop,
+  valid,
+} from "../shared/engine";
+import {
+  accept,
+  change,
+  create,
+  dispatchDemo,
+  finishCall,
+  readSample,
+  stepDemo,
+  type Action,
+  type View,
+} from "../shared/session";
+import { answer } from "../shared/voice";
+import type { Data, Store } from "./store";
+import type { Feed } from "./exchange";
+import { subscription, type notifier } from "./push";
+import { intent } from "./intent";
+
+export type Dial = { id: number; lang: Language; prompt: string; seconds: number };
+export interface Phone {
+  suffix: string;
+  dial(call: Dial): Promise<void>;
+  speak(id: number, text: string): void;
+  hangup(id: number): void;
+}
+export type Options = {
+  feed?: Feed;
+  phone?: Phone;
+  push?: ReturnType<typeof notifier>;
+  vapid?: string;
+  model?: string;
+  ai?: string;
+  now?: () => number;
+  maxCalls?: number;
+};
+type Kind = "risk" | "health" | "missed" | "test";
+export class WatchService {
+  private data: Data;
+  private pairing?: { id: number; pin: string; attempts: number };
+  private reading = false;
+  private again = false;
+  private clock: () => number;
+  private timer?: NodeJS.Timeout;
+  private turn = 0;
+  private checked?: Observation;
+  private shift = 0;
+  private lastProbe = 0;
+  private stopped = false;
+  constructor(
+    private store: Store,
+    private opts: Options,
+  ) {
+    this.clock = opts.now ?? Date.now;
+    this.data = store.read(this.clock());
+    if (this.state.mode === "demo") this.shift = Math.max(0, this.state.now - this.clock());
+    const s = this.state;
+    if (!simulated(s.mode) && !opts.feed) throw Error("Missing account connection");
+    if (pstn(s.mode) && !opts.phone) throw Error("Missing voice connection");
+    if (this.data.book.call) {
+      // Never replay a potentially submitted dial after a process crash.
+      finishCall(this.data.book, this.clock(), "failed");
+      this.save();
+      this.notify("missed");
+    }
+    if (s.active && s.mode === "rehearsal") stop(s, this.clock());
+    if (s.active && s.mode !== "demo") {
+      s.health = "degraded";
+      s.current = undefined;
+      s.pending = s.clearSince = undefined;
+      const r = latest(s);
+      if (r) r.interrupted = true;
+      log(s, "gap", this.clock());
+      if (this.clock() >= s.rule.until) stop(s, this.clock(), true);
+      this.notify("health");
+    }
+    this.save();
+  }
+  private get state() {
+    return this.data.book.state;
+  }
+  private save() {
+    if (!this.stopped) this.store.commit(this.data);
+  }
+  get view(): View {
+    const { phone, vapid, ai } = this.opts;
+    return structuredClone({
+      ...this.data.book,
+      config: { phone: phone?.suffix, vapid, push: !!this.data.push, ai: !!ai, checked: this.checked },
+    });
+  }
+  start() {
+    if (this.timer) return;
+    if (this.state.active) this.opts.feed?.start(() => this.wake());
+    this.timer = setInterval(() => this.wake(), 1000);
+    this.wake();
+  }
+  close() {
+    this.stopped = true;
+    clearInterval(this.timer);
+    this.opts.feed?.stop();
+    if (this.data.book.call) this.opts.phone?.hangup(this.data.book.call.id);
+    this.store.close();
+  }
+  private wake() {
+    if (this.stopped) return;
+    void this.tick().catch(() => {
+      console.error("Watch tick failed. Check storage and feed configuration.");
+      process.exitCode = 1;
+    });
+  }
+  private now() {
+    return this.state.mode === "demo" ? Math.max(this.clock() + this.shift, this.state.now) : this.clock();
+  }
+  private notify(kind: Kind) {
+    const sub = this.data.push,
+      push = this.opts.push;
+    if (!sub || !push || this.state.mode === "demo") return;
+    void push(sub, this.state.rule.lang, kind).catch((e) => {
+      if (this.stopped || sub.endpoint !== this.data.push?.endpoint) return;
+      if (e?.statusCode === 404 || e?.statusCode === 410) this.data.push = undefined;
+      log(this.state, "pushFailed", this.now());
+      this.save();
+    });
+  }
+  async subscribe(value: unknown) {
+    if (!this.opts.push || !this.opts.vapid || this.state.mode === "demo") throw Error("push");
+    const sub = subscription(value);
+    await this.opts.push(sub, this.state.rule.lang, "test");
+    this.data.push = sub;
+    this.save();
+  }
+  private unlink(id: number) {
+    this.pairing = undefined;
+    this.turn++;
+    this.opts.phone?.hangup(id);
+  }
+  async inspect() {
+    if (!this.opts.feed || this.state.active || this.clock() - this.lastProbe < 3000) throw Error("probe");
+    this.lastProbe = this.clock();
+    this.checked = undefined;
+    const sample = await this.opts.feed.inspect();
+    if (!this.state.active)
+      this.checked = typeof sample === "object" && !valid(sample, this.clock()) ? "unavailable" : sample;
+  }
+  command(a: Action) {
+    if (!a || typeof a !== "object") throw Error("action");
+    const b = this.data.book,
+      s = b.state,
+      now = this.now(),
+      call = b.call;
+    if (a.type === "erase") {
+      if (s.active || call) throw Error("active");
+      this.data.book = create(s.mode, now, s.rule.lang);
+      this.checked = undefined;
+      this.data.push = undefined;
+    } else if (a.type === "arm" && s.mode === "live" && !this.data.push) throw Error("push");
+    else if (a.type === "verify" && pstn(s.mode)) {
+      const pair = this.pairing;
+      if (!pair || !call || call.stage !== "verify" || pair.id !== a.id) throw Error("call");
+      if (pair.pin !== a.code) {
+        if (++pair.attempts >= 3) {
+          finishCall(b, now, "failed");
+          this.unlink(pair.id);
+          this.save();
+          this.notify("missed");
+        }
+        throw Error("code");
+      }
+      accept(b, now, a.id);
+      this.pairing = undefined;
+      this.save();
+      void this.reply(a.id, "", true);
+      return;
+    } else {
+      if (a.type === "arm" && !simulated(s.mode)) {
+        if (!this.checked || typeof this.checked !== "object" || now - this.checked.at > 60000) throw Error("probe");
+        if (s.mode === "shadow" && a.arm !== "dialog") throw Error("mode");
+        this.checked = undefined;
+      }
+      change(b, a, now);
+      if (a.type === "advance") this.shift = Math.max(0, b.state.now - this.clock());
+    }
+    this.save();
+    if (call && !b.call) this.unlink(call.id);
+    if (a.type === "stop") this.opts.feed?.stop();
+    if (a.type === "arm") this.opts.feed?.start(() => this.wake());
+    if ((a.type === "arm" || a.type === "simulate") && s.mode !== "demo") this.wake();
+  }
+  private async read(force: boolean): Promise<Observation> {
+    if (simulated(this.state.mode)) return readSample(this.data.book, this.clock());
+    try {
+      return await this.opts.feed!.read(force);
+    } catch {
+      return "unavailable";
+    }
+  }
+  private commitEffects(effects: Effect[], now: number) {
+    const b = this.data.book,
+      s = b.state;
+    const old = b.call;
+    if (effects.includes("disconnect") && old) {
+      finishCall(b, now, "canceled");
+      this.unlink(old.id);
+    }
+    if (!s.active) {
+      this.opts.feed?.stop();
+      b.consentAt = undefined;
+    }
+    let dial: Dial | undefined;
+    if (effects.includes("dial")) {
+      const r = latest(s)!;
+      this.data.calls = this.data.calls.filter((t) => now - t < 86400000);
+      const seconds = Math.min(120, Math.floor((s.rule.until - now) / 1000));
+      if (
+        !pstn(s.mode) ||
+        !s.active ||
+        !b.consentAt ||
+        b.call ||
+        seconds < 10 ||
+        this.data.calls.length >= (this.opts.maxCalls ?? 5)
+      ) {
+        r.delivery = "limited";
+        log(s, "limited", now);
+      } else {
+        const id = r.id,
+          lang = s.rule.lang;
+        const pin = String(randomInt(1000, 10000));
+        const digits = pin
+          .split("")
+          .map((d) => (lang === "ko" ? "영일이삼사오육칠팔구"[Number(d)] : d))
+          .join(", ");
+        const prompt =
+          lang === "ko"
+            ? "반스 AI입니다. " +
+              (s.mode === "rehearsal" ? "모의 훈련입니다. " : "설정하신 감시 기준에 도달했어요. ") +
+              "반스 앱에서 이번 통화를 확인해 주세요. 통화 번호는 " +
+              digits +
+              ". 다시, " +
+              digits +
+              "."
+            : "This is Banns AI. " +
+              (s.mode === "rehearsal" ? "This is a drill. " : "Your watch limit was reached. ") +
+              "Confirm this call in the Banns app. Your call number is " +
+              digits +
+              ". Again, " +
+              digits +
+              ".";
+        this.pairing = { id, pin, attempts: 0 };
+        this.data.calls.push(now);
+        b.call = { id, stage: "ringing", expires: now + (seconds + 25) * 1000 };
+        r.delivery = "ringing";
+        dial = { id, lang, prompt, seconds };
+      }
+    }
+    this.save();
+    if (effects.includes("notify")) this.notify(s.health === "ok" ? "risk" : "health");
+    if (effects.includes("dial") && !dial) this.notify("missed");
+    if (dial) {
+      const id = dial.id;
+      void this.opts.phone!.dial(dial).catch(() => this.ended(id, true));
+    }
+  }
+  async tick() {
+    if (this.stopped) return;
+    const b = this.data.book,
+      s = b.state,
+      now = this.now();
+    if (!s.active) return;
+    if (s.mode === "demo") {
+      stepDemo(b, now);
+      this.save();
+      return;
+    }
+    if (now >= s.rule.until) {
+      this.commitEffects(stop(s, now, true), now);
+      return;
+    }
+    if (b.call && b.call.expires <= now) this.ended(b.call.id);
+    if (this.reading) {
+      this.again = true;
+      return;
+    }
+    this.reading = true;
+    const rev = s.revision;
+    const current = () => !this.stopped && this.state === s && s.active && s.revision === rev;
+    try {
+      const sample = await this.read(false);
+      if (!current()) return;
+      const effects = observe(s, sample, this.clock());
+      this.commitEffects(effects, this.clock());
+      if (!effects.includes("recheck") || !current()) return;
+      const checked = await this.read(true);
+      // Consent, expiry, current incident and ACK can change while awaiting I/O.
+      if (!current()) return;
+      this.commitEffects(observe(s, checked, this.clock(), true), this.clock());
+    } finally {
+      this.reading = false;
+      if (this.again) {
+        this.again = false;
+        this.wake();
+      }
+    }
+  }
+  connected(id: number) {
+    const b = this.data.book;
+    if (!b.call || b.call.id !== id || b.call.stage !== "ringing" || this.clock() >= this.state.rule.until)
+      return false;
+    b.call.stage = "verify";
+    const r = b.state.records.find((x) => x.id === id)!;
+    r.delivery = "connected";
+    log(b.state, "linked", this.now(), id);
+    this.save();
+    return true;
+  }
+  ended(id: number, failed = false) {
+    if (this.stopped || this.data.book.call?.id !== id) return;
+    const unverified = this.data.book.call.stage !== "talk";
+    finishCall(this.data.book, this.now(), failed ? "failed" : undefined);
+    this.unlink(id);
+    this.save();
+    if (unverified || failed) this.notify("missed");
+  }
+  interrupt() {
+    this.turn++;
+  }
+  private inCall(id: number) {
+    const c = this.data.book.call,
+      s = this.state;
+    return (
+      !this.stopped &&
+      c &&
+      c.id === id &&
+      c.stage === "talk" &&
+      this.now() < c.expires &&
+      s.active &&
+      this.now() < s.rule.until
+    );
+  }
+  async question(text: string, id: number) {
+    const s = this.state;
+    if (!this.inCall(id) || typeof text !== "string" || text.length > 400) throw Error("call");
+    const r = s.records.find((x) => x.id === id);
+    if (s.rule.arm === "fixed")
+      return s.rule.lang === "ko"
+        ? "고정 안내 훈련입니다. 앱에서 확인해 주세요."
+        : "This is a fixed voice drill. Check the app.";
+    if (
+      /^(위험 ?확인(했어|했어요)?|위험 ?확인 완료|acknowledge( risk)?|risk acknowledged)[.! ]*$/i.test(text.trim()) &&
+      s.open === id
+    ) {
+      this.command({ type: "ack", id });
+      return s.rule.lang === "ko"
+        ? "위험을 확인한 것으로 기록했어요. 감시는 계속할게요."
+        : "Acknowledged. Monitoring continues.";
+    }
+    const kind = await intent(text, this.opts.ai, this.opts.model);
+    if (!this.inCall(id)) throw Error("call");
+    const next = await this.read(true);
+    if (!this.inCall(id)) throw Error("call");
+    return answer(
+      {
+        ...s,
+        current: typeof next === "object" ? next : undefined,
+        health: typeof next === "object" ? "ok" : next === "closed" ? "closed" : "degraded",
+      },
+      kind,
+      this.clock(),
+      r,
+    );
+  }
+  async reply(id: number, text: string, first = false) {
+    if (!this.inCall(id)) return;
+    const turn = ++this.turn;
+    const s = this.state;
+    try {
+      if (!first && s.rule.arm === "fixed") return;
+      let words: string;
+      if (first) {
+        const next = await this.read(true);
+        const snapshot: State = {
+          ...s,
+          current: typeof next === "object" ? next : undefined,
+          health: typeof next === "object" ? "ok" : next === "closed" ? "closed" : "degraded",
+        };
+        const r = s.records.find((x) => x.id === id);
+        const why = answer(snapshot, "why", this.clock(), r);
+        const current = answer(snapshot, "now", this.clock(), r);
+        words = why === current ? current : why + " " + current;
+      } else words = await this.question(text, id);
+      if (turn === this.turn && this.inCall(id)) this.opts.phone?.speak(id, words);
+    } catch {
+      if (this.inCall(id)) this.ended(id, true);
+    }
+  }
+}

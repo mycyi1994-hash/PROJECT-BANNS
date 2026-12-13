@@ -1,3 +1,4 @@
+import { NightLink } from "./NightLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Character } from "./Character";
 import { useBackDepth } from "./back";
@@ -269,6 +270,7 @@ function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => v
         <h1>Banns</h1>
       </div>
       <div className="ob-actions">
+      <NightLink />
         <button className="btn-outline wide" onClick={onSocial}>
           <span className="ob-social">G</span> {t("Google로 계속하기", "Continue with Google")}
         </button>

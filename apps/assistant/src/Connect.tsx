@@ -1,3 +1,4 @@
+import { NightLink } from "./NightLink";
 import { useState } from "react";
 import { useApp } from "./app-context";
 import { IconCheck, IconChevronLeft, IconChevronRight, IconLock, IconPlus, IconShield } from "./icons";
@@ -44,9 +45,10 @@ export function ConnectPage() {
 
   return (
     <div className="page">
+      <NightLink />
       <div className="connect-head">
         <div>
-          <h1>{t("연결", "Connect")}</h1>
+          <h1>{t("데모 연결", "Demo connections")}</h1>
         </div>
         <button className={`vault-chip is-${status.tone}`} onClick={() => setVault(true)}>
           <span className="vault-gem" aria-hidden="true" />
