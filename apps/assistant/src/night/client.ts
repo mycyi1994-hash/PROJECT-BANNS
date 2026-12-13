@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "../../../watch/shared/session";
+import { prune } from "../../../watch/shared/engine";
 import { answer, classify } from "../../../watch/shared/voice";
 
 const params = new URLSearchParams(location.search);
-export const remote = params.get("server") === "1";
+export const standalone = document.documentElement.dataset.export === "demo";
+export const remote = !standalone && params.get("server") === "1";
 export const nano = params.get("ref") === "nano";
-export const entry = "?view=watch" + (remote ? "&server=1" : "") + (nano ? "&ref=nano" : "");
-const key = "banns.night.demo.v1";
+
+const key = standalone ? "banns.night.preview.v1" : "banns.night.demo.v1";
 function restore(): Session {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? "null");
     if (data?.state.mode === "demo" && Array.isArray(data.state.records)) {
       if (data.state.active && Date.now() - data.state.now > 5000) change(data, { type: "stop" }, Date.now());
+      prune(data.state, Date.now());
       return data;
     }
   } catch {
@@ -129,10 +132,13 @@ export function useNight() {
     sending.current = true;
     setBusy(true);
     setError("");
-    ++revision.current;
+    const version = ++revision.current;
     try {
-      if (remote) put(await api("action", action));
-      else {
+      if (remote) {
+        const result = await api("action", action);
+        if (version !== revision.current) return false;
+        put(result);
+      } else {
         const v = action.type === "erase" ? create("demo", Date.now(), getLang()) : structuredClone(current.current);
         if (action.type !== "erase") change(v, action, Math.max(Date.now(), v.state.now));
         put(v);
@@ -163,9 +169,10 @@ export function useNight() {
     sending.current = true;
     setBusy(true);
     setError("");
-    ++revision.current;
+    const version = ++revision.current;
     try {
-      put(await api("inspect", {}));
+      const result = await api("inspect", {});
+      if (version === revision.current) put(result);
     } catch (e) {
       fail(e);
     } finally {

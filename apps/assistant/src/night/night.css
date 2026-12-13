@@ -812,3 +812,29 @@ html[data-watch] .device {
     transition: none !important;
   }
 }
+
+.nw-try {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  border-radius: 18px;
+  padding: 15px 20px;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: 0 4px 16px #171a2309;
+}
+.nw-try svg {
+  color: var(--gold-text);
+}
+.nw-try small {
+  display: block;
+  margin-top: 2px;
+}
+.nw-try strong {
+  margin-left: auto;
+  font-size: 19px;
+}
+.nw-try:hover {
+  border-color: var(--y-deep);
+}

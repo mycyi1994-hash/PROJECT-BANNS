@@ -1,10 +1,17 @@
 /** Single-position state machine. All times are epoch ms, percentages are in points.
- * Pure with respect to the outside world. One writer mutates a disposable draft,
+ * No external I/O. A single owner mutates the process-local state,
  * then durably commits before executing any returned notification intents. */
 export type Language = "ko" | "en";
 export type Mode = "demo" | "shadow" | "rehearsal" | "live";
 export type Arm = "push" | "fixed" | "dialog";
-export type Policy = { threshold: number; delay: 15 | 30; until: number; lang: Language; arm: Arm };
+export type Policy = {
+  threshold: number;
+  delay: 15 | 30;
+  until: number;
+  continuous?: boolean;
+  lang: Language;
+  arm: Arm;
+};
 export type Snapshot = { side: "LONG" | "SHORT"; mark: number; liq: number; at: number };
 export type Observation = Snapshot | "closed" | "unavailable" | "unsupported";
 export type Rating = "useful" | "noise" | "late";
@@ -20,6 +27,8 @@ export type Delivery =
   | "limited"
   | "shadow";
 export type Incident = {
+  example?: boolean;
+  origin?: "nano" | "direct";
   id: number;
   rule: Policy;
   revision: number;
@@ -31,6 +40,8 @@ export type Incident = {
   urgent?: number;
   called?: number;
   delivery?: Delivery;
+  pushConfigured?: boolean;
+  connected?: number;
   verified?: number;
   finished?: number;
   recovered?: number;
@@ -66,6 +77,7 @@ export type EventKind =
 export type Log = { seq: number; at: number; kind: EventKind; incident?: number; distance?: number };
 export type State = {
   mode: Mode;
+  origin?: "nano" | "direct";
   rule: Policy;
   active: boolean;
   revision: number;
@@ -83,6 +95,13 @@ export type State = {
 };
 export type Effect = "notify" | "recheck" | "dial" | "disconnect";
 export const FRESH = 5000;
+export const expired = (s: State, now: number) => s.rule.continuous !== true && now >= s.rule.until;
+export function prune(s: State, now: number) {
+  const cutoff = now - 30 * 86400000;
+  s.records = s.records.filter((r) => r.began >= cutoff || r.id === s.open);
+  s.logs = s.logs.filter((l) => l.at >= cutoff);
+  s.nights = s.nights.filter((t) => Date.parse(t) + 27 * 3600000 >= cutoff);
+}
 export const simulated = (mode: Mode) => mode === "demo" || mode === "rehearsal";
 export const pstn = (mode: Mode) => mode === "live" || mode === "rehearsal";
 export const distance = (s: Snapshot) => ((s.side === "LONG" ? 1 : -1) * (s.mark - s.liq) * 100) / s.mark;
@@ -124,6 +143,7 @@ export function validate(p: Policy, now: number) {
     ![15, 30].includes(p.delay) ||
     !["push", "fixed", "dialog"].includes(p.arm) ||
     !["ko", "en"].includes(p.lang) ||
+    (p.continuous !== undefined && typeof p.continuous !== "boolean") ||
     !Number.isSafeInteger(p.until) ||
     p.until <= now ||
     p.until > now + 86400000
@@ -138,7 +158,8 @@ export function start(s: State, rule: Policy, now: number) {
   s.revision++;
   s.now = now;
   s.health = "idle";
-  const night = new Date(now + 9 * 3600000).toISOString().slice(0, 10);
+  // A watch day starts at noon KST. A manual restart at 1 am is still the same night.
+  const night = new Date(now - 3 * 3600000).toISOString().slice(0, 10);
   s.nights = [...new Set([night, ...s.nights])].slice(0, 30);
   log(s, "armed", now);
 }
@@ -181,7 +202,7 @@ export function valid(o: Observation, now: number): o is Snapshot {
 }
 export function observe(s: State, input: Observation, now: number, rechecked = false): Effect[] {
   if (!s.active || now < s.now) return [];
-  if (now >= s.rule.until) return stop(s, now, true);
+  if (expired(s, now)) return stop(s, now, true);
   const effects = new Set<Effect>();
   const gap = now - s.now > FRESH;
   s.now = now;
@@ -212,7 +233,8 @@ export function observe(s: State, input: Observation, now: number, rechecked = f
   }
   if (s.current && input.at < s.current.at) return [];
   if (s.health === "degraded" || s.health === "unsupported") log(s, "restored", now);
-  if (s.baseline && s.baseline.side !== input.side) {
+  const previousSide = latest(s)?.trigger.side ?? s.baseline?.side;
+  if (previousSide && previousSide !== input.side) {
     closeIncident(s, now);
     s.baseline = undefined;
     effects.add("disconnect");
@@ -240,6 +262,7 @@ export function observe(s: State, input: Observation, now: number, rechecked = f
   if (!r) {
     r = {
       id: s.seq + 1,
+      origin: s.origin,
       began: now,
       before: s.baseline,
       trigger: { ...input },
@@ -254,6 +277,10 @@ export function observe(s: State, input: Observation, now: number, rechecked = f
   } else if (r.recovered) {
     // Multiple excursions make this incident unsuitable for the simple delay comparison.
     r.interrupted = true;
+    if (s.pending === undefined && !r.acknowledged && !r.called) {
+      log(s, "push", now);
+      effects.add("notify");
+    }
   }
   s.pending ??= now;
   if (d <= 1 && r.urgent === undefined) {
@@ -346,6 +373,7 @@ export function summarize(s: State) {
     noise,
     late,
     nights: s.nights.length,
+    repeatWithinWeek: s.nights.some((d, i) => i > 0 && Date.parse(s.nights[i - 1]) - Date.parse(d) <= 7 * 86400000),
     learn: learn(s),
   };
 }

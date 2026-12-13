@@ -1,6 +1,6 @@
 import { classify, intents, type Intent } from "../shared/voice";
 
-/** Send only short follow-up text. Instructions, financial values and side effects
+/** Send only short follow-up text. Spoken numbers, permissions and side effects
  * never come from the model. A timeout always leaves the local intents available. */
 export async function intent(text: string, key?: string, model = "gpt-5-mini", http = fetch): Promise<Intent> {
   const local = classify(text);

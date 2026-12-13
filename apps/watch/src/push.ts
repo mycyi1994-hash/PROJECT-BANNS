@@ -26,14 +26,16 @@ export function subscription(x: unknown): PushSubscription {
 }
 export function notifier(subject: string, publicKey: string, privateKey: string) {
   webpush.setVapidDetails(subject, publicKey, privateKey);
-  return async (sub: PushSubscription, lang: string, kind: "risk" | "health" | "missed" | "test") => {
+  return async (sub: PushSubscription, lang: string, kind: "review" | "risk" | "health" | "missed" | "test") => {
     const ko = {
+      review: "야간 감시가 끝났어요. 어젯밤 알림이 필요했는지 알려 주세요.",
       risk: "감시 기준에 도달했어요. 앱에서 확인하세요.",
       health: "감시 상태가 바뀌었어요. 앱에서 확인하세요.",
       missed: "통화가 확인되지 않았어요. 앱을 확인하세요.",
       test: "테스트 알림이 도착했어요.",
     };
     const en = {
+      review: "Your watch has ended. Was the interruption worth it?",
       risk: "Watch threshold reached. Check the app.",
       health: "Monitoring status changed. Check the app.",
       missed: "Unconfirmed call. Check the app.",
@@ -41,7 +43,7 @@ export function notifier(subject: string, publicKey: string, privateKey: string)
     };
     await webpush.sendNotification(subscription(sub), JSON.stringify({ body: (lang === "ko" ? ko : en)[kind] }), {
       TTL: 60,
-      urgency: "high",
+      urgency: kind === "review" ? "normal" : "high",
       timeout: 5000,
     });
   };

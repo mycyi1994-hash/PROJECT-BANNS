@@ -1,0 +1,42 @@
+# Banns Night Watch · S6 demo and pilot
+
+**Banns calls when a position crosses a limit you set. Ask what changed and how close you are now. Only you can trade.**
+
+A trader can set the same BTC price alarm every night and still miss a change in their account. Night Watch tracks the gap between the mark price and the exchange’s estimated liquidation price. It rechecks before dialing, then checks again when the trader asks for an update.
+
+## Run it
+
+Use Node.js 24 and run `npm ci` followed by `npm run watch` at the repository root. Open [the local server](http://127.0.0.1:8787/). Choose EN for English. For an offline demo, `npm run demo:watch` builds `apps/assistant/dist/Banns_Night_Watch_Demo.html`. [Setup and operating limits in Korean](../apps/watch/README.md).
+
+### What to show
+
+| Step | What the reviewer can verify |
+| --- | --- |
+| Try a simulated call | The BTC mark holds at 100,000. The liquidation estimate moves from 94,000 to 98,000. The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
+| Answer and confirm this call | The explanation uses the stored change. It does not speculate about why the estimate moved. |
+| Move sample mark, then ask “How about now?” | The mark is now 99,000. The gap to 98,000 is 1,000 USDT or about 1.01%. |
+| Say “Close it” | The call cannot place orders. |
+| Stop the watch. Start a simulation, select Breach and then Recovery within 15 seconds | The gap recovers to 4.5%. The pending call is canceled. |
+| Open Insights in an empty demo and try three example nights | Two interruptions might have been avoided by waiting 30 seconds. The change requires approval. The urgent 1% rule is unchanged. |
+
+The demo is synthetic. An ordinary watch runs on server time. Phone drills use synthetic prices and a real, consenting test destination. Shadow mode reads a supported account without dialing. Live mode requires a push registration and a recent account check. Pilot scope is one owner per instance and an isolated, single-asset, one-way BTCUSDT position on Binance USDⓈ-M.
+
+## What is implemented
+
+- A deterministic risk engine, Binance REST and WebSocket adapters, SQLite event history, Web Push, Twilio ConversationRelay and a Korean/English call interface. The current implementation uses a spoken call code and an authenticated app before sharing account details over the phone.
+- A local intent classifier, with optional structured classification of ambiguous follow-ups through OpenAI. The language model cannot change permissions or invent a price in the spoken template. The night watch has no exchange order path.
+- A three-condition drill, an event-level export without account IDs or prices, and a paired comparison tool. Simulated transports and local browser checks cover the end-to-end flow. The older on-chain vault is a separate project in this repository.
+
+**Evidence boundary.** Real-account compatibility, phone pickup, accuracy over a carrier, actual push receipt, willingness to pay and retention still require field tests. There is no production service or paid checkout in this branch. The earlier audio-streaming cost model must be remeasured for ConversationRelay.
+
+## Pilot protocol
+
+The hypothesis is that a two-way call helps a trader understand a changing account faster than a fixed recording. The primary outcome is answering both questions correctly within 60 seconds of first crossing the threshold. Ask what changed at detection and whether the position is inside the limit now.
+
+1. Recruit 12 consenting participants. Use synthetic account scenarios during waking hours. Run `npm run pilot:watch` for the schedule. A is push alone, B adds a fixed phone update and C allows follow-up questions. Each of the six orders is assigned twice. Use a separate owner instance and an empty rehearsal history for each participant.
+2. Confirm push receipt on the intended device before starting. Use a 3% threshold and 15-second delay throughout. Start each trial with a safe baseline. Use comparable scenarios with balanced assignment across conditions. Record the exact timing of any simulated change. Avoid using the shortcut in a study.
+3. Score the first answer in the app. Phone arms require confirmation of the call. Keep unanswered, failed and late trials in the denominator. Check spoken numbers against the underlying values independently and count any discrepancies. Do not move to live monitoring if a price is misread or disclosed before confirmation.
+4. Export once after the three trials. Supply the files in participant order, for example `npm run pilot:watch -- /private/P01.json /private/P02.json`. The tool reports denominators, paired outcomes, missing answers and deviations from the schedule or push setup. Retain the allocation log separately. Report absent or incomplete participants even if the tool cannot pair their files.
+5. A proposed threshold for a follow-up experiment is at least three more people succeeding in C than B out of 12, with no wrong numbers spoken. A daytime drill cannot establish that the product wakes a sleeping trader. Test nights separately with opt-in participants, and track voluntary reuse on a second night within seven days. Report incomplete follow-up separately.
+
+These are proposed targets. No participant outcomes are claimed. Record observed costs, missed calls and failures alongside any positive results.

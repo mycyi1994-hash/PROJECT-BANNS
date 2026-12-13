@@ -18,7 +18,7 @@ import {
   type Snapshot,
 } from "../shared/engine";
 import { answer, classify, parseDraft } from "../shared/voice";
-import { change, create, metrics, stepDemo } from "../shared/session";
+import { change, create, metrics, stepDemo, exportResults } from "../shared/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
 const rule = { threshold: 3, delay: 15, arm: "dialog", lang: "ko", until: base + 8 * 3600000 } as const;
@@ -255,5 +255,72 @@ test("demo input and sample history cannot be injected into a live or shadow wat
     assert.throws(() => change(b, { type: "example" }, base));
     assert.throws(() => change(b, { type: "advance" }, base));
     assert.throws(() => change(b, { type: "arm", ...rule, end: "07:00", consent: false }, base));
+  }
+});
+
+test("Korean spoken numerals and English time qualifiers produce reviewable drafts", () => {
+  assert.deepEqual(parseDraft("아침 일곱 시 반까지 삼 퍼센트 남으면 깨워줘"), { end: "07:30", threshold: 3 });
+  assert.deepEqual(parseDraft("Watch until 7:20 pm at 2 percent"), { end: "19:20", threshold: 2 });
+  for (const s of ["7시 80분 3%", "7시 -2%", "19:30 pm 3%", "오후 19시 3%", "7:73 2%"])
+    assert.equal(parseDraft(s), null);
+  assert.equal(classify("How close am I?"), "now");
+  assert.equal(classify("What changed?"), "why");
+  assert.equal(classify("Close my position"), "trade");
+});
+test("an explicit continuous window survives the clock cutoff and can still be stopped", () => {
+  const b = create("demo", base);
+  change(b, { type: "arm", ...rule, continuous: true, consent: true, end: "07:00" }, base);
+  stepDemo(b, base + 25 * 3600000);
+  assert(b.state.active);
+  change(b, { type: "stop" }, base + 25 * 3600000);
+  assert(!b.state.active);
+});
+test("a watch begun inside the limit does not carry the incident across a side change", () => {
+  const { at, s, calls } = rig();
+  at(0, sample(0, 99500));
+  const id = s.open;
+  at(1, sample(1, 100500, 100000, "SHORT"));
+  assert.notEqual(s.open, id);
+  assert.equal(calls(), 2);
+});
+test("offline walkthrough runs the complete decision engine but never counts as a pilot result", () => {
+  const b = create("demo", base);
+  change(b, { type: "walkthrough", lang: "ko" }, base);
+  assert.equal(b.call?.stage, "ringing");
+  assert.equal(b.state.records[0].called! - b.state.records[0].began, 15000);
+  assert.equal(metrics(b.state)[2].total, 0);
+  assert.throws(() => change(create("rehearsal", base), { type: "walkthrough", lang: "ko" }, base));
+});
+test("a midnight restart does not count as a second night", () => {
+  const b = create("demo", base);
+  const a = { ...rule, type: "arm" as const, end: "07:00", consent: true };
+  change(b, a, base);
+  change(b, { type: "stop" }, base + 1000);
+  change(b, a, base + 3600000);
+  assert(!summarize(b.state).repeatWithinWeek);
+  change(b, { type: "stop" }, base + 3601000);
+  change(b, a, base + 86400000);
+  assert(summarize(b.state).repeatWithinWeek);
+});
+
+test("unconfirmed calls do not score even when the participant reads both answers from the app", () => {
+  for (const confirmed of [false, true]) {
+    const b = create("demo", base);
+    change(b, { ...rule, type: "arm", end: "07:00", consent: true }, base);
+    change(b, { type: "simulate", side: "LONG", mark: 100000, liq: 99000, status: "ok" }, base + 1000);
+    const id = b.call!.id;
+    if (confirmed) {
+      change(b, { type: "pickup", id }, base + 2000);
+      change(b, { type: "verify", id, code: "" }, base + 3000);
+    }
+    change(b, { type: "hangup", id }, base + 4000);
+    change(b, { type: "score", id, change: "liq", inside: true }, base + 5000);
+    const report = exportResults(b.state);
+    assert.equal(report.metrics[2].total, 1);
+    assert.equal(report.metrics[2].correct, Number(confirmed));
+    assert.equal(report.observations[0].secondsToConnect, confirmed ? 1 : null);
+    assert.equal(report.observations[0].secondsToVerify, confirmed ? 2 : null);
+    assert.equal(report.observations[0].secondsToScore, 4);
+    assert.doesNotMatch(JSON.stringify(report), /99000|100000|94000|2026-/);
   }
 });

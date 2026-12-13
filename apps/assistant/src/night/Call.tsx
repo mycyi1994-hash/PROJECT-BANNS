@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
 import { t } from "../i18n";
+import { Quiz } from "./Activity";
 import { useSpeech } from "../speech";
 import { type View } from "../../../watch/shared/session";
 import { answer } from "../../../watch/shared/voice";
@@ -264,22 +265,6 @@ export function Call({ v, act, ask, error, stale }: Props) {
                 </form>
               </>
             )}
-            {typeof v.sample === "object" && (
-              <button
-                className="nw-move"
-                onClick={() =>
-                  void act({
-                    type: "simulate",
-                    status: "ok",
-                    mark: v.sample && typeof v.sample === "object" && v.sample.side === "SHORT" ? 101000 : 99000,
-                    liq: s.current?.liq ?? 98000,
-                    side: s.current?.side ?? "LONG",
-                  })
-                }
-              >
-                {t("모의 표시가격 변경", "Move sample mark")} · {s.current?.side === "SHORT" ? "101,000" : "99,000"}
-              </button>
-            )}
             {!speech.canSpeak && (
               <small>{t("이 브라우저에서는 자막으로 대화해요.", "Speech unavailable. Captions enabled.")}</small>
             )}
@@ -287,6 +272,25 @@ export function Call({ v, act, ask, error, stale }: Props) {
         ) : (
           <p>{t("본인 확인 완료. 전화로 대화하세요.", "Call confirmed. Speak on your phone.")}</p>
         ))}
+      {stage === "talk" && (demo || s.mode === "rehearsal") && typeof v.sample === "object" && (
+        <button
+          className="nw-move"
+          onClick={() =>
+            void act({
+              type: "simulate",
+              status: "ok",
+              mark: s.current?.side === "SHORT" ? 101000 : 99000,
+              liq: s.current?.liq ?? 98000,
+              side: s.current?.side ?? "LONG",
+            })
+          }
+        >
+          {t("모의 표시가격 변경", "Move sample mark")} · {s.current?.side === "SHORT" ? "101,000" : "99,000"}
+        </button>
+      )}
+      {stage === "talk" && s.mode === "rehearsal" && incident?.before && s.current && !stale && (
+        <Quiz s={s} act={act} r={incident} />
+      )}
       {(error || stale) && <p role="alert">{stale ? t("서버 연결 끊김", "Connection lost") : error}</p>}
       {stage !== "ringing" && (
         <div className="nw-actions">

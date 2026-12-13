@@ -42,6 +42,8 @@ export function app(service: WatchService, dist: string, token: string, origin: 
     try {
       const url = new URL(req.url ?? "/", origin),
         path = url.pathname;
+      if (path === "/healthz" && req.method === "GET")
+        return json(service.available ? 200 : 503, { ok: service.available });
       if (path.startsWith("/night/status/") && req.method === "POST" && carrier) {
         const params = Object.fromEntries(new URLSearchParams(await body(req)));
         const ok = carrier.status(path, String(req.headers["x-twilio-signature"] ?? ""), params);

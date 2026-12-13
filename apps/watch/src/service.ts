@@ -5,6 +5,7 @@ import {
   type Observation,
   type State,
   latest,
+  expired,
   log,
   observe,
   pstn,
@@ -12,17 +13,7 @@ import {
   stop,
   valid,
 } from "../shared/engine";
-import {
-  accept,
-  change,
-  create,
-  dispatchDemo,
-  finishCall,
-  readSample,
-  stepDemo,
-  type Action,
-  type View,
-} from "../shared/session";
+import { accept, change, create, finishCall, readSample, stepDemo, type Action, type View } from "../shared/session";
 import { answer } from "../shared/voice";
 import type { Data, Store } from "./store";
 import type { Feed } from "./exchange";
@@ -46,7 +37,7 @@ export type Options = {
   now?: () => number;
   maxCalls?: number;
 };
-type Kind = "risk" | "health" | "missed" | "test";
+type Kind = "review" | "risk" | "health" | "missed" | "test";
 export class WatchService {
   private data: Data;
   private pairing?: { id: number; pin: string; attempts: number };
@@ -57,7 +48,7 @@ export class WatchService {
   private turn = 0;
   private checked?: Observation;
   private shift = 0;
-  private lastProbe = 0;
+  private lastProbe = -Infinity;
   private stopped = false;
   constructor(
     private store: Store,
@@ -83,7 +74,7 @@ export class WatchService {
       const r = latest(s);
       if (r) r.interrupted = true;
       log(s, "gap", this.clock());
-      if (this.clock() >= s.rule.until) stop(s, this.clock(), true);
+      if (expired(s, this.clock())) stop(s, this.clock(), true);
       this.notify("health");
     }
     this.save();
@@ -92,13 +83,28 @@ export class WatchService {
     return this.data.book.state;
   }
   private save() {
-    if (!this.stopped) this.store.commit(this.data);
+    if (!this.stopped) this.store.commit(this.data, this.now());
+  }
+  get available() {
+    const s = this.state;
+    return (
+      !this.stopped && (!s.active || (this.now() - s.now <= 5000 && !["degraded", "unsupported"].includes(s.health)))
+    );
   }
   get view(): View {
     const { phone, vapid, ai } = this.opts;
     return structuredClone({
       ...this.data.book,
-      config: { phone: phone?.suffix, vapid, push: !!this.data.push, ai: !!ai, checked: this.checked },
+      config: {
+        phone: phone?.suffix,
+        callsLeft: phone
+          ? Math.max(0, (this.opts.maxCalls ?? 5) - this.data.calls.filter((at) => this.now() - at < 86400000).length)
+          : undefined,
+        vapid,
+        push: !!this.data.push,
+        ai: !!ai,
+        checked: this.checked,
+      },
     });
   }
   start() {
@@ -191,10 +197,13 @@ export class WatchService {
         this.checked = undefined;
       }
       change(b, a, now);
-      if (a.type === "advance") this.shift = Math.max(0, b.state.now - this.clock());
+      if (a.type === "advance" || a.type === "walkthrough") this.shift = Math.max(0, b.state.now - this.clock());
     }
     this.save();
-    if (call && !b.call) this.unlink(call.id);
+    if (call && !b.call) {
+      this.unlink(call.id);
+      if (a.type === "hangup" && call.stage !== "talk") this.notify("missed");
+    }
     if (a.type === "stop") this.opts.feed?.stop();
     if (a.type === "arm") this.opts.feed?.start(() => this.wake());
     if ((a.type === "arm" || a.type === "simulate") && s.mode !== "demo") this.wake();
@@ -211,6 +220,9 @@ export class WatchService {
     const b = this.data.book,
       s = b.state;
     const old = b.call;
+    const event = latest(s);
+    if (event && event.pushConfigured === undefined && effects.includes("notify"))
+      event.pushConfigured = !!this.opts.push && !!this.data.push;
     if (effects.includes("disconnect") && old) {
       finishCall(b, now, "canceled");
       this.unlink(old.id);
@@ -223,7 +235,7 @@ export class WatchService {
     if (effects.includes("dial")) {
       const r = latest(s)!;
       this.data.calls = this.data.calls.filter((t) => now - t < 86400000);
-      const seconds = Math.min(120, Math.floor((s.rule.until - now) / 1000));
+      const seconds = s.rule.continuous ? 120 : Math.min(120, Math.floor((s.rule.until - now) / 1000));
       if (
         !pstn(s.mode) ||
         !s.active ||
@@ -266,6 +278,12 @@ export class WatchService {
       }
     }
     this.save();
+    if (
+      s.logs[0]?.kind === "expired" &&
+      s.logs[0].at === now &&
+      s.records.some((r) => r.revision === s.revision && !r.rating)
+    )
+      this.notify("review");
     if (effects.includes("notify")) this.notify(s.health === "ok" ? "risk" : "health");
     if (effects.includes("dial") && !dial) this.notify("missed");
     if (dial) {
@@ -284,7 +302,7 @@ export class WatchService {
       this.save();
       return;
     }
-    if (now >= s.rule.until) {
+    if (expired(s, now)) {
       this.commitEffects(stop(s, now, true), now);
       return;
     }
@@ -299,6 +317,8 @@ export class WatchService {
     try {
       const sample = await this.read(false);
       if (!current()) return;
+      // Allow the two sockets to open before sending a first "unavailable" alert.
+      if (s.health === "idle" && sample === "unavailable" && this.clock() - s.now < 5000) return;
       const effects = observe(s, sample, this.clock());
       this.commitEffects(effects, this.clock());
       if (!effects.includes("recheck") || !current()) return;
@@ -316,10 +336,10 @@ export class WatchService {
   }
   connected(id: number) {
     const b = this.data.book;
-    if (!b.call || b.call.id !== id || b.call.stage !== "ringing" || this.clock() >= this.state.rule.until)
-      return false;
+    if (!b.call || b.call.id !== id || b.call.stage !== "ringing" || expired(this.state, this.clock())) return false;
     b.call.stage = "verify";
     const r = b.state.records.find((x) => x.id === id)!;
+    r.connected = this.now();
     r.delivery = "connected";
     log(b.state, "linked", this.now(), id);
     this.save();
@@ -346,7 +366,7 @@ export class WatchService {
       c.stage === "talk" &&
       this.now() < c.expires &&
       s.active &&
-      this.now() < s.rule.until
+      !expired(s, this.now())
     );
   }
   async question(text: string, id: number) {

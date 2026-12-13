@@ -1,5 +1,9 @@
 # Banns
 
+> **Night Watch pilot** · [Try the demo and review the S6 study](docs/NIGHT_WATCH_S6.md) · [Setup in Korean](apps/watch/README.md)
+>
+> Run `npm ci` and `npm run watch` with Node.js 24. The default is a synthetic account and simulated call. This branch adds a read-only, single-owner watch. The hosted links and vault description below cover the earlier project.
+
 **Your trading rules, kept by the chain. Even when the AI is fooled.**
 
 [Live app](https://mycyi1994-hash.github.io/PROJECT-BANNS/) · [한국어 README](README.ko.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [S6 application notes](docs/APPLICATION.md)

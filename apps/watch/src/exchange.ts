@@ -84,6 +84,8 @@ export class Binance implements Feed {
   constructor(
     private readonly keys: Key,
     private readonly http = fetch,
+    private readonly connectSocket = (path: string) =>
+      new WebSocket(stream + path, { handshakeTimeout: 6000, maxPayload: 1 << 20 }),
   ) {}
   private async request(url: string, method: "GET" | "POST" | "PUT") {
     if (Date.now() < this.coldUntil) throw Error("backoff");
@@ -169,7 +171,7 @@ export class Binance implements Feed {
       if (!row(lease) || typeof lease.listenKey !== "string" || !lease.listenKey) throw Error("stream");
       const listenKey = lease.listenKey;
       const open = (path: string, market: boolean) => {
-        const ws = new WebSocket(stream + path, { handshakeTimeout: 6000, maxPayload: 1 << 20 });
+        const ws = this.connectSocket(path);
         this.sockets.push(ws);
         ws.on("close", reconnect);
         ws.on("error", reconnect);

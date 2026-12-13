@@ -1,17 +1,17 @@
-import { distance, distanceText, valid, type State, type Incident, type Language } from "./engine";
+import { expired, distance, distanceText, valid, type State, type Incident, type Language } from "./engine";
 
 export const intents = ["why", "now", "rule", "trade", "unknown"] as const;
 export type Intent = (typeof intents)[number];
 export function classify(text: string): Intent {
   if (
-    /정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|레버리지|청산해|sell|buy|trade|close|order|transfer|withdraw|change|cancel/i.test(
+    /정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|레버리지|청산해|sell|buy|trade|close (?:it|that|out|the|my|this)|order|transfer|withdraw|change (?:the|my|this)|cancel/i.test(
       text,
     )
   )
     return "trade";
   if (/왜|이유|전화|달라|바뀌|변했|변화|why|changed|trigger/i.test(text)) return "why";
   if (/규칙|기준|시간|언제까지|rule|until|threshold/i.test(text)) return "rule";
-  if (/지금|현재|거리|가격|어때|상태|남았|청산|다시|now|current|left|status|check|price|distance/i.test(text))
+  if (/지금|현재|거리|가격|어때|상태|남았|청산|다시|now|current|left|status|check|price|distance|how close/i.test(text))
     return "now";
   return "unknown";
 }
@@ -30,20 +30,19 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
       "전화한 이유, 현재 청산가까지의 거리, 설정한 기준 중 무엇이 궁금하세요?",
       "Ask why I called, how close you are now, or what rule you set.",
     );
-  if (!s.active || now >= s.rule.until)
+  if (!s.active || expired(s, now))
     return t("감시 시간이 끝났어요. 거래소를 직접 확인해 주세요.", "Monitoring has ended. Check your exchange.");
   if (intent === "rule")
     return t(
-      "한국 시간 " +
-        kstTime(s.rule.until).slice(0, 5) +
-        "까지 " +
+      (s.rule.continuous ? "직접 중지할 때까지 " : "한국 시간 " + kstTime(s.rule.until).slice(0, 5) + "까지 ") +
         s.rule.threshold +
         "% 이하에서 " +
         s.rule.delay +
         "초간 지켜봐요. 1% 이하면 기다리지 않고 다시 확인해요.",
-      "Until " +
-        kstTime(s.rule.until).slice(0, 5) +
-        " Korea time, the limit is " +
+      (s.rule.continuous
+        ? "Until you stop the watch, "
+        : "Until " + kstTime(s.rule.until).slice(0, 5) + " Korea time, ") +
+        "the limit is " +
         s.rule.threshold +
         " percent for " +
         s.rule.delay +
@@ -130,23 +129,29 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
 
 /** A draft only. Require one unambiguous percentage and KST clock time. */
 export function parseDraft(text: string) {
+  const hours = ["한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두"];
   const raw = text
     .trim()
     .toLowerCase()
-    .replace(/퍼센트|프로|percent/g, "%");
-  if (
-    /취소|변경하지|하지 ?마|말고|아니|don't|not |cancel|내일모레|eth|이더|숏|short|utc|gmt|korea time zone/i.test(raw)
-  )
+    .replace(/퍼센트|프로|percent/g, "%")
+    .replace(/(열한|열두|아홉|여덟|일곱|여섯|다섯|한|두|세|네|열)(?=\s*시)/g, (h) => String(hours.indexOf(h) + 1))
+    .replace(/(?<![가-힣])([일이삼])(?=\s*%)/g, (n) => String("일이삼".indexOf(n) + 1))
+    .replace(/(\d+)\s*시\s*반/g, "$1시 30분");
+  if (/취소|변경하지|하지 ?마|말고|아니|don't|not |cancel|내일모레|eth|이더|utc|gmt|[-+]\s*\d|\d{3,}\s*시/i.test(raw))
     return null;
-  const pct = [...raw.matchAll(/(\d+(?:\.\d+)?)\s*%/g)];
-  const clock = [
-    ...raw.matchAll(/(아침|오전|오후|저녁|새벽|밤)?\s*(\d{1,2})(?::([0-5]\d)|\s*시(?:\s*([0-5]?\d)분)?|\s*(am|pm))/g),
+  const pct = [...raw.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*%/g)];
+  const clocks = [
+    ...raw.matchAll(
+      /(아침|오전|오후|저녁|새벽|밤)?\s*(?<!\d)(\d{1,2})(?::(\d{2})|\s*시(?:\s*(\d+)\s*분)?|(?=\s*(?:am|pm)))\s*(am|pm)?/g,
+    ),
   ];
-  if (pct.length !== 1 || clock.length !== 1) return null;
-  const [, part, hour, colon, min, en] = clock[0];
+  if (pct.length !== 1 || clocks.length !== 1) return null;
+  const [, part, hour, colon, min, en] = clocks[0];
   let h = Number(hour);
-  const threshold = Number(pct[0][1]);
-  if (threshold < 1 || threshold > 3 || h > 23 || ((part || en) && (h > 12 || !h))) return null;
+  const threshold = Number(pct[0][1]),
+    minutes = Number(colon ?? min ?? 0);
+  if (threshold < 1 || threshold > 3 || h > 23 || minutes > 59 || (en && part) || ((part || en) && (h > 12 || !h)))
+    return null;
   if (part || en) h = (h % 12) + (["오후", "저녁", "밤"].includes(part) || en === "pm" ? 12 : 0);
-  return { threshold, end: String(h).padStart(2, "0") + ":" + String(colon ?? min ?? 0).padStart(2, "0") };
+  return { threshold, end: String(h).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") };
 }

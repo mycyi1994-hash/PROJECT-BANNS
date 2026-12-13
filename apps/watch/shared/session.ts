@@ -2,6 +2,7 @@ import {
   acknowledge,
   applySuggestion,
   distance,
+  expired,
   initial,
   latest,
   log,
@@ -9,6 +10,7 @@ import {
   observe,
   review,
   simulated,
+  summarize,
   start,
   stop,
   type Language,
@@ -21,11 +23,17 @@ import {
   type Arm,
 } from "./engine";
 
-export type Credentials = { phone?: string; vapid?: string; push?: boolean; ai?: boolean; checked?: Observation };
+export type Credentials = {
+  phone?: string;
+  callsLeft?: number;
+  vapid?: string;
+  push?: boolean;
+  ai?: boolean;
+  checked?: Observation;
+};
 export type Session = {
   state: State;
   sample?: Observation;
-  origin: "nano" | "direct";
   consentAt?: number;
   call?: { id: number; stage: "ringing" | "verify" | "talk"; expires: number };
 };
@@ -35,12 +43,14 @@ export type Action =
       type: "arm";
       threshold: number;
       end: string;
+      continuous?: boolean;
       delay: 15 | 30;
       lang: Language;
       arm: Arm;
       consent: boolean;
       origin?: string;
     }
+  | { type: "walkthrough"; lang: Language; origin?: string }
   | { type: "stop" | "advance" | "suggestion" | "erase" | "example" }
   | {
       type: "simulate";
@@ -55,7 +65,7 @@ export type Action =
   | { type: "score"; id: number; inside: boolean; change: "mark" | "liq" | "both" | "none" };
 export const sample = (now: number): Snapshot => ({ mark: 100000, liq: 94000, side: "LONG", at: now });
 export function create(mode: Mode, now: number, lang: Language = "ko"): Session {
-  return { state: initial(mode, now, lang), sample: simulated(mode) ? sample(now) : undefined, origin: "direct" };
+  return { state: initial(mode, now, lang), sample: simulated(mode) ? sample(now) : undefined };
 }
 export function readSample(b: Session, now: number): Observation {
   if (!simulated(b.state.mode) || !b.sample) throw Error("mode");
@@ -77,7 +87,7 @@ export function accept(b: Session, now: number, id: number) {
     b.call?.id !== id ||
     b.call.stage !== "verify" ||
     now >= b.call.expires ||
-    now >= b.state.rule.until ||
+    expired(b.state, now) ||
     !b.state.active
   )
     throw Error("call");
@@ -114,10 +124,17 @@ export function change(b: Session, a: Action, now: number) {
     case "arm": {
       if (a.consent !== true) throw Error("consent");
       if (s.mode === "live" && a.arm !== "dialog") throw Error("mode");
+      if (s.mode === "rehearsal" && a.continuous) throw Error("mode");
       const until = nextKst(now, a.end);
-      start(s, { threshold: a.threshold, delay: a.delay, lang: a.lang, arm: a.arm, until }, now);
+      start(
+        s,
+        { threshold: a.threshold, delay: a.delay, lang: a.lang, arm: a.arm, until, continuous: a.continuous },
+        now,
+      );
+      // A previous drill can finish inside the urgent zone. Never dial on that leftover reading.
+      if (simulated(s.mode)) b.sample = sample(now);
       b.consentAt = now;
-      b.origin = a.origin === "nano" ? "nano" : "direct";
+      s.origin = a.origin === "nano" ? "nano" : "direct";
       break;
     }
     case "stop":
@@ -135,6 +152,17 @@ export function change(b: Session, a: Action, now: number) {
         throw Error("sample");
       b.sample = a.status === "ok" ? { side: a.side, mark: a.mark, liq: a.liq, at: now } : a.status;
       break;
+    case "walkthrough": {
+      if (s.mode !== "demo" || s.active) throw Error("mode");
+      s.origin = a.origin === "nano" ? "nano" : "direct";
+      start(s, { threshold: 3, arm: "dialog", delay: 15, lang: a.lang, until: now + 300000 }, now);
+      b.sample = sample(now);
+      stepDemo(b, now);
+      b.sample = { ...sample(now), liq: 98000 };
+      for (let n = 0; n <= 15; n++) stepDemo(b, now + n * 1000);
+      s.records[0].example = true;
+      return;
+    }
     case "advance":
       if (s.mode !== "demo" || !s.active) throw Error("mode");
       for (let i = 0; i < 15 && s.active; i++) stepDemo(b, s.now + 1000);
@@ -143,6 +171,7 @@ export function change(b: Session, a: Action, now: number) {
       if (s.mode !== "demo" || !b.call || b.call.id !== a.id || b.call.stage !== "ringing") throw Error("call");
       b.call.stage = "verify";
       const r = s.records.find((r) => r.id === a.id)!;
+      r.connected = now;
       r.delivery = "connected";
       log(s, "linked", now, r.id);
       break;
@@ -183,7 +212,12 @@ export function change(b: Session, a: Action, now: number) {
       const source = m ? (l ? "both" : "mark") : l ? "liq" : "none";
       r.score = {
         at: now,
-        correct: a.inside === distance(s.current) <= r.rule.threshold && a.change === source && now - r.began <= 60000,
+        correct:
+          (r.rule.arm === "push" || (r.verified !== undefined && r.verified <= now && r.delivery !== "failed")) &&
+          a.inside === distance(s.current) <= r.rule.threshold &&
+          a.change === source &&
+          now >= r.began &&
+          now - r.began <= 60000,
       };
       break;
     }
@@ -205,6 +239,7 @@ export function change(b: Session, a: Action, now: number) {
             acknowledge(s, b.call.id, at);
           }
         }
+        s.records[0].example = true;
         finishCall(b, t + 60000);
         review(s, s.open!, i === 1 ? "useful" : "noise", t + 60000);
         stop(s, t + 70000);
@@ -220,7 +255,7 @@ export function change(b: Session, a: Action, now: number) {
 }
 export function metrics(s: State) {
   return (["push", "fixed", "dialog"] as const).map((arm) => {
-    const runs = s.records.filter((r) => r.rule.arm === arm);
+    const runs = s.records.filter((r) => !r.example && r.rule.arm === arm);
     return {
       arm,
       total: runs.length,
@@ -230,4 +265,40 @@ export function metrics(s: State) {
       missed: runs.filter((r) => r.delivery === "missed" || r.delivery === "failed").length,
     };
   });
+}
+
+/** Only relative timing and outcomes leave the device. Example runs never enter the study. */
+export function exportResults(s: State) {
+  const observations = s.records
+    .filter((r) => !r.example)
+    .map((r) => {
+      const seconds = (t?: number) => (t === undefined ? null : (t - r.began) / 1000);
+      return {
+        incident: r.id,
+        ruleVersion: r.revision,
+        pushConfigured: !!r.pushConfigured,
+        limit: r.rule.threshold,
+        delay: r.rule.delay,
+        origin: r.origin,
+        arm: r.rule.arm,
+        verified: r.verified !== undefined,
+        delivery: r.delivery,
+        interrupted: !!r.interrupted,
+        secondsToDecision: seconds(r.called),
+        secondsToConnect: seconds(r.connected),
+        secondsToVerify: seconds(r.verified),
+        secondsToEnd: seconds(r.finished),
+        secondsToAck: seconds(r.acknowledged),
+        score: r.score?.correct ?? null,
+        secondsToScore: seconds(r.score?.at),
+        feedback: r.rating,
+      };
+    });
+  return {
+    mode: s.mode,
+    metrics: metrics(s),
+    summary: summarize(s),
+    includesDemoExamples: observations.length !== s.records.length,
+    observations,
+  };
 }

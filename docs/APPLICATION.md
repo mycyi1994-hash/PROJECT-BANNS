@@ -1,5 +1,9 @@
 # EASY Residency S6: application notes / 지원서 메모
 
+> **Earlier vault draft.** For the Night Watch branch, use [the current English demo and validation plan](NIGHT_WATCH_S6.md). The exchange key and vault scenarios below describe prior work. Night Watch accepts read-only access and cannot trade.
+>
+> 아래는 금고 중심의 기존 지원서 초안입니다. 새 파일럿의 구현 범위와 검증 상태는 [Night Watch 가이드](../apps/watch/README.md)에서 확인하세요.
+
 Draft answers for the company and product part of the application. English is the version to paste; Korean underneath explains it. Founder details belong in the founder profile, not here. Map these to the form's actual fields and edit freely.
 
 지원서의 회사·제품 항목용 초안입니다. 영어가 붙여넣을 버전이고, 아래 한국어는 설명입니다. 창업자 개인 정보는 이 파일이 아니라 창업자 프로필에 쓰세요. 실제 양식 항목에 맞춰 옮기고 자유롭게 고치세요.

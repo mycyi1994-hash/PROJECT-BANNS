@@ -11,7 +11,7 @@ import {
   simulated,
 } from "../../../watch/shared/engine";
 import { kstTime, price } from "../../../watch/shared/voice";
-import { metrics } from "../../../watch/shared/session";
+import { metrics, exportResults } from "../../../watch/shared/session";
 import type { Act } from "./client";
 
 export function eventName(kind: EventKind) {
@@ -101,7 +101,20 @@ export function History({ s, act }: { s: State; act: Act }) {
             </p>
             <small>
               {r.delivery
-                ? t("통화", "Call") + " · " + r.delivery
+                ? t("통화", "Call") +
+                  " · " +
+                  {
+                    pending: t("대기", "Pending"),
+                    ringing: t("발신 중", "Ringing"),
+                    connected: t("연결됨", "Connected"),
+                    verified: t("확인됨", "Verified"),
+                    ended: t("종료", "Ended"),
+                    missed: t("미확인", "Unconfirmed"),
+                    failed: t("실패", "Failed"),
+                    canceled: t("취소", "Canceled"),
+                    limited: t("한도 도달", "Limited"),
+                    shadow: t("관찰", "Shadow"),
+                  }[r.delivery]
                 : r.recovered
                   ? t("발신 전 회복", "Recovered before call")
                   : t("전화 없음", "No call")}{" "}
@@ -140,29 +153,7 @@ export function History({ s, act }: { s: State; act: Act }) {
   );
 }
 function download(s: State) {
-  const file = new Blob(
-    [
-      JSON.stringify(
-        {
-          mode: s.mode,
-          metrics: metrics(s),
-          summary: summarize(s),
-          observations: s.records.map((r) => ({
-            arm: r.rule.arm,
-            verified: !!r.verified,
-            delivery: r.delivery,
-            secondsToAck: r.acknowledged ? (r.acknowledged - r.began) / 1000 : null,
-            score: r.score?.correct ?? null,
-            secondsToScore: r.score ? (r.score.at - r.began) / 1000 : null,
-            feedback: r.rating,
-          })),
-        },
-        null,
-        2,
-      ),
-    ],
-    { type: "application/json" },
-  );
+  const file = new Blob([JSON.stringify(exportResults(s), null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file);
   a.download = "banns-" + s.mode + "-metrics.json";
@@ -182,6 +173,14 @@ export function Insights({ s, act }: { s: State; act: Act }) {
             {t("나의 야간 패턴", "Your nights")}
           </h2>
           <p>{t("최근 30일 · 최대 200건", "Last 30 days · up to 200 incidents")}</p>
+          {s.records.some((r) => r.example) && (
+            <p>
+              {t(
+                "예시 포함 · 비교 실험에는 집계하지 않아요.",
+                "Examples included here are excluded from drill scores.",
+              )}
+            </p>
+          )}
           <div className="nw-stats">
             {[
               [m.nights, t("감시일", "Days")],
@@ -345,7 +344,9 @@ export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
     return (
       <p>
         <IconCheck size={14} />
-        {r.score.correct ? t("60초 내 정답", "Correct within 60s") : t("오답 또는 시간 초과", "Incorrect or timed out")}
+        {r.score.correct
+          ? t("60초 내 정답", "Correct within 60s")
+          : t("오답, 시간 초과 또는 통화 미확인", "Incorrect, late or unverified")}
       </p>
     );
   return (

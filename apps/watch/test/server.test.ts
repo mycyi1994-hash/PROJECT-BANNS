@@ -338,3 +338,72 @@ test("HTTP API requires the owner, has no caching and does not expose credential
     s.close();
   }
 });
+
+test("no live dial when the call budget is spent, and no loss of the push fallback", async () => {
+  const phone = new FakePhone();
+  const messages: string[] = [];
+  const db = new Store(":memory:", "live", "quota");
+  const data = db.read(startTime);
+  data.push = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "fixture", auth: "fixture" } };
+  db.commit(data, startTime);
+  const read = async () => ({ mark: 100000, liq: 99800, side: "LONG" as const, at: startTime });
+  const feed: Feed = { start() {}, stop() {}, inspect: read, read };
+  const service = new WatchService(db, {
+    feed,
+    phone,
+    now: () => startTime,
+    maxCalls: 0,
+    push: async (_sub, _lang, kind) => {
+      messages.push(kind);
+    },
+  });
+  await service.inspect();
+  service.command(arm);
+  await settle();
+  assert.equal(phone.calls.length, 0);
+  assert.equal(service.view.config?.callsLeft, 0);
+  assert.equal(service.view.state.records[0].delivery, "limited");
+  assert.deepEqual(messages, ["risk", "missed"]);
+  service.close();
+});
+test("scheduled expiry requests feedback once, without sending any account data", async () => {
+  let clock = startTime;
+  const db = new Store(":memory:", "shadow", "push");
+  const data = db.read(clock);
+  data.push = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "test", auth: "test" } };
+  db.commit(data, clock);
+  const messages: string[] = [];
+  const read = async () => ({ mark: 100000, liq: 99800, side: "LONG" as const, at: clock });
+  const service = new WatchService(db, {
+    feed: { start() {}, stop() {}, read, inspect: read },
+    now: () => clock,
+    push: async (_sub, _lang, kind) => {
+      messages.push(kind);
+    },
+  });
+  await service.inspect();
+  service.command(arm);
+  await settle();
+  clock = service.view.state.rule.until;
+  await service.tick();
+  await service.tick();
+  assert.deepEqual(messages, ["risk", "review"]);
+  assert(!service.view.state.active);
+  service.close();
+});
+
+test("a fresh drill never dials on the last rehearsal's urgent sample", async () => {
+  const { phone, service, add } = await rehearsal();
+  try {
+    service.command({ type: "stop" });
+    add(5);
+    service.command(arm);
+    await settle();
+    assert.equal(phone.calls.length, 1);
+    assert.equal(service.view.call, undefined);
+    assert.equal(service.view.state.current?.liq, 94000);
+    assert.equal(service.view.state.open, undefined);
+  } finally {
+    service.close();
+  }
+});

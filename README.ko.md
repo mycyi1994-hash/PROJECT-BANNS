@@ -1,5 +1,9 @@
 # Banns
 
+> **Night Watch 파일럿** · [실행 및 계좌 연결 안내](apps/watch/README.md) · [S6 영어 시연과 실험 설계](docs/NIGHT_WATCH_S6.md)
+>
+> Node.js 24에서 `npm ci` 후 `npm run watch`를 실행하면 가상 계좌와 모의 통화가 열립니다. 이번 브랜치에 추가한 Night Watch는 한 명의 소유자용 읽기 전용 서비스입니다. 아래 배포 링크와 금고 설명은 기존 프로젝트에 해당합니다.
+
 **내가 정한 매매 규칙을, AI가 속아도 체인이 지킵니다.**
 
 [앱 열기](https://mycyi1994-hash.github.io/PROJECT-BANNS/) · [English README](README.md) · [아키텍처](docs/ARCHITECTURE.md) · [위협 모델](docs/THREAT_MODEL.md) · [S6 지원서 메모](docs/APPLICATION.md)

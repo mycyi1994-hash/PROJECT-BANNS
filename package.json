@@ -21,7 +21,9 @@
     "dev:assistant": "npm run dev -w @banns/assistant",
     "watch": "npm run build -w @banns/assistant && npm start -w @banns/watch",
     "start:watch": "npm start -w @banns/watch",
-    "test:watch": "npm test -w @banns/watch"
+    "test:watch": "npm test -w @banns/watch",
+    "pilot:watch": "node --import tsx apps/watch/src/pilot.ts",
+    "demo:watch": "npm run demo:watch -w @banns/assistant"
   },
   "engines": {
     "node": ">=20"

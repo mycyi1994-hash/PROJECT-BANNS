@@ -5,6 +5,10 @@ import { WebSocket, WebSocketServer } from "ws";
 import type { Dial, Phone, WatchService } from "./service";
 
 type Config = { sid: string; token: string; to: string; from: string; origin: string };
+interface Dialer {
+  create(options: Parameters<twilio.Twilio["calls"]["create"]>[0]): Promise<{ sid: string }>;
+  end(sid: string): Promise<unknown>;
+}
 type Pending = { id: number; slug: string; sid?: string; ws?: WebSocket; canceled: boolean };
 export function twiml(url: string, call: Dial) {
   const t = new twilio.twiml.VoiceResponse();
@@ -22,10 +26,13 @@ export function twiml(url: string, call: Dial) {
 /** One pre-registered destination. Never accept a number, a URL or TwiML from the UI. */
 export class Carrier implements Phone {
   readonly suffix: string;
-  private client: ReturnType<typeof twilio>;
+  private dialer: Dialer;
   private pending?: Pending;
   private service?: WatchService;
-  constructor(private config: Config) {
+  constructor(
+    private config: Config,
+    dialer?: Dialer,
+  ) {
     if (
       !/^AC[a-f\d]{32}$/i.test(config.sid) ||
       ![config.to, config.from].every((n) => /^\+[1-9]\d{7,14}$/.test(n)) ||
@@ -35,7 +42,11 @@ export class Carrier implements Phone {
     )
       throw Error("Check Twilio configuration");
     this.suffix = config.to.slice(-4);
-    this.client = twilio(config.sid, config.token, { timeout: 10000, autoRetry: false });
+    const client = twilio(config.sid, config.token, { timeout: 10000, autoRetry: false });
+    this.dialer = dialer ?? {
+      create: (opts) => client.calls.create(opts),
+      end: (sid) => client.calls(sid).update({ status: "completed" }),
+    };
   }
   async dial(call: Dial) {
     if (this.pending) throw Error("busy");
@@ -43,7 +54,7 @@ export class Carrier implements Phone {
     this.pending = p;
     const { to, from, origin } = this.config;
     const url = origin.replace(/^https:/, "wss:") + "/night/relay/" + p.slug;
-    const result = await this.client.calls.create({
+    const result = await this.dialer.create({
       from,
       to,
       record: false,
@@ -58,10 +69,7 @@ export class Carrier implements Phone {
     if (p.canceled) this.terminate(p.sid);
   }
   private terminate(sid: string) {
-    void this.client
-      .calls(sid)
-      .update({ status: "completed" })
-      .catch(() => {});
+    void this.dialer.end(sid).catch(() => {});
   }
   hangup(id: number) {
     const p = this.pending;

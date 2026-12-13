@@ -15,7 +15,7 @@ import { getLang, setLang, t, useLang } from "../i18n";
 import { isDark, setTheme, useTheme } from "../theme";
 import { Call, VoiceInput } from "./Call";
 import { History, Insights, Quiz, RatingRow, eventName } from "./Activity";
-import { useNight, nano, remote, type Act } from "./client";
+import { useNight, nano, remote, standalone, type Act } from "./client";
 import {
   distance,
   distanceText,
@@ -27,6 +27,7 @@ import {
   type State,
   type Snapshot,
 } from "../../../watch/shared/engine";
+import { sample } from "../../../watch/shared/session";
 import { kstTime, parseDraft, price } from "../../../watch/shared/voice";
 import type { View } from "../../../watch/shared/session";
 import "./night.css";
@@ -79,12 +80,7 @@ const ruleEnd = (s: State) => kstTime(s.rule.until).slice(0, 5);
 function Position({ v, stale }: { v: View; stale: boolean }) {
   const s = v.state,
     preview = !s.active && simulated(s.mode);
-  const o =
-    preview && typeof v.sample === "object"
-      ? v.sample
-      : !stale && s.health === "ok" && s.active
-        ? s.current
-        : undefined;
+  const o = preview ? sample(s.now) : !stale && s.health === "ok" && s.active ? s.current : undefined;
   const d = o ? distance(o) : undefined;
   const danger = d !== undefined && d <= s.rule.threshold && s.active;
   const bad = stale || s.health === "degraded" || s.health === "unsupported";
@@ -168,6 +164,7 @@ function Rules({
     [draft, setDraft] = useState(""),
     [hint, setHint] = useState("");
   const tel = pstn(s.mode);
+  const [continuous, setContinuous] = useState(false);
   const check = v.config?.checked;
   const ready = simulated(s.mode) || (typeof check === "object" && Math.abs(Date.now() - check.at) < 60000);
   function propose(text: string) {
@@ -177,6 +174,7 @@ function Rules({
       setHint(t("시간 한 개와 1~3% 기준을 다시 입력해 주세요.", "Specify one KST time and one limit from 1 to 3%."));
       return;
     }
+    setContinuous(false);
     setThreshold(String(rule.threshold));
     setEnd(rule.end);
     setHint(t("아래 시간과 기준을 확인한 뒤 시작하세요.", "Review the time and limit below before starting."));
@@ -209,7 +207,7 @@ function Rules({
       <div className="nw-form">
         <label>
           {t("종료 시각", "End")} · KST
-          <input type="time" value={end} onChange={(e) => setEnd(e.target.value)} />
+          <input type="time" disabled={continuous} value={end} onChange={(e) => setEnd(e.target.value)} />
         </label>
         <label>
           {t("알림 기준", "Limit")} · %
@@ -223,6 +221,19 @@ function Rules({
           />
         </label>
       </div>
+      {s.mode !== "rehearsal" && (
+        <label className="nw-check">
+          <input
+            type="checkbox"
+            checked={continuous}
+            onChange={(e) => {
+              setConsent(false);
+              setContinuous(e.target.checked);
+            }}
+          />
+          {t("직접 끌 때까지 24시간 감시", "Monitor continuously until stopped")}
+        </label>
+      )}
       <div className="nw-row">
         <b>{t("전화 전 대기", "Delay")}</b>
         <div className="nw-options">
@@ -245,22 +256,22 @@ function Rules({
         </div>
       )}
       <p className="nw-note">
-        {t(
-          "지금부터 다음 " +
-            end +
-            "까지. " +
-            threshold +
-            "% 이하이면 알리고 " +
-            delay +
-            "초 뒤 다시 확인해요. 1% 이하는 바로 재확인해요. 한 사건당 한 번만 전화해요.",
-          "From now until the next " +
-            end +
-            ". At " +
-            threshold +
-            "% or less, alert and recheck after " +
-            delay +
-            "s. At 1% recheck immediately. One call per incident.",
-        )}
+        {arm === "push"
+          ? t("기준에 도달하면 알림만 보내요. 전화하지 않아요.", "Alert only at your limit. No call.")
+          : s.mode === "shadow"
+            ? t("발신 여부를 기록하고 실제로는 전화하지 않아요.", "Log dial decisions without placing calls.")
+            : t(
+                (continuous ? "감시 종료 전까지 계속. " : "지금부터 다음 " + end + "까지. ") +
+                  threshold +
+                  "% 이하이면 알리고 " +
+                  delay +
+                  "초 뒤 다시 확인해요. 1% 이하는 바로 재확인해요. 한 사건당 한 번만 전화해요.",
+                (continuous ? "Until manually stopped. At " : "From now until the next " + end + ". At ") +
+                  threshold +
+                  "% or less, alert and recheck after " +
+                  delay +
+                  "s. At 1% recheck immediately. One call per incident.",
+              )}
       </p>
       {!simulated(s.mode) && (
         <>
@@ -309,7 +320,7 @@ function Rules({
             {t(
               "내 번호 끝자리 " +
                 v.config?.phone +
-                "로 야간 자동 전화 수신 및 외부 음성 처리에 동의해요. 감시 종료로 철회할 수 있어요.",
+                "로 설정한 시간 동안 자동 전화 수신 및 외부 음성 처리에 동의해요. 감시 종료로 철회할 수 있어요.",
               "I consent to automated calls to my phone ending in " +
                 v.config?.phone +
                 " and third-party speech processing. Stop the watch to revoke.",
@@ -332,6 +343,7 @@ function Rules({
           void act({
             type: "arm",
             end,
+            continuous,
             threshold: Number(threshold),
             delay,
             arm,
@@ -442,7 +454,7 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
             : t("감시 중", "Active watch")}
       </h2>
       <p>
-        {ruleEnd(s)} KST · {s.rule.threshold}% · {s.rule.delay}
+        {s.rule.continuous ? "24/7" : ruleEnd(s) + " KST"} · {s.rule.threshold}% · {s.rule.delay}
         {t("초 대기", "s delay")} · v{s.revision}
       </p>
       {bad ? (
@@ -463,7 +475,9 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
       {r && !r.acknowledged && (
         <button className="nw-primary" onClick={() => void act({ type: "ack", id: r.id })}>
           <IconCheck size={17} />
-          {t("확인했어요 · 이번 전화 차단", "Acknowledge · silence this call")}
+          {r.called || r.recovered || s.rule.arm === "push"
+            ? t("위험 확인", "Acknowledge")
+            : t("확인했어요 · 이번 전화 차단", "Acknowledge · silence this call")}
         </button>
       )}
       {r?.acknowledged && (
@@ -481,8 +495,8 @@ function Header({ lock }: { lock?: () => void }) {
   useTheme();
   return (
     <header className="nw-row nw-head">
-      <a href={"?view=overview" + (remote ? "&server=1" : "")}>
-        <IconChevronLeft size={16} />
+      <a href={standalone ? "#watch" : "?view=overview" + (remote ? "&server=1" : "")}>
+        {!standalone && <IconChevronLeft size={16} />}
         <i /> Banns
       </a>
       <div className="nw-row">
@@ -517,9 +531,12 @@ export default function NightWatch() {
       delete document.documentElement.dataset.watch;
     };
   }, []);
+  useEffect(() => {
+    document.querySelector(".nw")?.scrollTo(0, 0);
+  }, [tab, s?.active]);
   return (
     <div className="nw">
-      <div className="nw-wrap">
+      <div className="nw-wrap" id="watch">
         <Header lock={v && s?.mode !== "demo" ? client.lock : undefined} />
         <div className="nw-row nw-title">
           <h1>Night Watch</h1>
@@ -590,6 +607,14 @@ export default function NightWatch() {
                       "Calls your registered phone. No trading or withdrawal access.",
                     )}
             </p>
+            {v.config?.callsLeft !== undefined && (
+              <p className={v.config.callsLeft === 0 ? "nw-warning" : "nw-sub"}>
+                {t(
+                  "24시간 발신 잔여 " + v.config.callsLeft + "회 · 통화당 최대 2분",
+                  "Remaining calls in 24h · " + v.config.callsLeft + " · Up to 2 minutes each",
+                )}
+              </p>
+            )}
             <nav>
               {[t("감시", "Watch"), t("기록", "History"), t("개인화", "Insights")].map((name, i) => (
                 <button key={name} aria-pressed={tab === i} onClick={() => setTab(i)}>
@@ -611,6 +636,22 @@ export default function NightWatch() {
               <div className="nw-grid">
                 <div className="nw-stack">
                   <Position v={v} stale={stale} />
+                  {s.mode === "demo" && !s.active && (
+                    <button
+                      className="nw-try"
+                      disabled={busy || stale}
+                      onClick={() =>
+                        void act({ type: "walkthrough", lang: getLang(), origin: nano ? "nano" : "direct" })
+                      }
+                    >
+                      <IconWave size={22} />
+                      <span>
+                        <b>{t("모의 전화 바로 체험", "Try a simulated call")}</b>
+                        <small>{t("6% → 2% · 15초 대기 건너뛰기", "6% → 2% · skip the 15s wait")}</small>
+                      </span>
+                      <strong>→</strong>
+                    </button>
+                  )}
                   {s.active && <Active s={s} act={act} stale={stale} />}
                   {!s.active && s.records[0] && !s.records[0].rating && (
                     <section className="nw-panel">
