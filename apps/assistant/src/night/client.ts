@@ -3,6 +3,7 @@ import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { prune } from "@banns/watch/engine";
 import { answer, classify } from "@banns/watch/voice";
+import { sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
 export const standalone = document.documentElement.dataset.export === "demo";
@@ -30,7 +31,7 @@ export function useNight() {
     [stale, setStale] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const owner = useRef(""),
+  const owner = useRef(remote ? (sessionToken() ?? "") : ""),
     current = useRef(view),
     revision = useRef(0),
     sending = useRef(false);
@@ -69,6 +70,13 @@ export function useNight() {
     if (!r.ok) throw Error(result.error);
     return result;
   }
+  // Signing up on a multi-user server unlocks the watch with the same session.
+  const session = useSession();
+  useEffect(() => {
+    if (!remote || !session || session === owner.current) return;
+    owner.current = session;
+    setLocked(false);
+  }, [session]);
   const update = async () => {
     if (sending.current) return;
     if (!remote) {

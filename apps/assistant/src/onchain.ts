@@ -23,6 +23,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { bscTestnet } from "viem/chains";
 import { chain } from "./chain";
 import type { Sync, Wanted } from "./vaultsync";
+import { joinMessage } from "./server";
 import { myVault, rememberTx, saveMyVault, type Hex, type MyVault, type SignedBann } from "./wallet";
 
 /* ------------------------------------------------------------------ *
@@ -60,6 +61,11 @@ const VAULT = parseAbi([
   "function openOrder(OrderRequest o)",
   "function closeOrder(bytes32 id)",
   "function attempt(bytes call) returns (bool ok)",
+  "function owner() view returns (address)",
+  "function agent() view returns (address)",
+  "function setAgent(address agent)",
+  "function isMerchant(address) view returns (bool)",
+  "function setMerchant(address merchant, bool allowed)",
   "event Refused(address indexed caller, bytes4 indexed selector, bytes4 indexed reason, bytes32 callHash)",
   "event AutonomousSpend(address indexed payee, uint256 amount, bytes32 intentHash)",
   "event BannExecuted(bytes32 indexed id, address indexed payee, uint256 amount, bytes32 intentHash)",
@@ -531,4 +537,60 @@ export async function vaultEvents(limit = 40): Promise<ChainEntry[]> {
     }
   }
   return out;
+}
+
+/* ---------------------------- assistant server ---------------------------- */
+
+/**
+ * The vault owner signs the sign-up text for the server. No transaction, no gas. The vault address
+ * is checksummed first, as the server writes it into the text it checks.
+ */
+export async function signJoin(vaultInput: string, invite: string, issued: string): Promise<{ owner: Hex; vault: Hex; signature: Hex }> {
+  const vault = getAddress(vaultInput.trim());
+  const message = await joinMessage(vault, invite, issued);
+  const owner = await connect();
+  const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
+  try {
+    return { owner, vault, signature: await wallet.signMessage({ account: owner, message }) };
+  } catch (e) {
+    throw rejected(e) ? new WalletError("rejected") : e;
+  }
+}
+
+/** Is the server's agent key the vault's agent, and is the owner's own address registered for transfers? */
+export async function serverLink(vault: Hex, agent: Hex, owner: Hex) {
+  const [current, own, gas] = await Promise.all([
+    pub.readContract({ address: vault, abi: VAULT, functionName: "agent" }),
+    pub.readContract({ address: vault, abi: VAULT, functionName: "isMerchant", args: [owner] }),
+    pub.getBalance({ address: agent }),
+  ]);
+  return { agent: getAddress(current) === getAddress(agent), own, gas: gas >= SERVER_AGENT_GAS / 2n };
+}
+
+const SERVER_AGENT_GAS = parseEther("0.01");
+
+/**
+ * Hand the vault to the server's agent key for this user: the owner's wallet sets it as the agent,
+ * registers the owner's own address for transfers, and sends the key a little tBNB for gas.
+ * The owner key never leaves the wallet; the vault's rules still bind whatever the agent asks.
+ */
+export async function linkServer(vault: Hex, agent: Hex): Promise<Hex[]> {
+  const owner = await connect();
+  if (getAddress(await pub.readContract({ address: vault, abi: VAULT, functionName: "owner" })) !== owner)
+    throw new WalletError("wrong-account");
+  const state = await serverLink(vault, agent, owner);
+  const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
+  const sent: Hex[] = [];
+  try {
+    if (!state.agent) sent.push(await wallet.writeContract({ address: vault, abi: VAULT, functionName: "setAgent", args: [agent] }));
+    if (!state.own) sent.push(await wallet.writeContract({ address: vault, abi: VAULT, functionName: "setMerchant", args: [owner, true] }));
+    if (!state.gas) sent.push(await wallet.sendTransaction({ account: owner, to: agent, value: SERVER_AGENT_GAS }));
+  } catch (e) {
+    throw rejected(e) ? new WalletError("rejected") : e;
+  }
+  for (const hash of sent) {
+    await pub.waitForTransactionReceipt({ hash });
+    rememberTx(hash);
+  }
+  return sent;
 }

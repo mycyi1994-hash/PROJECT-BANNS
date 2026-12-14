@@ -24,7 +24,7 @@ import { Lab } from "./Lab";
 import { APPROVAL_WINDOW, companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
 import { NightLink } from "./NightLink";
 import { WatchProvider, useWatch } from "./night/WatchContext";
-import { standalone } from "./night/client";
+import { remote, standalone } from "./night/client";
 import { NightWatch, WatchTools } from "./night/NightWatch";
 import { DEFAULT, Onboarding, type Profile } from "./Onboarding";
 import { Overview } from "./Overview";
@@ -65,9 +65,10 @@ const guest = (): Profile => ({ ...DEFAULT, name: t("게스트", "Guest") });
 export default function App() {
   useLang();
   // Direct and embedded demos open the same phone as the rest of the app.
-  // A guest profile only skips the product tour. The watch server has its own lock.
+  // A guest profile only skips the product tour. The watch server has its own lock, and on an
+  // assistant server sign-up is the invite and the vault owner's signature, not the demo log-in.
   const [openWatch, setOpenWatch] = useState(watchEntry);
-  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY) ?? (watchEntry || standalone ? guest() : null));
+  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY) ?? (watchEntry || standalone || remote ? guest() : null));
   if (!profile)
     return (
       <Onboarding

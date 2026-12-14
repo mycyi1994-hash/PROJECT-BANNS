@@ -6,6 +6,8 @@ import { liqDistance, type TokenId } from "./model";
 import { useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
 import { Spark, Stars, TokenIcon } from "./ui";
+import { remote } from "./night/client";
+import { ServerHome } from "./Account";
 
 const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi }[] = [
   {
@@ -69,7 +71,10 @@ export function Today() {
         <h1>{date}</h1>
       </div>
 
-      {todo.length > 0 && <section className="section">
+      {remote && <ServerHome />}
+
+      {/* On a real server the sample position and calendar would read as the user's own: leave them out. */}
+      {!remote && todo.length > 0 && <section className="section">
         <h2 className="section-title">{t("오늘 챙길 것", "Needs your attention")}</h2>
         <ul className="todo">
           {todo.map((x) => (
@@ -86,7 +91,7 @@ export function Today() {
         </ul>
       </section>}
 
-      <section className="section">
+      {!remote && <section className="section">
         <h2 className="section-title">{t("다가오는 일정", "Coming up")}</h2>
         <ul className="events">
           {events.map((e) => (
@@ -104,7 +109,7 @@ export function Today() {
             </li>
           ))}
         </ul>
-      </section>
+      </section>}
 
       <section className="section">
         <h2 className="section-title">{t("관심 종목", "Watchlist")}</h2>

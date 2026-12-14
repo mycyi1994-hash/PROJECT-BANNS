@@ -1,0 +1,108 @@
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+/* ------------------------------------------------------------------ *
+ * The multi-user assistant server, when the app is served from one.   *
+ * The session token comes from sign-up (invite + the vault owner's    *
+ * wallet signature) and is kept on this device only.                  *
+ * ------------------------------------------------------------------ */
+
+const KEY = "banns.server.v1";
+const listeners = new Set<() => void>();
+let cached: string | null | undefined;
+
+export function sessionToken(): string | null {
+  if (cached === undefined)
+    try {
+      cached = localStorage.getItem(KEY);
+    } catch {
+      cached = null;
+    }
+  return cached;
+}
+export function setSession(token: string | null) {
+  cached = token;
+  try {
+    if (token) localStorage.setItem(KEY, token);
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* memory only */
+  }
+  listeners.forEach((f) => f());
+}
+export function useSession() {
+  return useSyncExternalStore(
+    (f) => {
+      listeners.add(f);
+      return () => listeners.delete(f);
+    },
+    sessionToken,
+    () => null,
+  );
+}
+
+export class ServerError extends Error {}
+
+export async function call<T = any>(path: string, body?: unknown): Promise<T> {
+  const token = sessionToken();
+  const r = await fetch("/api/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(path === "chat" ? 90000 : 15000),
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!r.headers.get("content-type")?.includes("application/json")) throw new ServerError("offline");
+  const json = await r.json();
+  if (r.status === 401) setSession(null);
+  if (!r.ok) throw new ServerError(json.error ?? "request");
+  return json as T;
+}
+
+export type Me = {
+  id: number;
+  vault: string;
+  owner: string;
+  lang: "ko" | "en";
+  phone?: string;
+  binance: boolean;
+  /** The agent address this server uses for this user's vault. */
+  agent?: string;
+  missing: string[];
+};
+export type ChatReply = { text: string; verified: boolean; actions: { tool: string; state: string; summary?: string }[] };
+export type Brief = {
+  id: number;
+  at: number;
+  kind: string;
+  text: string;
+  opened?: number;
+  suggestions: { id: string; change?: { delay: 30 }; text: string }[];
+};
+
+/** Same text the server checks (apps/server/src/join.ts). */
+export async function joinMessage(vault: string, invite: string, issued: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invite));
+  const tag = [...new Uint8Array(digest)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 16);
+  return ["Banns: link this vault to my assistant", "Vault: " + vault, "Invite: " + tag, "Issued: " + issued].join("\n");
+}
+
+export function useMe() {
+  const token = useSession();
+  const [me, setMe] = useState<Me | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!token) return setMe(null);
+    let live = true;
+    call<Me>("me")
+      .then((m) => live && setMe(m))
+      .catch(() => live && setMe(null));
+    return () => {
+      live = false;
+    };
+  }, [token, tick]);
+  return { me, reload: () => setTick((n) => n + 1) };
+}

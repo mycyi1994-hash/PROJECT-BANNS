@@ -3,6 +3,7 @@ import { getLang, mmss, num, t, tx, usd, type Bi, type Text } from "./i18n";
 import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocked, type CalendarItem, type Card, type Effect, type Msg, type Rule, type TokenId } from "./model";
 import { findTerm, type Term } from "./glossary";
 import { cooldownLeft, type Store } from "./store";
+import { call, sessionToken, type ChatReply } from "./server";
 
 /* ------------------------------------------------------------------ *
  * The one place the app talks to a backend.                           *
@@ -31,6 +32,23 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
           ? t("BTC 청산가까지의 거리로 규칙을 준비했어요. 시간과 기준을 확인한 뒤 켜 주세요.", "I drafted a BTC alert. Check the time and limit before switching it on.")
           : t("BTC 청산가까지 몇 %가 남으면 깨울까요? ‘아침 7시까지 3% 남으면 깨워줘’처럼 말해 주세요.", "How close to BTC liquidation should I wake you? Try “Wake me at 3% until 7 am.”");
     return { text, cards: [{ type: "watch", rule }] };
+  }
+  // On an assistant server, signed up: the real assistant answers, with the user's own data and vault.
+  if (sessionToken()) {
+    try {
+      const r = await call<ChatReply>("chat", { text: input });
+      return { text: r.text };
+    } catch (e) {
+      const code = (e as Error).message;
+      return {
+        text:
+          code === "rate"
+            ? t("잠시 뒤 다시 물어봐 주세요.", "Please ask again in a little while.")
+            : code === "chat"
+              ? t("대화 서버가 아직 준비되지 않았어요.", "The assistant is not ready on this server yet.")
+              : t("서버에 닿지 않았어요. 다시 시도해 주세요.", "Could not reach the server. Try again."),
+      };
+    }
   }
   if (API_URL) {
     try {

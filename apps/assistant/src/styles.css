@@ -1353,3 +1353,12 @@ div.row:active { background: none; }
   .twinkles i { opacity: 0.6; scale: 1; }
   .ov-dots i { transform: none; }
 }
+
+/* Assistant server: sign-up, connections, morning brief */
+.acct, .acct form { display: flex; flex-direction: column; gap: 10px; }
+.acct form + form, .acct form + .btn { margin-top: 6px; }
+.acct input { width: 100%; height: 48px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--soft); color: var(--ink); font-size: 16px; }
+.acct input::placeholder { color: var(--muted); }
+.acct-error { color: var(--down-ink); font-size: 14px; margin: 0 4px; }
+.acct-ok { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin: 18px 4px 0; }
+.brief p { margin: 0 0 8px; line-height: 1.55; }

@@ -16,6 +16,7 @@ import {
 import { getLang, setLang, t } from "../i18n";
 import { isDark, setTheme, useTheme } from "../theme";
 import { useApp } from "../app-context";
+import { Join } from "../Account";
 import { Character } from "../Character";
 import { modeName } from "../NightLink";
 import { Sheet, SheetHead, TokenIcon, Toggle } from "../ui";
@@ -612,6 +613,8 @@ function Locked() {
     <section className="nw-gate">
       <Character color="#f3ba2f" size={128} />
       {locked ? (
+        <>
+        <Join />
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -623,8 +626,9 @@ function Locked() {
             {t("서버 접속 코드", "Server access token")}
             <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" required />
           </label>
-          <button className="btn is-yellow wide">{t("잠금 해제", "Unlock")}</button>
+          <button className="btn is-ghost wide">{t("잠금 해제", "Unlock")}</button>
         </form>
+        </>
       ) : (
         <p role="status">
           {stale

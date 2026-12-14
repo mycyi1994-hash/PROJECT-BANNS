@@ -18,10 +18,10 @@ export type Chat = (user: User, text: string) => Promise<ChatReply>;
 
 const LIMIT_PER_HOUR = 30;
 
-/** Public 24h tickers from Binance spot. No key. */
+/** Public 24h tickers from Binance spot market data (the public mirror: no key, fewer region blocks). */
 async function tickers(symbols: string[], fetcher: typeof fetch) {
   const q = encodeURIComponent(JSON.stringify(symbols.slice(0, 5)));
-  const r = await fetcher("https://api.binance.com/api/v3/ticker/24hr?symbols=" + q, {
+  const r = await fetcher("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=" + q, {
     signal: AbortSignal.timeout(4000),
     redirect: "error",
   });
