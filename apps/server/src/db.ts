@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 /**
- * One SQLite file, eight per-user tables. Every read and write below goes through a `Scope`,
+ * One SQLite file, nine per-user tables. Every read and write below goes through a `Scope`,
  * which binds `user_id` into the SQL itself: there is no query here that can return another
  * user's rows. Deleting a user removes all their rows (foreign keys cascade).
  */
@@ -24,13 +24,22 @@ CREATE TABLE IF NOT EXISTS acks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL
   incident INTEGER NOT NULL, at INTEGER NOT NULL, mark REAL, liq REAL, distance REAL);
 CREATE TABLE IF NOT EXISTS actions(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   tool TEXT NOT NULL, args TEXT NOT NULL, verdict TEXT NOT NULL, tx TEXT, result TEXT, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS briefs(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at INTEGER NOT NULL, body TEXT NOT NULL, opened INTEGER);
 CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   incident INTEGER NOT NULL, dialed INTEGER NOT NULL, connected INTEGER, ended INTEGER, result TEXT);
 CREATE INDEX IF NOT EXISTS memories_user ON memories(user_id); CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, at);
 CREATE INDEX IF NOT EXISTS tasks_due ON tasks(status, next_at); CREATE INDEX IF NOT EXISTS actions_user ON actions(user_id, at);
-CREATE INDEX IF NOT EXISTS calls_user ON calls(user_id, dialed); CREATE INDEX IF NOT EXISTS acks_user ON acks(user_id, at);
+CREATE INDEX IF NOT EXISTS calls_user ON calls(user_id, dialed); CREATE INDEX IF NOT EXISTS briefs_user ON briefs(user_id, at); CREATE INDEX IF NOT EXISTS acks_user ON acks(user_id, at);
 `;
 export const RETENTION_MS = 30 * 86400000;
+export const DEFAULT_BRIEF = "07:30";
+/** The next time it is `hhmm` in Korea (UTC+9, no daylight saving). */
+export function nextKst(now: number, hhmm: string) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const at = new Date(now + 9 * 3600000).setUTCHours(h, m, 0, 0) - 9 * 3600000;
+  return at > now ? at : at + 86400000;
+}
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** AES-256-GCM for phone numbers and exchange keys. The key lives only in BANNS_DATA_KEY. */
@@ -66,6 +75,14 @@ export type User = {
   binance?: { key: string; secret: string };
 };
 type Row = Record<string, unknown>;
+/** A stored brief: the text, who wrote it (Claude or the template), the facts and the suggestions. */
+export type BriefBody = {
+  kind: string;
+  text: string;
+  by: string;
+  facts?: unknown;
+  suggestions?: { id: string; change?: unknown; text: Record<string, string> }[];
+};
 
 export class Db {
   readonly sql: DatabaseSync;
@@ -75,6 +92,13 @@ export class Db {
   ) {
     this.sql = new DatabaseSync(path);
     this.sql.exec(schema);
+    // Added after the first pilot build: when each task last ran and how it went.
+    const cols = this.sql
+      .prepare("PRAGMA table_info(tasks)")
+      .all()
+      .map((c) => String(c.name));
+    if (!cols.includes("last_at")) this.sql.exec("ALTER TABLE tasks ADD COLUMN last_at INTEGER");
+    if (!cols.includes("last_result")) this.sql.exec("ALTER TABLE tasks ADD COLUMN last_result TEXT");
   }
   close() {
     this.sql.close();
@@ -107,6 +131,10 @@ export class Db {
         .run(now, owner.toLowerCase(), vault.toLowerCase(), lang, tz, hash(token));
       const id = Number(r.lastInsertRowid);
       this.sql.prepare("UPDATE invites SET used_by=? WHERE code_hash=?").run(id, hash(code));
+      // Every user starts with a morning brief at 07:30 Korea time; they can move or cancel it in chat.
+      this.sql
+        .prepare("INSERT INTO tasks(user_id, kind, args, status, next_at) VALUES(?,?,?,?,?)")
+        .run(id, "morning_brief", JSON.stringify({ at: DEFAULT_BRIEF }), "scheduled", nextKst(now, DEFAULT_BRIEF));
       this.sql.exec("COMMIT");
       return { user: this.user(id)!, token };
     } catch (e) {
@@ -149,6 +177,37 @@ export class Db {
       .prepare("UPDATE users SET binance=? WHERE id=?")
       .run(this.sealer.seal(JSON.stringify({ key, secret }), id), id);
   }
+  /** Scheduled tasks of every user that are due. Only the scheduler reads across users. */
+  due(now: number) {
+    return this.sql
+      .prepare(
+        "SELECT id, user_id, kind, args, next_at FROM tasks WHERE status='scheduled' AND next_at<=? ORDER BY next_at",
+      )
+      .all(now)
+      .map((r) => ({
+        id: Number(r.id),
+        user: Number(r.user_id),
+        kind: String(r.kind),
+        args: JSON.parse(String(r.args)) as Record<string, unknown>,
+        next: Number(r.next_at),
+      }));
+  }
+  /** Takes a due task for one run. False if it was canceled or taken meanwhile. */
+  claim(id: number) {
+    return (
+      this.sql.prepare("UPDATE tasks SET status='running' WHERE id=? AND status='scheduled'").run(id).changes === 1
+    );
+  }
+  /** Ends a run: back to `scheduled` at `next`, or `done`/`failed` for good. A cancel during the run wins. */
+  finish(id: number, at: number, result: string, next?: number, failed = false) {
+    this.sql
+      .prepare("UPDATE tasks SET status=?, next_at=?, last_at=?, last_result=? WHERE id=? AND status='running'")
+      .run(next !== undefined ? "scheduled" : failed ? "failed" : "done", next ?? null, at, result.slice(0, 200), id);
+  }
+  /** After a crash, runs that never finished are tried again. */
+  resumeTasks() {
+    this.sql.prepare("UPDATE tasks SET status='scheduled' WHERE status='running'").run();
+  }
   /** Removes the user and every row they own. */
   forget(id: number) {
     this.sql.prepare("DELETE FROM users WHERE id=?").run(id);
@@ -164,6 +223,7 @@ export class Db {
     this.sql.prepare("DELETE FROM memories WHERE deleted IS NOT NULL AND deleted<?").run(cut);
     this.sql.prepare("DELETE FROM calls WHERE dialed<?").run(cut);
     this.sql.prepare("DELETE FROM acks WHERE at<?").run(cut);
+    this.sql.prepare("DELETE FROM briefs WHERE at<?").run(cut);
   }
 }
 
@@ -226,6 +286,13 @@ export class Scope {
         .run(id, this.user).changes === 1
     );
   }
+  /** A daily task replaces the same kind already scheduled, so there is one brief a day, not two. */
+  replaceDaily(kind: string, args: unknown, nextAt: number) {
+    this.sql
+      .prepare("UPDATE tasks SET status='canceled' WHERE user_id=? AND kind=? AND status='scheduled'")
+      .run(this.user, kind);
+    this.addTask(kind, args, nextAt);
+  }
   addTask(kind: string, args: unknown, nextAt: number) {
     this.sql
       .prepare("INSERT INTO tasks(user_id, kind, args, status, next_at) VALUES(?,?,?,?,?)")
@@ -233,8 +300,32 @@ export class Scope {
   }
   tasks() {
     return this.sql
-      .prepare("SELECT id, kind, args, status, next_at FROM tasks WHERE user_id=? ORDER BY id")
+      .prepare("SELECT id, kind, args, status, next_at, last_at, last_result FROM tasks WHERE user_id=? ORDER BY id")
       .all(this.user);
+  }
+  addBrief(at: number, body: unknown) {
+    return Number(
+      this.sql.prepare("INSERT INTO briefs(user_id, at, body) VALUES(?,?,?)").run(this.user, at, JSON.stringify(body))
+        .lastInsertRowid,
+    );
+  }
+  briefs(limit = 7) {
+    return this.sql
+      .prepare("SELECT id, at, body, opened FROM briefs WHERE user_id=? ORDER BY id DESC LIMIT ?")
+      .all(this.user, limit)
+      .map((r) => ({
+        id: Number(r.id),
+        at: Number(r.at),
+        opened: r.opened === null ? undefined : Number(r.opened),
+        ...(JSON.parse(String(r.body)) as BriefBody),
+      }));
+  }
+  /** The first time the owner opens a brief: the pilot's "brief read" measure. */
+  openBrief(id: number, at: number) {
+    return (
+      this.sql.prepare("UPDATE briefs SET opened=? WHERE id=? AND user_id=? AND opened IS NULL").run(at, id, this.user)
+        .changes === 1
+    );
   }
   ack(incident: number, at: number, mark?: number, liq?: number, distance?: number) {
     this.sql

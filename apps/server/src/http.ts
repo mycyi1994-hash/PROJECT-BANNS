@@ -8,6 +8,7 @@ import type { Db, User } from "./db";
 import type { Registry } from "./registry";
 import { verifyJoin, type VaultOwner } from "./join";
 import type { Chat } from "./chat";
+import type { Scheduler } from "./scheduler";
 
 async function body(req: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -51,8 +52,11 @@ export type Accounts = {
   agentAddress?: (user: number) => string;
   /** The chat assistant. Absent when no Anthropic API key is configured. */
   chat?: Chat;
+  /** Runs tasks and writes morning briefs. */
+  scheduler?: Scheduler;
   now?: () => number;
 };
+const BRIEFS_ON_DEMAND = 3;
 
 /** Single-owner server (the Night Watch pilot as it was): one service, one optional token. */
 export function app(service: WatchService, dist: string, token: string, origin: string, carrier?: Carrier) {
@@ -170,6 +174,38 @@ function serve(r: Router) {
           const input = JSON.parse(await body(req));
           return json(200, await a.chat(who.user, String(input.text ?? "")));
         }
+        if (a && who.user && (path === "/api/brief" || path.startsWith("/api/brief/"))) {
+          const scope = a.db.scope(who.user.id);
+          const at = a.now?.() ?? Date.now();
+          if (req.method === "GET" && path === "/api/brief")
+            return json(200, {
+              briefs: scope.briefs(7).map((b) => ({
+                id: b.id,
+                at: b.at,
+                kind: b.kind,
+                text: b.text,
+                opened: b.opened,
+                suggestions: (b.suggestions ?? []).map((x) => ({
+                  id: x.id,
+                  change: x.change,
+                  text: x.text[who.user!.lang],
+                })),
+              })),
+              tasks: scope.tasks().filter((t) => t.status === "scheduled"),
+            });
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          const input = JSON.parse(await body(req));
+          if (path === "/api/brief/open") return json(200, { opened: scope.openBrief(Number(input.id), at) });
+          if (path === "/api/brief/now") {
+            // A brief on request, for checking push delivery: a few a day.
+            if (!a.scheduler) return json(503, { error: "brief" });
+            const today = scope.briefs(20).filter((b) => b.kind === "requested" && at - b.at < 86400000).length;
+            if (today >= BRIEFS_ON_DEMAND) throw Error("rate");
+            return json(200, { id: await a.scheduler.brief(who.user, "requested", at) });
+          }
+          return json(404, { error: "route" });
+        }
         if (a && who.user && path === "/api/inbox") {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
@@ -233,6 +269,7 @@ function serve(r: Router) {
         "binance",
         "chat",
         "rate",
+        "brief",
       ];
       json(reason === "rate" ? 429 : 400, { error: safe.includes(reason) ? reason : "request" });
     }

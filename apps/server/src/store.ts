@@ -5,7 +5,8 @@ import { create, type Session } from "@banns/watch/session";
 import { prune, type Mode } from "@banns/watch/engine";
 import type { Scope } from "./db";
 
-export type Data = { book: Session; push?: PushSubscription; calls: number[] };
+/** `lows`: the closest reading to liquidation in each watched hour, for the morning brief. */
+export type Data = { book: Session; push?: PushSubscription; calls: number[]; lows?: { pct: number; at: number }[] };
 type Backend = { get(): string | undefined; put(payload: string): void; close(): void };
 
 /** One user's watch state. Single-owner servers keep a file of their own; multi-user servers pass a `Scope`. */
@@ -47,6 +48,7 @@ export class Store {
     const s = data.book.state;
     prune(s, Math.max(now, s.now));
     data.calls = data.calls.filter((at) => now - at < 86400000);
+    if (data.lows) data.lows = data.lows.filter((l) => now - l.at < 3 * 86400000);
     this.backend.put(JSON.stringify(data));
   }
   close() {

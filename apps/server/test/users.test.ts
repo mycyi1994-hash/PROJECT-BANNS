@@ -44,15 +44,20 @@ test("every table is scoped to one user, and deleting a user removes only their 
   A.addTask("morning_brief", {}, 1);
   A.writeWatch('{"who":"A"}');
   B.writeWatch('{"who":"B"}');
-  for (const list of [B.memories(), B.messages(), B.actions(), B.calls(), B.acks(), B.tasks()])
-    assert.equal(list.length, 0);
+  for (const list of [B.memories(), B.messages(), B.actions(), B.calls(), B.acks()]) assert.equal(list.length, 0);
+  // Each user starts with only their own default morning brief.
+  assert.deepEqual(
+    B.tasks().map((t) => t.kind),
+    ["morning_brief"],
+  );
   assert.equal(B.readWatch(), '{"who":"B"}');
   const memoryOfA = Number(A.memories()[0].id);
   assert.equal(B.forgetMemory(memoryOfA), false, "B cannot delete A's memory");
   assert.equal(A.memories().length, 1);
   db.forget(a.id);
   const left = (t: string) => Number(db.sql.prepare("SELECT COUNT(*) AS n FROM " + t).get()!.n);
-  for (const t of ["memories", "messages", "actions", "calls", "acks", "tasks"]) assert.equal(left(t), 0, t);
+  for (const t of ["memories", "messages", "actions", "calls", "acks"]) assert.equal(left(t), 0, t);
+  assert.deepEqual(B.tasks().length, left("tasks"), "only B's own default brief is left");
   assert.equal(left("watch"), 1);
   assert.equal(B.readWatch(), '{"who":"B"}');
   db.close();

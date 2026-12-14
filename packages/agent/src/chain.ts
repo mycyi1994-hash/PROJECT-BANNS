@@ -33,6 +33,10 @@ export const VAULT_ABI = parseAbi([
   "struct OrderRequest { bytes32 id; address venue; bytes32 market; bool long; uint256 margin; uint16 leverage; uint256 limit; }",
   "function openOrder(OrderRequest o)",
   "function attempt(bytes call) returns (bool ok)",
+  "function pendingRulesAt() view returns (uint64)",
+  "function pendingPolicyAt() view returns (uint64)",
+  "function applyRules()",
+  "function applyPolicy()",
   "event Refused(address indexed caller, bytes4 indexed selector, bytes4 indexed reason, bytes32 callHash)",
   "event AutonomousSpend(address indexed payee, uint256 amount, bytes32 intentHash)",
   "event OrderOpened(bytes32 indexed id, address indexed venue, bytes32 indexed market, bool long, uint256 margin, uint16 leverage)",
@@ -212,9 +216,35 @@ export class VaultClient {
 
   /** Send `attempt(call)` with the agent key, wait for it, and read the vault's answer from the receipt. */
   attempt(call: Hex, gas = GAS): Promise<Outcome> {
+    return this.send(encodeFunctionData({ abi: VAULT_ABI, functionName: "attempt", args: [call] }), gas).then(
+      ({ receipt, hash }) => settle(receipt, hash),
+    );
+  }
+
+  /** Owner-signed loosening still waiting out its delay: ready times in ms, 0 when nothing is queued. */
+  async queued(): Promise<{ rules: number; policy: number; now: number }> {
+    await this.testnet();
+    const [rules, policy, block] = await Promise.all([
+      this.read<bigint>("pendingRulesAt"),
+      this.read<bigint>("pendingPolicyAt"),
+      this.pub.getBlock(),
+    ]);
+    return { rules: Number(rules) * 1000, policy: Number(policy) * 1000, now: Number(block.timestamp) * 1000 };
+  }
+
+  /**
+   * Put the owner's queued change into force once its delay has passed. The vault lets anyone call
+   * `applyRules`/`applyPolicy`; it only applies what the owner signed, and only after the wait.
+   */
+  async apply(which: "rules" | "policy"): Promise<{ status: "done" | "reverted"; hash: Hex }> {
+    const data = encodeFunctionData({ abi: VAULT_ABI, functionName: which === "rules" ? "applyRules" : "applyPolicy" });
+    const { receipt, hash } = await this.send(data, GAS);
+    return { status: receipt.status === "success" ? "done" : "reverted", hash };
+  }
+
+  private send(data: Hex, gas: bigint) {
     const run = this.line.then(async () => {
       await this.testnet();
-      const data = encodeFunctionData({ abi: VAULT_ABI, functionName: "attempt", args: [call] });
       const suggested = await this.pub.getGasPrice();
       const gasPrice = ((suggested > MIN_GAS_PRICE ? suggested : MIN_GAS_PRICE) * 12n) / 10n;
       const hash = await this.wallet.sendTransaction({
@@ -225,7 +255,7 @@ export class VaultClient {
         gas,
         gasPrice,
       });
-      return settle(await this.pub.waitForTransactionReceipt({ hash }), hash);
+      return { receipt: await this.pub.waitForTransactionReceipt({ hash }), hash };
     });
     this.line = run.catch(() => undefined);
     return run;

@@ -1,0 +1,252 @@
+import type Anthropic from "@anthropic-ai/sdk";
+import { distance, type State } from "@banns/watch/engine";
+import { suggest, writeBrief, type BriefFacts, type BriefIncident } from "@banns/agent/brief";
+import type { VaultClient } from "@banns/agent/chain";
+import type { Db, Scope, User } from "./db";
+import type { Registry } from "./registry";
+
+const DAY = 86400000;
+/** A daily task the server missed (it was down) by more than this skips to the next day. */
+const GRACE = 2 * 3600000;
+/** How often each user's vault is checked for owner-signed changes that are waiting out their delay. */
+const SWEEP = 30 * 60000;
+
+export type VaultReader = Pick<VaultClient, "state" | "queued" | "apply">;
+
+/** Alerts that began inside [from, to). Demo examples are left out. */
+export function incidents(s: State, from: number, to: number): BriefIncident[] {
+  return s.records
+    .filter((r) => !r.example && r.began >= from && r.began < to)
+    .map((r) => ({
+      began: r.began,
+      triggerPct: distance(r.trigger),
+      urgent: r.urgent !== undefined,
+      called: r.called !== undefined,
+      acknowledged: r.acknowledged !== undefined,
+      recoveredAfter: r.recovered !== undefined ? Math.round((r.recovered - r.began) / 1000) : undefined,
+    }));
+}
+
+/** Minutes the watch was on inside [from, to), from its armed/stopped/expired log. */
+export function watchedMinutes(s: State, from: number, to: number) {
+  const logs = [...s.logs].sort((a, b) => a.at - b.at || a.seq - b.seq);
+  let on: number | undefined,
+    total = 0;
+  const add = (a: number, b: number) => (total += Math.max(0, Math.min(b, to) - Math.max(a, from)));
+  for (const l of logs) {
+    if (l.kind === "armed") on ??= l.at;
+    else if ((l.kind === "stopped" || l.kind === "expired") && on !== undefined) {
+      add(on, l.at);
+      on = undefined;
+    }
+  }
+  if (on !== undefined && s.active) add(on, to);
+  return Math.round(total / 60000);
+}
+
+/**
+ * Runs each user's scheduled tasks: the night watch (starts now, until its end time), the daily
+ * morning brief, the journal check, and applying owner-signed rule changes whose delay has passed.
+ */
+export class Scheduler {
+  private timer?: NodeJS.Timeout;
+  private running = false;
+  private swept = new Map<number, number>();
+  private now: () => number;
+  constructor(
+    private o: {
+      db: Db;
+      registry: Registry;
+      /** The user's vault through their own agent key. Absent without an agent seed. */
+      vault?: (u: User) => VaultReader;
+      client?: Anthropic;
+      now?: () => number;
+    },
+  ) {
+    this.now = o.now ?? Date.now;
+  }
+  start(every = 20000) {
+    this.o.db.resumeTasks();
+    this.timer = setInterval(() => void this.tick(), every);
+    void this.tick();
+  }
+  stop() {
+    clearInterval(this.timer);
+  }
+  /** One pass: sweep vaults for queued changes, then run every due task once. Returns how many ran. */
+  async tick() {
+    if (this.running) return 0;
+    this.running = true;
+    let ran = 0;
+    try {
+      await this.sweep();
+      for (const t of this.o.db.due(this.now())) {
+        if (!this.o.db.claim(t.id)) continue;
+        ran++;
+        const at = this.now();
+        try {
+          const { result, next } = await this.run(t.user, t.kind, t.args, t.next, at);
+          this.o.db.finish(t.id, at, result, next);
+        } catch (e) {
+          const reason = e instanceof Error ? e.message : "error";
+          // A daily task keeps its place in the schedule even when one run fails.
+          const daily = t.kind === "morning_brief" || t.kind === "journal_check";
+          this.o.db.finish(t.id, at, "failed: " + reason, daily ? following(t.next, at) : undefined, true);
+        }
+      }
+    } finally {
+      this.running = false;
+    }
+    return ran;
+  }
+  private async run(user: number, kind: string, args: Record<string, unknown>, due: number, at: number) {
+    const u = this.o.db.user(user);
+    if (!u) throw Error("user");
+    if (kind === "night_watch") {
+      const service = this.o.registry.get(user);
+      if (!service) throw Error("setup");
+      const result = await service.armScheduled(Number(args.threshold ?? 3), String(args.end));
+      return { result };
+    }
+    if (kind === "morning_brief" || kind === "journal_check") {
+      // A brief more than two hours late (the server was down) is skipped, not sent at noon.
+      if (at - due > GRACE) return { result: "skipped", next: following(due, at) };
+      const id = await this.brief(u, kind === "journal_check" ? "journal" : "morning", at);
+      return { result: "brief " + id, next: following(due, at) };
+    }
+    if (kind === "apply_queued") {
+      const vault = this.o.vault?.(u);
+      if (!vault) throw Error("vault");
+      const which = args.which === "policy" ? "policy" : "rules";
+      const q = await vault.queued();
+      const ready = which === "rules" ? q.rules : q.policy;
+      if (!ready) return { result: "nothing queued" };
+      // Chain time can trail the server clock: try again once the block time has passed.
+      if (ready > q.now) return { result: "waiting", next: at + Math.max(60000, ready - q.now) };
+      const o = await vault.apply(which);
+      this.o.db.scope(user).act("apply_queued", { which }, o.status === "done" ? "executed" : "reverted", at, o.hash);
+      return { result: o.status + " " + o.hash };
+    }
+    throw Error("kind");
+  }
+  /** For each linked vault, at most every 30 minutes: schedule applying what the owner queued. */
+  private async sweep() {
+    const vault = this.o.vault;
+    if (!vault) return;
+    const now = this.now();
+    for (const id of this.o.db.users()) {
+      if (now - (this.swept.get(id) ?? -Infinity) < SWEEP) continue;
+      this.swept.set(id, now);
+      const u = this.o.db.user(id)!;
+      try {
+        const q = await vault(u).queued();
+        const scope = this.o.db.scope(id);
+        for (const which of ["rules", "policy"] as const) {
+          const ready = q[which];
+          if (!ready) continue;
+          const has = scope
+            .tasks()
+            .some(
+              (t) =>
+                t.kind === "apply_queued" && t.status === "scheduled" && JSON.parse(String(t.args)).which === which,
+            );
+          if (!has) scope.addTask("apply_queued", { which }, now + Math.max(0, ready - q.now));
+        }
+      } catch {
+        /* the chain is unreachable: try again next sweep */
+      }
+    }
+  }
+  /** Writes one brief for the user now, stores it and sends a push if they have one. Returns its id. */
+  async brief(u: User, kind: "morning" | "journal" | "requested", at = this.now()) {
+    const scope = this.o.db.scope(u.id);
+    const last = scope.briefs(1)[0];
+    const from = Math.max(at - DAY, last?.at ?? 0);
+    const { facts, history } = await this.gather(u, scope, from, at);
+    const suggestions = suggest(history);
+    const text = await writeBrief(facts, suggestions, this.o.client);
+    const id = scope.addBrief(at, { kind, text: text.text, by: text.by, facts, suggestions });
+    this.o.registry.get(u.id)?.tell("brief");
+    return id;
+  }
+  private async gather(u: User, scope: Scope, from: number, to: number) {
+    const lang = u.lang === "en" ? "en" : "ko";
+    const service = this.o.registry.get(u.id);
+    const rec = service?.record;
+    const calls = scope.calls().map((c) => ({ dialed: Number(c.dialed), connected: c.connected !== null }));
+    const night = calls.filter((c) => c.dialed >= from && c.dialed < to);
+    const actions = scope.actions().filter((a) => Number(a.at) >= from && Number(a.at) < to);
+    let vault: BriefFacts["vault"];
+    const reader = this.o.vault?.(u);
+    if (reader)
+      try {
+        const [v, q] = await Promise.all([reader.state(), reader.queued()]);
+        vault = {
+          status: "ok",
+          balance: v.balance,
+          spentToday: v.spentToday,
+          dailyLimit: v.dailyLimit,
+          paused: v.paused,
+          waiting: [q.rules, q.policy].filter((r) => r > q.now).map((r) => to + (r - q.now)),
+          applied: actions
+            .filter((a) => a.tool === "apply_queued" && a.verdict === "executed")
+            .map((a) => JSON.parse(String(a.args)).which),
+        };
+      } catch {
+        vault = { status: "unavailable" };
+      }
+    let watch: BriefFacts["watch"];
+    if (rec) {
+      const s = rec.state;
+      const lows = rec.lows.filter((l) => l.at >= from && l.at < to);
+      const low = lows.reduce<(typeof lows)[number] | undefined>((m, l) => (!m || l.pct < m.pct ? l : m), undefined);
+      watch = {
+        active: s.active,
+        threshold: s.rule.threshold,
+        delay: s.rule.delay,
+        watchedMinutes: watchedMinutes(s, from, to),
+        closestPct: low?.pct,
+        closestAt: low?.at,
+        incidents: incidents(s, from, to),
+      };
+    }
+    const facts: BriefFacts = {
+      lang,
+      from,
+      to,
+      watch,
+      calls: {
+        dialed: night.length,
+        connected: night.filter((c) => c.connected).length,
+        missed: night.filter((c) => !c.connected).length,
+      },
+      vault,
+      actions: {
+        done: actions
+          .filter((a) => a.verdict === "executed")
+          .map((a) => ({ tool: String(a.tool), tx: a.tx === null ? undefined : String(a.tx) })),
+        refused: actions
+          .filter((a) => a.verdict === "refused")
+          .map((a) => ({ tool: String(a.tool), reason: String(a.result ?? "") })),
+        blocked: actions.filter((a) => a.verdict === "blocked" || a.verdict === "objected").length,
+      },
+    };
+    const since = to - 3 * DAY;
+    const history = {
+      delay: rec?.state.rule.delay ?? 15,
+      incidents: rec ? incidents(rec.state, since, to) : [],
+      calls: calls.filter((c) => c.dialed >= since && c.dialed < to),
+      refusals: scope
+        .actions()
+        .filter((a) => Number(a.at) >= since && ["refused", "blocked", "objected"].includes(String(a.verdict))).length,
+    };
+    return { facts, history };
+  }
+}
+
+/** The next daily slot after `at`, keeping the time of day of `due`. */
+export function following(due: number, at: number) {
+  let next = due + DAY;
+  while (next <= at) next += DAY;
+  return next;
+}

@@ -6,6 +6,7 @@ import {
   type Snapshot,
   type State,
   latest,
+  distance,
   expired,
   log,
   observe,
@@ -42,7 +43,7 @@ export type Options = {
   /** Acknowledgment hook: the multi-user server keeps the reading the owner saw in the user's `acks` table. */
   onAck?: (id: number, at: number, seen?: Snapshot) => void;
 };
-type Kind = "review" | "risk" | "health" | "missed" | "test";
+type Kind = "review" | "risk" | "health" | "missed" | "test" | "brief";
 export class WatchService {
   private data: Data;
   private pairing?: { id: number; pin: string; attempts: number };
@@ -318,6 +319,7 @@ export class WatchService {
     if (!s.active) return;
     if (s.mode === "demo") {
       stepDemo(b, now);
+      this.low();
       this.save();
       return;
     }
@@ -339,6 +341,7 @@ export class WatchService {
       // Allow the two sockets to open before sending a first "unavailable" alert.
       if (s.health === "idle" && sample === "unavailable" && this.clock() - s.now < 5000) return;
       const effects = observe(s, sample, this.clock());
+      this.low();
       this.commitEffects(effects, this.clock());
       this.announce();
       if (!effects.includes("recheck") || !current()) return;
@@ -390,6 +393,51 @@ export class WatchService {
       s.active &&
       !expired(s, this.now())
     );
+  }
+  /** Keeps the closest reading to liquidation per hour while the watch is on (saved with the next commit). */
+  private low() {
+    const s = this.state,
+      c = s.current;
+    if (!s.active || s.health !== "ok" || !c) return;
+    const pct = distance(c),
+      lows = (this.data.lows ??= []);
+    const last = lows[lows.length - 1];
+    if (last && Math.floor(last.at / 3600000) === Math.floor(c.at / 3600000)) {
+      if (pct < last.pct) lows[lows.length - 1] = { pct, at: c.at };
+    } else lows.push({ pct, at: c.at });
+  }
+  /** What the morning brief reads: the watch as stored, and the closest readings. */
+  get record() {
+    return { state: structuredClone(this.state), lows: [...(this.data.lows ?? [])], push: !!this.data.push };
+  }
+  /** A push for something outside the watch itself (the morning brief). */
+  tell(kind: "brief") {
+    this.notify(kind);
+  }
+  /**
+   * Turn the watch on from a scheduled task, until `end` (HH:MM KST) at `threshold` percent. It reuses
+   * how the owner last armed it in the app (call or push, delay, language): the first night must be
+   * armed in the app, where the owner agrees to calls.
+   */
+  async armScheduled(threshold: number, end: string) {
+    const s = this.state;
+    if (s.active) return "already";
+    if (!s.logs.some((l) => l.kind === "armed")) throw Error("first");
+    if (!simulated(s.mode)) {
+      this.lastProbe = -Infinity;
+      await this.inspect();
+    }
+    const t = Math.min(3, Math.max(1, Math.round(Number(threshold) * 10) / 10 || 3));
+    this.command({
+      type: "arm",
+      threshold: t,
+      end,
+      delay: s.rule.delay,
+      lang: s.rule.lang,
+      arm: s.rule.arm,
+      consent: true,
+    });
+    return "armed";
   }
   /** A fresh reading for the chat assistant: the exchange (read-only) or the simulated sample. */
   async fresh(): Promise<Observation> {

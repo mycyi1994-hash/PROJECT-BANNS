@@ -114,19 +114,18 @@ export function chat(o: {
           ),
       remember: (kind, body) => scope.remember(kind, body, "user", now()),
       tasks: () =>
-        scope
-          .tasks()
-          .map(
-            (t) =>
-              ({
-                id: Number(t.id),
-                kind: String(t.kind),
-                args: JSON.parse(String(t.args)),
-                status: String(t.status),
-                next: t.next_at === null ? null : Number(t.next_at),
-              }) as Task,
-          ),
-      addTask: (kind, args, next) => scope.addTask(kind, args, next),
+        scope.tasks().map(
+          (t) =>
+            ({
+              id: Number(t.id),
+              kind: String(t.kind),
+              args: JSON.parse(String(t.args)),
+              status: String(t.status),
+              next: t.next_at === null ? null : Number(t.next_at),
+            }) as Task,
+        ),
+      addTask: (kind, args, next) =>
+        kind === "night_watch" ? scope.addTask(kind, args, next) : scope.replaceDaily(kind, args, next),
       cancelTask: (id) => scope.cancelTask(id),
       said: () => text,
       record: (tool, args, verdict, tx, result) => scope.act(tool, args, verdict, now(), tx, result),

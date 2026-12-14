@@ -14,6 +14,8 @@ import { notifier } from "./push";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "./intent";
 import { chat } from "./chat";
+import { Scheduler } from "./scheduler";
+import { VaultClient } from "@banns/agent/chain";
 import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
 process.umask(0o077);
@@ -75,10 +77,18 @@ if (users) {
     },
     board,
   );
+  // Night watches, morning briefs and applying owner-signed changes. Vault reads use each user's own key.
+  const scheduler = new Scheduler({
+    db,
+    registry,
+    vault: keys && ((u) => new VaultClient(u.vault, keys.account(u.id, 97), rpc)),
+    client: anthropic,
+  });
   const server = multi(
     {
       db,
       registry,
+      scheduler,
       vaultOwner: chainOwner(rpc),
       agentAddress: keys && ((id) => keys.address(id)),
       // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
@@ -90,10 +100,12 @@ if (users) {
   );
   server.listen(port, host, () => {
     registry.resume();
+    scheduler.start();
     console.log("Banns assistant server [" + mode + ", multi-user] " + origin);
   });
   for (const signal of ["SIGINT", "SIGTERM"])
     process.once(signal, () => {
+      scheduler.stop();
       registry.close();
       server.close();
       db.close();

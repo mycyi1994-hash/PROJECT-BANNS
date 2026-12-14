@@ -188,7 +188,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
     {
       name: "create_task",
       description:
-        "Schedule a task: night_watch (args: threshold 1-3 percent, end HH:MM KST), morning_brief (args: at HH:MM KST) or journal_check (args: at HH:MM KST).",
+        "Schedule a task: night_watch (starts now; args: at = end time HH:MM KST, threshold 1-3 percent), morning_brief (every day; args: at HH:MM KST) or journal_check (every day; args: at HH:MM KST).",
       // An entry in the user's own schedule: no money and no message to anyone else, so it runs like a
       // memory, but only when the user's own words ask for it (a forwarded message cannot schedule calls).
       kind: "remember",
@@ -216,11 +216,16 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       async run(args) {
         const [h, m] = String(args.at).split(":").map(Number);
         const now = desk.now();
+        // A night watch starts now and runs until `at`; the other kinds run every day at `at`.
+        if (args.kind === "night_watch") {
+          desk.addTask("night_watch", { end: args.at, threshold: args.threshold ?? 3 }, now);
+          return { summary: "scheduled", text: `Night watch starts now and runs until ${args.at} KST.` };
+        }
         const k = new Date(now + 9 * 3600000);
         let next = k.setUTCHours(h, m, 0, 0) - 9 * 3600000;
         if (next <= now) next += 86400000;
-        desk.addTask(String(args.kind), { at: args.at, threshold: args.threshold }, next);
-        return { summary: "scheduled", text: `Scheduled ${args.kind} for ${args.at} KST.` };
+        desk.addTask(String(args.kind), { at: args.at }, next);
+        return { summary: "scheduled", text: `Scheduled ${args.kind} every day at ${args.at} KST.` };
       },
     },
     {
