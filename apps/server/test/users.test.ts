@@ -6,7 +6,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { Db, Sealer } from "../src/db";
 import { Registry } from "../src/registry";
 import { multi } from "../src/http";
-import { joinMessage, verifyJoin } from "../src/join";
+import { chainOwner, joinMessage, verifyJoin } from "../src/join";
 import type { Dial, Phone, WatchService } from "../src/service";
 import type { Carrier } from "../src/phone";
 import { AgentKeys } from "@banns/agent/keys";
@@ -138,6 +138,30 @@ test("sign-up needs the vault owner's signature, a fresh timestamp and the vault
     ),
     /signature/,
   );
+});
+
+test("vault owners are read only from BSC testnet; any other chain is refused before the read", async () => {
+  const owner = addr(7);
+  const seen: string[] = [];
+  const rpc = (chain: string) =>
+    (async (_url: unknown, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body));
+      const one = Array.isArray(body) ? body[0] : body;
+      seen.push(one.method);
+      const result = one.method === "eth_chainId" ? chain : "0x" + owner.slice(2).padStart(64, "0");
+      const reply = { jsonrpc: "2.0", id: one.id, result };
+      return new Response(JSON.stringify(Array.isArray(body) ? [reply] : reply));
+    }) as typeof fetch;
+  for (const chain of ["0x38", "0x1", "0x2105"]) {
+    seen.length = 0;
+    await assert.rejects(chainOwner("http://rpc", rpc(chain))(addr(9)), /not BSC testnet/);
+    assert.deepEqual(seen, ["eth_chainId"]);
+  }
+  seen.length = 0;
+  const read = chainOwner("http://rpc", rpc("0x61"));
+  assert.equal(await read(addr(9)), owner);
+  await read(addr(9));
+  assert.deepEqual(seen, ["eth_chainId", "eth_call", "eth_call"]);
 });
 
 test("two users on one server: separate watches, separate calls, separate settings, separate agents", async () => {

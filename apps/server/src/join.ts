@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createPublicClient, http, isAddress, getAddress, verifyMessage, type Hex } from "viem";
 import { bscTestnet } from "viem/chains";
+import { assertTestnet } from "@banns/agent/keys";
 
 /**
  * Sign-up proves two things with one wallet signature:
@@ -46,10 +47,22 @@ export async function verifyJoin(x: JoinInput, vaultOwner: VaultOwner, now = Dat
 }
 
 /** Reads `owner()` from the vault on BSC testnet. */
-export function chainOwner(rpc?: string): VaultOwner {
-  const client = createPublicClient({ chain: bscTestnet, transport: http(rpc || "https://bsc-testnet.bnbchain.org") });
+/**
+ * Reads a vault's owner from BSC testnet only. The RPC's chain id is checked before the first read
+ * (and again after a failure), so a mainnet or other-chain RPC can never decide who owns a vault.
+ */
+export function chainOwner(rpc = "https://bsc-testnet.bnbchain.org", fetcher: typeof fetch = fetch): VaultOwner {
+  const client = createPublicClient({ chain: bscTestnet, transport: http(rpc, { fetchFn: fetcher }) });
   const abi = [
     { type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
   ] as const;
-  return (vault) => client.readContract({ address: vault, abi, functionName: "owner" });
+  let checked: Promise<void> | undefined;
+  return async (vault) => {
+    checked ??= assertTestnet(rpc, fetcher).catch((e) => {
+      checked = undefined;
+      throw e;
+    });
+    await checked;
+    return client.readContract({ address: vault, abi, functionName: "owner" });
+  };
 }

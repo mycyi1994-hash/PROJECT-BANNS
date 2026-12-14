@@ -48,8 +48,11 @@ const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_
 if (users) {
   // Many users on one server: each brings their own vault, exchange key and phone number.
   const db = new Db(dir + "/banns.sqlite", new Sealer(env.BANNS_DATA_KEY));
+  // Every multi-user server reads vault owners from the chain, so the RPC must be BSC testnet (97)
+  // whether or not an agent seed is set. The seed itself is also bound to testnet.
+  const rpc = env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
+  await assertTestnet(rpc);
   const keys = env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
-  if (keys) await assertTestnet(env.BANNS_RPC || "https://bsc-testnet.bnbchain.org");
   const twilioConfig = pstn(mode)
     ? { sid: required("TWILIO_ACCOUNT_SID"), token: required("TWILIO_AUTH_TOKEN"), from: required("TWILIO_FROM") }
     : undefined;
@@ -71,7 +74,7 @@ if (users) {
     {
       db,
       registry,
-      vaultOwner: chainOwner(env.BANNS_RPC || undefined),
+      vaultOwner: chainOwner(rpc),
       agentAddress: keys && ((id) => keys.address(id)),
     },
     dist,

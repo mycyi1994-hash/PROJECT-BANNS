@@ -54,5 +54,5 @@ export async function assertTestnet(rpc: string, fetcher: typeof fetch = fetch) 
   });
   const { result } = (await res.json()) as { result?: string };
   if (typeof result !== "string" || Number.parseInt(result, 16) !== TESTNET_CHAIN_ID)
-    throw Error("RPC is not BSC testnet: refusing to use agent keys");
+    throw Error("RPC is not BSC testnet (chain 97): refusing to start");
 }

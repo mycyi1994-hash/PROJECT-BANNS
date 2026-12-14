@@ -4,10 +4,12 @@
 #
 #   1. Install cloudflared: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/
 #   2. bash apps/server/scripts/tunnel.sh          (keeps running; prints the https address)
-#   3. In another terminal, start the server with that address as WATCH_ORIGIN, e.g.
-#        WATCH_ORIGIN=https://<name>.trycloudflare.com WATCH_HOST=127.0.0.1 npm run start:watch
-#   4. Check HTTPS and WSS end to end, without Twilio:
+#   3. In another terminal, with NO server running on the port yet (the check runs its own):
 #        WATCH_ORIGIN=https://<name>.trycloudflare.com npm run relay:check -w @banns/server
+#      Wait for three PASS lines; the check then exits and frees the port.
+#   4. Start the real server on the same port, keeping this tunnel running:
+#        WATCH_ORIGIN=https://<name>.trycloudflare.com WATCH_HOST=127.0.0.1 npm run start:watch
+#   5. Test a real Twilio call.
 #
 # The address changes every run and the tunnel stops when this script stops: test only.
 set -euo pipefail

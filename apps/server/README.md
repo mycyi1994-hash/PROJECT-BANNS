@@ -97,7 +97,7 @@ npm run watch
 
 `WATCH_USERS=on`이면 한 서버가 여러 사용자를 받습니다. 사용자마다 자기 금고, 읽기 전용 바이낸스 키, 전화번호, 감시 기록을 따로 가집니다.
 
-1. `.env`에 `WATCH_USERS=on`과 `BANNS_DATA_KEY`(`openssl rand -hex 32`)를 넣습니다. 비서가 금고를 쓰게 하려면 `BANNS_AGENT_SEED`도 넣습니다. 이 시드는 BSC 테스트넷 전용이고, 서버는 RPC가 체인 97이 아니면 시작하지 않습니다.
+1. `.env`에 `WATCH_USERS=on`과 `BANNS_DATA_KEY`(`openssl rand -hex 32`)를 넣습니다. 비서가 금고를 쓰게 하려면 `BANNS_AGENT_SEED`도 넣습니다. 이 시드는 BSC 테스트넷 전용입니다. 여러 사용자 서버는 시드 설정 여부와 관계없이 `BANNS_RPC`(기본값 BSC 테스트넷)가 체인 97이 아니면 시작하지 않습니다. 금고 소유자 조회도 같은 검사를 거친 테스트넷 RPC로만 합니다.
 2. 초대 코드를 만듭니다: `npm run invite -w @banns/server -- 5`. 코드는 한 번만 출력되고 서버에는 해시만 남습니다.
 3. 사용자는 초대 코드와 금고 소유자 지갑 서명으로 가입합니다(`POST /api/join`). 서버는 금고의 `owner()`가 그 지갑인지 체인에서 확인합니다.
 4. 가입 후 `POST /api/me/phone`, `POST /api/me/binance`로 번호와 읽기 전용 키를 등록합니다. 둘 다 사용자별로 암호화해 저장합니다. `GET /api/me`는 그 사용자의 에이전트 주소를 알려 줍니다. 사용자는 이 주소를 자기 금고의 에이전트로 지정합니다.
@@ -111,13 +111,25 @@ Twilio 통화 중계는 공개 `wss://` 주소로 서버에 접속해야 합니�
 bash apps/server/scripts/tunnel.sh
 ```
 
-출력된 `https://….trycloudflare.com` 주소를 `WATCH_ORIGIN`으로 두고 서버를 띄웁니다. Twilio 없이 HTTPS와 WSS가 실제로 통하는지 먼저 확인합니다.
+터널은 켜 둔 채 다음 순서로 진행합니다. `relay:check`는 같은 포트에 자체 시험 서버를 띄우므로, 이때 실제 서버가 켜져 있으면 안 됩니다. 포트가 사용 중이면 검사가 바로 실패하고 이유를 알려 줍니다.
 
-```bash
-WATCH_ORIGIN=https://….trycloudflare.com npm run relay:check -w @banns/server
-```
+1. 터널 실행(위 명령). 출력된 `https://….trycloudflare.com` 주소를 복사합니다.
+2. 다른 터미널에서 검사를 실행합니다. Twilio 없이 HTTPS와 WSS가 실제로 통하는지 확인합니다.
 
-세 줄이 모두 `PASS`여야 Twilio 유료 계정으로 실제 통화를 시험할 의미가 있습니다. 터널 주소는 실행할 때마다 바뀌므로 시험용으로만 씁니다.
+   ```bash
+   WATCH_ORIGIN=https://….trycloudflare.com npm run relay:check -w @banns/server
+   ```
+
+3. 세 줄이 모두 `PASS`인지 확인합니다. 검사는 끝나면 스스로 종료하고 포트를 비웁니다.
+4. 같은 주소로 실제 서버를 띄웁니다.
+
+   ```bash
+   WATCH_ORIGIN=https://….trycloudflare.com WATCH_HOST=127.0.0.1 npm run start:watch
+   ```
+
+5. Twilio 유료 계정으로 실제 통화를 시험합니다.
+
+터널 주소는 실행할 때마다 바뀌므로 시험용으로만 씁니다.
 
 ## 파일럿과 NanoTradingClub
 
