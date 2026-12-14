@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import type { exportResults } from "../shared/session";
+import type { exportResults } from "@banns/watch/session";
 
 type Report = ReturnType<typeof exportResults>;
 type Trial = Report["observations"][number];

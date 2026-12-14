@@ -13,7 +13,7 @@ coverage/
 .DS_Store
 packages/contracts/deployments/hardhat.json
 
-apps/watch/data/
+apps/server/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm

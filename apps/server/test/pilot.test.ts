@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compare, plan } from "../src/pilot";
-import { create, exportResults } from "../shared/session";
+import { create, exportResults } from "@banns/watch/session";
 
 function rehearsal() {
   const b = create("rehearsal", Date.now());

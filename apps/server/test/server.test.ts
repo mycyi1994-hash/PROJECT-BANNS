@@ -11,8 +11,8 @@ import { app } from "../src/http";
 import { intent } from "../src/intent";
 import { twiml } from "../src/phone";
 import { subscription } from "../src/push";
-import type { Observation } from "../shared/engine";
-import type { Action } from "../shared/session";
+import type { Observation } from "@banns/watch/engine";
+import type { Action } from "@banns/watch/session";
 
 const startTime = Date.parse("2026-12-14T14:40:00Z");
 const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" } as const;

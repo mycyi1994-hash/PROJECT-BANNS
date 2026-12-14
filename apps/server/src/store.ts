@@ -1,8 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import type { PushSubscription } from "web-push";
-import { create, type Session } from "../shared/session";
-import { prune, type Mode } from "../shared/engine";
+import { create, type Session } from "@banns/watch/session";
+import { prune, type Mode } from "@banns/watch/engine";
 
 export type Data = { book: Session; push?: PushSubscription; calls: number[] };
 export class Store {

@@ -1,4 +1,4 @@
-import { watchPrompt } from "../../watch/shared/voice";
+import { watchPrompt } from "@banns/watch/voice";
 import { getLang, mmss, num, t, tx, usd, type Bi, type Text } from "./i18n";
 import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocked, type CalendarItem, type Card, type Effect, type Msg, type Rule, type TokenId } from "./model";
 import { findTerm, type Term } from "./glossary";

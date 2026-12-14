@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import WebSocket from "ws";
-import { FRESH, type Observation } from "../shared/engine";
+import { FRESH, type Observation } from "@banns/watch/engine";
 
 export interface Feed {
   inspect(): Promise<Observation>;

@@ -2,7 +2,7 @@
 
 > **Earlier vault draft.** For the Night Watch branch, use [the current English demo and validation plan](NIGHT_WATCH_S6.md). The exchange key and vault scenarios below describe prior work. Night Watch accepts read-only access and cannot trade.
 >
-> 아래는 금고 중심의 기존 지원서 초안입니다. 새 파일럿의 구현 범위와 검증 상태는 [Night Watch 가이드](../apps/watch/README.md)에서 확인하세요.
+> 아래는 금고 중심의 기존 지원서 초안입니다. 새 파일럿의 구현 범위와 검증 상태는 [Night Watch 가이드](../apps/server/README.md)에서 확인하세요.
 
 Draft answers for the company and product part of the application. English is the version to paste; Korean underneath explains it. Founder details belong in the founder profile, not here. Map these to the form's actual fields and edit freely.
 

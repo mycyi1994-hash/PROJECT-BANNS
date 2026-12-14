@@ -5,8 +5,8 @@ import { IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
 import { t } from "../i18n";
 import { Quiz } from "./Activity";
 import { useSpeech } from "../speech";
-import { type View } from "../../../watch/shared/session";
-import { answer } from "../../../watch/shared/voice";
+import { type View } from "@banns/watch/session";
+import { answer } from "@banns/watch/voice";
 import { type Act } from "./client";
 
 export function VoiceInput({ receive }: { receive: (text: string) => void }) {

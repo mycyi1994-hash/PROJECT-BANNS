@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { NightLink } from "./NightLink";
-import { watchPrompt } from "../../watch/shared/voice";
+import { watchPrompt } from "@banns/watch/voice";
 import { copyAnd } from "./clipboard";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";

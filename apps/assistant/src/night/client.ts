@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
-import { change, create, stepDemo, type Action, type Session, type View } from "../../../watch/shared/session";
-import { prune } from "../../../watch/shared/engine";
-import { answer, classify } from "../../../watch/shared/voice";
+import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
+import { prune } from "@banns/watch/engine";
+import { answer, classify } from "@banns/watch/voice";
 
 const params = new URLSearchParams(location.search);
 export const standalone = document.documentElement.dataset.export === "demo";

@@ -57,7 +57,7 @@ npm run watch
 
 ## 실제 연동 순서
 
-저장소 최상위에서 `cp apps/watch/.env.example apps/watch/.env`로 최초 한 번 설정 파일을 만듭니다. 이미 있는 설정은 덮어쓰지 마세요. API 비밀값은 운영자의 비공개 서버 환경에만 보관합니다. 클라이언트 빌드 변수, 채팅, 공개 저장소에는 입력하지 마세요. 설정 변경 전에는 **감시 종료**를 누르고, 변경 후 서버를 다시 시작합니다.
+저장소 최상위에서 `cp apps/server/.env.example apps/server/.env`로 최초 한 번 설정 파일을 만듭니다. 이미 있는 설정은 덮어쓰지 마세요. API 비밀값은 운영자의 비공개 서버 환경에만 보관합니다. 클라이언트 빌드 변수, 채팅, 공개 저장소에는 입력하지 마세요. 설정 변경 전에는 **감시 종료**를 누르고, 변경 후 서버를 다시 시작합니다.
 
 | WATCH_MODE | 계좌 | 전화 | 필요한 설정 |
 | --- | --- | --- | --- |
@@ -70,7 +70,7 @@ npm run watch
 
 - `WATCH_TOKEN`은 32자 이상의 무작위 접속 코드입니다. 로컬 기본 데모 외에는 필수입니다. 브라우저의 잠금 해제 화면에서 입력합니다. 새로고침 시 다시 입력할 수 있어야 합니다. 소유자 한 명당 한 개의 서버 프로세스, 전용 설정, 영속적인 `WATCH_DATA_DIR`를 사용합니다.
 - 예를 들어 `WATCH_ORIGIN=https://watch.example.com`처럼 경로와 마지막 슬래시 없이 씁니다. 기본 백엔드는 `127.0.0.1:8787`입니다. 전용 HTTPS 도메인의 프록시에서 Host 헤더와 원래 경로를 보존합니다. `/api/night/*`는 캐시하지 않습니다. 수신용 `/night/status/*` POST와 `/night/relay/*` WebSocket 업그레이드는 Twilio가 접근할 수 있어야 합니다. 요청 서명 헤더를 유지합니다. 전체 URL, 인증 헤더, 요청 본문을 로그에 남기지 마세요.
-- 서버의 시계를 동기화하고 자동 재시작을 구성합니다. 실행 디렉터리가 `apps/watch`라면 `node --env-file-if-exists=.env --import tsx src/start.ts`로 구동합니다. 앱 빌드 및 의존성이 필요합니다. `GET /healthz`는 정상 또는 대기 중이면 200, 활성 감시가 지연되거나 지원되지 않으면 503을 반환합니다. 200만으로 전화나 푸시 수신을 확인할 수 없습니다. 서버가 꺼지면 서버 자신이 장애를 알릴 수 없으므로 별도 감시를 권장합니다.
+- 서버의 시계를 동기화하고 자동 재시작을 구성합니다. 실행 디렉터리가 `apps/server`라면 `node --env-file-if-exists=.env --import tsx src/start.ts`로 구동합니다. 앱 빌드 및 의존성이 필요합니다. `GET /healthz`는 정상 또는 대기 중이면 200, 활성 감시가 지연되거나 지원되지 않으면 503을 반환합니다. 200만으로 전화나 푸시 수신을 확인할 수 없습니다. 서버가 꺼지면 서버 자신이 장애를 알릴 수 없으므로 별도 감시를 권장합니다.
 - 비공개 환경에서 `node -e "console.log(require('web-push').generateVAPIDKeys())"`로 한 번 생성한 키 쌍을 `VAPID_PUBLIC_KEY`와 `VAPID_PRIVATE_KEY`에 넣습니다. `VAPID_SUBJECT`에 운영자의 `mailto:` 또는 HTTPS 연락처를 넣습니다. **이 기기 푸시 켜기** 후 테스트 알림을 단말에서 확인하세요. 한 번에 마지막으로 등록한 기기 하나에 전송합니다. iPhone에서는 홈 화면에 추가한 앱에서 시도하세요.
 
 ### 2. Binance 관찰과 전화 훈련을 따로 검증
@@ -118,7 +118,7 @@ npm run typecheck
 npm test
 npm run build
 # Python Playwright 및 Chromium이 있는 환경
-python apps/watch/test/browser.py
+python apps/server/test/browser.py
 ```
 
 자동 검사는 합성 계좌와 로컬 WebSocket, 모의 통신사를 사용합니다. 기존 금고의 계약 테스트와 퍼징은 루트 `npm test`에 남겨 두었습니다.

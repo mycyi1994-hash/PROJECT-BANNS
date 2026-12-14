@@ -1,6 +1,6 @@
 # Banns
 
-> **Night Watch pilot** · [Try the demo and review the S6 study](docs/NIGHT_WATCH_S6.md) · [Setup in Korean](apps/watch/README.md)
+> **Night Watch pilot** · [Try the demo and review the S6 study](docs/NIGHT_WATCH_S6.md) · [Setup in Korean](apps/server/README.md)
 >
 > Run `npm ci` and `npm run watch` with Node.js 24. The default is a synthetic account and simulated call. This branch adds a read-only, single-owner watch. The hosted links and vault description below cover the earlier project.
 

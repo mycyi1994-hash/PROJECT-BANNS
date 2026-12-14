@@ -33,9 +33,9 @@ import {
   type Arm,
   type State,
   type Snapshot,
-} from "../../../watch/shared/engine";
-import { kstTime, parseDraft, price } from "../../../watch/shared/voice";
-import type { View } from "../../../watch/shared/session";
+} from "@banns/watch/engine";
+import { kstTime, parseDraft, price } from "@banns/watch/voice";
+import type { View } from "@banns/watch/session";
 import "./night.css";
 
 const ruleEnd = (s: State) => kstTime(s.rule.until).slice(0, 5);

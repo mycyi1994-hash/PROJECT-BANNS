@@ -16,9 +16,9 @@ import {
   type Effect,
   type Observation,
   type Snapshot,
-} from "../shared/engine";
-import { answer, classify, parseDraft, watchPrompt } from "../shared/voice";
-import { change, create, metrics, stepDemo, exportResults } from "../shared/session";
+} from "../src/engine";
+import { answer, classify, parseDraft, watchPrompt } from "../src/voice";
+import { change, create, metrics, stepDemo, exportResults } from "../src/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
 const rule = { threshold: 3, delay: 15, arm: "dialog", lang: "ko", until: base + 8 * 3600000 } as const;

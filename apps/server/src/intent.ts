@@ -1,4 +1,4 @@
-import { classify, intents, type Intent } from "../shared/voice";
+import { classify, intents, type Intent } from "@banns/watch/voice";
 
 /** Send only short follow-up text. Spoken numbers, permissions and side effects
  * never come from the model. A timeout always leaves the local intents available. */

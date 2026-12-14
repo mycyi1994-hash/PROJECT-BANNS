@@ -12,9 +12,9 @@ import {
   simulated,
   stop,
   valid,
-} from "../shared/engine";
-import { accept, change, create, finishCall, readSample, stepDemo, type Action, type View } from "../shared/session";
-import { answer } from "../shared/voice";
+} from "@banns/watch/engine";
+import { accept, change, create, finishCall, readSample, stepDemo, type Action, type View } from "@banns/watch/session";
+import { answer } from "@banns/watch/voice";
 import type { Data, Store } from "./store";
 import type { Feed } from "./exchange";
 import { subscription, type notifier } from "./push";

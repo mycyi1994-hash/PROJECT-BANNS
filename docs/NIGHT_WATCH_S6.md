@@ -6,7 +6,7 @@ A trader can set the same BTC price alarm every night and still miss a change in
 
 ## Run it
 
-Use Node.js 24 and run `npm ci` followed by `npm run watch` at the repository root. Open [the local server](http://127.0.0.1:8787/). For English, open the top-right menu in Night watch and select English. For an offline demo, `npm run demo:watch` builds `apps/assistant/dist/Banns_Night_Watch_Demo.html`. [Setup and operating limits in Korean](../apps/watch/README.md).
+Use Node.js 24 and run `npm ci` followed by `npm run watch` at the repository root. Open [the local server](http://127.0.0.1:8787/). For English, open the top-right menu in Night watch and select English. For an offline demo, `npm run demo:watch` builds `apps/assistant/dist/Banns_Night_Watch_Demo.html`. [Setup and operating limits in Korean](../apps/server/README.md).
 
 The offline demo opens on the original Banns Overview. Select Night watch below the character or open it from the sidebar, My rules or Connect. The hosted shortcut opens this same screen inside the phone. Use Back to return to Banns.
 

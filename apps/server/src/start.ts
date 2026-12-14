@@ -6,7 +6,7 @@ import { WatchService } from "./service";
 import { Store } from "./store";
 import { Carrier } from "./phone";
 import { notifier } from "./push";
-import { pstn, simulated, type Mode } from "../shared/engine";
+import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
 process.umask(0o077);
 const env = process.env;

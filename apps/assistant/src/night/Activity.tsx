@@ -9,9 +9,9 @@ import {
   distanceText,
   summarize,
   simulated,
-} from "../../../watch/shared/engine";
-import { kstTime, price } from "../../../watch/shared/voice";
-import { metrics, exportResults } from "../../../watch/shared/session";
+} from "@banns/watch/engine";
+import { kstTime, price } from "@banns/watch/voice";
+import { metrics, exportResults } from "@banns/watch/session";
 import type { Act } from "./client";
 
 export function eventName(kind: EventKind) {

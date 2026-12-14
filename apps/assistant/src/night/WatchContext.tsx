@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useLang } from "../i18n";
-import type { Arm } from "../../../watch/shared/engine";
+import type { Arm } from "@banns/watch/engine";
 import { Call } from "./Call";
 import { useNight } from "./client";
 

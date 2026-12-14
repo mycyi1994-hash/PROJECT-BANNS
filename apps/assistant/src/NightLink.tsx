@@ -1,7 +1,7 @@
 import { useApp } from "./app-context";
 import { t } from "./i18n";
 import { IconAlert, IconChevronRight, IconMoon } from "./icons";
-import { distance, distanceText, latest, learn, type State } from "../../watch/shared/engine";
+import { distance, distanceText, latest, learn, type State } from "@banns/watch/engine";
 import { useWatch, type WatchDraft } from "./night/WatchContext";
 import { TokenIcon } from "./ui";
 
