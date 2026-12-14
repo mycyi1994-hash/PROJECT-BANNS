@@ -12,7 +12,16 @@ export type Policy = {
   lang: Language;
   arm: Arm;
 };
-export type Snapshot = { side: "LONG" | "SHORT"; mark: number; liq: number; at: number };
+export type Snapshot = {
+  side: "LONG" | "SHORT";
+  mark: number;
+  liq: number;
+  at: number;
+  /** Optional position details for spoken answers. The risk engine never reads them. */
+  size?: number;
+  entry?: number;
+  leverage?: number;
+};
 export type Observation = Snapshot | "closed" | "unavailable" | "unsupported";
 export type Rating = "useful" | "noise" | "late";
 export type Delivery =
@@ -37,6 +46,8 @@ export type Incident = {
   began: number;
   closed?: number;
   acknowledged?: number;
+  /** The reading the owner saw when they acknowledged: the baseline for "better or worse than before?" */
+  checkpoint?: Snapshot;
   urgent?: number;
   called?: number;
   delivery?: Delivery;
@@ -183,6 +194,7 @@ export function acknowledge(s: State, id: number, now: number) {
   if (!r || r.id !== id) throw Error("incident");
   if (!r.acknowledged) {
     r.acknowledged = now;
+    if (s.current && valid(s.current, now)) r.checkpoint = { ...s.current };
     log(s, "ack", now);
   }
 }

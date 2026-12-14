@@ -87,7 +87,9 @@ npm run watch
 
 ### 3. 음성과 데이터 처리
 
-전화 음성은 Twilio ConversationRelay에서 처리합니다. 서버가 질문을 분류하고 계좌를 다시 읽은 뒤 검증된 문장으로 숫자를 보냅니다. 선택 사항인 `OPENAI_API_KEY`를 넣으면 로컬에서 뜻을 분류하지 못한 짧은 후속 질문만 숫자 기호를 가려 OpenAI Responses API에 보냅니다. 기본 모델은 `gpt-5-mini`입니다. 질문에 직접 말한 개인정보는 남을 수 있으므로 민감한 내용을 말하지 마세요. 모델은 제한된 분류값만 돌려주고 주문, 발신, 규칙 변경을 실행할 수 없습니다.
+전화 음성은 Twilio ConversationRelay에서 처리합니다. 서버가 질문을 분류하고 계좌를 다시 읽은 뒤 검증된 문장으로 숫자를 보냅니다. 선택 사항인 `ANTHROPIC_API_KEY`를 넣으면 로컬 규칙이 분류하지 못한 짧은 후속 질문만 숫자를 가려 `claude-haiku-5-5`에 보냅니다. 2.5초 안에 답이 없으면 로컬 분류를 씁니다. 질문에 직접 말한 개인정보는 남을 수 있으므로 민감한 내용을 말하지 마세요. 모델은 제한된 분류값만 돌려주고 주문, 발신, 규칙 변경을 실행할 수 없습니다.
+
+통화가 확인되면 전화한 이유, 지금 거리, 포지션(수량·진입가·레버리지·미실현 손익)을 먼저 말하고 질문을 기다립니다. 손익은 같은 시점에 읽은 표시가격과 진입가로 계산합니다. "아까보다 나아졌어?"는 위험을 확인한 시점(확인 전이면 감지 시점)과 지금을 비교합니다. 통화 중 거리가 1% 안으로 들어오거나 기준 밖으로 나가면 묻기 전에 먼저 알립니다.
 
 이전 기획의 Media Streams 및 별도 오디오 모델 비용 가정은 이 구현에 적용할 수 없습니다. 통신사 연결, 음성 처리, 선택적 분류 비용은 청구 내역으로 다시 측정하세요. 결제 시스템은 포함하지 않습니다.
 
@@ -161,4 +163,4 @@ python apps/server/test/browser.py
 
 자동 검사는 합성 계좌와 로컬 WebSocket, 모의 통신사를 사용합니다. 기존 금고의 계약 테스트와 퍼징은 루트 `npm test`에 남겨 두었습니다.
 
-[Binance 포지션 필드](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Position-Information-V3) · [Twilio ConversationRelay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) · [통화 메시지 규격](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages) · [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+[Binance 포지션 필드](https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/Position-Information-V3) · [Twilio ConversationRelay](https://www.twilio.com/docs/voice/twiml/connect/conversationrelay) · [통화 메시지 규격](https://www.twilio.com/docs/voice/conversationrelay/websocket-messages) · [Claude 구조화 출력](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)

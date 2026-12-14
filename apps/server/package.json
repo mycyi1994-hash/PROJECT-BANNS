@@ -20,6 +20,7 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@banns/agent": "0.1.0",
     "@banns/watch": "0.1.0",
     "tsx": "^4.23.16",

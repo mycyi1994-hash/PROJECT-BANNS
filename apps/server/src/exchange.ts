@@ -58,7 +58,18 @@ export function position(account: unknown, symbols: unknown, positions: unknown,
   if (!Number.isFinite(amount)) return "unavailable";
   if (amount === 0) return "closed";
   if (!Number.isFinite(mark) || !Number.isFinite(liq) || mark <= 0 || liq <= 0) return "unavailable";
-  return { side: amount > 0 ? "LONG" : "SHORT", mark, liq, at };
+  // Details for spoken answers only; a missing or odd value is left out, never guessed.
+  const entry = decimal(p.entryPrice),
+    leverage = Number(symbols[0].leverage);
+  return {
+    side: amount > 0 ? "LONG" : "SHORT",
+    mark,
+    liq,
+    at,
+    size: Math.abs(amount),
+    ...(entry > 0 && { entry }),
+    ...(Number.isInteger(leverage) && leverage >= 1 && leverage <= 125 && { leverage }),
+  };
 }
 
 type Key = { key: string; secret: string };

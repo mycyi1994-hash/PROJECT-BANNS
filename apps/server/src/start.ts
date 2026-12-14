@@ -11,6 +11,8 @@ import { WatchService } from "./service";
 import { Store } from "./store";
 import { Carrier } from "./phone";
 import { notifier } from "./push";
+import Anthropic from "@anthropic-ai/sdk";
+import { classifier } from "./intent";
 import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
 process.umask(0o077);
@@ -43,6 +45,8 @@ mkdirSync(dir, { recursive: true, mode: 0o700 });
 const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
 const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
 if (mode === "live" && !vapid) throw Error("Configure push before live mode");
+// In-call questions the local rules cannot place go to a small Claude model, labels only.
+const classify = pstn(mode) && env.ANTHROPIC_API_KEY ? classifier(new Anthropic()) : undefined;
 const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
 
 if (users) {
@@ -65,8 +69,7 @@ if (users) {
       carrier: twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin })),
       push,
       vapid,
-      ai: pstn(mode) ? env.OPENAI_API_KEY : undefined,
-      model: env.OPENAI_MODEL,
+      classify,
     },
     board,
   );
@@ -109,8 +112,7 @@ if (users) {
     phone,
     vapid,
     push,
-    ai: pstn(mode) ? env.OPENAI_API_KEY : undefined,
-    model: env.OPENAI_MODEL,
+    classify,
   });
   const server = app(service, dist, token, origin, phone);
   server.listen(port, host, () => {

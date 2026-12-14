@@ -58,12 +58,23 @@ export type Action =
       liq: number;
       side: Snapshot["side"];
       status: "ok" | "unavailable" | "closed" | "unsupported";
+      size?: number;
+      entry?: number;
+      leverage?: number;
     }
   | { type: "ack" | "pickup" | "hangup"; id: number }
   | { type: "verify"; id: number; code: string }
   | { type: "rate"; id: number; rating: Rating }
   | { type: "score"; id: number; inside: boolean; change: "mark" | "liq" | "both" | "none" };
-export const sample = (now: number): Snapshot => ({ mark: 100000, liq: 94000, side: "LONG", at: now });
+export const sample = (now: number): Snapshot => ({
+  mark: 100000,
+  liq: 94000,
+  side: "LONG",
+  at: now,
+  size: 0.2,
+  entry: 97500,
+  leverage: 10,
+});
 export function create(mode: Mode, now: number, lang: Language = "ko"): Session {
   return { state: initial(mode, now, lang), sample: simulated(mode) ? sample(now) : undefined };
 }
@@ -150,7 +161,24 @@ export function change(b: Session, a: Action, now: number) {
         ![a.mark, a.liq].every((n) => Number.isFinite(n) && n > 0 && n <= 10000000)
       )
         throw Error("sample");
-      b.sample = a.status === "ok" ? { side: a.side, mark: a.mark, liq: a.liq, at: now } : a.status;
+      if (
+        (a.size !== undefined && !(Number.isFinite(a.size) && a.size > 0 && a.size <= 100000)) ||
+        (a.entry !== undefined && !(Number.isFinite(a.entry) && a.entry > 0 && a.entry <= 10000000)) ||
+        (a.leverage !== undefined && !(Number.isInteger(a.leverage) && a.leverage >= 1 && a.leverage <= 125))
+      )
+        throw Error("sample");
+      b.sample =
+        a.status === "ok"
+          ? {
+              side: a.side,
+              mark: a.mark,
+              liq: a.liq,
+              at: now,
+              ...(a.size !== undefined && { size: a.size }),
+              ...(a.entry !== undefined && { entry: a.entry }),
+              ...(a.leverage !== undefined && { leverage: a.leverage }),
+            }
+          : a.status;
       break;
     case "walkthrough": {
       if (s.mode !== "demo" || s.active) throw Error("mode");

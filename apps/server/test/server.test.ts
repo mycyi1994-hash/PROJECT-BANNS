@@ -8,7 +8,8 @@ import { Store } from "../src/store";
 import { WatchService, type Dial, type Phone } from "../src/service";
 import { Binance, readOnly, position, type Feed } from "../src/exchange";
 import { app } from "../src/http";
-import { intent } from "../src/intent";
+import Anthropic from "@anthropic-ai/sdk";
+import { classifier } from "../src/intent";
 import { twiml } from "../src/phone";
 import { subscription } from "../src/push";
 import type { Observation } from "@banns/watch/engine";
@@ -83,6 +84,36 @@ test("phone greeting has no account data, consent bound to one call, fresh follo
     service.command({ type: "stop" });
     assert.equal(phone.stopped[0], id);
     await assert.rejects(service.question("What about now?", id));
+  } finally {
+    service.close();
+  }
+});
+test("a verified call opens with the position, answers follow-ups and speaks first when the risk band changes", async () => {
+  const { phone, service, add } = await rehearsal();
+  try {
+    const id = phone.id;
+    service.connected(id);
+    service.command({ ...breach, mark: 101500, size: 0.5, entry: 98000, leverage: 20 });
+    await settle();
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    // (101500 − 98000) × 0.5 = 1,750 USDT, from the same verified reading as the prices.
+    assert.match(phone.words[0], /99,500.*0.5 BTC from 98,000 at 20x.*profit is 1,750 USDT.*Ask me/);
+    await service.reply(id, "how much am I making");
+    assert.match(phone.words.at(-1)!, /profit is 1,750 USDT/);
+    // The band moves from "inside 3%" to "inside 1%": said once without a question.
+    add(11);
+    service.command({ ...breach, mark: 99800, size: 0.5, entry: 98000, leverage: 20 });
+    await settle();
+    await settle();
+    const spoken = phone.words.length;
+    assert.match(phone.words.at(-1)!, /Update: .*inside one percent/);
+    add(1);
+    await service.tick();
+    await settle();
+    assert.equal(phone.words.length, spoken);
+    await service.reply(id, "is it better than before?");
+    assert.match(phone.words.at(-1)!, /Compared with detection .*0.50% to 0.30%, closer/);
   } finally {
     service.close();
   }
@@ -245,7 +276,24 @@ test("position parsing distinguishes unsupported, closed and missing", () => {
   assert.equal(position(account, symbols, [{ ...p[0], positionAmt: null }], 1), "unavailable");
   assert.equal(position(account, symbols, [], 1), "closed");
   assert.equal(position(account, symbols, null, 1), "unavailable");
-  assert.deepEqual(position(account, symbols, p, 1), { side: "SHORT", mark: 100000, liq: 102000, at: 1 });
+  assert.deepEqual(position(account, symbols, p, 1), { side: "SHORT", mark: 100000, liq: 102000, at: 1, size: 0.2 });
+  // Entry and leverage are read when present and sane, and left out otherwise.
+  assert.deepEqual(position(account, [{ ...symbols[0], leverage: 10 }], [{ ...p[0], entryPrice: "99000.5" }], 1), {
+    side: "SHORT",
+    mark: 100000,
+    liq: 102000,
+    at: 1,
+    size: 0.2,
+    entry: 99000.5,
+    leverage: 10,
+  });
+  assert.deepEqual(position(account, [{ ...symbols[0], leverage: 900 }], [{ ...p[0], entryPrice: "0.0" }], 1), {
+    side: "SHORT",
+    mark: 100000,
+    liq: 102000,
+    at: 1,
+    size: 0.2,
+  });
 });
 test("account preflight issues only the four expected GETs and fails closed", async () => {
   const paths: string[] = [];
@@ -266,31 +314,33 @@ test("account preflight issues only the four expected GETs and fails closed", as
   assert.equal(await client.inspect(), "unsupported");
   assert.equal(paths.length, 5);
 });
-test("OpenAI is optional, cannot override policy, and output is restricted to known intents", async () => {
-  let calls = 0;
-  const fake: typeof fetch = async (_url, init) => {
-    calls++;
-    assert(!String(init?.body).includes("98765"));
-    assert.equal(JSON.parse(String(init?.body)).store, false);
-    return Response.json({
-      output: [
-        {
-          type: "message",
-          content: [{ type: "output_text", text: JSON.stringify({ intent: calls === 1 ? "why" : "arbitrary words" }) }],
-        },
-      ],
-    });
-  };
-  assert.equal(await intent("sell now", "mock", undefined, fake), "trade");
-  assert.equal(calls, 0);
-  assert.equal(await intent("98765", "mock", undefined, fake), "why");
-  assert.equal(await intent("explain", "mock", undefined, fake), "unknown");
-  assert.equal(
-    await intent("explain", "mock", undefined, async () => {
-      throw Error("timeout");
-    }),
-    "unknown",
-  );
+test("the call classifier is optional, cannot override local rules, and returns only known labels", async () => {
+  const sent: Record<string, unknown>[] = [];
+  let reply: unknown = { intent: "why" };
+  const fake = {
+    messages: {
+      async create(body: Record<string, unknown>, opts: { timeout: number; maxRetries: number }) {
+        sent.push(body);
+        assert.equal(opts.maxRetries, 0);
+        if (reply instanceof Error) throw reply;
+        return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(reply) }] };
+      },
+    },
+  } as unknown as Anthropic;
+  const label = classifier(fake);
+  assert.equal(await label("sell now"), "trade");
+  assert.equal(await label("아까보다 나아졌어?"), "compare");
+  assert.equal(await label("내 포지션 손익 얼마야"), "position");
+  assert.equal(await label("레버리지 몇 배야"), "position");
+  assert.equal(await label("증거금 늘려줘"), "trade");
+  assert.equal(sent.length, 0);
+  assert.equal(await label("98765"), "why");
+  assert.equal(sent[0].model, "claude-haiku-5-5");
+  assert.doesNotMatch(JSON.stringify(sent[0].messages), /98765/);
+  reply = { intent: "arbitrary words" };
+  assert.equal(await label("explain"), "unknown");
+  reply = Error("timeout");
+  assert.equal(await label("explain"), "unknown");
 });
 test("Korean ConversationRelay is interruptible and has no recording verb", () => {
   const xml = twiml("wss://example.org/relay", { id: 123, lang: "ko", prompt: "확인 & 통화", seconds: 120 });

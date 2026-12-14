@@ -14,11 +14,11 @@ import {
   valid,
 } from "@banns/watch/engine";
 import { accept, change, create, finishCall, readSample, stepDemo, type Action, type View } from "@banns/watch/session";
-import { answer } from "@banns/watch/voice";
+import { answer, band, opening, shift, type Band } from "@banns/watch/voice";
 import type { Data, Store } from "./store";
 import type { Feed } from "./exchange";
 import { subscription, type notifier } from "./push";
-import { intent } from "./intent";
+import { localOnly, type Classify } from "./intent";
 
 export type Dial = { id: number; lang: Language; prompt: string; seconds: number };
 export interface Phone {
@@ -32,8 +32,8 @@ export type Options = {
   phone?: Phone;
   push?: ReturnType<typeof notifier>;
   vapid?: string;
-  model?: string;
-  ai?: string;
+  /** In-call question labels. Without it, only the local rules run. */
+  classify?: Classify;
   now?: () => number;
   maxCalls?: number;
   /** Call history hook: the multi-user server writes these into the user's `calls` table. */
@@ -52,6 +52,8 @@ export class WatchService {
   private shift = 0;
   private lastProbe = -Infinity;
   private stopped = false;
+  /** The risk band last spoken on the current call, so a crossing is announced once. */
+  private heard?: { id: number; band: Band; at: number };
   constructor(
     private store: Store,
     private opts: Options,
@@ -94,7 +96,7 @@ export class WatchService {
     );
   }
   get view(): View {
-    const { phone, vapid, ai } = this.opts;
+    const { phone, vapid, classify } = this.opts;
     return structuredClone({
       ...this.data.book,
       config: {
@@ -104,7 +106,7 @@ export class WatchService {
           : undefined,
         vapid,
         push: !!this.data.push,
-        ai: !!ai,
+        ai: !!classify,
         checked: this.checked,
       },
     });
@@ -324,6 +326,7 @@ export class WatchService {
       if (s.health === "idle" && sample === "unavailable" && this.clock() - s.now < 5000) return;
       const effects = observe(s, sample, this.clock());
       this.commitEffects(effects, this.clock());
+      this.announce();
       if (!effects.includes("recheck") || !current()) return;
       const checked = await this.read(true);
       // Consent, expiry, current incident and ACK can change while awaiting I/O.
@@ -374,6 +377,22 @@ export class WatchService {
       !expired(s, this.now())
     );
   }
+  /** During a verified call, say it first when the position crosses into or out of the limit or the 1% band. */
+  private announce() {
+    const c = this.data.book.call,
+      s = this.state,
+      now = this.clock();
+    if (!c || !this.inCall(c.id) || s.health !== "ok" || !s.current || !valid(s.current, now)) return;
+    const to = band(s.current, s.rule.threshold);
+    if (this.heard?.id !== c.id) {
+      this.heard = { id: c.id, band: to, at: now };
+      return;
+    }
+    if (to === this.heard.band || now - this.heard.at < 10000) return;
+    const words = shift(s.current, this.heard.band, to, s.rule.threshold, s.rule.lang);
+    this.heard = { id: c.id, band: to, at: now };
+    if (words) this.opts.phone?.speak(c.id, words);
+  }
   async question(text: string, id: number) {
     const s = this.state;
     if (!this.inCall(id) || typeof text !== "string" || text.length > 400) throw Error("call");
@@ -391,7 +410,7 @@ export class WatchService {
         ? "위험을 확인한 것으로 기록했어요. 감시는 계속할게요."
         : "Acknowledged. Monitoring continues.";
     }
-    const kind = await intent(text, this.opts.ai, this.opts.model);
+    const kind = await (this.opts.classify ?? localOnly)(text);
     if (!this.inCall(id)) throw Error("call");
     const next = await this.read(true);
     if (!this.inCall(id)) throw Error("call");
@@ -421,9 +440,9 @@ export class WatchService {
           health: typeof next === "object" ? "ok" : next === "closed" ? "closed" : "degraded",
         };
         const r = s.records.find((x) => x.id === id);
-        const why = answer(snapshot, "why", this.clock(), r);
-        const current = answer(snapshot, "now", this.clock(), r);
-        words = why === current ? current : why + " " + current;
+        words = opening(snapshot, this.clock(), r);
+        if (snapshot.current && snapshot.health === "ok")
+          this.heard = { id, band: band(snapshot.current, s.rule.threshold), at: this.clock() };
       } else words = await this.question(text, id);
       if (turn === this.turn && this.inCall(id)) this.opts.phone?.speak(id, words);
     } catch {

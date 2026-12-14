@@ -5,6 +5,7 @@ import type { Carrier, Switchboard } from "./phone";
 import type { notifier } from "./push";
 import { WatchService } from "./service";
 import { Store } from "./store";
+import type { Classify } from "./intent";
 
 export type Factory = {
   mode: Mode;
@@ -14,8 +15,7 @@ export type Factory = {
   carrier?: (u: User) => Carrier;
   push?: ReturnType<typeof notifier>;
   vapid?: string;
-  ai?: string;
-  model?: string;
+  classify?: Classify;
   now?: () => number;
   maxCalls?: number;
 };
@@ -49,8 +49,7 @@ export class Registry {
       phone: carrier,
       push: this.f.push,
       vapid: this.f.vapid,
-      ai: this.f.ai,
-      model: this.f.model,
+      classify: this.f.classify,
       now: this.f.now,
       maxCalls: this.f.maxCalls,
       onCall: (event, incident, at, result) => {

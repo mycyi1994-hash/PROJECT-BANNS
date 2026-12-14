@@ -17,7 +17,7 @@ import {
   type Observation,
   type Snapshot,
 } from "../src/engine";
-import { answer, classify, parseDraft, watchPrompt } from "../src/voice";
+import { answer, band, classify, holding, opening, parseDraft, shift, watchPrompt } from "../src/voice";
 import { change, create, metrics, stepDemo, exportResults } from "../src/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
@@ -216,6 +216,53 @@ test("1.01% in-call read, no invented cause and no trading", () => {
     assert.equal(classify(text), "trade");
     assert.match(answer(s, "trade", s.now), /조회만/);
   }
+});
+test("in-call answers: position, comparison with the acknowledged reading, opening and crossings", () => {
+  const { s, at } = rig();
+  const rich = (t: number, liq: number, mark: number): Snapshot => ({
+    ...sample(t, liq, mark),
+    size: 0.2,
+    entry: 97500,
+    leverage: 10,
+  });
+  at(0, rich(0, 94000, 100000));
+  at(1, rich(1, 98000, 100000));
+  at(2, rich(2, 98000, 100000));
+  const r = latest(s)!;
+  // Profit is computed from the verified reading: (100000 - 97500) × 0.2 = 500.
+  assert.match(answer(s, "position", s.now, r), /롱 0.2개, 진입가 97,500, 레버리지 10배.*이익 500 USDT/);
+  assert.match(holding({ ...rich(2, 102000, 100000), side: "SHORT" }, "en")!, /short.*loss is 500 USDT/);
+  // Without size or entry it falls back to the plain reading, never a guess.
+  at(3, sample(3, 98000, 100000));
+  assert.doesNotMatch(answer(s, "position", s.now, r), /진입가/);
+  assert.match(answer(s, "position", s.now, r), /청산가는 98,000/);
+  // Before acknowledgment, "better than before?" compares with the reading that raised the incident.
+  at(4, rich(4, 98000, 101000));
+  assert.match(answer(s, "compare", s.now, r), /감지한 때보다 청산가까지 거리가 2.00%에서 2.97%로 멀어졌어요/);
+  acknowledge(s, r.id, s.now);
+  assert.equal(r.checkpoint?.mark, 101000);
+  at(5, rich(5, 98000, 99500));
+  assert.match(answer(s, "compare", s.now, r), /확인하신 때보다 .*2.97%에서 1.51%로 가까워졌어요/);
+  assert.match(answer(s, "compare", s.now, r, "en"), /you acknowledged at .*closer/);
+  const first = opening(s, s.now, r);
+  assert.match(first, /청산가는 98,000/);
+  assert.match(first, /진입가 97,500/);
+  assert.match(first, /물어보세요/);
+  // Crossings are said once per change; staying in the same band says nothing.
+  const c = s.current!;
+  assert.equal(band(c, 3), "inside");
+  assert.equal(shift(c, "inside", "inside", 3, "ko"), undefined);
+  assert.match(shift({ ...c, mark: 98500 }, "inside", "urgent", 3, "ko")!, /1% 안에 들어왔어요/);
+  assert.match(shift({ ...c, mark: 102000 }, "inside", "outside", 3, "en")!, /outside your 3 percent/);
+  for (const [text, label] of [
+    ["아까보다 나아졌어?", "compare"],
+    ["is it worse than before", "compare"],
+    ["내 손익 얼마야", "position"],
+    ["진입가가 얼마였지", "position"],
+    ["레버리지 바꿔 줘", "trade"],
+    ["증거금 넣어줘", "trade"],
+  ] as const)
+    assert.equal(classify(text), label, text);
 });
 test("rule drafts require a single clear time and threshold", () => {
   assert.deepEqual(parseDraft("아침 7시까지 3% 남으면 깨워줘"), { threshold: 3, end: "07:00" });
