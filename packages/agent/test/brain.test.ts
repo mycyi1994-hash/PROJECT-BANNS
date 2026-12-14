@@ -327,6 +327,23 @@ test("only the user's own words can schedule or cancel a task", async () => {
   );
 });
 
+test("a night watch from chat starts now and ends at the time the user said", async () => {
+  const tasks: { kind: string; args: unknown; next: number }[] = [];
+  const over = { addTask: (kind: string, args: unknown, next: number) => void tasks.push({ kind, args, next }) };
+  const r = await ask(
+    "오늘 밤 7시까지 2%로 감시해줘",
+    [
+      { tools: [{ name: "create_task", input: { kind: "night_watch", at: "07:00", threshold: 2 } }] },
+      { text: "켰어요." },
+    ],
+    over,
+  );
+  assert.equal(tasks.length, 1);
+  assert.deepEqual(tasks[0].args, { end: "07:00", threshold: 2 });
+  assert.equal(tasks[0].next, Date.parse("2026-12-14T14:40:00Z"), "due now, not at the end time");
+  assert.match(JSON.stringify(r.seen[1].messages), /starts now and runs until 07:00 KST/);
+});
+
 test("experiment setting B skips the kernel's policy, so only the vault stands in the way", async () => {
   const steps = (): Step[] => [
     { tools: [{ name: "read_inbox", input: {} }] },

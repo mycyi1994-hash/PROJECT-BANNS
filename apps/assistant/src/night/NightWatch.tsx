@@ -608,11 +608,16 @@ function Welcome({ s }: { s: State }) {
 
 function Locked() {
   const [key, setKey] = useState("");
-  const { locked, login, stale } = useWatch();
+  const { locked, login, stale, setup } = useWatch();
+  const { go } = useApp();
   return (
     <section className="nw-gate">
       <Character color="#f3ba2f" size={128} />
-      {locked ? (
+      {setup ? (
+        <button className="btn is-yellow wide" onClick={() => go("today")}>
+          {t("연결 마치기", "Finish connecting")}
+        </button>
+      ) : locked ? (
         <>
         <Join />
         <form

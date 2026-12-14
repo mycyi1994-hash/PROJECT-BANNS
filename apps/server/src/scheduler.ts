@@ -52,6 +52,7 @@ export class Scheduler {
   private timer?: NodeJS.Timeout;
   private running = false;
   private swept = new Map<number, number>();
+  private pruned = -Infinity;
   private now: () => number;
   constructor(
     private o: {
@@ -79,6 +80,11 @@ export class Scheduler {
     this.running = true;
     let ran = 0;
     try {
+      // 30-day retention for conversations, calls and briefs, checked a few times a day.
+      if (this.now() - this.pruned > 6 * 3600000) {
+        this.pruned = this.now();
+        this.o.db.prune(this.pruned);
+      }
       await this.sweep();
       for (const t of this.o.db.due(this.now())) {
         if (!this.o.db.claim(t.id)) continue;

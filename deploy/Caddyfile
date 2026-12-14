@@ -1,0 +1,7 @@
+# Written by deploy/setup.sh with the real domain. Caddy gets and renews the HTTPS certificate,
+# and passes WebSockets (Twilio's call relay) through unchanged.
+BANNS_DOMAIN {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:8787
+}

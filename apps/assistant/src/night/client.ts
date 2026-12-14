@@ -29,6 +29,9 @@ export function useNight() {
   const [view, setView] = useState<View | undefined>(() => (remote ? undefined : restore()));
   const [locked, setLocked] = useState(false),
     [stale, setStale] = useState(false);
+  // On a multi-user server: what the user still has to connect before their watch can run.
+  const [setup, setSetup] = useState(false);
+  const waiting = useRef(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const owner = useRef(remote ? (sessionToken() ?? "") : ""),
@@ -93,9 +96,15 @@ export function useNight() {
       if (id === revision.current) {
         put(v);
         setLocked(false);
+        waiting.current = false;
+        setSetup(false);
       }
     } catch (e) {
-      if (id === revision.current && (e as Error).message !== "locked") setStale(true);
+      const code = (e as Error).message;
+      if (id !== revision.current) return;
+      waiting.current = code === "setup";
+      setSetup(code === "setup");
+      if (code !== "locked" && code !== "setup") setStale(true);
     }
   };
   useEffect(() => {
@@ -103,7 +112,8 @@ export function useNight() {
       closed = false;
     const poll = async () => {
       if (!locked) await update();
-      if (!closed) timer = window.setTimeout(poll, 1000);
+      // Until the account is connected there is nothing to watch: check now and then, not every second.
+      if (!closed) timer = window.setTimeout(poll, waiting.current ? 15000 : 1000);
     };
     void poll();
     const refresh = () => {
@@ -220,6 +230,7 @@ export function useNight() {
   return {
     view,
     locked,
+    setup,
     stale,
     busy,
     act,
