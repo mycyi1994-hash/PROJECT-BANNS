@@ -195,7 +195,8 @@ export class Scope {
       this.sql.prepare("UPDATE memories SET deleted=? WHERE id=? AND user_id=?").run(now, id, this.user).changes === 1
     );
   }
-  say(role: "user" | "assistant", body: string, now = Date.now()) {
+  /** "forwarded" rows are messages the user passed on from elsewhere: never the user's own words. */
+  say(role: "user" | "assistant" | "forwarded", body: string, now = Date.now()) {
     this.sql.prepare("INSERT INTO messages(user_id, role, body, at) VALUES(?,?,?,?)").run(this.user, role, body, now);
   }
   messages(limit = 50) {
@@ -203,6 +204,27 @@ export class Scope {
       .prepare("SELECT role, body, at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT ?")
       .all(this.user, limit)
       .reverse();
+  }
+  /** The conversation only, oldest first. */
+  history(limit = 12) {
+    return this.sql
+      .prepare(
+        "SELECT role, body, at FROM messages WHERE user_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
+      )
+      .all(this.user, limit)
+      .reverse() as { role: "user" | "assistant"; body: string; at: number }[];
+  }
+  inbox(limit = 10) {
+    return this.sql
+      .prepare("SELECT body, at FROM messages WHERE user_id=? AND role='forwarded' ORDER BY id DESC LIMIT ?")
+      .all(this.user, limit) as { body: string; at: number }[];
+  }
+  cancelTask(id: number) {
+    return (
+      this.sql
+        .prepare("UPDATE tasks SET status='canceled' WHERE id=? AND user_id=? AND status='scheduled'")
+        .run(id, this.user).changes === 1
+    );
   }
   addTask(kind: string, args: unknown, nextAt: number) {
     this.sql

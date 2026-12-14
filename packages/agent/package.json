@@ -5,13 +5,11 @@
   "type": "module",
   "description": "The financial assistant's server-side parts: per-user agent keys, vault client, finance tools, the number rule and the chat loop.",
   "exports": {
-    "0": {
-      "./chain": "./src/chain.ts",
-      "./tools": "./src/tools.ts",
-      "./brain": "./src/brain.ts",
-      "./numbers": "./src/numbers.ts"
-    },
-    "./keys": "./src/keys.ts"
+    "./keys": "./src/keys.ts",
+    "./chain": "./src/chain.ts",
+    "./tools": "./src/tools.ts",
+    "./brain": "./src/brain.ts",
+    "./numbers": "./src/numbers.ts"
   },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",

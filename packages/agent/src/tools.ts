@@ -16,6 +16,8 @@ export type Position =
       leverage?: number;
       unrealizedPnl?: number;
       at: number;
+      /** The reading's time as people say it, e.g. "03:12:04 KST". */
+      time?: string;
     }
   | { status: "closed" | "unavailable" | "unsupported" | "not_connected" };
 

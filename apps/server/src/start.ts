@@ -13,6 +13,7 @@ import { Carrier } from "./phone";
 import { notifier } from "./push";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "./intent";
+import { chat } from "./chat";
 import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
 process.umask(0o077);
@@ -46,7 +47,8 @@ const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
 const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
 if (mode === "live" && !vapid) throw Error("Configure push before live mode");
 // In-call questions the local rules cannot place go to a small Claude model, labels only.
-const classify = pstn(mode) && env.ANTHROPIC_API_KEY ? classifier(new Anthropic()) : undefined;
+const anthropic = env.ANTHROPIC_API_KEY ? new Anthropic() : undefined;
+const classify = pstn(mode) && anthropic ? classifier(anthropic) : undefined;
 const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
 
 if (users) {
@@ -79,6 +81,8 @@ if (users) {
       registry,
       vaultOwner: chainOwner(rpc),
       agentAddress: keys && ((id) => keys.address(id)),
+      // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
+      chat: anthropic && chat({ db, registry, client: anthropic, keys, rpc }),
     },
     dist,
     origin,

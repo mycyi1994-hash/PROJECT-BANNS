@@ -377,6 +377,14 @@ export class WatchService {
       !expired(s, this.now())
     );
   }
+  /** A fresh reading for the chat assistant: the exchange (read-only) or the simulated sample. */
+  async fresh(): Promise<Observation> {
+    try {
+      return await this.read(true);
+    } catch {
+      return "unavailable";
+    }
+  }
   /** During a verified call, say it first when the position crosses into or out of the limit or the 1% band. */
   private announce() {
     const c = this.data.book.call,

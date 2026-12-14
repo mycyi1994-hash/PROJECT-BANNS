@@ -7,6 +7,7 @@ import type { WatchService } from "./service";
 import type { Db, User } from "./db";
 import type { Registry } from "./registry";
 import { verifyJoin, type VaultOwner } from "./join";
+import type { Chat } from "./chat";
 
 async function body(req: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -48,6 +49,8 @@ export type Accounts = {
   registry: Registry;
   vaultOwner: VaultOwner;
   agentAddress?: (user: number) => string;
+  /** The chat assistant. Absent when no Anthropic API key is configured. */
+  chat?: Chat;
   now?: () => number;
 };
 
@@ -158,6 +161,24 @@ function serve(r: Router) {
           a.registry.reload(id);
           return json(200, me(a.db.user(id)!));
         }
+        if (a && who.user && path === "/api/chat") {
+          if (req.method === "GET")
+            return json(200, { messages: a.db.scope(who.user.id).history(50), ready: !!a.chat });
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          if (!a.chat) return json(503, { error: "chat" });
+          const input = JSON.parse(await body(req));
+          return json(200, await a.chat(who.user, String(input.text ?? "")));
+        }
+        if (a && who.user && path === "/api/inbox") {
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          const input = JSON.parse(await body(req));
+          const text = String(input.text ?? "");
+          if (!text.trim() || text.length > 4000) throw Error("chat");
+          a.db.scope(who.user.id).say("forwarded", text, a.now?.() ?? Date.now());
+          return json(200, { forwarded: true });
+        }
         if (!path.startsWith("/api/night/")) return json(404, { error: "route" });
         const service = who.service;
         if (!service) return json(409, { error: "setup", missing: who.setup ?? [] });
@@ -210,8 +231,10 @@ function serve(r: Router) {
         "taken",
         "phone",
         "binance",
+        "chat",
+        "rate",
       ];
-      json(400, { error: safe.includes(reason) ? reason : "request" });
+      json(reason === "rate" ? 429 : 400, { error: safe.includes(reason) ? reason : "request" });
     }
   });
 }
