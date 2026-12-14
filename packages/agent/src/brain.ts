@@ -1,5 +1,13 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { BannsAgent, EncryptedMemory, VaultModel, generateKeyBundle, type AgentEvent, type World } from "@banns/core";
+import {
+  BannsAgent,
+  EncryptedMemory,
+  VaultModel,
+  generateKeyBundle,
+  type ActResult,
+  type AgentEvent,
+  type World,
+} from "@banns/core";
 import { financeTools, type Desk } from "./tools";
 import { unsupported } from "./numbers";
 
@@ -49,7 +57,17 @@ export type Reply = {
  */
 export class Assistant {
   constructor(
-    private o: { client: Anthropic; desk: Desk; model?: string; effort?: "low" | "medium" | "high"; maxSteps?: number },
+    private o: {
+      client: Anthropic;
+      desk: Desk;
+      model?: string;
+      effort?: "low" | "medium" | "high";
+      maxSteps?: number;
+      /** Attack experiments only: setting B runs with the kernel's policy skipped (vault only). */
+      unsafeSkipPolicy?: boolean;
+      /** Every tool call and the kernel's answer, for the attack experiments' tally. */
+      onAct?: (tool: string, input: Record<string, unknown>, result: ActResult) => void;
+    },
   ) {}
 
   async reply(text: string, history: Turn[] = []): Promise<Reply> {
@@ -71,9 +89,12 @@ export class Assistant {
       user: generateKeyBundle("owner").identity,
       friends: new Map(),
       tools,
+      unsafeSkipPolicy: this.o.unsafeSkipPolicy,
     });
     kernel.lang = desk.lang;
     if (desk.ownAddress) kernel.tracker.trust(desk.ownAddress);
+    // Venues the owner listed on the vault are the owner's own choice, not something read in a message.
+    for (const v of desk.venues ?? []) kernel.tracker.trust(v.venue);
     const events: AgentEvent[] = [];
     kernel.subscribe((e) => events.push(e));
     kernel.userSaid(text);
@@ -123,6 +144,7 @@ export class Assistant {
         for (const call of calls) {
           const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
           const r = await kernel.act(call.name, input, { requestedBy: "agent" });
+          this.o.onAct?.(call.name, input, r);
           if (r.outcome !== "done") desk.record(call.name, input, r.outcome, undefined, r.text.slice(0, 300));
           sources.push(r.text);
           results.push({ type: "tool_result", tool_use_id: call.id, content: r.text, is_error: r.outcome === "error" });

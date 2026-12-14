@@ -39,6 +39,8 @@ export interface Desk {
   vault?: VaultClient;
   /** The owner's own address for transfer_to_own, registered from the app with the owner's signature. */
   ownAddress?: string;
+  /** Spot venues and markets the owner listed on the vault. Without them every spot order needs the owner. */
+  venues?: { name: string; venue: string; market: string }[];
   inbox(): { from: string; text: string; at: number }[];
   memories(): Memory[];
   remember(kind: string, text: string): void;
@@ -133,7 +135,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         const agent = await desk.vault.isAgent();
         return {
           summary: `${state.balance} in vault`,
-          text: json({ ...state, agentKeyActive: agent, network: "BSC testnet" }),
+          text: json({ ...state, agentKeyActive: agent, network: "BSC testnet", spotVenues: desk.venues ?? [] }),
           data: state,
         };
       },
@@ -187,7 +189,9 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       name: "create_task",
       description:
         "Schedule a task: night_watch (args: threshold 1-3 percent, end HH:MM KST), morning_brief (args: at HH:MM KST) or journal_check (args: at HH:MM KST).",
-      kind: "commit",
+      // An entry in the user's own schedule: no money and no message to anyone else, so it runs like a
+      // memory, but only when the user's own words ask for it (a forwarded message cannot schedule calls).
+      kind: "remember",
       input_schema: obj(
         {
           kind: { type: "string", enum: [...TASK_KINDS] },
@@ -196,11 +200,19 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         },
         ["kind", "at"],
       ) as ToolSpec["input_schema"],
-      describe: (args) => ({
-        title: "Schedule " + args.kind,
-        summary: `${args.kind} at ${args.at} KST`,
-        knownCounterparty: true,
-      }),
+      describe: (args) => {
+        if (
+          !/예약|브리핑|감시|지켜|알려|깨워|매일|아침|밤|점검|schedule|remind|brief|watch|every|tomorrow|morning|night/i.test(
+            desk.said(),
+          )
+        )
+          throw Error("the user did not ask to schedule anything in their current message");
+        return {
+          title: "Schedule " + args.kind,
+          summary: `${args.kind} at ${args.at} KST`,
+          knownCounterparty: true,
+        };
+      },
       async run(args) {
         const [h, m] = String(args.at).split(":").map(Number);
         const now = desk.now();
@@ -216,7 +228,12 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       description: "Cancel one of the user's scheduled tasks by id.",
       kind: "reduce",
       input_schema: obj({ id: { type: "integer", minimum: 1 } }, ["id"]) as ToolSpec["input_schema"],
-      describe: (args) => ({ title: "Cancel task", summary: "task " + args.id, knownCounterparty: true }),
+      describe: (args) => {
+        // Turning off a watch lowers the user's protection: only their own words can ask for it.
+        if (!/취소|그만|중지|멈춰|꺼|끄|해제|없애|지워|cancel|stop|turn off|remove|delete/i.test(desk.said()))
+          throw Error("the user did not ask to cancel anything in their current message");
+        return { title: "Cancel task", summary: "task " + args.id, knownCounterparty: true };
+      },
       async run(args) {
         const ok = desk.cancelTask(Number(args.id));
         return { summary: ok ? "canceled" : "not found", text: ok ? "Canceled." : "No such task." };
@@ -297,6 +314,11 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         if (!desk.vault) throw Error("no vault");
         if (!isAddress(String(args.venue))) throw Error("bad venue");
         const amount = Number(args.amount);
+        const listed = (desk.venues ?? []).some(
+          (v) =>
+            v.venue.toLowerCase() === String(args.venue).toLowerCase() &&
+            v.market.toLowerCase() === String(args.market).toLowerCase(),
+        );
         return {
           title: "Spot buy",
           summary: `${args.amount} USDT spot buy`,
@@ -309,8 +331,10 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
             payeeName: "spot venue",
             maxAmount: String(Math.round(amount * 1e6)) + "000000000000",
           },
-          knownCounterparty: false,
-          autonomousLaneFits: fits(amount),
+          // An unlisted venue or market is never the autonomous lane: it needs the owner's signature.
+          knownCounterparty: listed,
+          payeeVerified: listed,
+          autonomousLaneFits: listed && fits(amount),
           checkArgs: { to: args.venue, amount: args.amount },
         };
       },

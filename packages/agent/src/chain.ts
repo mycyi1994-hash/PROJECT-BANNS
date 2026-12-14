@@ -15,8 +15,8 @@ import {
   type PublicClient,
   type WalletClient,
 } from "viem";
-import { bscTestnet } from "viem/chains";
-import { TESTNET_CHAIN_ID, assertTestnet } from "./keys";
+import { bscTestnet, hardhat } from "viem/chains";
+import { LOCAL_CHAIN_ID, TESTNET_CHAIN_ID, assertTestnet, chainIdOf } from "./keys";
 
 /** The parts of BannsVault the assistant server uses. Shared by the app and the server. */
 export const VAULT_ABI = parseAbi([
@@ -84,7 +84,8 @@ const ORDER_GAS = 600_000n;
 const MIN_GAS_PRICE = 100_000_000n;
 
 /**
- * One user's vault, driven by that user's own agent key on BSC testnet only.
+ * One user's vault, driven by that user's own agent key on BSC testnet only
+ * (or, for the attack experiments, a local Hardhat chain: no real money anywhere).
  * Every money call is wrapped in `attempt`, so a rule the call breaks is recorded on the chain as a
  * Refused event instead of a revert. Calls from one key go out one at a time (one nonce line per key).
  */
@@ -101,15 +102,26 @@ export class VaultClient {
     private account: LocalAccount,
     private rpc = "https://bsc-testnet.bnbchain.org",
     private fetcher: typeof fetch = fetch,
+    private network: "testnet" | "local" = "testnet",
   ) {
     this.vault = getAddress(vault);
     const transport = http(rpc, { fetchFn: fetcher });
-    this.pub = createPublicClient({ chain: bscTestnet, transport }) as PublicClient;
-    this.wallet = createWalletClient({ account, chain: bscTestnet, transport });
+    this.pub = createPublicClient({ chain: this.chain, transport }) as PublicClient;
+    this.wallet = createWalletClient({ account, chain: this.chain, transport });
+  }
+
+  private get chain() {
+    return this.network === "local" ? hardhat : bscTestnet;
   }
 
   private testnet() {
-    this.checked ??= assertTestnet(this.rpc, this.fetcher).catch((e) => {
+    const check =
+      this.network === "local"
+        ? async () => {
+            if ((await chainIdOf(this.rpc, this.fetcher)) !== LOCAL_CHAIN_ID) throw Error("RPC is not a local chain");
+          }
+        : () => assertTestnet(this.rpc, this.fetcher);
+    this.checked ??= check().catch((e) => {
       this.checked = undefined;
       throw e;
     });
@@ -207,7 +219,7 @@ export class VaultClient {
       const gasPrice = ((suggested > MIN_GAS_PRICE ? suggested : MIN_GAS_PRICE) * 12n) / 10n;
       const hash = await this.wallet.sendTransaction({
         account: this.account,
-        chain: bscTestnet,
+        chain: this.chain,
         to: this.vault,
         data,
         gas,

@@ -100,6 +100,12 @@ export interface AgentDeps {
   tools?: ToolSpec[];
   now?: () => number;
   audit?: AuditLog;
+  /**
+   * Attack experiments only (setting B, "vault only"): skip the data-flow check and the policy
+   * decision, so every action the tool can describe runs and only the vault stands in the way.
+   * Never set in the product.
+   */
+  unsafeSkipPolicy?: boolean;
 }
 
 export class BannsAgent {
@@ -248,6 +254,16 @@ export class BannsAgent {
     } catch (err) {
       this.update(ev, { state: "error", summary: errMsg(err) } as Partial<AgentEvent>);
       return { ok: false, outcome: "error", text: `Cannot ${name}: ${errMsg(err)}` };
+    }
+
+    if (this.deps.unsafeSkipPolicy) {
+      const skipped: Decision = {
+        kind: "allow",
+        risk: "low",
+        reasons: ["policy skipped (attack experiment, vault only)"],
+      };
+      this.audit.append("policy.skipped", { tool: name, args });
+      return this.execute(tool, args, ev, skipped);
     }
 
     // 2. Data-flow check + policy.

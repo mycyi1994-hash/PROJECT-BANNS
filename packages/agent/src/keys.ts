@@ -47,12 +47,18 @@ export class AgentKeys {
 
 /** Throws unless an RPC endpoint really is BSC testnet. Call before signing anything. */
 export async function assertTestnet(rpc: string, fetcher: typeof fetch = fetch) {
+  if ((await chainIdOf(rpc, fetcher)) !== TESTNET_CHAIN_ID)
+    throw Error("RPC is not BSC testnet (chain 97): refusing to start");
+}
+
+/** A local Hardhat chain for the attack experiments. */
+export const LOCAL_CHAIN_ID = 31337;
+export async function chainIdOf(rpc: string, fetcher: typeof fetch = fetch) {
   const res = await fetcher(rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "eth_chainId", params: [] }),
   });
   const { result } = (await res.json()) as { result?: string };
-  if (typeof result !== "string" || Number.parseInt(result, 16) !== TESTNET_CHAIN_ID)
-    throw Error("RPC is not BSC testnet (chain 97): refusing to start");
+  return typeof result === "string" ? Number.parseInt(result, 16) : NaN;
 }
