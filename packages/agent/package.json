@@ -3,8 +3,14 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The financial assistant's server-side parts: per-user agent keys today; tools, memory and briefing next.",
+  "description": "The financial assistant's server-side parts: per-user agent keys, vault client, finance tools, the number rule and the chat loop.",
   "exports": {
+    "0": {
+      "./chain": "./src/chain.ts",
+      "./tools": "./src/tools.ts",
+      "./brain": "./src/brain.ts",
+      "./numbers": "./src/numbers.ts"
+    },
     "./keys": "./src/keys.ts"
   },
   "scripts": {
@@ -12,6 +18,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@banns/core": "0.1.0",
     "@noble/hashes": "^2.5.0",
     "viem": "^2.58.13"
   },

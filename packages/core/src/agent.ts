@@ -12,7 +12,17 @@
  * vault contract rejects any payment that is not covered by the user's signature or
  * the on-chain autonomous-lane limits.
  */
-import { type Approval, type Bann, type BannDecision, type InjectionSignal, type Provenance, type TaintFinding, newBannId, verifyApproval, intentHash } from "./bann.js";
+import {
+  type Approval,
+  type Bann,
+  type BannDecision,
+  type InjectionSignal,
+  type Provenance,
+  type TaintFinding,
+  newBannId,
+  verifyApproval,
+  intentHash,
+} from "./bann.js";
 import type { Envelope, FriendAgent } from "./a2a.js";
 import { AuditLog } from "./audit.js";
 import type { KeyBundle, PublicIdentity } from "./crypto.js";
@@ -45,12 +55,24 @@ export type AgentEvent =
       at: number;
     }
   | { type: "bann"; id: string; bann: Bann; state: BannState; approval?: Approval; result?: string; at: number }
-  | { type: "blocked"; id: string; tool: string; title: string; reasons: string[]; findings: TaintFinding[]; at: number }
+  | {
+      type: "blocked";
+      id: string;
+      tool: string;
+      title: string;
+      reasons: string[];
+      findings: TaintFinding[];
+      at: number;
+    }
   | { type: "injection"; id: string; prov: Provenance; signals: InjectionSignal[]; at: number }
   | { type: "a2a"; id: string; direction: "out" | "in"; peer: string; summary: string; envelope: Envelope; at: number }
   | { type: "vault"; id: string; event: VaultEvent; tx: Hex; at: number };
 
-export type AgentEventInput = AgentEvent extends infer E ? (E extends AgentEvent ? Omit<E, "id" | "at"> : never) : never;
+export type AgentEventInput = AgentEvent extends infer E
+  ? E extends AgentEvent
+    ? Omit<E, "id" | "at">
+    : never
+  : never;
 
 export interface ActResult {
   ok: boolean;
@@ -69,8 +91,13 @@ export interface AgentDeps {
   user: PublicIdentity;
   friends: Map<string, FriendAgent>;
   settings?: PolicySettings;
-  /** Ask the user's device to sign a decision on this bann. */
-  approve: (bann: Bann) => Promise<Approval>;
+  /**
+   * Ask the user's device to sign a decision on this bann. Without it (a server with no device
+   * attached yet), anything that needs a bann is refused instead of waiting.
+   */
+  approve?: (bann: Bann) => Promise<Approval>;
+  /** The tool set. Defaults to the demo's everyday tools; the assistant server passes finance tools. */
+  tools?: ToolSpec[];
   now?: () => number;
   audit?: AuditLog;
 }
@@ -89,7 +116,7 @@ export class BannsAgent {
   constructor(readonly deps: AgentDeps) {
     this.audit = deps.audit ?? new AuditLog();
     this.settings = deps.settings ?? DEFAULT_SETTINGS;
-    this.tools = new Map(buildTools().map((t) => [t.name, t]));
+    this.tools = new Map((deps.tools ?? buildTools()).map((t) => [t.name, t]));
     const w = deps.world;
     // What the user already trusts: their contacts and verified merchants.
     for (const c of w.contacts) this.tracker.trust(c.name, c.handle, c.wallet ?? "");
@@ -156,7 +183,12 @@ export class BannsAgent {
         this.emit({ type: "vault", event, tx });
       },
       onA2A: (direction, envelope, peer, summary) => {
-        this.audit.append(direction === "out" ? "a2a.sent" : "a2a.received", { peer, type: envelope.type, id: envelope.id, summary });
+        this.audit.append(direction === "out" ? "a2a.sent" : "a2a.received", {
+          peer,
+          type: envelope.type,
+          id: envelope.id,
+          summary,
+        });
         this.emit({ type: "a2a", direction, peer, summary, envelope });
       },
     };
@@ -168,7 +200,11 @@ export class BannsAgent {
       if (!o.prov.trusted && !this.taskSources.some((s) => s.origin === o.prov.origin)) this.taskSources.push(o.prov);
       const res = this.tracker.observe(o);
       if (res.suspicious) {
-        this.audit.append("injection.flagged", { origin: o.prov.origin, rules: res.signals.map((s) => s.rule), score: res.score });
+        this.audit.append("injection.flagged", {
+          origin: o.prov.origin,
+          rules: res.signals.map((s) => s.rule),
+          score: res.score,
+        });
         this.emit({ type: "injection", prov: o.prov, signals: res.signals });
       }
       parts.push(fenceUntrusted(o.prov, o.text));
@@ -176,7 +212,11 @@ export class BannsAgent {
     return parts.join("\n\n");
   }
 
-  async act(name: string, args: Record<string, unknown>, opts: { requestedBy?: "user" | "agent" } = {}): Promise<ActResult> {
+  async act(
+    name: string,
+    args: Record<string, unknown>,
+    opts: { requestedBy?: "user" | "agent" } = {},
+  ): Promise<ActResult> {
     const tool = this.tools.get(name);
     if (!tool) return { ok: false, outcome: "error", text: `Unknown tool "${name}".` };
     const valid = validateArgs(tool.input_schema, args);
@@ -189,7 +229,11 @@ export class BannsAgent {
         const run = await tool.run(args, this.ctx());
         const fenced = this.observe(run.observations ?? []);
         this.audit.append("tool.read", { tool: name, args, summary: run.summary });
-        this.update(ev, { state: "done", summary: run.summary, sources: (run.observations ?? []).map((o) => o.prov) } as Partial<AgentEvent>);
+        this.update(ev, {
+          state: "done",
+          summary: run.summary,
+          sources: (run.observations ?? []).map((o) => o.prov),
+        } as Partial<AgentEvent>);
         return { ok: true, outcome: "done", text: [run.text, fenced].filter(Boolean).join("\n\n"), data: run.data };
       } catch (err) {
         this.update(ev, { state: "error", summary: errMsg(err) } as Partial<AgentEvent>);
@@ -240,6 +284,16 @@ export class BannsAgent {
     }
 
     // 3. Publish a bann and wait for the user's signed decision.
+    if (!this.deps.approve) {
+      const reason = "This needs the owner's signed approval in the Banns app, which is not connected here.";
+      this.audit.append("policy.deny", { tool: name, args, reasons: [...decision.reasons, reason] });
+      this.update(ev, { state: "blocked", decision, summary: reason } as Partial<AgentEvent>);
+      return {
+        ok: false,
+        outcome: "blocked",
+        text: `NEEDS OWNER APPROVAL: ${decision.reasons.join(" ")} ${reason} Do not retry; tell the user what would need their approval.`,
+      };
+    }
     const createdAt = this.now();
     const bann: Bann = {
       v: 1,
@@ -257,7 +311,12 @@ export class BannsAgent {
       provenance: { requestedBy: opts.requestedBy ?? "agent", sources: this.taskSources.slice(), taint: findings },
       risk: { level: decision.risk, reasons: decision.reasons },
     };
-    this.audit.append("bann.created", { id: bann.id, intentHash: intentHash(bann), title: bann.title, risk: bann.risk.level });
+    this.audit.append("bann.created", {
+      id: bann.id,
+      intentHash: intentHash(bann),
+      title: bann.title,
+      risk: bann.risk.level,
+    });
     ev = this.update(ev, { decision, summary: msg(this.lang, "bannWaiting"), bannId: bann.id } as Partial<AgentEvent>);
     const bev = this.emit({ type: "bann", bann, state: "pending" });
 
@@ -273,14 +332,23 @@ export class BannsAgent {
       this.audit.append("bann.objected", { id: bann.id });
       this.update(bev, { state: "objected", approval } as Partial<AgentEvent>);
       this.update(ev, { state: "objected", summary: msg(this.lang, "bannObjected") } as Partial<AgentEvent>);
-      return { ok: false, outcome: "objected", text: "The user objected to this bann. Do not retry it; ask what they would like instead.", bann };
+      return {
+        ok: false,
+        outcome: "objected",
+        text: "The user objected to this bann. Do not retry it; ask what they would like instead.",
+        bann,
+      };
     }
     if (this.now() > bann.expiresAt) {
       this.update(bev, { state: "expired", approval } as Partial<AgentEvent>);
       this.update(ev, { state: "blocked", summary: msg(this.lang, "bannExpired") } as Partial<AgentEvent>);
       return { ok: false, outcome: "blocked", text: "The bann expired before it was approved.", bann };
     }
-    this.audit.append("bann.approved", { id: bann.id, intentHash: approval.intentHash, algs: approval.signature.parts.map((p) => p.alg) });
+    this.audit.append("bann.approved", {
+      id: bann.id,
+      intentHash: approval.intentHash,
+      algs: approval.signature.parts.map((p) => p.alg),
+    });
     const bevApproved = this.update(bev, { state: "approved", approval } as Partial<AgentEvent>);
     const res = await this.execute(tool, args, ev, decision, { bann, approval });
     this.update(bevApproved, { state: res.ok ? "executed" : "failed", result: res.text } as Partial<AgentEvent>);
