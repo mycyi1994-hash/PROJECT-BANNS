@@ -1,12 +1,15 @@
 import { createHmac } from "node:crypto";
 import WebSocket from "ws";
 import { FRESH, type Observation } from "@banns/watch/engine";
+import { roundTrips, type ClosedTrade, type Fill } from "@banns/agent/habits";
 
 export interface Feed {
   inspect(): Promise<Observation>;
   start(wake: () => void): void;
   stop(): void;
   read(force: boolean): Promise<Observation>;
+  /** Closed trades from the last days, for the habits the assistant talks about. */
+  trades?(days?: number): Promise<ClosedTrade[] | "unsupported" | "unavailable">;
 }
 type Row = Record<string, unknown>;
 const row = (o: unknown): o is Row => !!o && typeof o === "object" && !Array.isArray(o);
@@ -72,12 +75,37 @@ export function position(account: unknown, symbols: unknown, positions: unknown,
   };
 }
 
+/** Exchange fill rows to fills; any malformed row makes the whole answer unusable rather than partial. */
+export function fillsFrom(rows: unknown): Fill[] | undefined {
+  if (!Array.isArray(rows)) return undefined;
+  const num = (x: unknown) => (typeof x === "string" && /^-?\d+(?:\.\d+)?$/.test(x) ? Number(x) : NaN);
+  const out: Fill[] = [];
+  for (const r of rows) {
+    if (!row(r) || r.symbol !== "BTCUSDT" || (r.side !== "BUY" && r.side !== "SELL") || !Number.isSafeInteger(r.time))
+      return undefined;
+    const f = {
+      symbol: "BTCUSDT",
+      side: r.side,
+      price: num(r.price),
+      qty: num(r.qty),
+      realizedPnl: num(r.realizedPnl),
+      // Fees in BNB or another asset are left out rather than converted at a guessed price.
+      commission: r.commissionAsset === "USDT" ? num(r.commission) : 0,
+      time: r.time as number,
+    } as Fill;
+    if (![f.price, f.qty, f.realizedPnl, f.commission].every(Number.isFinite)) return undefined;
+    out.push(f);
+  }
+  return out;
+}
+
 type Key = { key: string; secret: string };
 type Route =
   | "/sapi/v1/account/apiRestrictions"
   | "/fapi/v1/accountConfig"
   | "/fapi/v1/symbolConfig"
-  | "/fapi/v3/positionRisk";
+  | "/fapi/v3/positionRisk"
+  | "/fapi/v1/userTrades";
 const fapi = "https://fapi.binance.com";
 const stream = "wss://fstream.binance.com";
 /** There is intentionally no generic authenticated proxy, order endpoint or writable client. */
@@ -113,9 +141,11 @@ export class Binance implements Feed {
     }
     return r.json() as Promise<unknown>;
   }
-  private get(route: Route) {
+  private get(route: Route, extra: Record<string, string> = {}) {
     const q = new URLSearchParams();
-    if (route.endsWith("Risk") || route.endsWith("symbolConfig")) q.set("symbol", "BTCUSDT");
+    if (route.endsWith("Risk") || route.endsWith("symbolConfig") || route.endsWith("userTrades"))
+      q.set("symbol", "BTCUSDT");
+    for (const [k, v] of Object.entries(extra)) q.set(k, v);
     q.set("recvWindow", "5000");
     q.set("timestamp", String(Date.now()));
     const sig = createHmac("sha256", this.keys.secret).update(q.toString()).digest("hex");
@@ -141,6 +171,32 @@ export class Binance implements Feed {
     try {
       if (!(await this.permission(true))) return "unsupported";
       return await this.snapshot(Date.now());
+    } catch {
+      return "unavailable";
+    }
+  }
+  /** Read-only: the user's BTCUSDT fills in 7-day windows (the exchange's limit), as closed trades. */
+  private tradesCache?: { at: number; days: number; v: ClosedTrade[] };
+  async trades(days = 30): Promise<ClosedTrade[] | "unsupported" | "unavailable"> {
+    const c = this.tradesCache;
+    if (c && c.days === days && Date.now() - c.at < 5 * 60000) return c.v;
+    try {
+      if (!(await this.permission(false))) return "unsupported";
+      const end = Date.now(),
+        fills: Fill[] = [];
+      for (let from = end - days * 86400000; from < end; from += 7 * 86400000) {
+        const rows = await this.get("/fapi/v1/userTrades", {
+          startTime: String(from),
+          endTime: String(Math.min(end, from + 7 * 86400000 - 1)),
+          limit: "1000",
+        });
+        const parsed = fillsFrom(rows);
+        if (!parsed) return "unavailable";
+        fills.push(...parsed);
+      }
+      const v = roundTrips(fills);
+      this.tradesCache = { at: Date.now(), days, v };
+      return v;
     } catch {
       return "unavailable";
     }

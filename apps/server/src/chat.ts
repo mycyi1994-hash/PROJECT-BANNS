@@ -103,6 +103,7 @@ export function chat(o: {
         };
       },
       prices: (symbols) => tickers(symbols, fetcher),
+      trades: service ? () => service.trades() : undefined,
       vault: o.keys ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher) : undefined,
       ownAddress: u.owner,
       inbox: () => scope.inbox().map((m) => ({ from: "user-forwarded", text: m.body, at: m.at })),

@@ -439,6 +439,10 @@ export class WatchService {
     });
     return "armed";
   }
+  /** Closed trades for the habits, when the account connection can read them. */
+  async trades() {
+    return this.opts.feed?.trades ? this.opts.feed.trades() : ("not_connected" as const);
+  }
   /** A fresh reading for the chat assistant: the exchange (read-only) or the simulated sample. */
   async fresh(): Promise<Observation> {
     try {

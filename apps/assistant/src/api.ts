@@ -4,6 +4,25 @@ import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocke
 import { findTerm, type Term } from "./glossary";
 import { cooldownLeft, type Store } from "./store";
 import { call, sessionToken, type ChatReply } from "./server";
+import { habits, type HabitReport } from "@banns/agent/habits";
+import { talk } from "@banns/agent/talk";
+import { getTrades, tradePnl } from "./journal";
+
+/** The same fixed habit rules the server runs on exchange fills, here over the sample journal. */
+export function journalHabits(): HabitReport {
+  return habits(
+    getTrades().map((x) => ({
+      symbol: x.symbol,
+      side: x.side,
+      openedAt: x.openedAt,
+      closedAt: x.closedAt,
+      entry: x.entry,
+      exit: x.exit,
+      size: x.size,
+      pnl: tradePnl(x),
+    })),
+  );
+}
 
 /* ------------------------------------------------------------------ *
  * The one place the app talks to a backend.                           *
@@ -366,6 +385,27 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
         },
       },
     ]);
+  }
+
+  /* --- talking a trade through: questions before an order, never a yes or a no --- */
+  const mood = talk(input);
+  if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) {
+    const report = journalHabits();
+    const habit = report.habits[0];
+    const lines = [
+      mood.heated
+        ? t("지금은 빨리 만회하고 싶은 마음이 커 보여요. 주문은 5분만 쉬었다가 봐요.", "Sounds like you want to win it back fast. Let's take five minutes before any order.")
+        : t("들어가기 전에 같이 한 번 짚어 봐요.", "Let's think it through before you go in."),
+      habit ? habit.text[ko ? "ko" : "en"] : "",
+      /손절|스탑|stop/.test(raw)
+        ? t("손절 자리는 정하셨네요. 왜 꼭 지금이어야 해요?", "You have a stop. What makes now the moment?")
+        : t("이번엔 어디까지 가면 틀렸다고 보고 나올 거예요?", "Where would you admit you're wrong and get out?"),
+    ].filter(Boolean);
+    const chips = [
+      habit?.id === "revenge" && !s.hasRule("cooldown") ? t("-> 손실 나면 30분 동안 주문 막아줘", "-> Block orders for 30 minutes after a loss") : "",
+      t("-> 내 최근 매매 습관 분석해줘", "-> Analyze my recent trading habits"),
+    ].filter(Boolean);
+    return out(lines.join(" ") + "\n\n" + chips.join("\n"));
   }
 
   /* --- "what if the market moves" --- */
@@ -849,11 +889,17 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
     );
   }
   if (/습관|성향|분석|매매기록|실수|복기|잘못|habit|mistake|review|wentwrong|pattern/.test(q)) {
+    const r = journalHabits();
+    const found = r.habits.map((h) => "- " + h.text[ko ? "ko" : "en"]);
+    const chips = [
+      r.habits.some((h) => h.id === "revenge") && !s.hasRule("cooldown") ? t("-> 손실 나면 30분 동안 주문 막아줘", "-> Block orders for 30 minutes after a loss") : "",
+      r.habits.some((h) => h.id === "late_night") && !s.hasRule("night") ? t("-> 새벽 1시 이후에는 주문 막아줘", "-> Block orders after 1 AM") : "",
+    ].filter(Boolean);
     return out(
-      t(
-        "- 손실 직후 재진입 9건 중 7건 손실\n- 새벽 1시 이후 승률 29%\n\n-> 손실 나면 30분 동안 주문 막아줘\n-> 새벽 1시 이후에는 주문 막아줘",
-        "- 7 of 9 revenge entries lost\n- Win rate after 1 AM 29%\n\n-> Block orders for 30 minutes after a loss\n-> Block orders after 1 AM",
-      ),
+      (found.length
+        ? found.join("\n")
+        : t(`최근 ${r.trades}건에서 반복되는 패턴은 아직 없어요. 승률 ${r.winRatePct}%예요.`, `No repeating pattern in your last ${r.trades} trades yet. Win rate ${r.winRatePct}%.`)) +
+        (chips.length ? "\n\n" + chips.join("\n") : ""),
     );
   }
   if (/자산|잔고|포트폴리오|얼마있|portfolio|balance|networth|holdings|howmuch/.test(q) && !(tokens.length && /howmuchis|price|얼마야|가격|시세/.test(q))) {
@@ -929,12 +975,17 @@ export function proposals(s: Store): Proposal[] {
       prompt: t(`${pos.symbol} 롱 청산 위험 알려줘`, `How close is my ${pos.symbol} long to liquidation?`),
     });
   }
-  if (!s.hasRule("cooldown")) {
-    list.push({ id: "habit", title: t("손실 직후 재진입 2번", "2 revenge entries"), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") });
+  const found = journalHabits().habits;
+  const revenge = found.find((h) => h.id === "revenge");
+  if (revenge && !s.hasRule("cooldown")) {
+    const n = revenge.evidence.entries;
+    list.push({ id: "habit", title: t(`손실 직후 재진입 ${n}번`, `${n} revenge entries`), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") });
   }
   if (s.allowances) list.push({ id: "allow", title: t("무제한 토큰 권한 1건", "1 unlimited token permission"), prompt: t("열려 있는 무제한 토큰 권한 회수해줘", "Revoke the open unlimited token permission") });
-  if (!s.hasRule("night")) {
-    list.push({ id: "night", title: t("새벽 거래 승률 29%", "29% win rate after 1 AM"), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") });
+  const night = found.find((h) => h.id === "late_night");
+  if (night && !s.hasRule("night")) {
+    const r = night.evidence.winRatePct;
+    list.push({ id: "night", title: t(`새벽 거래 승률 ${r}%`, `${r}% win rate before 6 AM`), prompt: t("새벽 1시 이후에는 주문 막아줘", "Block orders after 1 AM") });
   }
   return list;
 }

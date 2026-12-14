@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../src/store";
 import { WatchService, type Dial, type Phone } from "../src/service";
-import { Binance, readOnly, position, type Feed } from "../src/exchange";
+import { Binance, readOnly, position, type Feed, fillsFrom } from "../src/exchange";
 import { app } from "../src/http";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "../src/intent";
@@ -313,6 +313,53 @@ test("account preflight issues only the four expected GETs and fails closed", as
   ]);
   assert.equal(await client.inspect(), "unsupported");
   assert.equal(paths.length, 5);
+});
+test("trade history is read with signed GETs in 7-day windows and malformed rows fail closed", async () => {
+  const row = (time: number, side: string, qty: string, pnl: string) => ({
+    symbol: "BTCUSDT",
+    side,
+    price: "100000",
+    qty,
+    realizedPnl: pnl,
+    commission: "0.4",
+    commissionAsset: "USDT",
+    time,
+  });
+  const now = Date.now();
+  const urls: URL[] = [];
+  const fake: typeof fetch = async (url, init) => {
+    const u = new URL(String(url));
+    assert.equal(init?.method, "GET");
+    urls.push(u);
+    if (u.pathname === "/sapi/v1/account/apiRestrictions") return Response.json(permissions);
+    // The whole round trip in the first window; the other windows are empty.
+    return Response.json(
+      urls.length === 2
+        ? [row(now - 29 * 86400000, "BUY", "0.01", "0"), row(now - 29 * 86400000 + 60000, "SELL", "0.01", "5")]
+        : [],
+    );
+  };
+  const client = new Binance({ key: "test", secret: "fixture" }, fake);
+  const trades = await client.trades(30);
+  assert.ok(Array.isArray(trades));
+  assert.equal(trades.length, 1);
+  assert.equal(trades[0].pnl, 5 - 0.8);
+  const windows = urls.filter((u) => u.pathname === "/fapi/v1/userTrades");
+  assert.equal(windows.length, 5);
+  for (const w of windows) {
+    assert.equal(w.searchParams.get("symbol"), "BTCUSDT");
+    assert.ok(Number(w.searchParams.get("endTime")) - Number(w.searchParams.get("startTime")) < 7 * 86400000);
+    assert.ok(w.searchParams.get("signature"));
+  }
+  // Cached for a few minutes: a second ask does not hit the exchange again.
+  await client.trades(30);
+  assert.equal(urls.filter((u) => u.pathname === "/fapi/v1/userTrades").length, 5);
+
+  assert.equal(fillsFrom([{ ...row(1, "BUY", "x", "0") }]), undefined);
+  assert.equal(fillsFrom([{ ...row(1, "HOLD", "1", "0") }]), undefined);
+  assert.equal(fillsFrom({}), undefined);
+  // A fee paid in BNB is left out rather than priced.
+  assert.equal(fillsFrom([{ ...row(1, "BUY", "1", "0"), commissionAsset: "BNB" }])![0].commission, 0);
 });
 test("the call classifier is optional, cannot override local rules, and returns only known labels", async () => {
   const sent: Record<string, unknown>[] = [];

@@ -10,7 +10,9 @@
     "./tools": "./src/tools.ts",
     "./brain": "./src/brain.ts",
     "./numbers": "./src/numbers.ts",
-    "./brief": "./src/brief.ts"
+    "./brief": "./src/brief.ts",
+    "./habits": "./src/habits.ts",
+    "./talk": "./src/talk.ts"
   },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",

@@ -1,6 +1,7 @@
 import { keccak256, toHex, isAddress, getAddress, type Hex } from "viem";
 import type { ToolSpec, ToolRun } from "@banns/core";
 import { explorer, type Outcome, type VaultClient, type VaultState } from "./chain";
+import { habits, type ClosedTrade } from "./habits";
 
 /** One verified reading of the user's futures position, or why there is none. */
 export type Position =
@@ -36,6 +37,8 @@ export interface Desk {
   position(): Promise<Position>;
   watch(): unknown;
   prices(symbols: string[]): Promise<{ symbol: string; price: number; changePct: number }[]>;
+  /** The user's closed futures trades from the last 30 days, read with the read-only key. */
+  trades?(): Promise<ClosedTrade[] | "not_connected" | "unavailable" | "unsupported">;
   vault?: VaultClient;
   /** The owner's own address for transfer_to_own, registered from the app with the owner's signature. */
   ownAddress?: string;
@@ -106,6 +109,21 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       async () => {
         const p = await desk.position();
         return { summary: p.status === "ok" ? `${p.symbol} ${p.side}` : p.status, text: json(p), data: p };
+      },
+    ),
+    read(
+      "get_habits",
+      "The user's closed futures trades from the last 30 days and the habits fixed rules found in them: re-entering soon after a loss, sizing up after a loss, late-night entries, holding losers longer. Also the latest trades. Call it before talking through a trade the user is considering.",
+      obj({}),
+      async () => {
+        const t = desk.trades ? await desk.trades().catch(() => "unavailable" as const) : "not_connected";
+        if (typeof t === "string") return { summary: t, text: json({ status: t }) };
+        const r = habits(t);
+        return {
+          summary: `${r.trades} trades, ${r.habits.length} habits`,
+          text: json({ status: "ok", days: 30, ...r }),
+          data: r,
+        };
       },
     ),
     read(

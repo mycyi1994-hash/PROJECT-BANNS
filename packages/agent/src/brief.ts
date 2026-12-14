@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { unsupported } from "./numbers";
+import type { Habit, HabitId } from "./habits";
 
 /**
  * The morning brief. The server gathers what happened overnight into `BriefFacts`; everything said
@@ -57,9 +58,11 @@ export type BriefHistory = {
   incidents: BriefIncident[];
   calls: { dialed: number; connected: boolean }[];
   refusals: number;
+  /** Habits found in the last 30 days of trades that the user has not heard about this week. */
+  habits?: Habit[];
 };
 export type Suggestion = {
-  id: "wait_longer" | "missed_calls" | "refused_attempts";
+  id: "wait_longer" | "missed_calls" | "refused_attempts" | HabitId;
   evidence: Record<string, number>;
   /** A change the owner can apply in the watch settings. Nothing is applied for them. */
   change?: { delay: 30 };
@@ -102,6 +105,17 @@ export function suggest(h: BriefHistory): Suggestion[] {
       text: {
         ko: `사흘간 비서가 시도했다가 막힌 돈 관련 행동이 ${h.refusals}건이에요. 전달한 메시지 중 송금을 요구한 것이 있었는지 확인해 보세요.`,
         en: `${h.refusals} money actions were stopped over three days. Check whether a message you forwarded asked for a transfer.`,
+      },
+    });
+  // One trading habit at a time, with the question that goes with it: the user decides what to do about it.
+  const habit = h.habits?.[0];
+  if (habit)
+    out.push({
+      id: habit.id,
+      evidence: habit.evidence,
+      text: {
+        ko: habit.text.ko + " 다음에 비슷한 상황이 오면 들어가기 전에 저랑 한 번 얘기해 볼까요?",
+        en: habit.text.en + " Next time you're in that spot, want to talk it through with me before you go in?",
       },
     });
   return out;
@@ -179,7 +193,7 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
           : `The looser rules you signed apply at ${kst(v.waiting[0])}.`,
       );
   }
-  if (s.length) out.push(s[0].text[f.lang]);
+  for (const x of s.slice(0, 2)) out.push(x.text[f.lang]);
   return out.join(" ");
 }
 
@@ -220,7 +234,7 @@ function forModel(f: BriefFacts, s: Suggestion[]) {
       refusedByVault: f.actions.refused.map((r) => r.reason),
       stoppedByKernel: f.actions.blocked,
     },
-    suggestion: s[0]?.text[f.lang] ?? null,
+    suggestions: s.slice(0, 2).map((x) => x.text[f.lang]),
   };
 }
 
@@ -228,7 +242,7 @@ const SYSTEM = [
   "You write a morning brief for one crypto futures trader from the facts you are given, to be read aloud.",
   "- Three to five short sentences, no headings or lists. Say first whether anything needed them overnight.",
   "- Use only numbers and times that appear in the facts, written the same way. Do not calculate anything.",
-  "- If a suggestion is given, end with it in your own words, keeping its numbers. Add no other advice and no predictions.",
+  "- If suggestions are given, end with them in your own words, keeping their numbers and any question. Add no other advice and no predictions.",
   "- Korean: warm, plain 해요체.",
 ].join("\n");
 

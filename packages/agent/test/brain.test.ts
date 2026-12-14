@@ -144,6 +144,7 @@ test("a transfer to the owner's own address inside the lane goes through act() a
   assert.deepEqual(first.tools.map((t) => t.name).sort(), [
     "cancel_task",
     "create_task",
+    "get_habits",
     "get_positions",
     "get_prices",
     "get_vault",

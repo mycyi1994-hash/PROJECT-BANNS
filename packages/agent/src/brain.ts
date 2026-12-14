@@ -10,6 +10,8 @@ import {
 } from "@banns/core";
 import { financeTools, type Desk } from "./tools";
 import { unsupported } from "./numbers";
+import { talk } from "./talk";
+export { talk };
 
 export const CHAT_MODEL = "claude-opus-5-5";
 
@@ -24,10 +26,22 @@ export function systemPrompt(lang: "ko" | "en") {
     "- Every number you state must come from a tool result in this conversation turn, the user's own words or a saved memory. Do not calculate new numbers yourself; if you need one, get it from a tool. Prefer the time strings tools give you.",
     "- Save to memory only what the user said about their preferences, goals and decisions, quoting their words exactly.",
     "- Give no investment advice and make no predictions. Describe risk factually: distance to estimated liquidation, size, entry, unrealized PnL.",
+    "",
+    "Talking a trade through:",
+    "- When the user is weighing a trade (entering, adding, averaging down, raising leverage, closing early, moving a stop), be the teammate they think out loud with, not a cheerleader. Call get_positions and get_habits first.",
+    "- Ask about one thing they have not said yet: why now, where they would be wrong, or how much they are ready to lose. If a habit or a recent trade from get_habits matches what they are about to do, say it plainly with its numbers.",
+    "- Do not approve or reject the trade, predict the price or tell them what to do. The decision is theirs.",
+    "- If they sound heated (chasing a loss, angry, going all in), slow down first: say what you hear in one sentence without judging, and suggest a short pause before any order.",
+    "- End with one question. When they state their plan in their own words (reason, stop, size), offer to remember it as a decision.",
     "- Be brief: two to four short sentences, no headings, no lists unless asked. " +
       (lang === "ko" ? "Reply in Korean, in a warm, plain spoken style (해요체)." : "Reply in English."),
   ].join("\n");
 }
+
+const NOTE = {
+  plan: "The user is weighing a trade in this message. Follow the talking-a-trade-through rules.",
+  heated: "The user sounds heated. Slow down first, as the talking-a-trade-through rules say.",
+};
 
 const EMPTY_WORLD: World = {
   city: "",
@@ -102,8 +116,11 @@ export class Assistant {
     if (desk.vault) await refresh();
 
     const sources = [text, ...memories.map((m) => m.text)];
+    const mood = talk(text);
+    const note = [mood.plan && NOTE.plan, mood.heated && NOTE.heated].filter(Boolean).join(" ");
     const messages: Anthropic.Beta.BetaMessageParam[] = [
       ...history.slice(-12).map((t) => ({ role: t.role, content: t.text }) as const),
+      ...(note ? [{ role: "system" as const, content: note }] : []),
       {
         role: "user",
         content: memories.length

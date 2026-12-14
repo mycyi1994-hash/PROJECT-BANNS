@@ -7,6 +7,7 @@ import type { Incident, State } from "@banns/watch/engine";
 import { suggest, template, writeBrief, type BriefFacts } from "@banns/agent/brief";
 import { Db, Sealer, nextKst } from "../src/db";
 import { Registry } from "../src/registry";
+import type { ClosedTrade } from "@banns/agent/habits";
 import { Scheduler, following, incidents, watchedMinutes, type VaultReader } from "../src/scheduler";
 import { multi } from "../src/http";
 
@@ -36,9 +37,13 @@ function night(alerts: Partial<Incident>[], end = MORNING - 30 * 60000): State {
   return s;
 }
 /** A registry stand-in that serves one recorded watch and counts pushes. */
-function fakeRegistry(state: State, lows: { pct: number; at: number }[] = []) {
+function fakeRegistry(state: State, lows: { pct: number; at: number }[] = [], trades?: ClosedTrade[]) {
   const told: string[] = [];
-  const service = { record: { state, lows, push: true }, tell: (k: string) => told.push(k) };
+  const service = {
+    record: { state, lows, push: true },
+    tell: (k: string) => told.push(k),
+    ...(trades && { trades: async () => trades }),
+  };
   return { registry: { get: () => service } as unknown as Registry, told };
 }
 
@@ -393,4 +398,48 @@ test("the app reads its briefs, marks one opened once, and can ask for a few on 
 test("following keeps the time of day", () => {
   assert.equal(following(MORNING, MORNING + 1), MORNING + 86400000);
   assert.equal(following(MORNING, MORNING + 3 * 86400000), MORNING + 4 * 86400000);
+});
+
+test("a trading habit from the account's fills reaches the brief once a week, not every morning", async () => {
+  const db = db0();
+  const u = db.join(db.invite(), addr(1), addr(11), "ko", "Asia/Seoul", MORNING - 10 * H).user;
+  const M = 60000;
+  const t = (at: number, hold: number, pnl: number, notional = 1000): ClosedTrade => ({
+    symbol: "BTCUSDT",
+    side: "long",
+    openedAt: MORNING - 3 * 24 * H + at * M,
+    closedAt: MORNING - 3 * 24 * H + (at + hold) * M,
+    entry: 100000,
+    exit: 100000,
+    size: notional / 100000,
+    pnl,
+  });
+  const trades = [
+    t(0, 30, 20),
+    t(100, 30, 15),
+    t(200, 30, -10),
+    t(240, 20, -30, 2000),
+    t(270, 20, -25, 2500),
+    t(600, 30, 10),
+  ];
+  const { registry } = fakeRegistry(night([]), [], trades);
+  let now = MORNING + 60000;
+  const scheduler = new Scheduler({ db, registry, now: () => now });
+  await scheduler.tick();
+  const [first] = db.scope(u.id).briefs();
+  assert.deepEqual(
+    first.suggestions!.map((x) => x.id),
+    ["revenge"],
+  );
+  assert.match(first.text, /손실 직후 30분 안에 다시 들어간 매매 2건이 모두 또 손실이었어요/);
+  assert.match(first.text, /들어가기 전에 저랑 한 번 얘기해 볼까요\?/);
+  // The next morning the same habit is not repeated; the one not told yet comes instead.
+  now += 24 * H;
+  await scheduler.tick();
+  const [second] = db.scope(u.id).briefs();
+  assert.deepEqual(
+    second.suggestions!.map((x) => x.id),
+    ["size_after_loss"],
+  );
+  db.close();
 });

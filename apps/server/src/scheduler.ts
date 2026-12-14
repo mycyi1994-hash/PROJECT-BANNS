@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { distance, type State } from "@banns/watch/engine";
 import { suggest, writeBrief, type BriefFacts, type BriefIncident } from "@banns/agent/brief";
+import { habits } from "@banns/agent/habits";
 import type { VaultClient } from "@banns/agent/chain";
 import type { Db, Scope, User } from "./db";
 import type { Registry } from "./registry";
@@ -246,7 +247,21 @@ export class Scheduler {
         .actions()
         .filter((a) => Number(a.at) >= since && ["refused", "blocked", "objected"].includes(String(a.verdict))).length,
     };
-    return { facts, history };
+    // A habit is mentioned at most once a week, so the brief does not repeat the same thing every morning.
+    const told = new Set(
+      scope
+        .briefs(10)
+        .filter((b) => b.at >= to - 7 * DAY)
+        .flatMap((b) => (b.suggestions ?? []).map((x) => x.id)),
+    );
+    let trades: Awaited<ReturnType<NonNullable<typeof service>["trades"]>> = "not_connected";
+    try {
+      if (service?.trades) trades = await service.trades();
+    } catch {
+      trades = "unavailable";
+    }
+    const found = typeof trades === "string" ? [] : habits(trades).habits.filter((x) => !told.has(x.id));
+    return { facts, history: { ...history, habits: found } };
   }
 }
 
