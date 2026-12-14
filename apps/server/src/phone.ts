@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import type { Server } from "node:http";
+import type { IncomingMessage, Server } from "node:http";
+import type { Duplex } from "node:stream";
 import twilio from "twilio";
 import { WebSocket, WebSocketServer } from "ws";
 import type { Dial, Phone, WatchService } from "./service";
@@ -101,63 +102,98 @@ export class Carrier implements Phone {
     }
     return true;
   }
+  /** Single-owner server: this carrier owns every WebSocket upgrade. */
   bind(server: Server, service: WatchService) {
-    this.service = service;
+    this.attach(service);
     const relay = new WebSocketServer({ noServer: true, maxPayload: 32768 });
     server.on("upgrade", (req, socket, head) => {
-      const p = this.pending,
-        path = req.url;
-      const signature = String(req.headers["x-twilio-signature"] ?? "");
-      const { origin, token, sid } = this.config;
-      if (
-        !p ||
-        p.ws ||
-        path !== "/night/relay/" + p.slug ||
-        !signature ||
-        ![origin, origin.replace(/^https:/, "wss:")].some((base) =>
-          twilio.validateRequest(token, signature, base + path, {}),
-        )
-      ) {
-        socket.destroy();
-        return;
-      }
-      relay.handleUpgrade(req, socket, head, (ws) => {
-        p.ws = ws;
-        let ready = false;
-        const deadline = setTimeout(() => {
-          if (!ready) ws.terminate();
-        }, 6000);
-        ws.on("error", () => service.ended(p.id, true));
-        ws.on("close", () => {
-          clearTimeout(deadline);
-          service.ended(p.id);
-        });
-        ws.on("message", (data) => {
-          if (p.canceled) return;
-          try {
-            const event = JSON.parse(data.toString());
-            if (!ready) {
-              if (
-                event.type !== "setup" ||
-                !p.sid ||
-                event.callSid !== p.sid ||
-                event.accountSid !== sid ||
-                !service.connected(p.id)
-              ) {
-                ws.terminate();
-                return;
-              }
-              ready = true;
-              clearTimeout(deadline);
-            } else if (event.type === "prompt" && event.last === true && typeof event.voicePrompt === "string") {
-              void service.reply(p.id, event.voicePrompt);
-            } else if (event.type === "interrupt") service.interrupt();
-            else if (event.type === "error") service.ended(p.id, true);
-          } catch {
-            ws.terminate();
-          }
-        });
+      if (!this.upgrade(relay, req, socket, head)) socket.destroy();
+    });
+  }
+  attach(service: WatchService) {
+    this.service = service;
+  }
+  /** True when the request was this carrier's relay socket (and was handled), false otherwise. */
+  upgrade(relay: WebSocketServer, req: IncomingMessage, socket: Duplex, head: Buffer) {
+    const p = this.pending,
+      path = req.url,
+      service = this.service;
+    const signature = String(req.headers["x-twilio-signature"] ?? "");
+    const { origin, token, sid } = this.config;
+    if (
+      !service ||
+      !p ||
+      p.ws ||
+      path !== "/night/relay/" + p.slug ||
+      !signature ||
+      ![origin, origin.replace(/^https:/, "wss:")].some((base) =>
+        twilio.validateRequest(token, signature, base + path, {}),
+      )
+    )
+      return false;
+    relay.handleUpgrade(req, socket, head, (ws) => {
+      p.ws = ws;
+      let ready = false;
+      const deadline = setTimeout(() => {
+        if (!ready) ws.terminate();
+      }, 6000);
+      ws.on("error", () => service.ended(p.id, true));
+      ws.on("close", () => {
+        clearTimeout(deadline);
+        service.ended(p.id);
       });
+      ws.on("message", (data) => {
+        if (p.canceled) return;
+        try {
+          const event = JSON.parse(data.toString());
+          if (!ready) {
+            if (
+              event.type !== "setup" ||
+              !p.sid ||
+              event.callSid !== p.sid ||
+              event.accountSid !== sid ||
+              !service.connected(p.id)
+            ) {
+              ws.terminate();
+              return;
+            }
+            ready = true;
+            clearTimeout(deadline);
+          } else if (event.type === "prompt" && event.last === true && typeof event.voicePrompt === "string") {
+            void service.reply(p.id, event.voicePrompt);
+          } else if (event.type === "interrupt") service.interrupt();
+          else if (event.type === "error") service.ended(p.id, true);
+        } catch {
+          ws.terminate();
+        }
+      });
+    });
+    return true;
+  }
+}
+
+/**
+ * Many users, one server and one Twilio number. Each user has their own Carrier (their own
+ * destination number); a call's status callback and relay socket carry a random per-call slug,
+ * so they can only reach the carrier, and the user, that placed the call.
+ */
+export class Switchboard {
+  private carriers = new Set<Carrier>();
+  private relay = new WebSocketServer({ noServer: true, maxPayload: 32768 });
+  add(c: Carrier) {
+    this.carriers.add(c);
+  }
+  remove(c: Carrier) {
+    this.carriers.delete(c);
+  }
+  status(path: string, signature: string, body: Record<string, string>) {
+    for (const c of this.carriers) if (c.status(path, signature, body)) return true;
+    return false;
+  }
+  bind(server: Server) {
+    server.on("upgrade", (req, socket, head) => {
+      for (const c of this.carriers) if (c.upgrade(this.relay, req, socket, head)) return;
+      socket.destroy();
     });
   }
 }

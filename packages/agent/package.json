@@ -1,0 +1,23 @@
+{
+  "name": "@banns/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The financial assistant's server-side parts: per-user agent keys today; tools, memory and briefing next.",
+  "exports": {
+    "./keys": "./src/keys.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.0",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

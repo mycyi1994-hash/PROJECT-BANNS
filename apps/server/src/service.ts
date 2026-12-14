@@ -36,6 +36,8 @@ export type Options = {
   ai?: string;
   now?: () => number;
   maxCalls?: number;
+  /** Call history hook: the multi-user server writes these into the user's `calls` table. */
+  onCall?: (event: "dialed" | "connected" | "ended", id: number, at: number, result?: string) => void;
 };
 type Kind = "review" | "risk" | "health" | "missed" | "test";
 export class WatchService {
@@ -275,6 +277,7 @@ export class WatchService {
         b.call = { id, stage: "ringing", expires: now + (seconds + 25) * 1000 };
         r.delivery = "ringing";
         dial = { id, lang, prompt, seconds };
+        this.opts.onCall?.("dialed", id, now);
       }
     }
     this.save();
@@ -343,6 +346,7 @@ export class WatchService {
     r.delivery = "connected";
     log(b.state, "linked", this.now(), id);
     this.save();
+    this.opts.onCall?.("connected", id, this.now());
     return true;
   }
   ended(id: number, failed = false) {
@@ -351,6 +355,7 @@ export class WatchService {
     finishCall(this.data.book, this.now(), failed ? "failed" : undefined);
     this.unlink(id);
     this.save();
+    this.opts.onCall?.("ended", id, this.now(), failed ? "failed" : unverified ? "unverified" : "completed");
     if (unverified || failed) this.notify("missed");
   }
   interrupt() {

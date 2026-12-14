@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { WebSocket, WebSocketServer } from "ws";
 import twilio from "twilio";
 import { WatchService } from "../src/service";
-import { Carrier } from "../src/phone";
+import { Carrier, Switchboard } from "../src/phone";
 import { Store } from "../src/store";
 import { Binance } from "../src/exchange";
 
@@ -168,3 +168,78 @@ test("local ConversationRelay setup, user verification, streaming Q&A and hangup
     server.close();
   }
 });
+
+test(
+  "one server, two users: a relay socket and a status callback reach only the carrier that placed the call",
+  { timeout: 6000 },
+  async () => {
+    const { server, base } = await listen();
+    const token = "local_fixture",
+      sid = "AC" + "a".repeat(32);
+    const origin = "https://example.org";
+    const board = new Switchboard();
+    board.bind(server);
+    const xml: Record<string, string> = {};
+    const make = (who: "a" | "b", to: string) => {
+      const carrier = new Carrier(
+        { token, sid, origin, to, from: "+12025550101" },
+        {
+          async create(o) {
+            xml[who] = String(o.twiml);
+            return { sid: "CA" + who.repeat(32) };
+          },
+          async end() {},
+        },
+      );
+      const service = new WatchService(new Store(":memory:", "rehearsal", who), { phone: carrier });
+      carrier.attach(service);
+      board.add(carrier);
+      return { carrier, service };
+    };
+    const A = make("a", "+12025550100"),
+      B = make("b", "+12025550102");
+    const sockets: WebSocket[] = [];
+    try {
+      for (const x of [A, B])
+        x.service.command({
+          type: "arm",
+          end: "07:00",
+          threshold: 3,
+          delay: 15,
+          arm: "dialog",
+          lang: "en",
+          consent: true,
+        });
+      await pause(5);
+      A.service.command({ type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" });
+      await eventually(() => !!xml.a);
+      assert.equal(xml.b, undefined, "only A's watch dialed");
+      const path = xml.a.match(/url="wss:\/\/example.org([^"]+)"/)![1];
+      const signature = twilio.getExpectedTwilioSignature(token, origin + path, {});
+      // A forged slug is refused; A's real slug opens A's relay and moves only A's call forward.
+      const forged = new WebSocket(base + "/night/relay/" + "0".repeat(48), {
+        headers: { "x-twilio-signature": signature },
+      });
+      let refused = false;
+      forged.on("error", () => (refused = true));
+      await new Promise((resolve) => forged.on("close", resolve));
+      assert(refused, "forged slug refused");
+      const socket = new WebSocket(base + path, { headers: { "x-twilio-signature": signature } });
+      sockets.push(socket);
+      await once(socket, "open");
+      socket.send(JSON.stringify({ type: "setup", callSid: "CA" + "a".repeat(32), accountSid: sid }));
+      await eventually(() => A.service.view.call?.stage === "verify");
+      assert.equal(B.service.view.call, undefined);
+      const statusPath = path.replace("/relay/", "/status/");
+      const params = { AccountSid: sid, CallSid: "CA" + "a".repeat(32), CallStatus: "completed" };
+      assert.equal(board.status(statusPath.replace(/[0-9a-f]{48}$/, "f".repeat(48)), "x", params), false);
+      assert(board.status(statusPath, twilio.getExpectedTwilioSignature(token, origin + statusPath, params), params));
+      assert.equal(A.service.view.call, undefined);
+    } finally {
+      for (const s of sockets) s.terminate();
+      A.service.close();
+      B.service.close();
+      server.close();
+    }
+  },
+);

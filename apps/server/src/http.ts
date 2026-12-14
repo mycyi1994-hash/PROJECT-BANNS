@@ -2,8 +2,11 @@ import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { timingSafeEqual } from "node:crypto";
 import { extname, join } from "node:path";
-import type { Carrier } from "./phone";
+import type { Carrier, Switchboard } from "./phone";
 import type { WatchService } from "./service";
+import type { Db, User } from "./db";
+import type { Registry } from "./registry";
+import { verifyJoin, type VaultOwner } from "./join";
 
 async function body(req: IncomingMessage) {
   const chunks: Buffer[] = [];
@@ -29,8 +32,61 @@ const types: Record<string, string> = {
   ".png": "image/png",
   ".json": "application/json",
 };
+type Resolved = { service?: WatchService; user?: User; setup?: string[] };
+type Router = {
+  dist: string;
+  origin: string;
+  /** Who the bearer token belongs to. `undefined` = locked. */
+  resolve(auth: string): Resolved | undefined;
+  health(): boolean;
+  status?(path: string, signature: string, body: Record<string, string>): boolean;
+  account?: Accounts;
+};
+/** Multi-user parts: sign-up, the user's own settings, and the agent address they set on their vault. */
+export type Accounts = {
+  db: Db;
+  registry: Registry;
+  vaultOwner: VaultOwner;
+  agentAddress?: (user: number) => string;
+  now?: () => number;
+};
+
+/** Single-owner server (the Night Watch pilot as it was): one service, one optional token. */
 export function app(service: WatchService, dist: string, token: string, origin: string, carrier?: Carrier) {
-  const server = createServer(async (req, res) => {
+  const server = serve({
+    dist,
+    origin,
+    resolve: (auth) => (!token || matches(token, auth) ? { service } : undefined),
+    health: () => service.available,
+    status: carrier && ((path, sig, body) => carrier.status(path, sig, body)),
+  });
+  carrier?.bind(server, service);
+  return server;
+}
+
+/** Multi-user server: every request is scoped to the user whose session token it carries. */
+export function multi(account: Accounts, dist: string, origin: string, board?: Switchboard) {
+  const { db, registry } = account;
+  const server = serve({
+    dist,
+    origin,
+    account,
+    resolve(auth) {
+      const user = auth.startsWith("Bearer ") ? db.byToken(auth.slice(7)) : undefined;
+      if (!user) return undefined;
+      const setup = registry.missing(user);
+      return { user, setup, service: setup.length ? undefined : registry.get(user.id) };
+    },
+    health: () => registry.available,
+    status: board && ((path, sig, body) => board.status(path, sig, body)),
+  });
+  board?.bind(server);
+  return server;
+}
+
+function serve(r: Router) {
+  const { dist, origin } = r;
+  return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Referrer-Policy", "no-referrer");
@@ -42,14 +98,13 @@ export function app(service: WatchService, dist: string, token: string, origin: 
     try {
       const url = new URL(req.url ?? "/", origin),
         path = url.pathname;
-      if (path === "/healthz" && req.method === "GET")
-        return json(service.available ? 200 : 503, { ok: service.available });
-      if (path.startsWith("/night/status/") && req.method === "POST" && carrier) {
+      if (path === "/healthz" && req.method === "GET") return json(r.health() ? 200 : 503, { ok: r.health() });
+      if (path.startsWith("/night/status/") && req.method === "POST" && r.status) {
         const params = Object.fromEntries(new URLSearchParams(await body(req)));
-        const ok = carrier.status(path, String(req.headers["x-twilio-signature"] ?? ""), params);
+        const ok = r.status(path, String(req.headers["x-twilio-signature"] ?? ""), params);
         return json(ok ? 200 : 403, { ok });
       }
-      if (path.startsWith("/api/night/")) {
+      if (path.startsWith("/api/")) {
         const u = new URL(origin);
         const local = u.hostname === "127.0.0.1" || u.hostname === "localhost";
         const allowed = local ? [origin, "http://localhost:" + u.port, "http://127.0.0.1:" + u.port] : [origin];
@@ -59,7 +114,53 @@ export function app(service: WatchService, dist: string, token: string, origin: 
           (req.headers["sec-fetch-site"] && !["none", "same-origin"].includes(String(req.headers["sec-fetch-site"])))
         )
           return json(403, { error: "origin" });
-        if (token && !matches(token, req.headers.authorization ?? "")) return json(401, { error: "locked" });
+        const a = r.account;
+        if (a && path === "/api/join") {
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          const input = JSON.parse(await body(req));
+          const lang = input.lang === "en" ? "en" : "ko";
+          const tz =
+            typeof input.tz === "string" && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(input.tz) ? input.tz : "Asia/Seoul";
+          if (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite)) return json(403, { error: "invite" });
+          const { owner, vault } = await verifyJoin(input, a.vaultOwner, a.now?.() ?? Date.now());
+          const { user, token } = a.db.join(input.invite, owner, vault, lang, tz, a.now?.() ?? Date.now());
+          return json(200, { token, me: me(user) });
+        }
+        const who = r.resolve(String(req.headers.authorization ?? ""));
+        if (!who) return json(401, { error: "locked" });
+        function me(user: User) {
+          return {
+            id: user.id,
+            vault: user.vault,
+            owner: user.owner,
+            lang: user.lang,
+            phone: user.phone ? user.phone.slice(-4) : undefined,
+            binance: !!user.binance,
+            agent: a?.agentAddress?.(user.id),
+            missing: a!.registry.missing(user),
+          };
+        }
+        if (a && who.user && path.startsWith("/api/me")) {
+          const id = who.user.id;
+          if (req.method === "GET" && path === "/api/me") return json(200, me(who.user));
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          const input = JSON.parse(await body(req));
+          if (path === "/api/me/phone") a.db.setPhone(id, String(input.phone ?? ""));
+          else if (path === "/api/me/binance") a.db.setBinance(id, String(input.key ?? ""), String(input.secret ?? ""));
+          else if (path === "/api/me/forget") {
+            a.registry.reload(id);
+            a.db.forget(id);
+            return json(200, { forgotten: true });
+          } else return json(404, { error: "route" });
+          // A new number or key takes effect on a fresh service, never mid-watch.
+          a.registry.reload(id);
+          return json(200, me(a.db.user(id)!));
+        }
+        if (!path.startsWith("/api/night/")) return json(404, { error: "route" });
+        const service = who.service;
+        if (!service) return json(409, { error: "setup", missing: who.setup ?? [] });
         if (req.method === "GET" && path === "/api/night/state") return json(200, service.view);
         if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
           return json(405, { error: "method" });
@@ -102,10 +203,15 @@ export function app(service: WatchService, dist: string, token: string, origin: 
         "review",
         "incident",
         "score",
+        "join",
+        "signature",
+        "owner",
+        "invite",
+        "taken",
+        "phone",
+        "binance",
       ];
       json(400, { error: safe.includes(reason) ? reason : "request" });
     }
   });
-  carrier?.bind(server, service);
-  return server;
 }

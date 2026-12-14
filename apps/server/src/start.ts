@@ -1,6 +1,11 @@
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
-import { app } from "./http";
+import { app, multi } from "./http";
+import { Db, Sealer } from "./db";
+import { Registry } from "./registry";
+import { Switchboard } from "./phone";
+import { chainOwner } from "./join";
+import { AgentKeys, assertTestnet } from "@banns/agent/keys";
 import { Binance } from "./exchange";
 import { WatchService } from "./service";
 import { Store } from "./store";
@@ -23,7 +28,8 @@ const host = env.WATCH_HOST ?? "127.0.0.1";
 const token = env.WATCH_TOKEN?.trim() ?? "";
 if (!Number.isInteger(port) || port < 1 || port > 65535 || new URL(origin).origin !== origin)
   throw Error("Invalid watch origin or port");
-if ((mode !== "demo" || host !== "127.0.0.1" || origin !== "http://127.0.0.1:" + port) && token.length < 32)
+const users = env.WATCH_USERS === "on";
+if (!users && (mode !== "demo" || host !== "127.0.0.1" || origin !== "http://127.0.0.1:" + port) && token.length < 32)
   throw Error("Set a private WATCH_TOKEN of at least 32 characters");
 if (
   (host !== "127.0.0.1" || mode !== "demo") &&
@@ -32,38 +38,85 @@ if (
 )
   throw Error("HTTPS required");
 if (pstn(mode) && env.WATCH_ALLOW_CALLS !== "yes") throw Error("Outbound calls are disabled");
-const key = simulated(mode) ? "" : required("BINANCE_KEY");
-const feed = key ? new Binance({ key, secret: required("BINANCE_SECRET") }) : undefined;
-const phone = pstn(mode)
-  ? new Carrier({
-      sid: required("TWILIO_ACCOUNT_SID"),
-      token: required("TWILIO_AUTH_TOKEN"),
-      to: required("WATCH_OWNER_PHONE"),
-      from: required("TWILIO_FROM"),
-      origin,
-    })
-  : undefined;
+const dir = env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
 const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
 if (mode === "live" && !vapid) throw Error("Configure push before live mode");
 const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
-const dir = env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
-mkdirSync(dir, { recursive: true, mode: 0o700 });
-const store = new Store(dir + "/watch.sqlite", mode, [key, phone ? env.WATCH_OWNER_PHONE : "", vapid].join("|"));
-const service = new WatchService(store, {
-  feed,
-  phone,
-  vapid,
-  push,
-  ai: pstn(mode) ? env.OPENAI_API_KEY : undefined,
-  model: env.OPENAI_MODEL,
-});
-const server = app(service, fileURLToPath(new URL("../../assistant/dist/", import.meta.url)), token, origin, phone);
-server.listen(port, host, () => {
-  service.start();
-  console.log("Banns Night Watch [" + mode + "] " + origin + "/?view=watch&server=1");
-});
-for (const signal of ["SIGINT", "SIGTERM"])
-  process.once(signal, () => {
-    service.close();
-    server.close();
+
+if (users) {
+  // Many users on one server: each brings their own vault, exchange key and phone number.
+  const db = new Db(dir + "/banns.sqlite", new Sealer(env.BANNS_DATA_KEY));
+  const keys = env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
+  if (keys) await assertTestnet(env.BANNS_RPC || "https://bsc-testnet.bnbchain.org");
+  const twilioConfig = pstn(mode)
+    ? { sid: required("TWILIO_ACCOUNT_SID"), token: required("TWILIO_AUTH_TOKEN"), from: required("TWILIO_FROM") }
+    : undefined;
+  const board = twilioConfig ? new Switchboard() : undefined;
+  const registry = new Registry(
+    db,
+    {
+      mode,
+      feed: (u) => new Binance({ key: u.binance!.key, secret: u.binance!.secret }),
+      carrier: twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin })),
+      push,
+      vapid,
+      ai: pstn(mode) ? env.OPENAI_API_KEY : undefined,
+      model: env.OPENAI_MODEL,
+    },
+    board,
+  );
+  const server = multi(
+    {
+      db,
+      registry,
+      vaultOwner: chainOwner(env.BANNS_RPC || undefined),
+      agentAddress: keys && ((id) => keys.address(id)),
+    },
+    dist,
+    origin,
+    board,
+  );
+  server.listen(port, host, () => {
+    registry.resume();
+    console.log("Banns assistant server [" + mode + ", multi-user] " + origin);
   });
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      registry.close();
+      server.close();
+      db.close();
+    });
+} else {
+  const key = simulated(mode) ? "" : required("BINANCE_KEY");
+  const feed = key ? new Binance({ key, secret: required("BINANCE_SECRET") }) : undefined;
+  const phone = pstn(mode)
+    ? new Carrier({
+        sid: required("TWILIO_ACCOUNT_SID"),
+        token: required("TWILIO_AUTH_TOKEN"),
+        to: required("WATCH_OWNER_PHONE"),
+        from: required("TWILIO_FROM"),
+        origin,
+      })
+    : undefined;
+  const store = new Store(dir + "/watch.sqlite", mode, [key, phone ? env.WATCH_OWNER_PHONE : "", vapid].join("|"));
+  const service = new WatchService(store, {
+    feed,
+    phone,
+    vapid,
+    push,
+    ai: pstn(mode) ? env.OPENAI_API_KEY : undefined,
+    model: env.OPENAI_MODEL,
+  });
+  const server = app(service, dist, token, origin, phone);
+  server.listen(port, host, () => {
+    service.start();
+    console.log("Banns Night Watch [" + mode + "] " + origin + "/?view=watch&server=1");
+  });
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      service.close();
+      server.close();
+    });
+}

@@ -9,7 +9,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env --import tsx src/start.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "invite": "node --env-file-if-exists=.env --import tsx src/invite.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -18,9 +19,11 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@banns/agent": "0.1.0",
     "@banns/watch": "0.1.0",
     "tsx": "^4.23.16",
     "twilio": "^5.13.1",
+    "viem": "^2.58.13",
     "web-push": "^3.6.7",
     "ws": "^8.23.1"
   }

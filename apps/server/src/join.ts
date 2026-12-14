@@ -1,0 +1,55 @@
+import { createHash } from "node:crypto";
+import { createPublicClient, http, isAddress, getAddress, verifyMessage, type Hex } from "viem";
+import { bscTestnet } from "viem/chains";
+
+/**
+ * Sign-up proves two things with one wallet signature:
+ * the person holds the key that owns the vault, and they hold an unused invite.
+ * The server never sees or stores any owner key.
+ */
+export const JOIN_WINDOW_MS = 10 * 60000;
+export const inviteTag = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
+export function joinMessage(vault: string, invite: string, issued: string) {
+  return [
+    "Banns: link this vault to my assistant",
+    "Vault: " + vault,
+    "Invite: " + inviteTag(invite),
+    "Issued: " + issued,
+  ].join("\n");
+}
+export type JoinInput = { invite: string; owner: string; vault: string; issued: string; signature: string };
+export type VaultOwner = (vault: `0x${string}`) => Promise<string>;
+
+export async function verifyJoin(x: JoinInput, vaultOwner: VaultOwner, now = Date.now()) {
+  if (
+    !x ||
+    typeof x.invite !== "string" ||
+    !/^[A-Za-z0-9_-]{8,64}$/.test(x.invite) ||
+    typeof x.owner !== "string" ||
+    !isAddress(x.owner) ||
+    typeof x.vault !== "string" ||
+    !isAddress(x.vault) ||
+    typeof x.issued !== "string" ||
+    typeof x.signature !== "string" ||
+    !/^0x[0-9a-fA-F]+$/.test(x.signature)
+  )
+    throw Error("join");
+  const issued = Date.parse(x.issued);
+  if (!Number.isFinite(issued) || Math.abs(now - issued) > JOIN_WINDOW_MS) throw Error("join");
+  const owner = getAddress(x.owner),
+    vault = getAddress(x.vault);
+  const message = joinMessage(vault, x.invite, x.issued);
+  if (!(await verifyMessage({ address: owner, message, signature: x.signature as Hex }))) throw Error("signature");
+  // The vault itself must name this wallet as its owner: no one can link a vault they do not control.
+  if (getAddress(await vaultOwner(vault)) !== owner) throw Error("owner");
+  return { owner, vault };
+}
+
+/** Reads `owner()` from the vault on BSC testnet. */
+export function chainOwner(rpc?: string): VaultOwner {
+  const client = createPublicClient({ chain: bscTestnet, transport: http(rpc || "https://bsc-testnet.bnbchain.org") });
+  const abi = [
+    { type: "function", name: "owner", stateMutability: "view", inputs: [], outputs: [{ type: "address" }] },
+  ] as const;
+  return (vault) => client.readContract({ address: vault, abi, functionName: "owner" });
+}

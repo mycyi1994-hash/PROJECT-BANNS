@@ -3,35 +3,53 @@ import { createHash } from "node:crypto";
 import type { PushSubscription } from "web-push";
 import { create, type Session } from "@banns/watch/session";
 import { prune, type Mode } from "@banns/watch/engine";
+import type { Scope } from "./db";
 
 export type Data = { book: Session; push?: PushSubscription; calls: number[] };
+type Backend = { get(): string | undefined; put(payload: string): void; close(): void };
+
+/** One user's watch state. Single-owner servers keep a file of their own; multi-user servers pass a `Scope`. */
 export class Store {
-  private db: DatabaseSync;
-  private owner: string;
+  private backend: Backend;
   constructor(
-    path: string,
+    source: string | Scope,
     private mode: Mode,
-    account: string,
+    account = "",
   ) {
-    this.db = new DatabaseSync(path);
-    this.db.exec(
+    if (typeof source !== "string") {
+      // Rows live in the shared database, which the server closes, not each user's store.
+      this.backend = { get: () => source.readWatch(), put: (p) => source.writeWatch(p), close: () => {} };
+      return;
+    }
+    const db = new DatabaseSync(source);
+    db.exec(
       "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA secure_delete=ON; CREATE TABLE IF NOT EXISTS watches(owner TEXT PRIMARY KEY, payload TEXT NOT NULL)",
     );
-    this.owner = mode + "-" + createHash("sha256").update(account).digest("hex");
+    const owner = mode + "-" + createHash("sha256").update(account).digest("hex");
+    this.backend = {
+      get: () => {
+        const item = db.prepare("SELECT payload FROM watches WHERE owner=?").get(owner);
+        return item ? String(item.payload) : undefined;
+      },
+      put: (p) => db.prepare("INSERT OR REPLACE INTO watches(owner,payload) VALUES(?,?)").run(owner, p),
+      close: () => db.close(),
+    };
   }
   read(now = Date.now()): Data {
-    const item = this.db.prepare("SELECT payload FROM watches WHERE owner=?").get(this.owner);
+    const item = this.backend.get();
     if (!item) return { book: create(this.mode, now), calls: [] };
-    return JSON.parse(String(item.payload));
+    const data = JSON.parse(item) as Data;
+    // A row written under another mode (demo vs live) never leaks into this one.
+    return data.book.state.mode === this.mode ? data : { book: create(this.mode, now), calls: [] };
   }
   commit(data: Data, now = Date.now()) {
     // A single atomic write also records call reservations before any external IO.
     const s = data.book.state;
     prune(s, Math.max(now, s.now));
     data.calls = data.calls.filter((at) => now - at < 86400000);
-    this.db.prepare("INSERT OR REPLACE INTO watches(owner,payload) VALUES(?,?)").run(this.owner, JSON.stringify(data));
+    this.backend.put(JSON.stringify(data));
   }
   close() {
-    this.db.close();
+    this.backend.close();
   }
 }
