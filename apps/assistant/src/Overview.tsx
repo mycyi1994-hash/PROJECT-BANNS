@@ -384,7 +384,6 @@ export function Overview() {
   const tour = !tourSeen();
   return (
     <div className="page overview">
-      <NightLink />
       <div
         className={`ov-stage${demo ? " is-demo" : ""}`}
         key={scene.id}
@@ -418,6 +417,7 @@ export function Overview() {
           ))}
         </div>
       )}
+      <NightLink />
       {(tour || demo) && (
         <div className="ov-actions">
           {tour && (

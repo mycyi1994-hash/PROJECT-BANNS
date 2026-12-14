@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { View } from "./app-context";
 import {
   IconAlarm,
+  IconMoon,
   IconBell,
   IconCopy,
   IconBolt,
@@ -85,6 +86,7 @@ export function Sidebar(p: Props) {
   const nav: [View, React.ReactNode, string, string?][] = [
     ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
     ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
+    ["watch", <IconMoon key="w" />, t("야간 감시", "Night watch")],
     ["rules", <IconShield key="i" />, t("내 규칙", "My rules")],
     ["checkup", <IconShieldCheck key="i" />, t("보안 점검", "Security checkup")],
     ["lab", <IconBolt key="i" />, t("방어 테스트", "Attack lab")],

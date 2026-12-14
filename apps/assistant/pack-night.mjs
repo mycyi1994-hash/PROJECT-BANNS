@@ -9,17 +9,8 @@ const result = await build({
   configFile: false,
   envDir: false,
   publicDir: false,
-  define: { "process.env.NODE_ENV": JSON.stringify("production") },
-  plugins: [
-    react(),
-    {
-      name: "use-system-fonts",
-      enforce: "pre",
-      transform(code, id) {
-        if (id.endsWith("/src/styles.css")) return code.replace(/@font-face\s*\{[^}]+\}/g, "");
-      },
-    },
-  ],
+  define: { "process.env.NODE_ENV": JSON.stringify("production"), "import.meta.env.VITE_BANNS_API_URL": "undefined" },
+  plugins: [react()],
   build: {
     write: false,
     target: "es2022",
@@ -34,7 +25,7 @@ const page = `<!doctype html>
 <html lang="ko" data-export="demo"><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'">
 <title>Banns · Night Watch</title>
 <style>${css}</style></head><body>
 <div id="root"><noscript>브라우저에서 JavaScript를 켜면 모의 통화를 체험할 수 있어요. Open in a browser with JavaScript enabled.</noscript></div>

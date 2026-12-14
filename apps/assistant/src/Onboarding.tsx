@@ -1,4 +1,3 @@
-import { NightLink } from "./NightLink";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Character } from "./Character";
 import { useBackDepth } from "./back";
@@ -18,7 +17,7 @@ export type Profile = {
   voiceReply?: boolean;
 };
 
-const DEFAULT: Profile = { name: "", email: "", experience: "", assets: [], risk: "", briefing: "08:00", dailyLimit: 500 };
+export const DEFAULT: Profile = { name: "", email: "", experience: "", assets: [], risk: "", briefing: "08:00", dailyLimit: 500 };
 
 /** "08:00" → "오전 8:00" / "8:00 AM". */
 export function timeLabel(hhmm: string) {
@@ -39,7 +38,7 @@ export const ASSET_OPTIONS: [string, string, string][] = [
 type Step = "splash" | "welcome" | "email" | "code" | "name" | "experience" | "assets" | "risk" | "briefing" | "limit" | "creating" | "done";
 const SETUP: Step[] = ["name", "experience", "assets", "risk", "briefing", "limit"];
 
-export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
+export function Onboarding({ onDone, onWatch }: { onDone: (p: Profile) => void; onWatch: () => void }) {
   useLang();
   const [step, setStep] = useState<Step>("splash");
   const [history, setHistory] = useState<Step[]>([]);
@@ -112,7 +111,7 @@ export function Onboarding({ onDone }: { onDone: (p: Profile) => void }) {
       </header>
 
       <main className={`ob-body${step === "welcome" || quiet ? "" : " is-ask"}`} key={step}>
-        {step === "welcome" && <Welcome onEmail={() => go("email")} onSocial={() => go("name")} />}
+        {step === "welcome" && <Welcome onWatch={onWatch} onEmail={() => go("email")} onSocial={() => go("name")} />}
         {step === "email" && <EmailStep value={p.email} onChange={(v) => set("email", v)} onNext={() => go("code")} onBack={back} />}
         {step === "code" && <CodeStep onNext={() => go("name")} onBack={back} />}
         {step === "name" && (
@@ -262,7 +261,7 @@ function Creating({ limit, onDone }: { limit: number; onDone: () => void }) {
   );
 }
 
-function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => void }) {
+function Welcome({ onEmail, onSocial, onWatch }: { onEmail: () => void; onSocial: () => void; onWatch: () => void }) {
   return (
     <div className="ob-welcome">
       <div className="ob-hero">
@@ -270,7 +269,7 @@ function Welcome({ onEmail, onSocial }: { onEmail: () => void; onSocial: () => v
         <h1>Banns</h1>
       </div>
       <div className="ob-actions">
-      <NightLink />
+        <button className="btn is-yellow wide" onClick={onWatch}>{t("야간 감시 열기", "Open night watch")}</button>
         <button className="btn-outline wide" onClick={onSocial}>
           <span className="ob-social">G</span> {t("Google로 계속하기", "Continue with Google")}
         </button>

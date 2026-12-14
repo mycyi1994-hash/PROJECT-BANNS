@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { WatchCard } from "./NightLink";
 import { copyAnd } from "./clipboard";
 import { useApp } from "./app-context";
 import { PortfolioCard, PositionCard, QuoteCard } from "./cards";
@@ -123,6 +124,8 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
 function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => void; onObject: () => void }) {
   const s = useStore();
   switch (card.type) {
+    case "watch":
+      return <WatchCard rule={card.rule} />;
     case "calendar":
       return <Calendar items={card.items} />;
     case "approval":

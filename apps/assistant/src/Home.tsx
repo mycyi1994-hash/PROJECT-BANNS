@@ -73,6 +73,9 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
   );
   return (
     <div className="proposals" role="list" aria-label={t("제안", "Suggestions")}>
+      <button role="listitem" className="proposal" onClick={() => onPick(t("아침 7시까지 BTC 청산가까지 3% 남으면 깨워줘", "Wake me at 3% until 7 am"))}>
+        <b>{t("밤새 지켜봐 줘", "Watch overnight")}</b>
+      </button>
       {tour}
       {list.map((p, i) => [
         i === 1 && labFresh ? lab : null,

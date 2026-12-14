@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
 import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
@@ -22,7 +22,11 @@ import { IconChevronLeft, IconCompose, IconGhost, IconMenu } from "./icons";
 import { t, tx, useLang } from "./i18n";
 import { Lab } from "./Lab";
 import { APPROVAL_WINDOW, companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
-import { Onboarding, type Profile } from "./Onboarding";
+import { NightLink } from "./NightLink";
+import { WatchProvider, useWatch } from "./night/WatchContext";
+import { standalone } from "./night/client";
+import { NightWatch, WatchTools } from "./night/NightWatch";
+import { DEFAULT, Onboarding, type Profile } from "./Onboarding";
 import { Overview } from "./Overview";
 import { Portfolio } from "./Portfolio";
 import { Rules } from "./Rules";
@@ -55,21 +59,22 @@ function write(key: string, value: unknown) {
   }
 }
 
-const NightWatch = lazy(() => import("./night/NightWatch"));
+const watchEntry = new URLSearchParams(location.search).get("view") === "watch";
+const guest = (): Profile => ({ ...DEFAULT, name: t("게스트", "Guest") });
 
 export default function App() {
-  if (new URLSearchParams(location.search).get("view") === "watch") {
-    return <Suspense fallback={<div className="page">Night Watch…</div>}><NightWatch /></Suspense>;
-  }
-  return <Assistant />;
-}
-
-function Assistant() {
   useLang();
-  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY));
+  // Direct and embedded demos open the same phone as the rest of the app.
+  // A guest profile only skips the product tour. The watch server has its own lock.
+  const [openWatch, setOpenWatch] = useState(watchEntry);
+  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY) ?? (watchEntry || standalone ? guest() : null));
   if (!profile)
     return (
       <Onboarding
+        onWatch={() => {
+          setOpenWatch(true);
+          setProfile(guest());
+        }}
         onDone={(p) => {
           write(PROFILE_KEY, p);
           setProfile(p);
@@ -78,25 +83,29 @@ function Assistant() {
     );
   return (
     <StoreProvider dailyLimit={profile.dailyLimit}>
-      <Main
-        profile={profile}
-        onProfile={(p) => {
-          write(PROFILE_KEY, p);
-          setProfile(p);
-        }}
-        onRestart={() => {
-          write(PROFILE_KEY, null);
-          write(CHATS_KEY, null);
-          setProfile(null);
-        }}
-      />
+      <WatchProvider>
+        <Main
+          openWatch={openWatch}
+          profile={profile}
+          onProfile={(p) => {
+            write(PROFILE_KEY, p);
+            setProfile(p);
+          }}
+          onRestart={() => {
+            write(PROFILE_KEY, null);
+            write(CHATS_KEY, null);
+            setOpenWatch(false);
+            setProfile(null);
+          }}
+        />
+      </WatchProvider>
     </StoreProvider>
   );
 }
 
 const TABS: Tab[] = ["overview", "chat", "today", "connect"];
 const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
-const VIEWS: View[] = ["overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
+const VIEWS: View[] = ["watch", "watchHistory", "watchInsights", "overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 type Nav = "fwd" | "back";
@@ -116,14 +125,16 @@ function withTransition(dir: Nav, change: () => void) {
   }
 }
 
-function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
+function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean; profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
   const store = useStore();
   const storeRef = useRef(store);
   storeRef.current = store;
 
   // Home-screen shortcuts open a screen directly (?view=today).
   const [stack, setStack] = useState<View[]>(() => {
+    if (openWatch) return ["overview", "watch"];
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
+    if (v === "watch") return ["overview"];
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
   });
   const [tour, setTour] = useState<number | null>(null);
@@ -139,6 +150,26 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [toast, setToast] = useState<string | null>(null);
   const run = useRef(0);
   const speech = useSpeech();
+  const watch = useWatch();
+  const callId = watch.view?.call?.id;
+  const inCall = useRef(false);
+  inCall.current = callId !== undefined;
+  useEffect(() => {
+    if (callId !== undefined) {
+      setVoice(false);
+      speech.stop();
+    }
+  }, [callId]);
+  useEffect(() => {
+    const onPush = (e: MessageEvent) => {
+      if (e.data?.type !== "banns-open-watch") return;
+      setSidebarOpen(false);
+      setTour(null);
+      setStack(["overview", "watch"]);
+    };
+    navigator.serviceWorker?.addEventListener("message", onPush);
+    return () => navigator.serviceWorker?.removeEventListener("message", onPush);
+  }, []);
 
   const isPrivate = privateMsgs !== null;
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -169,6 +200,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
   const go = (v: View) => {
     if (v === view) return setSidebarOpen(false);
+    if (voice && v !== "chat") {
+      setVoice(false);
+      speech.stop();
+    }
     if (!isTab(v)) delete scrollAt.current[v];
     const dir: Nav = isTab(v) && isTab(view) && TABS.indexOf(v) < TABS.indexOf(view) ? "back" : "fwd";
     withTransition(dir, () => {
@@ -250,7 +285,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     const cards = reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
     writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
     setStreamingId(null);
-    if (opts.voice && speech.speakerOn) speech.say(replyId, full);
+    if (opts.voice && speech.speakerOn && !inCall.current) speech.say(replyId, full);
   }
 
   function setCard(msgId: string, index: number, fn: (a: Extract<NonNullable<Msg["cards"]>[number], { type: "approval" }>["approval"]) => typeof a) {
@@ -327,13 +362,16 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       startTour: () => setTour(0),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, profile.name, profile.experience, streamingId, activeId, isPrivate, expert],
+    [view, profile.name, profile.experience, streamingId, activeId, isPrivate, expert, voice],
   );
 
   const companion = companions.find((c) => c.id === companionId)!;
   const empty = view === "chat" && messages.length === 0;
 
   const pageTitle: Record<Page, string> = {
+    watch: t("야간 감시", "Night watch"),
+    watchHistory: t("감시 기록", "Watch history"),
+    watchInsights: t("개인화", "Insights"),
     portfolio: t("자산", "Assets"),
     rules: t("내 규칙", "My rules"),
     lab: t("방어 테스트", "Attack lab"),
@@ -423,10 +461,15 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
                 <IconCompose />
               </button>
+            ) : view.startsWith("watch") ? (
+              <WatchTools />
             ) : (
               <span className="round-spacer" />
             )}
           </header>
+          {!view.startsWith("watch") && view !== "overview" && view !== "connect" && view !== "rules" && (
+            <NightLink alertOnly />
+          )}
           {tour !== null && (
             <Tour
               step={tour}
@@ -499,6 +542,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
           {view !== "chat" && (
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
+              {view.startsWith("watch") && <NightWatch />}
               {view === "overview" && <Overview />}
               {view === "today" && <Today />}
               {view === "connect" && <ConnectPage />}
@@ -524,6 +568,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                   profile={profile}
                   onProfile={onProfile}
                   onRestart={() => {
+                    if (watch.view?.state.active) {
+                      setToast(t("먼저 야간 감시를 종료해 주세요.", "Stop your watch first."));
+                      return;
+                    }
                     store.reset();
                     resetJournal();
                     resetInbox();

@@ -47,7 +47,10 @@ self.addEventListener("notificationclick", event => {
       const query = new URL(t.url).searchParams;
       return query.get("view")==="watch" && query.get("server")==="1";
     });
-    if (tab) return tab.focus();
+    if (tab) {
+      tab.postMessage({type:"banns-open-watch"});
+      return tab.focus();
+    }
     return self.clients.openWindow(new URL("./?view=watch&server=1",self.registration.scope).href);
   })());
 });

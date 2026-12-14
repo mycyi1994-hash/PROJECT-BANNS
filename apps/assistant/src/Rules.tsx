@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { NightLink } from "./NightLink";
+import { watchPrompt } from "../../watch/shared/voice";
 import { copyAnd } from "./clipboard";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
@@ -29,7 +31,7 @@ const ruleIcon = (kind: Rule["kind"], size = 19) =>
 
 export function Rules() {
   const s = useStore();
-  const { go, toast } = useApp();
+  const { go, toast, ask } = useApp();
   const [draftText, setDraftText] = useState("");
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [miss, setMiss] = useState(false);
@@ -40,6 +42,7 @@ export function Rules() {
   const used = s.vault.usedToday / s.vault.dailyLimit;
 
   const submit = (text: string) => {
+    if (watchPrompt(text)) return ask(text);
     const d = parseRule(text);
     if (d) {
       setDraft(d);
@@ -68,6 +71,7 @@ export function Rules() {
           <span>{s.vault.paused ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")}</span>
         </button>
       </section>
+      <NightLink />
       {freeze && <FreezeSheet onClose={() => setFreeze(false)} />}
 
       {left > 0 && (

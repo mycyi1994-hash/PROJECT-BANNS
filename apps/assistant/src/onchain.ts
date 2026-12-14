@@ -132,7 +132,7 @@ export class WalletError extends Error {
   }
 }
 
-const injected = () => (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
+const injected = () => document.documentElement.dataset.export === "demo" ? undefined : (window as unknown as { ethereum?: EIP1193Provider }).ethereum;
 const rejected = (e: unknown) => (e as { code?: number })?.code === 4001 || /user rejected|denied/i.test(String((e as Error)?.message));
 
 /** Ask the wallet for an account and put it on BNB Smart Chain testnet. */

@@ -68,7 +68,7 @@ export function History({ s, act }: { s: State; act: Act }) {
   const [detail, setDetail] = useState(false);
   return (
     <div className="nw-grid">
-      <section className="nw-panel">
+      <section className="card nw-panel">
         <h2>{t("위험 기록", "Incident history")}</h2>
         {!s.records.length && (
           <p>
@@ -127,12 +127,12 @@ export function History({ s, act }: { s: State; act: Act }) {
           </article>
         ))}
         {s.records.length > 5 && (
-          <button className="nw-secondary" onClick={() => setDetail(!detail)}>
+          <button className="btn wide is-ghost" onClick={() => setDetail(!detail)}>
             {detail ? t("접기", "Less") : t("전체 기록", "All incidents")}
           </button>
         )}
       </section>
-      <section className="nw-panel">
+      <section className="card nw-panel">
         <h2>
           {t("감시 일지", "Watch log")} <small>KST</small>
         </h2>
@@ -167,7 +167,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
   return (
     <div className="nw-grid">
       <div className="nw-stack">
-        <section className="nw-panel">
+        <section className="card nw-panel">
           <h2>
             <IconMoon size={20} />
             {t("나의 야간 패턴", "Your nights")}
@@ -212,7 +212,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
             {t("필요", "Useful")} {m.useful} · {t("불필요", "Unnecessary")} {m.noise} · {t("늦음", "Late")} {m.late}
           </p>
         </section>
-        <section className="nw-panel nw-insight">
+        <section className="card nw-panel nw-insight">
           <h2>
             <IconBulb size={19} />
             {t("반스의 제안", "Banns suggests")}
@@ -254,7 +254,11 @@ export function Insights({ s, act }: { s: State; act: Act }) {
                       "Persistent risk can take up to 15s longer. The 1% urgent rule stays immediate.",
                     )}
                   </p>
-                  <button className="nw-primary" disabled={s.active} onClick={() => void act({ type: "suggestion" })}>
+                  <button
+                    className="btn wide is-yellow"
+                    disabled={s.active}
+                    onClick={() => void act({ type: "suggestion" })}
+                  >
                     {s.active
                       ? t("감시를 마친 뒤 적용 가능", "Finish the watch first")
                       : t("다음 감시에 30초 적용", "Apply 30s to next watch")}
@@ -271,13 +275,13 @@ export function Insights({ s, act }: { s: State; act: Act }) {
             </>
           )}
           {s.mode === "demo" && !s.active && !s.records.length && (
-            <button className="nw-secondary" onClick={() => void act({ type: "example" })}>
+            <button className="btn wide is-ghost" onClick={() => void act({ type: "example" })}>
               {t("가상 기록 3개로 제안 보기", "Try 3 example nights")}
             </button>
           )}
         </section>
       </div>
-      <section className="nw-panel">
+      <section className="card nw-panel">
         <h2>{t("검증 데이터", "Validation data")}</h2>
         {simulated(s.mode) && (
           <>
@@ -309,7 +313,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
             "Export outcomes without account IDs or prices.",
           )}
         </p>
-        <button className="nw-secondary" onClick={() => download(s)}>
+        <button className="btn wide is-ghost" onClick={() => download(s)}>
           {t("결과 내려받기", "Export results")} · JSON
         </button>
         <div className="nw-divider" />

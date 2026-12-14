@@ -119,6 +119,7 @@ export type Blocked = {
 export type CalendarItem = { time: string; title: Text; level: 1 | 2 | 3 };
 
 export type Card =
+  | { type: "watch"; rule?: { threshold: number; end: string } }
   | { type: "calendar"; items: CalendarItem[] }
   | { type: "approval"; approval: Approval }
   | { type: "blocked"; blocked: Blocked }

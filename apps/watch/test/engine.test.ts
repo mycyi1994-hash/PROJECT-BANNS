@@ -17,7 +17,7 @@ import {
   type Observation,
   type Snapshot,
 } from "../shared/engine";
-import { answer, classify, parseDraft } from "../shared/voice";
+import { answer, classify, parseDraft, watchPrompt } from "../shared/voice";
 import { change, create, metrics, stepDemo, exportResults } from "../shared/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
@@ -323,4 +323,31 @@ test("unconfirmed calls do not score even when the participant reads both answer
     assert.equal(report.observations[0].secondsToScore, 4);
     assert.doesNotMatch(JSON.stringify(report), /99000|100000|94000|2026-/);
   }
+});
+
+test("chat and rules draft a BTC watch only after a clear monitoring request", () => {
+  const draft = { kind: "draft", rule: { end: "07:00", threshold: 3 } };
+  for (const input of [
+    "아침 7시까지 3% 남으면 깨워줘",
+    "아침 7시까지 BTC 청산가 3% 남으면 알려줘",
+    "Wake me at 3% until 7 am",
+  ]) {
+    assert.deepEqual(watchPrompt(input), draft);
+  }
+  for (const input of ["BTC 가격 알려줘", "청산가 알려줘", "하루에 50달러만 쓰게 해줘", "What is Bitcoin?"]) {
+    assert.equal(watchPrompt(input), null);
+  }
+});
+
+test("ambiguous, unsupported and trade requests cannot produce an executable watch rule", () => {
+  for (const input of [
+    "아침에 깨워줘",
+    "오전 7시까지 2% 또는 3% 남으면 깨워줘",
+    "Wake me at 3% for SOL until 7 am",
+    "리플 3% 남으면 아침 7시까지 깨워줘",
+  ]) {
+    assert.deepEqual(watchPrompt(input), { kind: "clarify" });
+  }
+  assert.deepEqual(watchPrompt("야간 감시 종료"), { kind: "manage" });
+  assert.deepEqual(watchPrompt("야간 감시 중 7시까지 3% 남으면 팔아줘"), { kind: "readOnly" });
 });

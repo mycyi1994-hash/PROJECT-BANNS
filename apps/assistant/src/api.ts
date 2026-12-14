@@ -1,3 +1,4 @@
+import { watchPrompt } from "../../watch/shared/voice";
 import { getLang, mmss, num, t, tx, usd, type Bi, type Text } from "./i18n";
 import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocked, type CalendarItem, type Card, type Effect, type Msg, type Rule, type TokenId } from "./model";
 import { findTerm, type Term } from "./glossary";
@@ -19,6 +20,18 @@ export type AskContext = { store: Store; expert: boolean; name: string };
 const API_URL = (import.meta.env.VITE_BANNS_API_URL as string | undefined)?.replace(/\/$/, "");
 
 export async function ask(input: string, ctx: AskContext): Promise<Reply> {
+  const watch = watchPrompt(input);
+  if (watch) {
+    const rule = watch.kind === "draft" ? watch.rule : undefined;
+    const text = watch.kind === "readOnly"
+      ? t("야간 감시에서는 계좌를 읽고 알림만 보내요. 주문은 할 수 없어요.", "Night watch can read a position and alert you. It cannot place orders.")
+      : watch.kind === "manage"
+        ? t("여기서 감시 상태를 확인하거나 직접 종료할 수 있어요.", "Open your watch to check its status or stop it.")
+        : rule
+          ? t("BTC 청산가까지의 거리로 규칙을 준비했어요. 시간과 기준을 확인한 뒤 켜 주세요.", "I drafted a BTC alert. Check the time and limit before switching it on.")
+          : t("BTC 청산가까지 몇 %가 남으면 깨울까요? ‘아침 7시까지 3% 남으면 깨워줘’처럼 말해 주세요.", "How close to BTC liquidation should I wake you? Try “Wake me at 3% until 7 am.”");
+    return { text, cards: [{ type: "watch", rule }] };
+  }
   if (API_URL) {
     try {
       const res = await fetch(`${API_URL}/chat`, {

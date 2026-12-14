@@ -137,7 +137,11 @@ export function parseDraft(text: string) {
     .replace(/(열한|열두|아홉|여덟|일곱|여섯|다섯|한|두|세|네|열)(?=\s*시)/g, (h) => String(hours.indexOf(h) + 1))
     .replace(/(?<![가-힣])([일이삼])(?=\s*%)/g, (n) => String("일이삼".indexOf(n) + 1))
     .replace(/(\d+)\s*시\s*반/g, "$1시 30분");
-  if (/취소|변경하지|하지 ?마|말고|아니|don't|not |cancel|내일모레|eth|이더|utc|gmt|[-+]\s*\d|\d{3,}\s*시/i.test(raw))
+  if (
+    /취소|변경하지|하지 ?마|말고|아니|don't|not |cancel|내일모레|이더|솔라나|리플|도지|바이낸스코인|\b(?:eth|ethereum|sol|solana|xrp|bnb|doge|ada|sui|avax)(?:usdt)?\b|utc|gmt|[-+]\s*\d|\d{3,}\s*시/i.test(
+      raw,
+    )
+  )
     return null;
   const pct = [...raw.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*%/g)];
   const clocks = [
@@ -154,4 +158,28 @@ export function parseDraft(text: string) {
     return null;
   if (part || en) h = (h % 12) + (["오후", "저녁", "밤"].includes(part) || en === "pm" ? 12 : 0);
   return { threshold, end: String(h).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") };
+}
+
+/** Recognize watch requests before general chat or vault rules. No device action occurs here. */
+export function watchPrompt(input: string) {
+  const q = input.toLowerCase();
+  const request =
+    /깨워|야간\s*감시|지켜봐|지켜보|감시해|wake me|night\s*watch|watch (?:my |the )?(?:btc|bitcoin|position)/.test(q);
+  const alert =
+    /(?:청산|liquidation|btc|비트코인).*(?:알림|전화|call|alert|notify)|(?:call|alert|notify) me.*(?:%|btc|liquidation)|(?:청산|btc|비트코인).*(?:%|퍼센트|남으면|가까워지면).*알려/.test(
+      q,
+    );
+  if (!request && !alert) return null;
+  // A generic assistant must never turn a monitoring request into a trade.
+  if (
+    /주문|손절|팔아|매[수도]|출금|송금|청산해|정리해|sell|buy|withdraw|transfer|place an order|close (my|it|the)/.test(
+      q,
+    )
+  )
+    return { kind: "readOnly" } as const;
+  if (/취소|그만|중지|종료해|감시\s*종료|꺼\s*줘|해제|하지\s*마|cancel|stop|disable|don't/.test(q))
+    return { kind: "manage" } as const;
+  const rule = parseDraft(input);
+  if (rule) return { kind: "draft", rule } as const;
+  return { kind: /상태|현황|지금|status|active|now/.test(q) ? "manage" : "clarify" } as const;
 }

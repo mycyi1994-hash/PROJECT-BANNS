@@ -134,6 +134,7 @@ export function StoreProvider({ dailyLimit, children }: { dailyLimit: number; ch
   // Live prices from Binance's public data. Until the first answer, or if it never comes, the sample prices drift a little.
   const live = useRef(false);
   useEffect(() => {
+    if (document.documentElement.dataset.export === "demo") return;
     let alive = true;
     const pull = (withLines: boolean) =>
       (async () => {

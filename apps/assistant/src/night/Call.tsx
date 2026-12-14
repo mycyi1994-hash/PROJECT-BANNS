@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { Character } from "../Character";
+import { useBack } from "../back";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
 import { t } from "../i18n";
 import { Quiz } from "./Activity";
@@ -85,10 +87,29 @@ export function Call({ v, act, ask, error, stale }: Props) {
   const box = useRef<HTMLDialogElement>(null);
   const turn = useRef(0);
   const speech = useSpeech();
-  useEffect(() => {
+  // A modal dialog lives in the top layer, outside its CSS containing block.
+  // Match the real phone frame even when rotating or opening the keyboard.
+  useLayoutEffect(() => {
     const current = box.current!;
+    const device = current.closest<HTMLElement>(".device")!;
+    const fit = () => {
+      const rect = device.getBoundingClientRect();
+      Object.assign(current.style, {
+        left: rect.left + "px",
+        top: rect.top + "px",
+        width: rect.width + "px",
+        height: rect.height + "px",
+        borderRadius: getComputedStyle(device).borderRadius,
+      });
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(device);
+    window.addEventListener("resize", fit);
     current.showModal();
     return () => {
+      window.removeEventListener("resize", fit);
+      observer.disconnect();
       current.close();
       turn.current++;
     };
@@ -123,9 +144,17 @@ export function Call({ v, act, ask, error, stale }: Props) {
     speech.stop();
     void act({ type: "hangup", id });
   };
+  useBack(true, end);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.focus({ preventScroll: true });
+  }, [stage]);
   return (
     <dialog
-      className="nw-call"
+      className={"nw nw-call is-" + stage}
+      tabIndex={-1}
       ref={box}
       aria-label="Banns AI"
       onCancel={(e) => {
@@ -133,13 +162,13 @@ export function Call({ v, act, ask, error, stale }: Props) {
         end();
       }}
     >
-      <div className="nw-row">
+      <div className="nw-row nw-call-head">
         <span className="nw-kicker">
           {demo
-            ? t("모의 통화", "CALL SIMULATION")
+            ? t("모의 통화", "Simulated call")
             : s.mode === "rehearsal"
-              ? t("훈련 전화", "DRILL CALL")
-              : t("실제 전화", "LIVE CALL")}
+              ? t("훈련 전화", "Phone drill")
+              : t("실제 전화", "Live call")}
         </span>
         {demo && speech.canSpeak && (
           <button
@@ -155,15 +184,20 @@ export function Call({ v, act, ask, error, stale }: Props) {
           </button>
         )}
       </div>
-      <div className={"nw-orb " + (stage === "ringing" ? "ring" : "")}>
-        <div></div>
+      <div className="nw-caller">
+        <Character
+          size={stage === "talk" ? 108 : 194}
+          color="#f3ba2f"
+          talking={speech.playing}
+          listening={stage === "ringing"}
+        />
+        <h2>Banns</h2>
       </div>
-      <h2>Banns AI</h2>
       {stage === "ringing" && (
         <>
           <p>
             {demo
-              ? t("야간 위험 알림 · 모의 수신 중", "Night alert · simulated incoming call")
+              ? t("설정한 기준에 도달했어요.", "Your watch limit was reached.")
               : t("등록된 휴대전화로 발신 중", "Calling your registered phone")}
           </p>
           <div className="nw-actions">
@@ -212,7 +246,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
                 maxLength={4}
               />
             )}
-            <button className="nw-primary" disabled={stale}>
+            <button className="btn wide is-yellow" disabled={stale}>
               <IconLock size={16} />
               {t("이번 통화 확인", "Confirm this call")}
             </button>
@@ -222,7 +256,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
       {stage === "talk" &&
         (demo ? (
           <>
-            <div className="nw-bars" aria-hidden>
+            <div className={"nw-bars" + (speech.playing ? " is-playing" : "")} aria-hidden="true">
               {[9, 21, 13, 28, 37, 17, 23, 11, 29, 16, 9].map((h, i) => (
                 <i key={i} style={{ height: h, animationDelay: i * -0.13 + "s" }} />
               ))}
@@ -285,7 +319,10 @@ export function Call({ v, act, ask, error, stale }: Props) {
             })
           }
         >
-          {t("모의 표시가격 변경", "Move sample mark")} · {s.current?.side === "SHORT" ? "101,000" : "99,000"}
+          {s.current?.mark === (s.current?.side === "SHORT" ? 101000 : 99000)
+            ? t("모의 표시가격 변경됨", "Sample mark updated")
+            : t("모의 표시가격 변경", "Move sample mark")}{" "}
+          · {s.current?.side === "SHORT" ? "101,000" : "99,000"}
         </button>
       )}
       {stage === "talk" && s.mode === "rehearsal" && incident?.before && s.current && !stale && (
