@@ -178,7 +178,7 @@ export function habits(input: ClosedTrade[]): HabitReport {
             : `손실 직후 ${REVENGE_MINUTES}분 안에 다시 들어간 매매 ${revenge.length}건 중 ${revengeLost}건이 또 손실이었어요.`,
         en:
           revengeLost === revenge.length
-            ? `All ${revenge.length} trades you opened within ${REVENGE_MINUTES} minutes of a loss also lost.`
+            ? `${revenge.length === 2 ? "Both" : "All " + revenge.length} trades you opened within ${REVENGE_MINUTES} minutes of a loss also lost.`
             : `${revengeLost} of the ${revenge.length} trades you opened within ${REVENGE_MINUTES} minutes of a loss also lost.`,
       },
     });

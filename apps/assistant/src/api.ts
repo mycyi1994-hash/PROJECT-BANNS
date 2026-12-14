@@ -287,6 +287,9 @@ const calendar = (): CalendarItem[] => [
   { time: "03:00", title: ["미국 30년물 국채 입찰", "US 30-year bond auction"], level: 1 },
 ];
 
+/** Whether the last demo reply asked the user for their plan. */
+let talking = false;
+
 function localBrain(input: string, { store: s, expert, name }: AskContext): Reply {
   const raw = input.toLowerCase();
   const q = raw.replace(/\s/g, "");
@@ -388,6 +391,20 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
   }
 
   /* --- talking a trade through: questions before an order, never a yes or a no --- */
+  // The answer to the last talk-through question: the user's own plan, kept in their words.
+  const wasTalking = talking;
+  talking = false;
+  if (wasTalking && !/[?？]/.test(input) && /손절|스탑|사이즈|절반|비중|stop|size|half|risk/.test(raw) && /\d/.test(raw)) {
+    talking = true;
+    return out(
+      t(`계획으로 기억해 둘게요: “${input.trim()}” 그래도 지금 들어가고 싶어요?`, `Saved as your plan: “${input.trim()}” Do you still want to go in now?`) +
+        "\n\n" +
+        t("-> 오늘은 쉴게", "-> I'll sit this one out"),
+    );
+  }
+  if (wasTalking && /쉴게|안 할래|그만|sit this one out|skip it|not now/.test(raw)) {
+    return out(t("좋아요. 기다리는 것도 매매예요.", "Good call. Waiting is a trade too."));
+  }
   const mood = talk(input);
   if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) {
     const report = journalHabits();
@@ -405,6 +422,7 @@ function localBrain(input: string, { store: s, expert, name }: AskContext): Repl
       habit?.id === "revenge" && !s.hasRule("cooldown") ? t("-> 손실 나면 30분 동안 주문 막아줘", "-> Block orders for 30 minutes after a loss") : "",
       t("-> 내 최근 매매 습관 분석해줘", "-> Analyze my recent trading habits"),
     ].filter(Boolean);
+    talking = true;
     return out(lines.join(" ") + "\n\n" + chips.join("\n"));
   }
 
