@@ -10,7 +10,8 @@
     "start": "node --env-file-if-exists=.env --import tsx src/start.ts",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
-    "invite": "node --env-file-if-exists=.env --import tsx src/invite.ts"
+    "invite": "node --env-file-if-exists=.env --import tsx src/invite.ts",
+    "relay:check": "node --import tsx src/relaycheck.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
