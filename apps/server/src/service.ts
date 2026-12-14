@@ -3,6 +3,7 @@ import {
   type Effect,
   type Language,
   type Observation,
+  type Snapshot,
   type State,
   latest,
   expired,
@@ -38,6 +39,8 @@ export type Options = {
   maxCalls?: number;
   /** Call history hook: the multi-user server writes these into the user's `calls` table. */
   onCall?: (event: "dialed" | "connected" | "ended", id: number, at: number, result?: string) => void;
+  /** Acknowledgment hook: the multi-user server keeps the reading the owner saw in the user's `acks` table. */
+  onAck?: (id: number, at: number, seen?: Snapshot) => void;
 };
 type Kind = "review" | "risk" | "health" | "missed" | "test";
 export class WatchService {
@@ -200,7 +203,11 @@ export class WatchService {
         if (s.mode === "shadow" && a.arm !== "dialog") throw Error("mode");
         this.checked = undefined;
       }
+      const r = a.type === "ack" && latest(s)?.id === a.id ? latest(s) : undefined,
+        acked = r ? [r.acknowledged, r.reacknowledged].join() : undefined;
       change(b, a, now);
+      if (r && acked !== undefined && acked !== [r.acknowledged, r.reacknowledged].join())
+        this.opts.onAck?.(r.id, now, r.checkpoint?.at === undefined ? undefined : r.checkpoint);
       if (a.type === "advance" || a.type === "walkthrough") this.shift = Math.max(0, b.state.now - this.clock());
     }
     this.save();
@@ -236,6 +243,13 @@ export class WatchService {
       b.consentAt = undefined;
     }
     let dial: Dial | undefined;
+    const r0 = latest(s);
+    // A second call while this incident's call is still on the line: that call already speaks the current
+    // reading, and a verified call announces the crossing itself.
+    if (effects.includes("dial") && r0 && b.call && b.call.id === r0.id) {
+      effects = effects.filter((e) => e !== "dial");
+      r0.delivery = b.call.stage === "talk" ? "verified" : b.call.stage === "verify" ? "connected" : "ringing";
+    }
     if (effects.includes("dial")) {
       const r = latest(s)!;
       this.data.calls = this.data.calls.filter((t) => now - t < 86400000);

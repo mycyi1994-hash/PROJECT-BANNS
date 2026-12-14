@@ -457,3 +457,56 @@ test("a fresh drill never dials on the last rehearsal's urgent sample", async ()
     service.close();
   }
 });
+test("after the owner acknowledged at 2%, entering 1% calls once more and both acknowledgments are kept", async () => {
+  let now = startTime;
+  const phone = new FakePhone();
+  const acks: { id: number; at: number; liq?: number }[] = [];
+  const service = new WatchService(new Store(":memory:", "rehearsal", "A"), {
+    phone,
+    now: () => now,
+    onAck: (id, at, seen) => acks.push({ id, at, liq: seen?.liq }),
+  });
+  const step = async (sec = 1) => {
+    now += sec * 1000;
+    await service.tick();
+    await settle();
+  };
+  try {
+    service.command(arm);
+    await settle();
+    service.command({ ...breach, liq: 98000 });
+    for (let i = 0; i < 17 && !phone.calls.length; i++) await step();
+    assert.equal(phone.calls.length, 1, "first call after the delay");
+    const id = phone.id;
+    service.connected(id);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    assert.match(phone.words[0], /^(?!Calling again)/);
+    service.command({ type: "ack", id });
+    assert.deepEqual(acks, [{ id, at: now, liq: 98000 }]);
+    service.command({ type: "hangup", id });
+    await step();
+    service.command({ ...breach, liq: 98500 });
+    await step();
+    assert.equal(phone.calls.length, 1, "1.5% is not a new 1% entry");
+    service.command({ ...breach, liq: 99200 });
+    await step();
+    await step();
+    assert.equal(phone.calls.length, 2, "newly inside 1%: one more call");
+    service.connected(id);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    assert.match(
+      phone.words.at(-1)!,
+      /^Calling again: you are now inside one percent.*Compared with you acknowledged at .*2\.00% to 0\.80%, closer/,
+    );
+    service.command({ type: "ack", id });
+    assert.equal(acks.length, 2);
+    assert.equal(acks[1].liq, 99200);
+    service.command({ type: "hangup", id });
+    for (let i = 0; i < 5; i++) await step();
+    assert.equal(phone.calls.length, 2, "never a third call for the same incident");
+  } finally {
+    service.close();
+  }
+});

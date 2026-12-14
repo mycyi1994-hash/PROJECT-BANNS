@@ -194,9 +194,12 @@ test("23 acknowledgment is distinct from resolution", () => {
   at(0);
   assert.throws(() => acknowledge(s, 678, base));
   acknowledge(s, s.open!, base);
-  assert.deepEqual(at(1, sample(1, 99000)), ["notify"]);
+  assert.deepEqual(at(1, sample(1, 98500)), []);
   assert(s.open);
   assert.equal(calls(), 0);
+  // Acknowledged at 2%, then newly inside 1%: the urgent push and one more call.
+  assert.deepEqual(at(2, sample(2, 99000)), ["notify", "dial"]);
+  assert.equal(calls(), 1);
 });
 test("24 urgent breach during wait bypasses delay", () => {
   const { at, calls } = rig();
@@ -397,4 +400,57 @@ test("ambiguous, unsupported and trade requests cannot produce an executable wat
   }
   assert.deepEqual(watchPrompt("야간 감시 종료"), { kind: "manage" });
   assert.deepEqual(watchPrompt("야간 감시 중 7시까지 3% 남으면 팔아줘"), { kind: "readOnly" });
+});
+
+test("after a call or acknowledgment, newly entering 1% calls exactly once more", () => {
+  const s = initial("live", base);
+  start(s, rule, base);
+  const go = (t: number, liq: number, confirm = true) => observe(s, sample(t, liq), base + t * 1000, confirm);
+  for (let t = 0; t < 15; t++) go(t, 98000);
+  assert.ok(go(16, 98000).includes("dial"), "first call after the delay at 2%");
+  const r = latest(s)!;
+  assert.equal(r.told, 2);
+  for (let t = 17; t <= 40; t++) go(t, 98000);
+  r.finished = base + 40000;
+  assert.equal(acknowledge(s, r.id, base + 41000), true);
+  assert.equal(acknowledge(s, r.id, base + 42000), false, "a repeated acknowledgment records nothing");
+  assert.equal(go(43, 98500).includes("dial"), false, "still outside 1%: no second call");
+  const first = go(44, 99200, false);
+  assert.ok(first.includes("recheck") && !first.includes("dial"), "an unconfirmed reading only asks for a recheck");
+  const second = go(46, 99200);
+  assert.ok(second.includes("dial"), "the confirmed reading dials again");
+  assert.equal(r.recalled, base + 46000);
+  assert.ok(Math.abs(r.told! - 0.8) < 1e-9);
+  const words = opening(s, base + 46000, r);
+  assert.match(
+    words,
+    /^다시 전화드렸어요\. 청산가 1% 안으로 들어왔어요\. .*확인하신 때보다 청산가까지 거리가 2\.00%에서 0\.80%로 가까워졌어요\. 표시가격은 100,000 그대로, 예상 청산가는 98,000에서 99,200예요/,
+  );
+  assert.equal(go(47, 99300).includes("dial"), false, "only once per incident");
+  go(48, 98500);
+  assert.equal(go(49, 99200).includes("dial"), false, "a later dip does not call a third time");
+  assert.equal(acknowledge(s, r.id, base + 50000), true, "the second call can be acknowledged");
+  assert.equal(r.reacknowledged, base + 50000);
+  assert.equal(acknowledge(s, r.id, base + 51000), false);
+  assert.equal(summarize(s).total, 2);
+});
+
+test("no second call when the owner already heard the 1% reading, or chose push only", () => {
+  const s = initial("live", base);
+  start(s, rule, base);
+  observe(s, sample(0, 99200), base, true);
+  const r = latest(s)!;
+  assert.ok(r.called !== undefined && r.urgent !== undefined, "inside 1% calls at once");
+  for (let t = 1; t <= 20; t++) observe(s, sample(t, 99200), base + t * 1000, true);
+  r.finished = base + 20000;
+  acknowledge(s, r.id, base + 21000);
+  for (let t = 22; t < 30; t++)
+    assert.equal(observe(s, sample(t, 99400), base + t * 1000, true).includes("dial"), false);
+  assert.equal(r.recalled, undefined);
+
+  const p = initial("live", base);
+  start(p, { ...rule, arm: "push" }, base);
+  observe(p, sample(0, 98000), base, true);
+  acknowledge(p, latest(p)!.id, base + 1000);
+  for (let t = 2; t < 6; t++) assert.equal(observe(p, sample(t, 99200), base + t * 1000, true).includes("dial"), false);
 });

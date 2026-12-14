@@ -136,10 +136,9 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         "에서 " +
         distanceText(c) +
         (moved === "same" ? "로 거의 같아요." : moved === "away" ? "로 멀어졌어요." : "로 가까워졌어요.") +
-        " 표시가격은 " +
-        price(base.mark) +
-        "에서 " +
-        price(c.mark) +
+        (base.mark === c.mark
+          ? " 표시가격은 " + price(c.mark) + " 그대로"
+          : " 표시가격은 " + price(base.mark) + "에서 " + price(c.mark)) +
         (base.liq !== c.liq ? ", 예상 청산가는 " + price(base.liq) + "에서 " + price(c.liq) : "") +
         "예요.",
       "Compared with " +
@@ -150,10 +149,9 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         " to " +
         distanceText(c) +
         (moved === "same" ? ", about the same." : moved === "away" ? ", further away." : ", closer.") +
-        " The mark went from " +
-        price(base.mark) +
-        " to " +
-        price(c.mark) +
+        (base.mark === c.mark
+          ? " The mark is unchanged at " + price(c.mark)
+          : " The mark went from " + price(base.mark) + " to " + price(c.mark)) +
         (base.liq !== c.liq ? ", estimated liquidation from " + price(base.liq) + " to " + price(c.liq) : "") +
         ".",
     );
@@ -219,10 +217,18 @@ export function holding(c: Snapshot, lang: Language): string | undefined {
 
 /** The first thing said once the call is verified: why, where it stands now, the position, then an invitation. */
 export function opening(s: State, now: number, r?: Incident, lang: Language = s.rule.lang): string {
-  const why = answer(s, "why", now, r, lang),
-    current = answer(s, "now", now, r, lang);
+  const current = answer(s, "now", now, r, lang);
+  // A second call leads with what changed since the owner last heard, not with the original trigger.
+  const again =
+    r?.recalled !== undefined && (r.finished === undefined ? r.acknowledged !== undefined : r.finished < r.recalled);
+  const why = again ? answer(s, "compare", now, r, lang) : answer(s, "why", now, r, lang);
   const c = s.current && s.health === "ok" && valid(s.current, now) ? holding(s.current, lang) : undefined;
   return [
+    again
+      ? lang === "ko"
+        ? "다시 전화드렸어요. 청산가 1% 안으로 들어왔어요."
+        : "Calling again: you are now inside one percent of liquidation."
+      : undefined,
     why === current ? current : why + " " + current,
     c,
     lang === "ko" ? "궁금한 걸 물어보세요." : "Ask me anything about it.",

@@ -1,4 +1,4 @@
-import { pstn, simulated, type Mode } from "@banns/watch/engine";
+import { distance, pstn, simulated, type Mode } from "@banns/watch/engine";
 import type { Db, User } from "./db";
 import type { Feed } from "./exchange";
 import type { Carrier, Switchboard } from "./phone";
@@ -56,6 +56,7 @@ export class Registry {
         if (event === "dialed") scope.dialed(incident, at);
         else scope.callEvent(incident, event, at, result);
       },
+      onAck: (incident, at, seen) => scope.ack(incident, at, seen?.mark, seen?.liq, seen && distance(seen)),
     });
     if (carrier) {
       carrier.attach(service);

@@ -307,3 +307,26 @@ test("after a restart, each user's armed watch resumes from their own row", (t) 
   assert.equal(second.get(ids[0])!.view.state.active, true);
   assert.equal(second.get(ids[1])!.view.state.active, false);
 });
+
+test("an acknowledgment is kept in the user's own acks table with the reading they saw", async (t) => {
+  const db = db0();
+  let now = startTime;
+  const registry = new Registry(db, { mode: "demo", now: () => now });
+  t.after(() => {
+    registry.close();
+    db.close();
+  });
+  const [a, b] = [1, 2].map((n) => db.join(db.invite(), addr(n), addr(10 + n), "en", "Asia/Seoul").user.id);
+  const watch = registry.get(a)!;
+  watch.command({ type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" });
+  watch.command({ type: "simulate", side: "LONG", mark: 100000, liq: 98000, status: "ok" });
+  now += 1000;
+  await watch.tick();
+  const id = watch.view.state.open!;
+  watch.command({ type: "ack", id });
+  watch.command({ type: "ack", id });
+  const rows = db.scope(a).acks() as { incident: number; mark: number; liq: number; distance: number }[];
+  assert.equal(rows.length, 1, "a repeated acknowledgment is not stored twice");
+  assert.deepEqual([rows[0].incident, rows[0].mark, rows[0].liq, rows[0].distance], [id, 100000, 98000, 2]);
+  assert.equal(db.scope(b).acks().length, 0);
+});

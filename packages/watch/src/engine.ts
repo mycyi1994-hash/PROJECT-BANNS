@@ -50,6 +50,12 @@ export type Incident = {
   checkpoint?: Snapshot;
   urgent?: number;
   called?: number;
+  /** Distance (points) the owner was last told about: at the call, then at their acknowledgment. */
+  told?: number;
+  /** A second call, made once, when the position newly entered 1% after the owner was called or acknowledged. */
+  recalled?: number;
+  /** The acknowledgment that answered the second call. */
+  reacknowledged?: number;
   delivery?: Delivery;
   pushConfigured?: boolean;
   connected?: number;
@@ -189,14 +195,20 @@ export function stop(s: State, now: number, expired = false): Effect[] {
   s.current = s.baseline = undefined;
   return ["disconnect"];
 }
+/** Records the owner's acknowledgment and the reading they saw. Returns false when nothing new was recorded. */
 export function acknowledge(s: State, id: number, now: number) {
   const r = latest(s);
   if (!r || r.id !== id) throw Error("incident");
-  if (!r.acknowledged) {
-    r.acknowledged = now;
-    if (s.current && valid(s.current, now)) r.checkpoint = { ...s.current };
-    log(s, "ack", now);
+  const first = r.acknowledged === undefined;
+  if (!first && (r.recalled === undefined || r.reacknowledged !== undefined)) return false;
+  if (first) r.acknowledged = now;
+  else r.reacknowledged = now;
+  if (s.current && valid(s.current, now)) {
+    r.checkpoint = { ...s.current };
+    r.told = distance(s.current);
   }
+  log(s, "ack", now);
+  return true;
 }
 export function valid(o: Observation, now: number): o is Snapshot {
   return (
@@ -300,11 +312,20 @@ export function observe(s: State, input: Observation, now: number, rechecked = f
     log(s, "urgent", now);
     effects.add("notify");
   }
-  if (r.called !== undefined || r.acknowledged !== undefined || s.rule.arm === "push") return [...effects];
-  if (d > 1 && now - s.pending < s.rule.delay * 1000) return [...effects];
+  if (s.rule.arm === "push") return [...effects];
+  // The owner has heard about this incident once their call ended or they acknowledged it.
+  const again = (r.called !== undefined && r.finished !== undefined) || r.acknowledged !== undefined;
+  if (r.called !== undefined && !again) return [...effects];
+  if (again) {
+    // Call once more only when the position newly entered 1% after what the owner last heard.
+    const told = r.told ?? distance(r.checkpoint ?? r.trigger);
+    if (r.recalled !== undefined || d > 1 || told <= 1) return [...effects];
+  } else if (d > 1 && now - s.pending < s.rule.delay * 1000) return [...effects];
   if (!rechecked) effects.add("recheck");
   else {
-    r.called = now;
+    if (again) r.recalled = now;
+    else r.called = now;
+    r.told = d;
     if (s.mode === "shadow") {
       r.delivery = "shadow";
       log(s, "shadow", now);
@@ -368,6 +389,7 @@ export function summarize(s: State) {
   for (const r of s.records) {
     minutes[new Date(r.began + 9 * 3600000).getUTCHours()]++;
     if (r.called !== undefined && r.delivery !== "shadow") total++;
+    if (r.recalled !== undefined && r.delivery !== "shadow") total++;
     if (r.acknowledged !== undefined) {
       acknowledged++;
       seconds += (r.acknowledged - r.began) / 1000;
