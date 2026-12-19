@@ -10,13 +10,14 @@ Banns is meant to be that voice. It knows your position and your own trading rec
 
 ## What it does
 
-**Night watch.** Before bed you say "Wake me if BTC gets within 3% until 7 am" and confirm the rule. The server keeps reading your position. When the rule is crossed it reads the account again, waits the delay you chose (15 or 30 seconds) and calls if nothing has changed. On the call you can ask:
+**Night watch.** Before bed you say "Wake me if BTC gets within 3% until 7 am" and confirm the rule. The server keeps reading your position. When the rule is crossed it waits the delay you chose (15 or 30 seconds), reads the account again, and calls if the position is still inside the rule. On the call you can ask:
 
 - "Why did you call?" It tells you what changed since you set the rule, and says so when it cannot tell why.
-- "How about now?" It reads the account again and compares with the moment you were first alerted.
+- "How about now?" It reads the account again and gives the current gap.
+- "Is it better than before?" It compares with the moment you acknowledged, or with the first alert if you have not.
 - "What's my leverage?" Size, entry, leverage and unrealised result come from the same fresh read.
-- "Close it." It says it can only look, and that orders are placed on your exchange.
-- "Got it." The alert is marked acknowledged and the call ends. It calls once more only if the position newly gets within 1%.
+- "Close it." It says it can only look on a call, and that orders are placed on your exchange.
+- "Risk acknowledged." The alert is marked acknowledged and the watch keeps running; you hang up. Only that exact phrase counts on a call for now ("got it" does not). It calls once more only if the position newly gets within 1%.
 
 Every number it speaks comes from that read, never from the language model. It asks you to type the 4-digit code you heard on the call into the app before it says anything about your account.
 
@@ -59,9 +60,9 @@ Open http://127.0.0.1:8787/. The account and the call are simulated. Press **Try
 ## How the night watch decides to call
 
 ```
-rule crossed ─▶ read account again ─▶ wait 15 or 30 s ─▶ still crossed? ─▶ call ─▶ code typed in app ─▶ answer questions
-                                         │                                                  │
-                                         └─ back outside the rule, or you acknowledge in the app ─▶ no call
+rule crossed ─▶ wait 15 or 30 s ─▶ read account again ─▶ still crossed? ─▶ call ─▶ code typed in app ─▶ answer questions
+                    │                                                                       │
+                    └─ back outside the rule, or you acknowledge in the app ─▶ no call
 ```
 
 - One position for now: Binance USDⓈ-M BTCUSDT, isolated margin, one-way mode, long or short.
