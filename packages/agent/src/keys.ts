@@ -32,7 +32,8 @@ export class AgentKeys {
   key(index: number, chainId: number): `0x${string}` {
     if (chainId !== TESTNET_CHAIN_ID) throw Error("Agent keys sign only on BSC testnet (chain 97)");
     if (!Number.isInteger(index) || index < 1 || index >= 2 ** 31) throw Error("Invalid user index");
-    const child = this.root.derive(`m/44'/60'/0'/0/${index}`);
+    // Hardened to the last step: a leaked child key plus the parent xpub cannot walk back to siblings.
+    const child = this.root.derive(`m/44'/60'/0'/0/${index}'`);
     if (!child.privateKey) throw Error("Derivation failed");
     return bytesToHex(child.privateKey);
   }

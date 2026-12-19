@@ -98,8 +98,21 @@ if (users) {
       // A number is texted a code, and saved only when the code comes back, before it can be called.
       sms: twilioConfig && sms(twilioConfig),
       countries,
+      // A key with any trading, withdrawal or transfer right is refused when it is entered.
+      checkKey: async (key, secret) => {
+        if (!(await new Binance({ key, secret }).readOnlyKey())) throw Error("binance");
+      },
       // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
-      chat: anthropic && chat({ db, registry, client: anthropic, keys, rpc }),
+      chat:
+        anthropic &&
+        chat({
+          db,
+          registry,
+          client: anthropic,
+          keys,
+          rpc,
+          limits: { serverDay: Number(env.BANNS_CHAT_PER_DAY || 1000) },
+        }),
     },
     dist,
     origin,

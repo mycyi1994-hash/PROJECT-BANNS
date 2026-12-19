@@ -49,18 +49,22 @@ contract VaultFuzzTest is Tools {
             require(_same(_rules(), b), "stricter rules did not apply at once");
             return;
         }
-        require(_same(_rules(), a), "looser rules applied at once");
+        // A mixed change takes its stricter half at once: nothing looser than the old rules applies,
+        // and every limit is already at least as tight as the new rules ask (a moved quiet window waits).
+        BannsVault.Rules memory now_ = _rules();
+        require(_atLeastAsStrict(now_, a), "looser rules applied at once");
+        require(_limitsAtLeastAsStrict(now_, b), "the stricter half did not apply at once");
         vm.warp(block.timestamp + _bound(early, 0, 1 days - 1));
         try vault.applyRules() {
             revert("looser rules applied before a day had passed");
         } catch {}
-        require(_same(_rules(), a), "the rules changed during the wait");
+        require(_same(_rules(), now_), "the rules changed during the wait");
         vm.warp(block.timestamp + 1 days);
         vault.applyRules();
         require(_same(_rules(), b), "the queued rules did not apply after the wait");
     }
 
-    /// A raise of either limit changes nothing for a full day; a cut applies at once.
+    /// A raise of either limit waits a full day; a cut applies at once, also when the other limit is raised.
     function testFuzz_higherLimitsAlwaysWait(uint256 perTx, uint256 daily, uint256 early, uint256 amount) public {
         perTx = _bound(perTx, 0, 1000e18);
         daily = _bound(daily, 0, 3000e18);
@@ -70,7 +74,9 @@ contract VaultFuzzTest is Tools {
             require(vault.perTxLimit() == perTx && vault.dailyLimit() == daily, "a cut did not apply at once");
             return;
         }
-        require(vault.perTxLimit() == 20e18 && vault.dailyLimit() == 60e18, "a raise applied at once");
+        uint256 perTxNow = perTx < 20e18 ? perTx : 20e18;
+        uint256 dailyNow = daily < 60e18 ? daily : 60e18;
+        require(vault.perTxLimit() == perTxNow && vault.dailyLimit() == dailyNow, "a raise applied at once");
         vm.warp(block.timestamp + _bound(early, 0, 1 days - 1));
         try vault.applyPolicy() {
             revert("a raise applied before a day had passed");
@@ -79,6 +85,9 @@ contract VaultFuzzTest is Tools {
         try vault.spendAutonomous(cafe, _bound(amount, 20e18 + 1, 1000e18), bytes32(0)) {
             revert("a payment over the old limit went through during the wait");
         } catch {}
+        vm.warp(block.timestamp + 1 days);
+        vault.applyPolicy();
+        require(vault.perTxLimit() == perTx && vault.dailyLimit() == daily, "the queued limits did not apply after the wait");
     }
 
     /// `attempt` lets through exactly what a direct call would, moves exactly the same money, and
@@ -282,6 +291,11 @@ contract VaultFuzzTest is Tools {
         if (o.quietStart != o.quietEnd && (n.quietStart != o.quietStart || n.quietEnd != o.quietEnd)) return false;
         return _capHeld(n.maxLeverage, o.maxLeverage) && _capHeld(n.maxMargin, o.maxMargin) && _capHeld(n.dailyLoss, o.dailyLoss)
             && _capHeld(n.maxSlippageBps, o.maxSlippageBps);
+    }
+
+    function _limitsAtLeastAsStrict(BannsVault.Rules memory n, BannsVault.Rules memory o) private pure returns (bool) {
+        return n.cooldown >= o.cooldown && _capHeld(n.maxLeverage, o.maxLeverage) && _capHeld(n.maxMargin, o.maxMargin)
+            && _capHeld(n.dailyLoss, o.dailyLoss) && _capHeld(n.maxSlippageBps, o.maxSlippageBps);
     }
 
     function _capHeld(uint256 n, uint256 o) private pure returns (bool) {

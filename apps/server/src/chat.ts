@@ -16,7 +16,8 @@ export type ChatReply = {
 };
 export type Chat = (user: User, text: string) => Promise<ChatReply>;
 
-const LIMIT_PER_HOUR = 30;
+/** Claude calls: per user an hour and a day, and for the whole server a day. Counted in the database. */
+export const CHAT_LIMITS = { hour: 30, day: 200, serverDay: 1000 };
 
 /** Public 24h tickers from Binance spot market data (the public mirror: no key, fewer region blocks). */
 async function tickers(symbols: string[], fetcher: typeof fetch) {
@@ -43,16 +44,17 @@ export function chat(o: {
   model?: string;
   fetcher?: typeof fetch;
   now?: () => number;
+  /** Overrides CHAT_LIMITS (the server-wide daily cap comes from BANNS_CHAT_PER_DAY). */
+  limits?: Partial<typeof CHAT_LIMITS>;
 }): Chat {
+  const limits = { ...CHAT_LIMITS, ...o.limits };
   const now = o.now ?? Date.now;
   const fetcher = o.fetcher ?? fetch;
-  const recent = new Map<number, number[]>();
   return async (u, text) => {
     if (typeof text !== "string" || !text.trim() || text.length > 2000) throw Error("chat");
     const at = now();
-    const hits = (recent.get(u.id) ?? []).filter((t) => at - t < 3600000);
-    if (hits.length >= LIMIT_PER_HOUR) throw Error("rate");
-    recent.set(u.id, [...hits, at]);
+    // Counted before the model is called, so a failed or slow reply still uses up the allowance.
+    o.db.spend("chat", u.id, at, limits);
 
     const scope = o.db.scope(u.id);
     const service = o.registry.missing(u).length ? undefined : o.registry.get(u.id);
@@ -129,6 +131,7 @@ export function chat(o: {
         kind === "night_watch" ? scope.addTask(kind, args, next) : scope.replaceDaily(kind, args, next),
       cancelTask: (id) => scope.cancelTask(id),
       said: () => text,
+      tz: () => u.tz,
       record: (tool, args, verdict, tx, result) => scope.act(tool, args, verdict, now(), tx, result),
     };
     const history = scope.history(12).map((m) => ({ role: m.role, text: m.body }));

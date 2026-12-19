@@ -10,27 +10,57 @@ import { assertTestnet } from "@banns/agent/keys";
  */
 export const JOIN_WINDOW_MS = 10 * 60000;
 export const inviteTag = (code: string) => createHash("sha256").update(code).digest("hex").slice(0, 16);
-export function joinMessage(vault: string, invite: string, issued: string) {
+export function joinMessage(vault: string, invite: string, issued: string, site: string) {
   return [
     "Banns: link this vault to my assistant",
+    "Site: " + site,
     "Vault: " + vault,
     "Invite: " + inviteTag(invite),
     "Issued: " + issued,
   ].join("\n");
 }
-export type JoinInput = { invite: string; owner: string; vault: string; issued: string; signature: string };
+/** Signing in again later (new device, expired session): the same wallet, no invite. */
+export function loginMessage(vault: string, issued: string, site: string) {
+  return ["Banns: sign in to my assistant", "Site: " + site, "Vault: " + vault, "Issued: " + issued].join("\n");
+}
+export type JoinInput = {
+  invite: string;
+  owner: string;
+  vault: string;
+  issued: string;
+  signature: string;
+  site: string;
+};
+export type LoginInput = Omit<JoinInput, "invite">;
 export type VaultOwner = (vault: `0x${string}`) => Promise<string>;
 
-export async function verifyJoin(x: JoinInput, vaultOwner: VaultOwner, now = Date.now()) {
+/**
+ * `sites` are the hosts this server answers on. The signed text names one of them, so a signature
+ * collected by another site for its own "link this vault" prompt is useless here.
+ */
+export async function verifyJoin(x: JoinInput, vaultOwner: VaultOwner, now: number, sites: string[]) {
+  if (!x || typeof x.invite !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(x.invite)) throw Error("join");
+  return signed(x, vaultOwner, now, sites, (vault) => joinMessage(vault, x.invite, x.issued, x.site));
+}
+export async function verifyLogin(x: LoginInput, vaultOwner: VaultOwner, now: number, sites: string[]) {
+  return signed(x, vaultOwner, now, sites, (vault) => loginMessage(vault, x.issued, x.site));
+}
+async function signed(
+  x: LoginInput,
+  vaultOwner: VaultOwner,
+  now: number,
+  sites: string[],
+  text: (vault: string) => string,
+) {
   if (
     !x ||
-    typeof x.invite !== "string" ||
-    !/^[A-Za-z0-9_-]{8,64}$/.test(x.invite) ||
     typeof x.owner !== "string" ||
     !isAddress(x.owner) ||
     typeof x.vault !== "string" ||
     !isAddress(x.vault) ||
     typeof x.issued !== "string" ||
+    typeof x.site !== "string" ||
+    !sites.includes(x.site) ||
     typeof x.signature !== "string" ||
     !/^0x[0-9a-fA-F]+$/.test(x.signature)
   )
@@ -39,8 +69,8 @@ export async function verifyJoin(x: JoinInput, vaultOwner: VaultOwner, now = Dat
   if (!Number.isFinite(issued) || Math.abs(now - issued) > JOIN_WINDOW_MS) throw Error("join");
   const owner = getAddress(x.owner),
     vault = getAddress(x.vault);
-  const message = joinMessage(vault, x.invite, x.issued);
-  if (!(await verifyMessage({ address: owner, message, signature: x.signature as Hex }))) throw Error("signature");
+  if (!(await verifyMessage({ address: owner, message: text(vault), signature: x.signature as Hex })))
+    throw Error("signature");
   // The vault itself must name this wallet as its owner: no one can link a vault they do not control.
   if (getAddress(await vaultOwner(vault)) !== owner) throw Error("owner");
   return { owner, vault };

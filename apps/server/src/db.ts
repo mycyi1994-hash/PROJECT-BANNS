@@ -1,3 +1,4 @@
+import { nextLocal } from "@banns/agent/clock";
 import { DatabaseSync } from "node:sqlite";
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
@@ -31,6 +32,8 @@ CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY, user_id INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS phone_checks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   phone TEXT NOT NULL, code_hash TEXT NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, done INTEGER);
 CREATE INDEX IF NOT EXISTS phone_checks_user ON phone_checks(user_id, at);
+CREATE TABLE IF NOT EXISTS usage(kind TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS usage_kind ON usage(kind, at); CREATE INDEX IF NOT EXISTS usage_user ON usage(user_id, kind, at);
 CREATE INDEX IF NOT EXISTS memories_user ON memories(user_id); CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, at);
 CREATE INDEX IF NOT EXISTS tasks_due ON tasks(status, next_at); CREATE INDEX IF NOT EXISTS actions_user ON actions(user_id, at);
 CREATE INDEX IF NOT EXISTS calls_user ON calls(user_id, dialed); CREATE INDEX IF NOT EXISTS briefs_user ON briefs(user_id, at); CREATE INDEX IF NOT EXISTS acks_user ON acks(user_id, at);
@@ -43,12 +46,12 @@ const CODE_MS = 10 * 60000,
 /** Forwarded messages kept per user; older ones are dropped as new ones come in. */
 export const INBOX_KEEP = 100;
 export const DEFAULT_BRIEF = "07:30";
+/** A session token stops working this long after it was issued; signing in with the wallet issues a new one. */
+export const SESSION_MS = 30 * 86400000;
+/** Per-kind allowances for `spend`: per user an hour and a day, and for all users together a day. */
+export type Allowance = { hour?: number; day?: number; serverDay?: number };
 /** The next time it is `hhmm` in Korea (UTC+9, no daylight saving). */
-export function nextKst(now: number, hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  const at = new Date(now + 9 * 3600000).setUTCHours(h, m, 0, 0) - 9 * 3600000;
-  return at > now ? at : at + 86400000;
-}
+export const nextKst = (now: number, hhmm: string) => nextLocal(now, hhmm, "Asia/Seoul");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 
 /** AES-256-GCM for phone numbers and exchange keys. The key lives only in BANNS_DATA_KEY. */
@@ -108,6 +111,15 @@ export class Db {
       .map((c) => String(c.name));
     if (!cols.includes("last_at")) this.sql.exec("ALTER TABLE tasks ADD COLUMN last_at INTEGER");
     if (!cols.includes("last_result")) this.sql.exec("ALTER TABLE tasks ADD COLUMN last_result TEXT");
+    // Added with session expiry: when the current token was issued. Older rows count from now.
+    const userCols = this.sql
+      .prepare("PRAGMA table_info(users)")
+      .all()
+      .map((c) => String(c.name));
+    if (!userCols.includes("token_at")) {
+      this.sql.exec("ALTER TABLE users ADD COLUMN token_at INTEGER");
+      this.sql.prepare("UPDATE users SET token_at=?").run(Date.now());
+    }
   }
   close() {
     this.sql.close();
@@ -136,14 +148,20 @@ export class Db {
         .get(owner.toLowerCase(), vault.toLowerCase());
       if (taken) throw Error("taken");
       const r = this.sql
-        .prepare("INSERT INTO users(created, owner, vault, lang, tz, token_hash) VALUES(?,?,?,?,?,?)")
-        .run(now, owner.toLowerCase(), vault.toLowerCase(), lang, tz, hash(token));
+        .prepare("INSERT INTO users(created, owner, vault, lang, tz, token_hash, token_at) VALUES(?,?,?,?,?,?,?)")
+        .run(now, owner.toLowerCase(), vault.toLowerCase(), lang, tz, hash(token), now);
       const id = Number(r.lastInsertRowid);
       this.sql.prepare("UPDATE invites SET used_by=? WHERE code_hash=?").run(id, hash(code));
-      // Every user starts with a morning brief at 07:30 Korea time; they can move or cancel it in chat.
+      // Every user starts with a morning brief at 07:30 their time; they can move or cancel it in chat.
       this.sql
         .prepare("INSERT INTO tasks(user_id, kind, args, status, next_at) VALUES(?,?,?,?,?)")
-        .run(id, "morning_brief", JSON.stringify({ at: DEFAULT_BRIEF }), "scheduled", nextKst(now, DEFAULT_BRIEF));
+        .run(
+          id,
+          "morning_brief",
+          JSON.stringify({ at: DEFAULT_BRIEF }),
+          "scheduled",
+          nextLocal(now, DEFAULT_BRIEF, tz),
+        );
       this.sql.exec("COMMIT");
       return { user: this.user(id)!, token };
     } catch (e) {
@@ -151,11 +169,60 @@ export class Db {
       throw e;
     }
   }
-  /** The user a bearer token belongs to, or undefined. Tokens are stored hashed. */
-  byToken(token: string) {
+  /** The user a bearer token belongs to, or undefined. Tokens are stored hashed and expire after SESSION_MS. */
+  byToken(token: string, now = Date.now()) {
     if (!token || token.length > 128) return undefined;
-    const row = this.sql.prepare("SELECT id FROM users WHERE token_hash=?").get(hash(token));
-    return row ? this.user(Number(row.id)) : undefined;
+    const row = this.sql.prepare("SELECT id, token_at FROM users WHERE token_hash=?").get(hash(token));
+    if (!row || !(now - Number(row.token_at) < SESSION_MS)) return undefined;
+    return this.user(Number(row.id));
+  }
+  /**
+   * A fresh session for an existing user, after a wallet signature proved `owner` still owns `vault`.
+   * The previous token stops working: one session per user.
+   */
+  login(owner: string, vault: string, now = Date.now()) {
+    const row = this.sql
+      .prepare("SELECT id FROM users WHERE owner=? AND vault=?")
+      .get(owner.toLowerCase(), vault.toLowerCase());
+    if (!row) throw Error("owner");
+    return { user: this.user(Number(row.id))!, token: this.rotate(Number(row.id), now) };
+  }
+  /** Ends the session: the current token stops working. Returns nothing a client could use. */
+  logout(id: number, now = Date.now()) {
+    this.rotate(id, now);
+  }
+  private rotate(id: number, now: number) {
+    const token = randomBytes(32).toString("base64url");
+    this.sql.prepare("UPDATE users SET token_hash=?, token_at=? WHERE id=?").run(hash(token), now, id);
+    return token;
+  }
+  /**
+   * Records one use of `kind` by `user`, or throws "rate" (recording nothing) if that would pass any
+   * allowance. Kept in the database, so a restart does not hand out a fresh hour.
+   */
+  spend(kind: string, user: number, now: number, a: Allowance) {
+    this.sql.exec("BEGIN IMMEDIATE");
+    try {
+      const count = (since: number, who?: number) =>
+        Number(
+          (who === undefined
+            ? this.sql.prepare("SELECT COUNT(*) AS n FROM usage WHERE kind=? AND at>?").get(kind, since)
+            : this.sql
+                .prepare("SELECT COUNT(*) AS n FROM usage WHERE user_id=? AND kind=? AND at>?")
+                .get(who, kind, since))!.n,
+        );
+      if (
+        (a.hour !== undefined && count(now - 3600000, user) >= a.hour) ||
+        (a.day !== undefined && count(now - 86400000, user) >= a.day) ||
+        (a.serverDay !== undefined && count(now - 86400000) >= a.serverDay)
+      )
+        throw Error("rate");
+      this.sql.prepare("INSERT INTO usage(kind, user_id, at) VALUES(?,?,?)").run(kind, user, now);
+      this.sql.exec("COMMIT");
+    } catch (e) {
+      this.sql.exec("ROLLBACK");
+      throw e;
+    }
   }
   user(id: number): User | undefined {
     const r = this.sql.prepare("SELECT * FROM users WHERE id=?").get(id) as Row | undefined;
@@ -275,6 +342,7 @@ export class Db {
     this.sql.prepare("DELETE FROM acks WHERE at<?").run(cut);
     this.sql.prepare("DELETE FROM briefs WHERE at<?").run(cut);
     this.sql.prepare("DELETE FROM phone_checks WHERE at<?").run(now - 2 * 86400000);
+    this.sql.prepare("DELETE FROM usage WHERE at<?").run(now - 2 * 86400000);
   }
 }
 

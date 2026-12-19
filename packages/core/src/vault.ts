@@ -117,6 +117,7 @@ export type VaultEvent =
   | { name: "WithdrawCancelled"; at: number }
   | { name: "Withdrawn"; to: Address; amount: bigint; at: number }
   | { name: "BannAnnounced"; id: Hex; usableFrom: number; at: number }
+  | { name: "OwnerSet"; owner: Address; at: number }
   | { name: "Refused"; reason: VaultErrorCode; at: number };
 
 export interface VaultConfig {
@@ -228,14 +229,15 @@ export class VaultModel {
     return this.emit({ name: "Deposit", from, amount, at: now });
   }
 
-  /** Lowering the limits applies at once. Raising either one is queued for a day. */
+  /** Lowering applies at once, also beside a raise in the same call. Raising either one is queued. */
   setPolicy(caller: Address, perTxLimit: bigint, dailyLimit: bigint, now: number): Hex {
     this.onlyOwner(caller);
-    if (perTxLimit <= this.perTxLimit && dailyLimit <= this.dailyLimit) {
-      this.perTxLimit = perTxLimit;
-      this.dailyLimit = dailyLimit;
+    if (perTxLimit < this.perTxLimit) this.perTxLimit = perTxLimit;
+    if (dailyLimit < this.dailyLimit) this.dailyLimit = dailyLimit;
+    const set = this.emit({ name: "PolicyUpdated", perTxLimit: this.perTxLimit, dailyLimit: this.dailyLimit, at: now });
+    if (perTxLimit === this.perTxLimit && dailyLimit === this.dailyLimit) {
       this.pendingPolicy = null;
-      return this.emit({ name: "PolicyUpdated", perTxLimit, dailyLimit, at: now });
+      return set;
     }
     const at = now + this.loosenDelay();
     this.pendingPolicy = { perTxLimit, dailyLimit, at };
@@ -370,13 +372,40 @@ export class VaultModel {
     return n.cooldown >= o.cooldown && quietKept && capKept(n.maxLeverage, o.maxLeverage) && capKept(n.maxMargin, o.maxMargin) && capKept(n.dailyLoss, o.dailyLoss) && capKept(n.maxSlippageBps, o.maxSlippageBps);
   }
 
+  /** The stricter of two rule sets, field by field, as the contract's `_stricter`. */
+  private stricter(n: Rules, o: Rules): Rules {
+    const cap = <T extends bigint | number>(a: T, b: T): T =>
+      BigInt(b) === 0n ? a : BigInt(a) === 0n ? b : BigInt(a) < BigInt(b) ? a : b;
+    const quietKept = o.quietStart === o.quietEnd || (n.quietStart === o.quietStart && n.quietEnd === o.quietEnd);
+    return {
+      cooldown: Math.max(n.cooldown, o.cooldown),
+      quietStart: quietKept ? n.quietStart : o.quietStart,
+      quietEnd: quietKept ? n.quietEnd : o.quietEnd,
+      maxLeverage: cap(n.maxLeverage, o.maxLeverage),
+      maxMargin: cap(n.maxMargin, o.maxMargin),
+      dailyLoss: cap(n.dailyLoss, o.dailyLoss),
+      maxSlippageBps: cap(n.maxSlippageBps, o.maxSlippageBps),
+    };
+  }
+
+  /** Hand over to a new owner. Everything the old key queued is dropped. */
+  setOwner(caller: Address, owner: Address, now: number): Hex {
+    this.onlyOwner(caller);
+    if (BigInt(owner) === 0n) throw new VaultError("ZeroAddress");
+    this.owner = getAddress(owner);
+    this.pendingPolicy = this.pendingRules = this.pendingAgent = this.pendingWithdrawDelay = this.pendingWithdrawal = null;
+    return this.emit({ name: "OwnerSet", owner: this.owner, at: now });
+  }
+
   setRules(caller: Address, r: Rules, now: number): Hex {
     this.onlyOwner(caller);
     if (r.quietStart >= 1440 || r.quietEnd >= 1440 || r.maxSlippageBps > 10_000) throw new VaultError("BadRules");
-    if (this.tighter(r, this.rules)) {
-      this.rules = { ...r };
+    const tighter = this.tighter(r, this.rules);
+    this.rules = this.stricter(r, this.rules);
+    const set = this.emit({ name: "RulesSet", rules: { ...this.rules }, at: now });
+    if (tighter) {
       this.pendingRules = null;
-      return this.emit({ name: "RulesSet", rules: { ...r }, at: now });
+      return set;
     }
     const at = now + this.loosenDelay();
     this.pendingRules = { rules: { ...r }, at };

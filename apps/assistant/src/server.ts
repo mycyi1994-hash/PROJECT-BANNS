@@ -80,14 +80,25 @@ export type Brief = {
   suggestions: { id: string; change?: { delay: 30 }; text: string }[];
 };
 
-/** Same text the server checks (apps/server/src/join.ts). */
-export async function joinMessage(vault: string, invite: string, issued: string) {
+/**
+ * Same texts the server checks (apps/server/src/join.ts). `site` is the host the app was loaded from:
+ * the server accepts only its own, so a signature asked for by another site cannot be used here.
+ */
+export async function joinMessage(vault: string, invite: string, issued: string, site: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invite));
   const tag = [...new Uint8Array(digest)]
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("")
     .slice(0, 16);
-  return ["Banns: link this vault to my assistant", "Vault: " + vault, "Invite: " + tag, "Issued: " + issued].join("\n");
+  return ["Banns: link this vault to my assistant", "Site: " + site, "Vault: " + vault, "Invite: " + tag, "Issued: " + issued].join("\n");
+}
+export function loginMessage(vault: string, issued: string, site: string) {
+  return ["Banns: sign in to my assistant", "Site: " + site, "Vault: " + vault, "Issued: " + issued].join("\n");
+}
+/** Ends the session on the server too (the token stops working there), then forgets it here. */
+export async function logout() {
+  await call("me/logout", {}).catch(() => undefined);
+  setSession(null);
 }
 
 export function useMe() {

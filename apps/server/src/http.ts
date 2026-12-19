@@ -1,12 +1,12 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { extname, join } from "node:path";
 import type { Carrier, Sms, Switchboard } from "./phone";
 import type { WatchService } from "./service";
 import type { Db, User } from "./db";
 import type { Registry } from "./registry";
-import { verifyJoin, type VaultOwner } from "./join";
+import { verifyJoin, verifyLogin, type VaultOwner } from "./join";
 import type { Chat } from "./chat";
 import type { Scheduler } from "./scheduler";
 
@@ -58,21 +58,45 @@ export type Accounts = {
   sms?: Sms;
   /** Country codes a number may start with, e.g. ["+82"]. Unset: any. */
   countries?: string[];
+  /** Resolves when a Binance key is read-only, before it is saved. Rejects a key with any trading or transfer right. */
+  checkKey?: (key: string, secret: string) => Promise<void>;
   now?: () => number;
 };
 const BRIEFS_ON_DEMAND = 3;
-/** Per user and hour: settings changes (each rebuilds the user's exchange connection) and forwarded messages. */
+/**
+ * Per user and hour: settings changes (each rebuilds the user's exchange connection) and forwarded
+ * messages. Counted in the database (`Db.spend`), so a restart does not reset them.
+ */
 export const SETTINGS_PER_HOUR = 10,
   INBOX_PER_HOUR = 30;
-/** In-memory hourly counts per key; a restart resets them, the daily phone-check count lives in the database. */
-function limiter(now: () => number) {
-  const seen = new Map<string, number[]>();
-  return (key: string, max: number) => {
-    const at = now();
-    const hits = (seen.get(key) ?? []).filter((t) => at - t < 3600000);
-    if (hits.length >= max) throw Error("rate");
-    seen.set(key, [...hits, at]);
-  };
+/** Hosts the app talks to from the browser: the BSC testnet RPCs and Binance's public market data. */
+const CONNECT = [
+  "https://bsc-testnet.bnbchain.org",
+  "https://bsc-testnet-rpc.publicnode.com",
+  "https://data-api.binance.vision",
+];
+/**
+ * Content-Security-Policy for an HTML page: its own inline boot scripts are allowed by hash and
+ * nothing else inline is, so injected markup cannot run script or send data to another host.
+ */
+export function csp(html: string) {
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    (m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
+  );
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...hashes].join(" "),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    ["connect-src 'self'", ...CONNECT].join(" "),
+    "worker-src 'self'",
+    "manifest-src 'self'",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join("; ");
 }
 
 /** Single-owner server (the Night Watch pilot as it was): one service, one optional token. */
@@ -96,7 +120,7 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
     origin,
     account,
     resolve(auth) {
-      const user = auth.startsWith("Bearer ") ? db.byToken(auth.slice(7)) : undefined;
+      const user = auth.startsWith("Bearer ") ? db.byToken(auth.slice(7), account.now?.() ?? Date.now()) : undefined;
       if (!user) return undefined;
       const setup = registry.missing(user);
       return { user, setup, service: setup.length ? undefined : registry.get(user.id) };
@@ -111,7 +135,6 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
 function serve(r: Router) {
   const { dist, origin } = r;
   const now = () => r.account?.now?.() ?? Date.now();
-  const limit = limiter(now);
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -141,6 +164,14 @@ function serve(r: Router) {
         )
           return json(403, { error: "origin" });
         const a = r.account;
+        const sites = allowed.map((x) => new URL(x).host);
+        if (a && path === "/api/login") {
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          const { owner, vault } = await verifyLogin(JSON.parse(await body(req)), a.vaultOwner, now(), sites);
+          const { user, token } = a.db.login(owner, vault, now());
+          return json(200, { token, me: me(user) });
+        }
         if (a && path === "/api/join") {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
@@ -149,7 +180,7 @@ function serve(r: Router) {
           const tz =
             typeof input.tz === "string" && /^[A-Za-z_]+\/[A-Za-z_]+$/.test(input.tz) ? input.tz : "Asia/Seoul";
           if (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite)) return json(403, { error: "invite" });
-          const { owner, vault } = await verifyJoin(input, a.vaultOwner, a.now?.() ?? Date.now());
+          const { owner, vault } = await verifyJoin(input, a.vaultOwner, now(), sites);
           const { user, token } = a.db.join(input.invite, owner, vault, lang, tz, a.now?.() ?? Date.now());
           return json(200, { token, me: me(user) });
         }
@@ -172,7 +203,11 @@ function serve(r: Router) {
           if (req.method === "GET" && path === "/api/me") return json(200, me(who.user));
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
-          limit("me:" + id, SETTINGS_PER_HOUR);
+          if (path === "/api/me/logout") {
+            a.db.logout(id, now());
+            return json(200, { loggedOut: true });
+          }
+          a.db.spend("settings", id, now(), { hour: SETTINGS_PER_HOUR });
           const input = JSON.parse(await body(req));
           if (path === "/api/me/phone") {
             const phone = String(input.phone ?? "");
@@ -188,8 +223,17 @@ function serve(r: Router) {
             }
             a.db.setPhone(id, phone);
           } else if (path === "/api/me/phone/verify") a.db.verifyPhone(id, String(input.code ?? ""), now());
-          else if (path === "/api/me/binance") a.db.setBinance(id, String(input.key ?? ""), String(input.secret ?? ""));
-          else if (path === "/api/me/forget") {
+          else if (path === "/api/me/binance") {
+            const key = String(input.key ?? ""),
+              secret = String(input.secret ?? "");
+            if (![key, secret].every((s) => /^[A-Za-z0-9]{16,128}$/.test(s))) throw Error("binance");
+            // A key that can trade or move funds is refused here, not only later when it is used.
+            if (a.checkKey)
+              await a.checkKey(key, secret).catch(() => {
+                throw Error("binance");
+              });
+            a.db.setBinance(id, key, secret);
+          } else if (path === "/api/me/forget") {
             a.registry.reload(id);
             a.db.forget(id);
             return json(200, { forgotten: true });
@@ -245,7 +289,7 @@ function serve(r: Router) {
           const input = JSON.parse(await body(req));
           const text = String(input.text ?? "");
           if (!text.trim() || text.length > 4000) throw Error("chat");
-          limit("inbox:" + who.user.id, INBOX_PER_HOUR);
+          a.db.spend("inbox", who.user.id, now(), { hour: INBOX_PER_HOUR });
           a.db.scope(who.user.id).forward(text, now());
           return json(200, { forwarded: true });
         }
@@ -275,7 +319,9 @@ function serve(r: Router) {
       if (!/^\/(assets\/)?[A-Za-z0-9_.-]+$/.test(file) || !types[extname(file)]) return json(404, { error: "file" });
       const data = await readFile(join(dist, file)).catch(() => null);
       if (!data) return json(404, { error: "missing" });
-      res.writeHead(200, { "Content-Type": types[extname(file)] });
+      const head: Record<string, string> = { "Content-Type": types[extname(file)] };
+      if (extname(file) === ".html") head["Content-Security-Policy"] = csp(data.toString("utf8"));
+      res.writeHead(200, head);
       res.end(data);
     } catch (e) {
       const reason = e instanceof Error ? e.message : "";

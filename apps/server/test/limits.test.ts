@@ -2,9 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request } from "node:http";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Db, INBOX_KEEP, PHONE_CHECKS_PER_DAY, Sealer } from "../src/db";
 import { Registry } from "../src/registry";
-import { INBOX_PER_HOUR, SETTINGS_PER_HOUR, multi } from "../src/http";
+import { INBOX_PER_HOUR, SETTINGS_PER_HOUR, csp, multi } from "../src/http";
 import { CallBudget, Carrier } from "../src/phone";
 import { Binance, Weights } from "../src/exchange";
 import type { Dial, Phone, WatchService } from "../src/service";
@@ -21,7 +24,11 @@ class FakeCarrier implements Phone {
   attach(_s: WatchService) {}
 }
 
-async function harness(t: { after(fn: () => void): void }, countries?: string[]) {
+async function harness(
+  t: { after(fn: () => void): void },
+  countries?: string[],
+  checkKey?: (key: string, secret: string) => Promise<void>,
+) {
   const db = db0();
   let now = start;
   const texts: { to: string; body: string }[] = [];
@@ -37,6 +44,7 @@ async function harness(t: { after(fn: () => void): void }, countries?: string[])
       vaultOwner: async () => addr(0),
       sms: async (to, body) => texts.push({ to, body }),
       countries,
+      checkKey,
       now: () => now,
     },
     "/unused",
@@ -228,4 +236,101 @@ test("every Binance client on the server draws from one weight budget and backs 
   now += 61000;
   await b.inspect();
   assert.equal(hits, 4);
+});
+
+const READ_ONLY = {
+  enableReading: true,
+  enableWithdrawals: false,
+  enableInternalTransfer: false,
+  enableMargin: false,
+  enableFutures: false,
+  permitsUniversalTransfer: false,
+  enableVanillaOptions: false,
+  enableSpotAndMarginTrading: false,
+};
+
+test("a Binance key that can trade or move funds is refused when it is entered, not only when used", async (t) => {
+  let rights = READ_ONLY;
+  const http: typeof fetch = async () => Response.json(rights);
+  const check = async (key: string, secret: string) => {
+    if (!(await new Binance({ key, secret }, http, undefined, new Weights()).readOnlyKey())) throw Error("binance");
+  };
+  const h = await harness(t, undefined, check);
+  const a = h.user();
+  const key = { key: "k".repeat(64), secret: "s".repeat(64) };
+  rights = { ...READ_ONLY, enableFutures: true };
+  assert.equal((await h.call("/api/me/binance", a.token, key)).json.error, "binance");
+  assert.equal(h.db.user(a.user.id)!.binance, undefined, "nothing saved");
+  rights = { ...READ_ONLY, enableWithdrawals: true };
+  assert.equal((await h.call("/api/me/binance", a.token, key)).json.error, "binance");
+  rights = READ_ONLY;
+  assert.equal((await h.call("/api/me/binance", a.token, key)).status, 200);
+  assert.equal(h.db.user(a.user.id)!.binance?.key, key.key);
+  // Binance unreachable: the key cannot be checked, so it is not saved.
+  const down = await harness(t, undefined, async () => {
+    throw Error("exchange");
+  });
+  const b = down.user();
+  assert.equal((await down.call("/api/me/binance", b.token, key)).json.error, "binance");
+});
+
+test("usage limits live in the database: a restart does not hand out a fresh hour, and there is a server-wide day cap", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "banns-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, "db.sqlite"),
+    sealer = new Sealer("cd".repeat(32));
+  let db = new Db(file, sealer);
+  const a = db.join(db.invite(), addr(1), addr(101), "en", "Asia/Seoul", start).user.id;
+  const b = db.join(db.invite(), addr(2), addr(102), "en", "Asia/Seoul", start).user.id;
+  const limits = { hour: 3, day: 5, serverDay: 6 };
+  for (let i = 0; i < 3; i++) db.spend("chat", a, start + i, limits);
+  db.close();
+  db = new Db(file, sealer);
+  t.after(() => db.close());
+  assert.throws(() => db.spend("chat", a, start + 10, limits), /rate/, "still counted after the restart");
+  db.spend("inbox", a, start + 10, limits);
+  db.spend("chat", a, start + 3600001, limits);
+  db.spend("chat", a, start + 3600002, limits);
+  assert.throws(() => db.spend("chat", a, start + 7200003, limits), /rate/, "5 a day");
+  db.spend("chat", b, start + 7200004, limits);
+  assert.throws(() => db.spend("chat", b, start + 7200005, limits), /rate/, "6 a day for everyone together");
+  db.prune(start + 3 * 86400000);
+  db.spend("chat", b, start + 3 * 86400000, limits);
+});
+
+test("HTML pages carry a Content-Security-Policy that allows only their own inline boot script", async (t) => {
+  const dist = mkdtempSync(join(tmpdir(), "banns-dist-"));
+  t.after(() => rmSync(dist, { recursive: true, force: true }));
+  const page = "<!doctype html><script>boot()</script><div></div>";
+  writeFileSync(join(dist, "index.html"), page);
+  writeFileSync(join(dist, "app.js"), "1");
+  const db = db0();
+  const registry = new Registry(db, { mode: "demo" });
+  const server = multi({ db, registry, vaultOwner: async () => addr(0) }, dist, "http://localhost:80");
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+    registry.close();
+    db.close();
+  });
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const head = (path: string) =>
+    new Promise<Record<string, unknown>>((resolve, reject) =>
+      request("http://127.0.0.1:" + a.port + path, { headers: { host: "localhost" } }, (res) => {
+        res.resume();
+        resolve(res.headers);
+      })
+        .on("error", reject)
+        .end(),
+    );
+  const policy = String((await head("/index.html"))["content-security-policy"]);
+  assert.equal(policy, csp(page));
+  assert.match(policy, /script-src 'self' 'sha256-[A-Za-z0-9+/=]+'(;|$)/);
+  assert.doesNotMatch(policy, /unsafe-inline'[^;]*;[^;]*connect|script-src[^;]*unsafe/);
+  assert.match(policy, /frame-ancestors 'none'/);
+  assert.match(policy, /connect-src 'self' https:\/\/bsc-testnet\.bnbchain\.org/);
+  assert.equal((await head("/app.js"))["content-security-policy"], undefined);
 });

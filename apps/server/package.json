@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test test/*.test.ts",
     "invite": "node --env-file-if-exists=.env --import tsx src/invite.ts",
-    "relay:check": "node --import tsx src/relaycheck.ts"
+    "relay:check": "node --import tsx src/relaycheck.ts",
+    "live:check": "node --env-file-if-exists=.env --import tsx src/livecheck.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

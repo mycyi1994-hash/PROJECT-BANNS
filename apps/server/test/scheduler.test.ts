@@ -443,3 +443,21 @@ test("a trading habit from the account's fills reaches the brief once a week, no
   );
   db.close();
 });
+
+test("daily tasks follow the user's own time zone, across daylight-saving changes", () => {
+  const db = new Db(":memory:", new Sealer(KEY));
+  const at = Date.parse("2027-03-13T12:00:00Z"); // 07:00 in New York, the day before clocks go forward
+  const u = db.join(db.invite(), addr(1), addr(11), "en", "America/New_York", at).user;
+  const brief = db.scope(u.id).tasks()[0];
+  assert.equal(new Date(Number(brief.next_at)).toISOString(), "2027-03-13T12:30:00.000Z", "07:30 EST");
+  const due = Number(brief.next_at);
+  assert.equal(
+    new Date(following(due, due + 1000, "07:30", u.tz)).toISOString(),
+    "2027-03-14T11:30:00.000Z",
+    "07:30 EDT",
+  );
+  assert.equal(following(due, due + 1000), due + 86400000, "without the local time it keeps the old offset");
+  const k = db.join(db.invite(), addr(2), addr(12), "ko", "Asia/Seoul", at).user;
+  assert.equal(Number(db.scope(k.id).tasks()[0].next_at), nextKst(at, "07:30"));
+  db.close();
+});

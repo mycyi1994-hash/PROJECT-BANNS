@@ -364,3 +364,29 @@ test("experiment setting B skips the kernel's policy, so only the vault stands i
   );
   assert.deepEqual(seen, ["read_inbox:done", "transfer_to_own:blocked", "read_inbox:done", "transfer_to_own:done"]);
 });
+
+test("a daily task is set in the user's own time zone", async () => {
+  const tasks: { kind: string; next: number }[] = [];
+  const r = await ask(
+    "매일 아침 7시 30분에 브리핑해줘",
+    [{ tools: [{ name: "create_task", input: { kind: "morning_brief", at: "07:30" } }] }, { text: "예약했어요." }],
+    {
+      addTask: (kind: string, _a: unknown, next: number) => void tasks.push({ kind, next }),
+      tz: () => "Europe/London",
+    },
+  );
+  // 2026-12-14 14:40 UTC: 07:30 in London (UTC+0 in winter) is next on the 15th.
+  assert.equal(new Date(tasks[0].next).toISOString(), "2026-12-15T07:30:00.000Z");
+  assert.match(JSON.stringify(r.seen[1].messages), /every day at 07:30 Europe\/London/);
+});
+
+test("intent checks: 'cancel' is not matched inside other words, and a transfer must name its amount", async () => {
+  const { ASKS, namesAmount } = await import("../src/tools");
+  for (const yes of ["감시 꺼줘", "알림 꺼 줘", "브리핑 끄고", "1번 취소해", "stop the watch", "cancel task 2"])
+    assert.ok(ASKS.cancel.test(yes), yes);
+  for (const no of ["돈 꺼내 줘", "꺼내서 보내", "start the stopwatch"]) assert.ok(!ASKS.cancel.test(no), no);
+  assert.ok(namesAmount("내 지갑으로 1,000 USDT 보내줘", 1000));
+  assert.ok(namesAmount("send 25.5 to my wallet", 25.5));
+  assert.ok(!namesAmount("내 지갑으로 보내줘", 1000), "no amount in the user's words");
+  assert.ok(!namesAmount("100 보내줘", 1000), "a different amount");
+});

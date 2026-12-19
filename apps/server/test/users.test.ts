@@ -6,7 +6,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { Db, Sealer } from "../src/db";
 import { Registry } from "../src/registry";
 import { multi } from "../src/http";
-import { chainOwner, joinMessage, verifyJoin } from "../src/join";
+import { chainOwner, joinMessage, loginMessage, verifyJoin, verifyLogin } from "../src/join";
 import type { Dial, Phone, WatchService } from "../src/service";
 import type { Carrier } from "../src/phone";
 import { AgentKeys } from "@banns/agent/keys";
@@ -105,44 +105,80 @@ test("sign-up needs the vault owner's signature, a fresh timestamp and the vault
   const issued = new Date(startTime).toISOString();
   const owners = new Map([[vault.toLowerCase(), owner.address]]);
   const vaultOwner = async (v: string) => owners.get(v.toLowerCase()) ?? addr(0);
-  const sign = (who = owner, msg = joinMessage(vault, invite, issued)) => who.signMessage({ message: msg });
+  const site = "banns.example";
+  const sites = [site];
+  const sign = (who = owner, msg = joinMessage(vault, invite, issued, site)) => who.signMessage({ message: msg });
   const ok = await verifyJoin(
-    { invite, owner: owner.address, vault, issued, signature: await sign() },
+    { invite, owner: owner.address, vault, issued, site, signature: await sign() },
     vaultOwner,
     startTime,
+    sites,
   );
   assert.equal(ok.owner, owner.address);
   // Someone else signs, claiming the owner's address.
   await assert.rejects(
-    verifyJoin({ invite, owner: owner.address, vault, issued, signature: await sign(stranger) }, vaultOwner, startTime),
+    verifyJoin(
+      { invite, owner: owner.address, vault, issued, site, signature: await sign(stranger) },
+      vaultOwner,
+      startTime,
+      sites,
+    ),
     /signature/,
   );
   // A real signature from a wallet that does not own the vault.
   await assert.rejects(
     verifyJoin(
-      { invite, owner: stranger.address, vault, issued, signature: await sign(stranger) },
+      { invite, owner: stranger.address, vault, issued, site, signature: await sign(stranger) },
       vaultOwner,
       startTime,
+      sites,
     ),
     /owner/,
   );
   // Replayed later than the 10-minute window, or signed for a different invite.
   await assert.rejects(
     verifyJoin(
-      { invite, owner: owner.address, vault, issued, signature: await sign() },
+      { invite, owner: owner.address, vault, issued, site, signature: await sign() },
       vaultOwner,
       startTime + 11 * 60000,
+      sites,
     ),
     /join/,
   );
   await assert.rejects(
     verifyJoin(
-      { invite: "other-invite-1", owner: owner.address, vault, issued, signature: await sign() },
+      { invite: "other-invite-1", owner: owner.address, vault, issued, site, signature: await sign() },
       vaultOwner,
       startTime,
+      sites,
     ),
     /signature/,
   );
+  // Signed on another site: that site's name is in the text, and this server answers only to its own.
+  const elsewhere = await sign(owner, joinMessage(vault, invite, issued, "evil.example"));
+  await assert.rejects(
+    verifyJoin(
+      { invite, owner: owner.address, vault, issued, site: "evil.example", signature: elsewhere },
+      vaultOwner,
+      startTime,
+      sites,
+    ),
+    /join/,
+  );
+  await assert.rejects(
+    verifyJoin(
+      { invite, owner: owner.address, vault, issued, site, signature: elsewhere },
+      vaultOwner,
+      startTime,
+      sites,
+    ),
+    /signature/,
+  );
+  // Signing in later: the same wallet and vault, no invite, and a sign-up signature does not work as one.
+  const login = { owner: owner.address, vault, issued, site };
+  const signedIn = await sign(owner, loginMessage(vault, issued, site));
+  assert.equal((await verifyLogin({ ...login, signature: signedIn }, vaultOwner, startTime, sites)).vault, vault);
+  await assert.rejects(verifyLogin({ ...login, signature: await sign() }, vaultOwner, startTime, sites), /signature/);
 });
 
 test("vault owners are read only from BSC testnet; any other chain is refused before the read", async () => {
@@ -227,17 +263,18 @@ test("two users on one server: separate watches, separate calls, separate settin
     owners.set(vault.toLowerCase(), owner.address);
     const invite = db.invite();
     const issued = new Date(now).toISOString();
-    const signature = await owner.signMessage({ message: joinMessage(vault, invite, issued) });
+    const signature = await owner.signMessage({ message: joinMessage(vault, invite, issued, "localhost") });
     const r = await call("POST", "/api/join", undefined, {
       invite,
       owner: owner.address,
       vault,
       issued,
+      site: "localhost",
       signature,
       lang: "en",
     });
     assert.equal(r.status, 200, JSON.stringify(r.json));
-    return r.json as { token: string; me: { id: number; agent: string; missing: string[] } };
+    return { ...(r.json as { token: string; me: { id: number; agent: string; missing: string[] } }), owner, vault };
   }
   try {
     const A = await signUp(1),
@@ -280,6 +317,30 @@ test("two users on one server: separate watches, separate calls, separate settin
     // B leaves: B's rows go, A keeps watching.
     assert.equal((await call("POST", "/api/me/forget", B.token, {})).status, 200);
     assert.equal((await call("GET", "/api/me", B.token)).status, 401);
+    // A signs out: the old token stops working. Signing in with the wallet gives a new one.
+    assert.equal((await call("POST", "/api/me/logout", A.token, {})).status, 200);
+    assert.equal((await call("GET", "/api/me", A.token)).status, 401);
+    const issued = new Date(now).toISOString();
+    const login = { owner: A.owner.address, vault: A.vault, issued, site: "localhost" };
+    const wrong = await B.owner.signMessage({ message: loginMessage(A.vault, issued, "localhost") });
+    assert.equal((await call("POST", "/api/login", undefined, { ...login, signature: wrong })).status, 400);
+    const signature = await A.owner.signMessage({ message: loginMessage(A.vault, issued, "localhost") });
+    const again = await call("POST", "/api/login", undefined, { ...login, signature });
+    assert.equal(again.status, 200);
+    assert.equal(again.json.me.id, A.me.id);
+    A.token = again.json.token;
+    assert.equal((await call("GET", "/api/me", A.token)).status, 200);
+    // Sessions end on their own after 30 days.
+    now += 30 * 86400000;
+    assert.equal((await call("GET", "/api/me", A.token)).status, 401);
+    const late = new Date(now).toISOString();
+    const relog = await call("POST", "/api/login", undefined, {
+      ...login,
+      issued: late,
+      signature: await A.owner.signMessage({ message: loginMessage(A.vault, late, "localhost") }),
+    });
+    A.token = relog.json.token;
+    assert.equal((await call("GET", "/api/me", A.token)).status, 200);
     assert.equal((await call("GET", "/api/night/state", A.token)).status, 200);
     assert.deepEqual(db.users(), [A.me.id]);
   } finally {

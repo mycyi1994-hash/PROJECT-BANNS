@@ -1,3 +1,4 @@
+import { nextLocal } from "@banns/agent/clock";
 import type Anthropic from "@anthropic-ai/sdk";
 import { distance, type State } from "@banns/watch/engine";
 import { suggest, writeBrief, type BriefFacts, type BriefIncident } from "@banns/agent/brief";
@@ -98,7 +99,8 @@ export class Scheduler {
           const reason = e instanceof Error ? e.message : "error";
           // A daily task keeps its place in the schedule even when one run fails.
           const daily = t.kind === "morning_brief" || t.kind === "journal_check";
-          this.o.db.finish(t.id, at, "failed: " + reason, daily ? following(t.next, at) : undefined, true);
+          const next = daily ? following(t.next, at, t.args.at, this.o.db.user(t.user)?.tz) : undefined;
+          this.o.db.finish(t.id, at, "failed: " + reason, next, true);
         }
       }
     } finally {
@@ -117,9 +119,10 @@ export class Scheduler {
     }
     if (kind === "morning_brief" || kind === "journal_check") {
       // A brief more than two hours late (the server was down) is skipped, not sent at noon.
-      if (at - due > GRACE) return { result: "skipped", next: following(due, at) };
+      const next = following(due, at, args.at, u.tz);
+      if (at - due > GRACE) return { result: "skipped", next };
       const id = await this.brief(u, kind === "journal_check" ? "journal" : "morning", at);
-      return { result: "brief " + id, next: following(due, at) };
+      return { result: "brief " + id, next };
     }
     if (kind === "apply_queued") {
       const vault = this.o.vault?.(u);
@@ -265,8 +268,12 @@ export class Scheduler {
   }
 }
 
-/** The next daily slot after `at`, keeping the time of day of `due`. */
-export function following(due: number, at: number) {
+/**
+ * The next daily slot after `at`. With the task's local time and the user's zone, that clock time
+ * in that zone (so a daylight-saving change does not shift it); otherwise `due`'s time of day.
+ */
+export function following(due: number, at: number, hhmm?: unknown, tz?: string) {
+  if (typeof hhmm === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) return nextLocal(Math.max(at, due), hhmm, tz);
   let next = due + DAY;
   while (next <= at) next += DAY;
   return next;

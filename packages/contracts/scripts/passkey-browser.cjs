@@ -103,8 +103,10 @@ async function main() {
     const { chainId } = await ethers.provider.getNetwork();
     // Worked out here rather than read back, so a lagging node cannot hand over a stale nonce.
     let nonce = 0n;
+    // Each signed call is good for an hour.
+    const deadline = Math.floor(Date.now() / 1000) + 3600;
     const callHash = (target, data) =>
-      ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(["uint256", "address", "address", "uint256", "bytes32", "uint256"], [chainId, owner.target, target, 0, ethers.keccak256(data), nonce]));
+      ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(["uint256", "address", "address", "uint256", "bytes32", "uint256", "uint64"], [chainId, owner.target, target, 0, ethers.keccak256(data), nonce, deadline]));
     const owner = await (await ethers.deployContract("PasskeyOwner", [qx, qy])).waitForDeployment();
     const token = await (await ethers.deployContract("MockUSDT")).waitForDeployment();
     const vault = await (await ethers.deployContract("BannsVault", [token.target, owner.target, agent.address, U(20), U(60)])).waitForDeployment();
@@ -113,18 +115,18 @@ async function main() {
 
     // 2. An owner call, signed in the browser, sent by someone else.
     const freeze = vault.interface.encodeFunctionData("setPaused", [true]);
-    check((await eventually(() => owner.callHash(vault.target, 0, freeze, nonce), callHash(vault.target, freeze))) === callHash(vault.target, freeze), "the contract's call hash matches the one worked out here");
+    check((await eventually(() => owner.callHash(vault.target, 0, freeze, nonce, deadline), callHash(vault.target, freeze))) === callHash(vault.target, freeze), "the contract's call hash matches the one worked out here");
     const auth = await sign(callHash(vault.target, freeze));
     check(JSON.parse(auth.clientDataJSON).origin === origin, `assertion came from ${origin}`);
-    const receipt = await (await owner.connect(relayer).execute(vault.target, freeze, auth)).wait();
+    const receipt = await (await owner.connect(relayer).execute(vault.target, freeze, deadline, auth)).wait();
     txs.freeze = receipt.hash;
     nonce += 1n;
     check((await eventually(() => vault.paused(), true)) === true, `vault frozen by the browser passkey (gas ${receipt.gasUsed})`);
-    const again = await owner.execute.staticCall(vault.target, freeze, auth).then(() => false, (e) => /BadPasskey/.test(e.message) || e.data === owner.interface.getError("BadPasskey").selector);
+    const again = await owner.execute.staticCall(vault.target, freeze, deadline, auth).then(() => false, (e) => /BadPasskey/.test(e.message) || e.data === owner.interface.getError("BadPasskey").selector);
     check(again, "the same assertion is refused the second time");
     const unfreeze = vault.interface.encodeFunctionData("setPaused", [false]);
     await eventually(() => owner.nonce(), nonce);
-    txs.unfreeze = (await (await owner.execute(vault.target, unfreeze, await sign(callHash(vault.target, unfreeze)))).wait()).hash;
+    txs.unfreeze = (await (await owner.execute(vault.target, unfreeze, deadline, await sign(callHash(vault.target, unfreeze)))).wait()).hash;
     nonce += 1n;
     check((await eventually(() => vault.paused(), false)) === false, "and a fresh one lifts the freeze");
 

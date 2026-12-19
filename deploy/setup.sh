@@ -35,7 +35,9 @@ if [[ -d $APP/.git ]]; then
 else
   git clone -q --branch "$BRANCH" "$REPO" "$APP"
 fi
-(cd "$APP" && npm ci --no-audit --no-fund && npm run build -w @banns/assistant)
+# No package install scripts run (they would run as root). None are needed for the server or the
+# app build: esbuild uses its prebuilt platform package, the hashing libraries fall back to JS.
+(cd "$APP" && npm ci --ignore-scripts --no-audit --no-fund && npm run build -w @banns/assistant)
 
 # Secrets are made here once and never leave the server. Existing values are kept.
 install -d -o root -g banns -m 750 /etc/banns
@@ -71,6 +73,8 @@ TWILIO_FROM=
 # Numbers users may register (comma-separated country codes), and calls a day for the whole server.
 BANNS_PHONE_COUNTRIES=+82
 BANNS_CALLS_PER_DAY=50
+# Assistant replies a day for the whole server (each user also has 30 an hour, 200 a day).
+BANNS_CHAT_PER_DAY=1000
 CONF
 fi
 chown root:banns "$ENV"

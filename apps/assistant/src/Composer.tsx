@@ -49,11 +49,18 @@ type ComposerProps = {
   onSend: (text: string) => void;
   onStop: () => void;
   onVoice: () => void;
+  /** Text put in the box for the user to read, edit and send themselves (`n` changes on every new draft). */
+  draft?: { text: string; n: number };
 };
 
 export function Composer(p: ComposerProps) {
   const [text, setText] = useState("");
   const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!p.draft) return;
+    setText(p.draft.text);
+    ref.current?.focus();
+  }, [p.draft]);
 
   useEffect(() => {
     const el = ref.current;

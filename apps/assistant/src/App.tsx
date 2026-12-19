@@ -3,6 +3,7 @@ import { Boundary } from "./Boundary";
 import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
 import { ask, describeEffect } from "./api";
+import { sessionToken } from "./server";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
 import { useBack, useBackDepth } from "./back";
 import { Activity } from "./Activity";
@@ -139,6 +140,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
   });
   const [tour, setTour] = useState<number | null>(null);
+  const [draft, setDraft] = useState<{ text: string; n: number }>();
   const view = stack[stack.length - 1];
   const [conversations, setConversations] = useState<Conversation[]>(() => read<Conversation[]>(CHATS_KEY) ?? seedConversations());
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -507,7 +509,9 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
                     }}
                     onApprove={approve}
                     onObject={object}
-                    onAsk={(q) => void send(q)}
+                    // With a real model, a suggested next step is model output: it goes into the box for the
+                    // user to send as their own words, never straight to the assistant as if they had said it.
+                    onAsk={(q) => (sessionToken() ? setDraft((d) => ({ text: q, n: (d?.n ?? 0) + 1 })) : void send(q))}
                   />
                 )}
               </div>
@@ -535,6 +539,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
                     onSend={(x) => void send(x)}
                     onStop={stop}
                     onVoice={() => setVoice(true)}
+                    draft={draft}
                   />
                 )}
               </div>

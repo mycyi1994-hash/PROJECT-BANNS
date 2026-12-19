@@ -212,6 +212,10 @@ export class Binance implements Feed {
     ]);
     return position(a, s, p, at);
   }
+  /** Asks Binance what this key may do. True only for read-only; throws when Binance cannot be reached. */
+  async readOnlyKey() {
+    return this.permission(true);
+  }
   async inspect(): Promise<Observation> {
     try {
       if (!(await this.permission(true))) return "unsupported";

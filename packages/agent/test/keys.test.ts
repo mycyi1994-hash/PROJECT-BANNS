@@ -31,6 +31,23 @@ test("refuses any chain but BSC testnet, and any network label but bsc-testnet",
     assert.throws(() => new AgentKeys(seed, net), /testnet-only/);
 });
 
+test("every step is hardened: the user's key is not the non-hardened child of the same path", async () => {
+  const { HDKey, privateKeyToAccount } = await import("viem/accounts");
+  const { hmac } = await import("@noble/hashes/hmac.js");
+  const { sha256 } = await import("@noble/hashes/sha2.js");
+  const { hexToBytes, bytesToHex } = await import("viem");
+  const bound = hmac(sha256, new TextEncoder().encode("banns/agent/bsc-testnet/97"), hexToBytes(seed as `0x${string}`));
+  const root = HDKey.fromMasterSeed(bound);
+  const soft = root.derive("m/44'/60'/0'/0/1"),
+    hard = root.derive("m/44'/60'/0'/0/1'");
+  const ours = new AgentKeys(seed, "bsc-testnet").address(1);
+  assert.notEqual(privateKeyToAccount(bytesToHex(soft.privateKey!)).address, ours);
+  assert.equal(privateKeyToAccount(bytesToHex(hard.privateKey!)).address, ours);
+  // A public parent can derive non-hardened children only.
+  const parent = HDKey.fromExtendedKey(root.derive("m/44'/60'/0'/0").publicExtendedKey);
+  assert.throws(() => parent.deriveChild(2 ** 31 + 1));
+});
+
 test("rejects bad seeds and indexes", () => {
   for (const bad of ["", "0x1234", "11".repeat(32), "0x" + "zz".repeat(32)])
     assert.throws(() => new AgentKeys(bad, "bsc-testnet"), /32 bytes/);

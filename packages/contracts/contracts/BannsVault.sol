@@ -478,14 +478,14 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit BannRevoked(id);
     }
 
-    /// @notice Change the pocket-money limits. Lowering them applies at once. Raising either one
-    ///         is queued, like loosening a trading rule.
+    /// @notice Change the pocket-money limits. Lowering applies at once, also when the other limit
+    ///         is raised in the same call. Raising either one is queued, like loosening a rule.
     function setPolicy(uint256 perTxLimit_, uint256 dailyLimit_) external onlyOwner {
-        if (perTxLimit_ <= perTxLimit && dailyLimit_ <= dailyLimit) {
-            perTxLimit = perTxLimit_;
-            dailyLimit = dailyLimit_;
+        perTxLimit = perTxLimit_ < perTxLimit ? perTxLimit_ : perTxLimit;
+        dailyLimit = dailyLimit_ < dailyLimit ? dailyLimit_ : dailyLimit;
+        emit PolicyUpdated(perTxLimit, dailyLimit);
+        if (perTxLimit_ == perTxLimit && dailyLimit_ == dailyLimit) {
             pendingPolicyAt = 0;
-            emit PolicyUpdated(perTxLimit_, dailyLimit_);
         } else {
             pendingPerTxLimit = perTxLimit_;
             pendingDailyLimit = dailyLimit_;
@@ -545,15 +545,16 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit SpotMarketSet(venue, market, base, address(feed), maxAge);
     }
 
-    /// @notice Change the trading rules. Rules that are at least as strict as the current ones
-    ///         apply at once. Anything looser is queued and can be applied after `RULE_DELAY`, or
-    ///         after the withdrawal delay if that is longer.
+    /// @notice Change the trading rules. Whatever is at least as strict as the current rules
+    ///         applies at once, field by field. If anything is looser, the whole set is queued and
+    ///         can be applied after `RULE_DELAY`, or after the withdrawal delay if that is longer.
     function setRules(Rules calldata r) external onlyOwner {
         if (r.quietStart >= 1440 || r.quietEnd >= 1440 || r.maxSlippageBps > 10_000) revert BadRules();
-        if (_tighter(r, rules)) {
-            rules = r;
+        bool tighter = _tighter(r, rules);
+        rules = _stricter(r, rules);
+        emit RulesSet(rules);
+        if (tighter) {
             pendingRulesAt = 0;
-            emit RulesSet(r);
         } else {
             pendingRules = r;
             pendingRulesAt = uint64(block.timestamp) + _loosenDelay();
@@ -612,9 +613,18 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit AgentCancelled();
     }
 
+    /// @notice Hand the vault to a new owner, for example after the old key leaked. Everything the
+    ///         old key lined up (looser limits or rules, a new agent, a shorter delay, a withdrawal
+    ///         or rescue) is dropped, so a thief's queue does not outlive the handover.
     function setOwner(address owner_) external onlyOwner {
         if (owner_ == address(0)) revert ZeroAddress();
         owner = owner_;
+        pendingPolicyAt = 0;
+        pendingRulesAt = 0;
+        pendingAgentAt = 0;
+        pendingWithdrawDelayAt = 0;
+        delete pendingWithdrawal;
+        delete pendingRescue;
         emit OwnerSet(owner_);
     }
 
@@ -767,6 +777,25 @@ contract BannsVault is EIP712, ReentrancyGuard {
         return n.cooldown >= o.cooldown && quietKept && _capKept(n.maxLeverage, o.maxLeverage)
             && _capKept(n.maxMargin, o.maxMargin) && _capKept(n.dailyLoss, o.dailyLoss)
             && _capKept(n.maxSlippageBps, o.maxSlippageBps);
+    }
+
+    /// @dev The stricter of two rule sets, field by field. A quiet window replaces the old one only
+    ///      where `_tighter` would keep it (no window before, or the same one).
+    function _stricter(Rules calldata n, Rules memory o) private pure returns (Rules memory s) {
+        s.cooldown = n.cooldown > o.cooldown ? n.cooldown : o.cooldown;
+        bool quietKept = o.quietStart == o.quietEnd || (n.quietStart == o.quietStart && n.quietEnd == o.quietEnd);
+        (s.quietStart, s.quietEnd) = quietKept ? (n.quietStart, n.quietEnd) : (o.quietStart, o.quietEnd);
+        s.maxLeverage = uint16(_cap(n.maxLeverage, o.maxLeverage));
+        s.maxMargin = _cap(n.maxMargin, o.maxMargin);
+        s.dailyLoss = _cap(n.dailyLoss, o.dailyLoss);
+        s.maxSlippageBps = uint16(_cap(n.maxSlippageBps, o.maxSlippageBps));
+    }
+
+    /// @dev The stricter cap: zero means none, so any cap beats none, and otherwise the lower wins.
+    function _cap(uint256 n, uint256 o) private pure returns (uint256) {
+        if (o == 0) return n;
+        if (n == 0) return o;
+        return n < o ? n : o;
     }
 
     /// @dev A cap is kept when there was none, or the new one is set and no higher.

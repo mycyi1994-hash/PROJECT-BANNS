@@ -6,6 +6,7 @@
   "description": "The financial assistant's server-side parts: per-user agent keys, vault client, finance tools, the number rule and the chat loop.",
   "exports": {
     "./keys": "./src/keys.ts",
+    "./clock": "./src/clock.ts",
     "./chain": "./src/chain.ts",
     "./tools": "./src/tools.ts",
     "./brain": "./src/brain.ts",

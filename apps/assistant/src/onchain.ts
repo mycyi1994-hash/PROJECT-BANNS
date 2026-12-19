@@ -23,7 +23,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { bscTestnet } from "viem/chains";
 import { chain } from "./chain";
 import type { Sync, Wanted } from "./vaultsync";
-import { joinMessage } from "./server";
+import { joinMessage, loginMessage } from "./server";
 import { myVault, rememberTx, saveMyVault, type Hex, type MyVault, type SignedBann } from "./wallet";
 
 /* ------------------------------------------------------------------ *
@@ -548,9 +548,16 @@ export async function vaultEvents(limit = 40): Promise<ChainEntry[]> {
  * The vault owner signs the sign-up text for the server. No transaction, no gas. The vault address
  * is checksummed first, as the server writes it into the text it checks.
  */
-export async function signJoin(vaultInput: string, invite: string, issued: string): Promise<{ owner: Hex; vault: Hex; signature: Hex }> {
+export async function signJoin(vaultInput: string, invite: string, issued: string, site = location.host) {
   const vault = getAddress(vaultInput.trim());
-  const message = await joinMessage(vault, invite, issued);
+  return signText(vault, await joinMessage(vault, invite, issued, site));
+}
+/** Signing in again (new device, ended session): the owner signs a sign-in text for the same vault. */
+export async function signLogin(vaultInput: string, issued: string, site = location.host) {
+  const vault = getAddress(vaultInput.trim());
+  return signText(vault, loginMessage(vault, issued, site));
+}
+async function signText(vault: Hex, message: string): Promise<{ owner: Hex; vault: Hex; signature: Hex }> {
   const owner = await connect();
   const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
   try {

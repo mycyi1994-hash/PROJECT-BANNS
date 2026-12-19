@@ -605,10 +605,12 @@ describe("BannsVault", () => {
       await expect(vault.connect(owner).setPolicy(U(10), U(60))).to.emit(vault, "PolicyUpdated").withArgs(U(10), U(60));
       await expect(vault.connect(agent).spendAutonomous(cafe.address, U(15), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
 
-      // One limit up, one down: the whole change waits.
-      await expect(vault.connect(owner).setPolicy(U(500), U(50))).to.emit(vault, "PolicyQueued");
+      // One limit up, one down: the lower daily limit applies at once, the raise waits.
+      await expect(vault.connect(owner).setPolicy(U(500), U(50)))
+        .to.emit(vault, "PolicyUpdated").withArgs(U(10), U(50))
+        .and.to.emit(vault, "PolicyQueued");
       expect(await vault.perTxLimit()).to.equal(U(10));
-      expect(await vault.dailyLimit()).to.equal(U(60));
+      expect(await vault.dailyLimit()).to.equal(U(50));
       await expect(vault.connect(agent).spendAutonomous(cafe.address, U(15), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
       await expect(vault.connect(stranger).applyPolicy()).to.be.revertedWithCustomError(vault, "PolicyLocked");
 
@@ -616,6 +618,39 @@ describe("BannsVault", () => {
       await expect(vault.connect(stranger).applyPolicy()).to.emit(vault, "PolicyUpdated").withArgs(U(500), U(50));
       await expect(vault.connect(agent).spendAutonomous(cafe.address, U(15), ethers.ZeroHash)).to.emit(vault, "AutonomousSpend");
       await expect(vault.connect(stranger).applyPolicy()).to.be.revertedWithCustomError(vault, "NoPendingPolicy");
+    });
+
+    it("applies the stricter half of a mixed rules change at once", async () => {
+      const { vault, owner } = await loadFixture(deploy);
+      const base = { cooldown: 600, maxLeverage: 5, quietStart: 0, quietEnd: 0, maxMargin: U(100), dailyLoss: U(50), maxSlippageBps: 100 };
+      await vault.connect(owner).setRules(base);
+      // Leverage down to 3 (stricter), margin up to 500 (looser): leverage applies now, the set waits.
+      await expect(vault.connect(owner).setRules({ ...base, maxLeverage: 3, maxMargin: U(500), maxSlippageBps: 0 }))
+        .to.emit(vault, "RulesQueued");
+      const r = await vault.rules();
+      expect(r.maxLeverage).to.equal(3);
+      expect(r.maxMargin).to.equal(U(100));
+      expect(r.maxSlippageBps).to.equal(100, "switching a cap off is looser and waits");
+      await time.increase(DAY);
+      await vault.applyRules();
+      expect((await vault.rules()).maxMargin).to.equal(U(500));
+    });
+
+    it("drops everything the old owner key queued when the vault is handed to a new owner", async () => {
+      const { vault, owner, stranger, cafe } = await loadFixture(deploy);
+      await vault.connect(owner).setWithdrawDelay(DAY);
+      await vault.connect(owner).setPolicy(U(500), U(500));
+      await vault.connect(owner).setRules({ cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0, maxSlippageBps: 0 });
+      await vault.connect(owner).setAgent(stranger.address);
+      await vault.connect(owner).setWithdrawDelay(0);
+      await vault.connect(owner).requestWithdraw(stranger.address, U(1));
+      await vault.connect(owner).setOwner(cafe.address);
+      await time.increase(DAY);
+      await expect(vault.applyPolicy()).to.be.revertedWithCustomError(vault, "NoPendingPolicy");
+      await expect(vault.applyAgent()).to.be.revertedWithCustomError(vault, "NoPendingAgent");
+      await expect(vault.applyWithdrawDelay()).to.be.revertedWithCustomError(vault, "NoPendingDelay");
+      await expect(vault.connect(cafe).withdraw(stranger.address, U(1))).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+      expect(await vault.pendingRulesAt()).to.equal(0);
     });
 
     it("lets the owner cancel a queued raise, and lowering clears the queue", async () => {

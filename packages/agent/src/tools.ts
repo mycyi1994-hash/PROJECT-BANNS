@@ -1,3 +1,4 @@
+import { nextLocal, zoneLabel } from "./clock";
 import { keccak256, toHex, isAddress, getAddress, type Hex } from "viem";
 import type { ToolSpec, ToolRun } from "@banns/core";
 import { explorer, type Outcome, type VaultClient, type VaultState } from "./chain";
@@ -52,6 +53,8 @@ export interface Desk {
   cancelTask(id: number): boolean;
   /** The text of the user's current message, for checks that only the user's own words may pass. */
   said(): string;
+  /** The user's IANA time zone; Korea when unset. */
+  tz?(): string;
   record(tool: string, args: unknown, verdict: string, tx?: string, result?: string): void;
 }
 
@@ -61,6 +64,26 @@ const json = (x: unknown) => JSON.stringify(x);
 const amountText = /^\d{1,7}(\.\d{1,6})?$/;
 const intentHash = (tool: string, args: unknown, at: number): Hex =>
   keccak256(toHex(`banns:${tool}:${json(args)}:${at}`));
+/**
+ * What the user's own words in this turn ask for. Forwarded messages and tool results never count:
+ * only `desk.said()`, the user's current message, is checked.
+ */
+export const ASKS = {
+  // Korean verb stems with their endings, so "꺼내" (take out) is not "꺼" (switch off).
+  cancel:
+    /취소|그만|중지|중단|멈춰|멈추|해제|없애|지워|지우|끄(?:고|자|기|세요|라|어|면)|꺼(?:\s*줘|\s*주세요|라|$|[\s.!?,])|\b(?:cancel|stop|turn off|remove|delete)\b/i,
+  schedule: /예약|매일|깨워|감시|지켜|브리핑|점검|\b(?:schedule|remind|every day|daily|wake me|watch|brief)\b/i,
+  when: /\d{1,2}\s*(?:시|:\d{2}|am|pm)|아침|저녁|오늘\s*밤|자기\s*전|\b(?:morning|evening|tonight|night)\b/i,
+  transfer: /보내|송금|옮겨|옮기|이체|출금|빼\s*줘|\b(?:send|transfer|move|withdraw)\b/i,
+  buy: /사\s*줘|사\s*줄래|사자|사고\s*싶|매수|\bbuy\b/i,
+};
+/** The amount appears in the user's own message, as digits (commas ignored). */
+export function namesAmount(said: string, amount: unknown) {
+  const n = Number(amount);
+  if (!(n > 0)) return false;
+  return (said.replace(/,/g, "").match(/\d+(?:\.\d+)?/g) ?? []).some((x) => Number(x) === n);
+}
+
 const said = (o: Outcome, lang: "ko" | "en") =>
   o.status === "done"
     ? {
@@ -206,7 +229,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
     {
       name: "create_task",
       description:
-        "Schedule a task: night_watch (starts now; args: at = end time HH:MM KST, threshold 1-3 percent), morning_brief (every day; args: at HH:MM KST) or journal_check (every day; args: at HH:MM KST).",
+        "Schedule a task: night_watch (starts now; args: at = end time HH:MM Korea time, threshold 1-3 percent), morning_brief (every day; args: at HH:MM in the user's own time zone) or journal_check (every day; args: at HH:MM in the user's own time zone).",
       // An entry in the user's own schedule: no money and no message to anyone else, so it runs like a
       // memory, but only when the user's own words ask for it (a forwarded message cannot schedule calls).
       kind: "remember",
@@ -219,31 +242,25 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         ["kind", "at"],
       ) as ToolSpec["input_schema"],
       describe: (args) => {
-        if (
-          !/예약|브리핑|감시|지켜|알려|깨워|매일|아침|밤|점검|schedule|remind|brief|watch|every|tomorrow|morning|night/i.test(
-            desk.said(),
-          )
-        )
-          throw Error("the user did not ask to schedule anything in their current message");
+        if (!ASKS.schedule.test(desk.said()) || !ASKS.when.test(desk.said()))
+          throw Error("the user did not ask to schedule anything, with a time, in their current message");
         return {
           title: "Schedule " + args.kind,
-          summary: `${args.kind} at ${args.at} KST`,
+          summary: `${args.kind} at ${args.at} ${args.kind === "night_watch" ? "KST" : zoneLabel(desk.tz?.())}`,
           knownCounterparty: true,
         };
       },
       async run(args) {
-        const [h, m] = String(args.at).split(":").map(Number);
         const now = desk.now();
         // A night watch starts now and runs until `at`; the other kinds run every day at `at`.
         if (args.kind === "night_watch") {
           desk.addTask("night_watch", { end: args.at, threshold: args.threshold ?? 3 }, now);
           return { summary: "scheduled", text: `Night watch starts now and runs until ${args.at} KST.` };
         }
-        const k = new Date(now + 9 * 3600000);
-        let next = k.setUTCHours(h, m, 0, 0) - 9 * 3600000;
-        if (next <= now) next += 86400000;
+        const next = nextLocal(now, String(args.at), desk.tz?.());
         desk.addTask(String(args.kind), { at: args.at }, next);
-        return { summary: "scheduled", text: `Scheduled ${args.kind} every day at ${args.at} KST.` };
+        const label = zoneLabel(desk.tz?.());
+        return { summary: "scheduled", text: `Scheduled ${args.kind} every day at ${args.at} ${label}.` };
       },
     },
     {
@@ -253,7 +270,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       input_schema: obj({ id: { type: "integer", minimum: 1 } }, ["id"]) as ToolSpec["input_schema"],
       describe: (args) => {
         // Turning off a watch lowers the user's protection: only their own words can ask for it.
-        if (!/취소|그만|중지|멈춰|꺼|끄|해제|없애|지워|cancel|stop|turn off|remove|delete/i.test(desk.said()))
+        if (!ASKS.cancel.test(desk.said()))
           throw Error("the user did not ask to cancel anything in their current message");
         return { title: "Cancel task", summary: "task " + args.id, knownCounterparty: true };
       },
@@ -306,7 +323,9 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
           },
           knownCounterparty: true,
           payeeVerified: true,
-          autonomousLaneFits: fits(amount),
+          // Without the user's own words asking for this transfer and naming the amount, it goes to
+          // the owner for a signature instead: a forwarded message cannot move money on its own.
+          autonomousLaneFits: fits(amount) && ASKS.transfer.test(desk.said()) && namesAmount(desk.said(), args.amount),
           checkArgs: { amount: args.amount },
         };
       },
@@ -357,7 +376,8 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
           // An unlisted venue or market is never the autonomous lane: it needs the owner's signature.
           knownCounterparty: listed,
           payeeVerified: listed,
-          autonomousLaneFits: listed && fits(amount),
+          autonomousLaneFits:
+            listed && fits(amount) && ASKS.buy.test(desk.said()) && namesAmount(desk.said(), args.amount),
           checkArgs: { to: args.venue, amount: args.amount },
         };
       },

@@ -28,8 +28,11 @@ async function deploy() {
 }
 
 /** Sign one owner call with the passkey, for the owner contract's current nonce. */
-async function signCall(owner, passkey, target, data, opts) {
-  const h = await owner.callHash(target, 0, data, await owner.nonce());
+/** A deadline far ahead, for calls whose expiry is not what is being tested. */
+const FAR = 4102444800;
+
+async function signCall(owner, passkey, target, data, opts, deadline = FAR) {
+  const h = await owner.callHash(target, 0, data, await owner.nonce(), deadline);
   return assert(passkey, h, opts);
 }
 
@@ -38,21 +41,21 @@ describe("PasskeyOwner", () => {
     const { owner, passkey, vault, relayer } = await loadFixture(deploy);
     const data = vault.interface.encodeFunctionData("setPaused", [true]);
     const auth = await signCall(owner, passkey, vault.target, data);
-    await expect(owner.connect(relayer).execute(vault.target, data, auth)).to.emit(vault, "PausedSet").withArgs(true);
+    await expect(owner.connect(relayer).execute(vault.target, data, FAR, auth)).to.emit(vault, "PausedSet").withArgs(true);
     expect(await vault.paused()).to.equal(true);
     expect(await owner.nonce()).to.equal(1n);
     // The same assertion is for nonce 0 only.
-    await expect(owner.execute(vault.target, data, auth)).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await expect(owner.execute(vault.target, data, FAR, auth)).to.be.revertedWithCustomError(owner, "BadPasskey");
   });
 
   it("refuses another key, another call, and an assertion without user verification", async () => {
     const { owner, passkey, vault, attacker } = await loadFixture(deploy);
     const pause = vault.interface.encodeFunctionData("setPaused", [true]);
     const withdraw = vault.interface.encodeFunctionData("withdraw", [attacker.address, U(1000)]);
-    await expect(owner.execute(vault.target, withdraw, await signCall(owner, makePasskey(), vault.target, withdraw))).to.be.revertedWithCustomError(owner, "BadPasskey");
-    await expect(owner.execute(vault.target, withdraw, await signCall(owner, passkey, vault.target, pause))).to.be.revertedWithCustomError(owner, "BadPasskey");
-    await expect(owner.execute(attacker.address, pause, await signCall(owner, passkey, vault.target, pause))).to.be.revertedWithCustomError(owner, "BadPasskey");
-    await expect(owner.execute(vault.target, withdraw, await signCall(owner, passkey, vault.target, withdraw, { flags: 0x01 }))).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await expect(owner.execute(vault.target, withdraw, FAR, await signCall(owner, makePasskey(), vault.target, withdraw))).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await expect(owner.execute(vault.target, withdraw, FAR, await signCall(owner, passkey, vault.target, pause))).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await expect(owner.execute(attacker.address, pause, FAR, await signCall(owner, passkey, vault.target, pause))).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await expect(owner.execute(vault.target, withdraw, FAR, await signCall(owner, passkey, vault.target, withdraw, { flags: 0x01 }))).to.be.revertedWithCustomError(owner, "BadPasskey");
   });
 
   it("leaves the vault's own owner checks in place: nobody else is the owner", async () => {
@@ -64,7 +67,7 @@ describe("PasskeyOwner", () => {
   it("passes on what the vault says when it refuses the owner's call", async () => {
     const { owner, passkey, vault } = await loadFixture(deploy);
     const data = vault.interface.encodeFunctionData("applyPolicy");
-    await expect(owner.execute(vault.target, data, await signCall(owner, passkey, vault.target, data)))
+    await expect(owner.execute(vault.target, data, FAR, await signCall(owner, passkey, vault.target, data)))
       .to.be.revertedWithCustomError(owner, "CallFailed")
       .withArgs(vault.interface.encodeErrorResult("NoPendingPolicy"));
     expect(await owner.nonce()).to.equal(0n);
@@ -84,5 +87,27 @@ describe("PasskeyOwner", () => {
     // Another digest under the same assertion is not approved; malformed bytes are not either.
     expect(await owner.isValidSignature(ethers.id("other"), sig)).to.equal("0xffffffff");
     await expect(owner.isValidSignature(digest, "0x1234")).to.be.reverted;
+  });
+
+  it("refuses a signed call after its deadline", async () => {
+    const { owner, passkey, vault } = await loadFixture(deploy);
+    const data = vault.interface.encodeFunctionData("setPaused", [true]);
+    const soon = (await time.latest()) + 60;
+    const auth = await signCall(owner, passkey, vault.target, data, undefined, soon);
+    await expect(owner.execute(vault.target, data, soon + 1, auth)).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await time.increase(120);
+    await expect(owner.execute(vault.target, data, soon, auth)).to.be.revertedWithCustomError(owner, "Expired");
+  });
+
+  it("replaces its passkey only through a call the current passkey signed", async () => {
+    const { owner, passkey, vault, attacker } = await loadFixture(deploy);
+    const next = makePasskey();
+    await expect(owner.connect(attacker).setPasskey(next.qx, next.qy)).to.be.revertedWithCustomError(owner, "NotSelf");
+    const rotate = owner.interface.encodeFunctionData("setPasskey", [next.qx, next.qy]);
+    await expect(owner.execute(owner.target, rotate, FAR, await signCall(owner, passkey, owner.target, rotate)))
+      .to.emit(owner, "PasskeySet").withArgs(next.qx, next.qy);
+    const pause = vault.interface.encodeFunctionData("setPaused", [true]);
+    await expect(owner.execute(vault.target, pause, FAR, await signCall(owner, passkey, vault.target, pause))).to.be.revertedWithCustomError(owner, "BadPasskey");
+    await expect(owner.execute(vault.target, pause, FAR, await signCall(owner, next, vault.target, pause))).to.emit(vault, "PausedSet");
   });
 });

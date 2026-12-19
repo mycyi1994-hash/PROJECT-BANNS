@@ -75,7 +75,7 @@ journalctl -u banns -f
 - 다른 Origin은 거절됐다.
 - 백업 사본이 열렸다.
 
-**아직 확인하지 않은 것**
+**아직 확인하지 않은 것** (절차와 점검 도구: [`docs/LIVE_CHECK.md`](../docs/LIVE_CHECK.md))
 
 - 실제 VPS에서의 systemd 기동과 Let's Encrypt 인증서
 - 실제 기기의 푸시 수신

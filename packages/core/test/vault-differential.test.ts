@@ -78,6 +78,8 @@ async function call(model: VaultModel, op: string, caller: Address, args: unknow
       return model.closeOrderAtLeast(caller, a[0], BigInt(s.returned ?? "0"), BigInt(a[1]), s.ts);
     case "writeOff":
       return model.writeOff(caller, a[0], s.ts);
+    case "setOwner":
+      return model.setOwner(caller, a[0], s.ts);
     case "setAgent":
       return model.setAgent(caller, a[0], s.ts);
     case "applyAgent":

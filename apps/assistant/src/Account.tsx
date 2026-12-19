@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getLang, t } from "./i18n";
 import { IconSpeaker } from "./icons";
 import { myVault, walletMessage, type Hex } from "./wallet";
-import { call, setSession, useMe, useSession, type Brief, type Me } from "./server";
+import { call, logout, setSession, useMe, useSession, type Brief, type Me } from "./server";
 
 const errors: Record<string, [string, string]> = {
   invite: ["초대 코드를 확인해 주세요", "Check the invite code"],
@@ -14,14 +14,19 @@ const errors: Record<string, [string, string]> = {
   code: ["인증번호가 맞지 않거나 시간이 지났어요", "The code is wrong or has expired"],
   rate: ["잠시 뒤에 다시 해 주세요", "Too many tries, please wait a while"],
   join: ["다시 시도해 주세요", "Please try again"],
+  locked: ["다시 로그인해 주세요", "Please sign in again"],
 };
 const say = (e: unknown) => {
   const code = (e as Error)?.message;
   return errors[code] ? t(...errors[code]) : walletMessage(e);
 };
 
-/** Sign up on the assistant server: an invite code and the vault owner's signature. */
+/**
+ * Sign up on the assistant server (an invite code and the vault owner's signature), or sign in
+ * again later with the same wallet. A session lasts 30 days, one device at a time.
+ */
 export function Join() {
+  const [returning, setReturning] = useState(false);
   const [invite, setInvite] = useState("");
   const [vault, setVault] = useState(myVault()?.vault ?? "");
   const [busy, setBusy] = useState(false);
@@ -30,14 +35,22 @@ export function Join() {
     setBusy(true);
     setError("");
     try {
-      const { signJoin } = await import("./onchain");
+      const { signJoin, signLogin } = await import("./onchain");
       const issued = new Date().toISOString();
-      const signed = await signJoin(vault, invite.trim(), issued);
+      const site = location.host;
+      if (returning) {
+        const signed = await signLogin(vault, issued, site);
+        const r = await call<{ token: string }>("login", { ...signed, issued, site });
+        setSession(r.token);
+        return;
+      }
+      const signed = await signJoin(vault, invite.trim(), issued, site);
       const r = await call<{ token: string }>("join", {
         invite: invite.trim(),
         owner: signed.owner,
         vault: signed.vault,
         issued,
+        site,
         signature: signed.signature,
         lang: getLang(),
         tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -57,11 +70,14 @@ export function Join() {
         void join();
       }}
     >
-      <input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder={t("초대 코드", "Invite code")} autoComplete="off" required />
+      {!returning && <input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder={t("초대 코드", "Invite code")} autoComplete="off" required />}
       <input value={vault} onChange={(e) => setVault(e.target.value)} placeholder={t("금고 주소 0x…", "Vault address 0x…")} pattern="0x[0-9a-fA-F]{40}" required />
       {error && <p className="acct-error" role="alert">{error}</p>}
       <button className="btn is-yellow wide" disabled={busy}>
-        {busy ? t("서명 기다리는 중…", "Waiting for signature…") : t("지갑으로 가입", "Join with wallet")}
+        {busy ? t("서명 기다리는 중…", "Waiting for signature…") : returning ? t("지갑으로 로그인", "Sign in with wallet") : t("지갑으로 가입", "Join with wallet")}
+      </button>
+      <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => (setReturning((r) => !r), setError(""))}>
+        {returning ? t("처음이에요: 초대 코드로 가입", "New here: join with an invite") : t("이미 가입했어요: 로그인", "Already joined: sign in")}
       </button>
     </form>
   );
@@ -192,6 +208,11 @@ export function ServerHome() {
     <>
       {me && <Setup me={me} reload={reload} />}
       {brief && <BriefCard brief={brief} />}
+      <section className="section">
+        <button className="btn is-ghost wide" onClick={() => void logout()}>
+          {t("이 기기에서 로그아웃", "Sign out on this device")}
+        </button>
+      </section>
     </>
   );
 }
