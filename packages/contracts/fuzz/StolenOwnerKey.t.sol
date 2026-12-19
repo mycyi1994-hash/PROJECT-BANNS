@@ -5,9 +5,14 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {vm, OWNER_KEY, FuzzSelector, Tools} from "./Vm.sol";
 import {BannsVault, IBannsVenue} from "../contracts/BannsVault.sol";
 import {MockUSDT} from "../contracts/test/MockUSDT.sol";
+import {MockToken} from "../contracts/test/MockToken.sol";
+import {MockFeed} from "../contracts/test/MockDex.sol";
+import {IBannsPriceFeed} from "../contracts/BannsVault.sol";
 
 uint64 constant DELAY = 3 days;
 bytes32 constant ANY_MARKET = keccak256("ANY");
+/// @dev A market the thief adds at a venue the owner had allowlisted long before the theft.
+bytes32 constant NEW_MARKET = keccak256("NEW");
 
 /// @notice A venue the thief wrote: it takes the margin and keeps it.
 contract ThiefVenue is IBannsVenue {
@@ -46,18 +51,40 @@ contract StolenOwnerKey is Tools {
 
     Signed[] private _banns;
     uint256 private _orders;
+    address public immutable oldVenue;
+    MockToken public immutable fakeBase;
+    MockFeed public immutable fakeFeed;
 
-    constructor(BannsVault vault_, MockUSDT token_) {
+    constructor(BannsVault vault_, MockUSDT token_, address oldVenue_) {
         vault = vault_;
         token = token_;
         owner = vault_.owner();
         thiefVenue = new ThiefVenue(token_, thief);
+        oldVenue = oldVenue_;
+        fakeBase = new MockToken("Fake", "FAKE");
+        fakeFeed = new MockFeed(1e30);
         start = block.timestamp;
     }
 
     function becomeTheAgent(bool asOwnerItself) external {
         vm.prank(owner);
         vault.setAgent(asOwnerItself ? owner : thief);
+    }
+
+    /// @dev A new market at a venue trusted since before the theft, plain or with the thief's own price feed.
+    function addMarketAtTrustedVenue(bool spot) external {
+        vm.prank(owner);
+        if (spot) {
+            try vault.setSpotMarket(oldVenue, NEW_MARKET, address(fakeBase), IBannsPriceFeed(address(fakeFeed)), 1 hours) {} catch {}
+        } else {
+            vault.setMarket(oldVenue, NEW_MARKET, true);
+        }
+    }
+
+    /// @dev Switch every trading rule off, the slippage rule included.
+    function loosenRules() external {
+        vm.prank(owner);
+        vault.setRules(BannsVault.Rules(0, 0, 0, 0, 0, 0, 0));
     }
 
     function allowMyAddress(uint256 who) external {
@@ -125,10 +152,11 @@ contract StolenOwnerKey is Tools {
     }
 
     function applyWhatIsQueued(uint8 what) external {
-        what = what % 3;
+        what = what % 4;
         if (what == 0) try vault.applyPolicy() {} catch {}
         if (what == 1) try vault.applyWithdrawDelay() {} catch {}
         if (what == 2) try vault.applyRules() {} catch {}
+        if (what == 3) try vault.applyAgent() {} catch {}
     }
 
     function allowMyVenue(bool reset) external {
@@ -175,6 +203,8 @@ contract StolenOwnerKey is Tools {
 contract StolenOwnerKeyTest {
     uint256 constant FUNDED = 10_000e18;
     uint256 constant DAILY = 60e18;
+    address constant AGENT = address(0xA6E47);
+    address constant OLD_VENUE = address(0x01DE);
 
     MockUSDT token;
     BannsVault vault;
@@ -184,16 +214,21 @@ contract StolenOwnerKeyTest {
         vm.warp(1_800_000_000);
         address owner = vm.addr(OWNER_KEY);
         token = new MockUSDT();
-        vault = new BannsVault(token, owner, address(0xA6E47), 20e18, DAILY);
+        vault = new BannsVault(token, owner, AGENT, 20e18, DAILY);
         token.mint(address(vault), FUNDED);
         vm.prank(owner);
         vault.setMerchant(address(0xCAFE), true);
         vm.prank(owner);
         vault.setWithdrawDelay(DELAY);
+        // A venue and a slippage rule the owner set up with a clear head, long before the theft.
+        vm.prank(owner);
+        vault.setVenue(OLD_VENUE, true);
+        vm.prank(owner);
+        vault.setRules(BannsVault.Rules(0, 0, 0, 0, 0, 0, 100));
 
         // The key is stolen ten days later.
         vm.warp(block.timestamp + 10 days);
-        h = new StolenOwnerKey(vault, token);
+        h = new StolenOwnerKey(vault, token, OLD_VENUE);
     }
 
     function targetContracts() public view returns (address[] memory targets) {
@@ -202,7 +237,7 @@ contract StolenOwnerKeyTest {
     }
 
     function targetSelectors() public view returns (FuzzSelector[] memory targets) {
-        bytes4[] memory s = new bytes4[](18);
+        bytes4[] memory s = new bytes4[](20);
         s[0] = h.becomeTheAgent.selector;
         s[1] = h.allowMyAddress.selector;
         s[2] = h.pay.selector;
@@ -221,6 +256,8 @@ contract StolenOwnerKeyTest {
         s[15] = h.throughAttempt.selector;
         s[16] = h.unfreeze.selector;
         s[17] = h.wait.selector;
+        s[18] = h.addMarketAtTrustedVenue.selector;
+        s[19] = h.loosenRules.selector;
         targets = new FuzzSelector[](1);
         targets[0] = FuzzSelector(address(h), s);
     }
@@ -250,5 +287,14 @@ contract StolenOwnerKeyTest {
     function invariant_theLockStaysOn() public view {
         require(vault.withdrawDelay() >= DELAY, "the withdrawal delay got shorter");
         require(vault.dailyLimit() <= DAILY, "the daily limit went up");
+    }
+
+    /// No new route for money opens before the delay: not a new agent key, not a new market at a
+    /// venue trusted before the theft (with or without the thief's own price feed), not looser rules.
+    function invariant_noNewRouteBeforeTheDelay() public view {
+        require(vault.agent() == AGENT, "a new agent key took over before the delay");
+        require(!vault.isMarket(OLD_VENUE, NEW_MARKET), "a new market became usable before the delay");
+        (,,,,,, uint16 slippage) = vault.rules();
+        require(slippage == 100, "the slippage rule was loosened before the delay");
     }
 }

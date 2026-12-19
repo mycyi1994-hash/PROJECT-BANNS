@@ -63,10 +63,14 @@ VAPID_SUBJECT=https://$DOMAIN
 # Chat, morning brief and in-call questions. Without it chat says it is not ready and briefs use fixed sentences.
 ANTHROPIC_API_KEY=
 # For WATCH_MODE=live: a paid Twilio account (trial accounts cannot use the call relay).
+# TWILIO_FROM must also send SMS: a new number is saved only after a texted code comes back.
 WATCH_ALLOW_CALLS=no
 TWILIO_ACCOUNT_SID=
 TWILIO_AUTH_TOKEN=
 TWILIO_FROM=
+# Numbers users may register (comma-separated country codes), and calls a day for the whole server.
+BANNS_PHONE_COUNTRIES=+82
+BANNS_CALLS_PER_DAY=50
 CONF
 fi
 chown root:banns "$ENV"

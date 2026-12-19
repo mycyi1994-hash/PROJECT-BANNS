@@ -7,7 +7,7 @@ const { PRIVATE_KEY, BSC_TESTNET_RPC } = process.env;
 module.exports = {
   solidity: {
     version: "0.8.28",
-    settings: { optimizer: { enabled: true, runs: 500 }, evmVersion: "cancun" },
+    settings: { optimizer: { enabled: true, runs: 500 }, viaIR: true, evmVersion: "cancun" },
   },
   networks: {
     // MINE_REVERTS=1 mines failing transactions instead of throwing, the way a public chain does (scripts/prove.cjs).

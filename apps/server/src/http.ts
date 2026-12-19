@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { timingSafeEqual } from "node:crypto";
 import { extname, join } from "node:path";
-import type { Carrier, Switchboard } from "./phone";
+import type { Carrier, Sms, Switchboard } from "./phone";
 import type { WatchService } from "./service";
 import type { Db, User } from "./db";
 import type { Registry } from "./registry";
@@ -54,9 +54,26 @@ export type Accounts = {
   chat?: Chat;
   /** Runs tasks and writes morning briefs. */
   scheduler?: Scheduler;
+  /** Texts a code to a new number before it is saved. Set whenever the server places calls. */
+  sms?: Sms;
+  /** Country codes a number may start with, e.g. ["+82"]. Unset: any. */
+  countries?: string[];
   now?: () => number;
 };
 const BRIEFS_ON_DEMAND = 3;
+/** Per user and hour: settings changes (each rebuilds the user's exchange connection) and forwarded messages. */
+export const SETTINGS_PER_HOUR = 10,
+  INBOX_PER_HOUR = 30;
+/** In-memory hourly counts per key; a restart resets them, the daily phone-check count lives in the database. */
+function limiter(now: () => number) {
+  const seen = new Map<string, number[]>();
+  return (key: string, max: number) => {
+    const at = now();
+    const hits = (seen.get(key) ?? []).filter((t) => at - t < 3600000);
+    if (hits.length >= max) throw Error("rate");
+    seen.set(key, [...hits, at]);
+  };
+}
 
 /** Single-owner server (the Night Watch pilot as it was): one service, one optional token. */
 export function app(service: WatchService, dist: string, token: string, origin: string, carrier?: Carrier) {
@@ -93,6 +110,8 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
 
 function serve(r: Router) {
   const { dist, origin } = r;
+  const now = () => r.account?.now?.() ?? Date.now();
+  const limit = limiter(now);
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -153,8 +172,22 @@ function serve(r: Router) {
           if (req.method === "GET" && path === "/api/me") return json(200, me(who.user));
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
+          limit("me:" + id, SETTINGS_PER_HOUR);
           const input = JSON.parse(await body(req));
-          if (path === "/api/me/phone") a.db.setPhone(id, String(input.phone ?? ""));
+          if (path === "/api/me/phone") {
+            const phone = String(input.phone ?? "");
+            if (a.countries && !a.countries.some((c) => phone.startsWith(c))) throw Error("phone");
+            if (a.sms) {
+              // Saved only once the code texted to it comes back: see /api/me/phone/verify.
+              const code = a.db.phoneCheck(id, phone, now());
+              const text = who.user.lang === "en" ? "Banns code: " + code : "Banns 인증번호 " + code;
+              await a.sms(phone, text).catch(() => {
+                throw Error("phone");
+              });
+              return json(200, { ...me(who.user), verify: true });
+            }
+            a.db.setPhone(id, phone);
+          } else if (path === "/api/me/phone/verify") a.db.verifyPhone(id, String(input.code ?? ""), now());
           else if (path === "/api/me/binance") a.db.setBinance(id, String(input.key ?? ""), String(input.secret ?? ""));
           else if (path === "/api/me/forget") {
             a.registry.reload(id);
@@ -212,7 +245,8 @@ function serve(r: Router) {
           const input = JSON.parse(await body(req));
           const text = String(input.text ?? "");
           if (!text.trim() || text.length > 4000) throw Error("chat");
-          a.db.scope(who.user.id).say("forwarded", text, a.now?.() ?? Date.now());
+          limit("inbox:" + who.user.id, INBOX_PER_HOUR);
+          a.db.scope(who.user.id).forward(text, now());
           return json(200, { forwarded: true });
         }
         if (!path.startsWith("/api/night/")) return json(404, { error: "route" });

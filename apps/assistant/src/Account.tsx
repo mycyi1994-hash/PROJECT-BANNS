@@ -11,6 +11,8 @@ const errors: Record<string, [string, string]> = {
   taken: ["이미 연결된 금고예요", "This vault is already linked"],
   phone: ["+82로 시작하는 번호를 넣어 주세요", "Use the international format, e.g. +8210…"],
   binance: ["읽기 전용 키를 확인해 주세요", "Check the read-only key"],
+  code: ["인증번호가 맞지 않거나 시간이 지났어요", "The code is wrong or has expired"],
+  rate: ["잠시 뒤에 다시 해 주세요", "Too many tries, please wait a while"],
   join: ["다시 시도해 주세요", "Please try again"],
 };
 const say = (e: unknown) => {
@@ -68,6 +70,9 @@ export function Join() {
 /** What is left before the server can watch and act for this user. */
 function Setup({ me, reload }: { me: Me; reload: () => void }) {
   const [phone, setPhone] = useState("");
+  // Set once a code was texted to the number: it is saved only when the code comes back.
+  const [checking, setChecking] = useState(false);
+  const [code, setCode] = useState("");
   const [key, setKey] = useState("");
   const [secret, setSecret] = useState("");
   const [link, setLink] = useState<{ agent: boolean; own: boolean; gas: boolean } | null>(null);
@@ -97,10 +102,24 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
   return (
     <section className="section acct">
       <h2 className="section-title">{t("연결", "Connect")}</h2>
-      {me.missing.includes("phone") && (
-        <form onSubmit={(e) => (e.preventDefault(), void run(() => call("me/phone", { phone: phone.trim() })))}>
+      {me.missing.includes("phone") && !checking && (
+        <form onSubmit={(e) => (e.preventDefault(), void run(async () => {
+          const r = await call<{ verify?: boolean }>("me/phone", { phone: phone.trim() });
+          if (r.verify) setChecking(true);
+        }))}>
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+8210…" inputMode="tel" autoComplete="tel" required />
           <button className="btn is-ghost wide" disabled={busy}>{t("전화번호 저장", "Save phone")}</button>
+        </form>
+      )}
+      {me.missing.includes("phone") && checking && (
+        <form onSubmit={(e) => (e.preventDefault(), void run(async () => {
+          await call("me/phone/verify", { code: code.trim() });
+          setChecking(false);
+          setCode("");
+        }))}>
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("문자로 받은 6자리", "6-digit code from the text")} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required />
+          <button className="btn is-ghost wide" disabled={busy}>{t("인증", "Verify")}</button>
+          <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => (setChecking(false), setCode(""))}>{t("번호 다시 넣기", "Change number")}</button>
         </form>
       )}
       {me.missing.includes("binance") && (

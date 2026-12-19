@@ -23,7 +23,8 @@ interface IBannsSpotVault {
 ///
 ///         The vault therefore sees both fills itself and checks them against its own price feed, so
 ///         the owner's slippage rule does not depend on this adapter. It trades only for a vault
-///         that has set this market up as a spot market with a feed, so that check is always there.
+///         that has set this market up as a spot market with a feed, and such a vault lets its agent
+///         trade only while a slippage rule is set, so that check is always there for the agent.
 ///
 ///         The agent chooses only what the vault's typed order allows: which listed token, how much,
 ///         and its own minimum. It cannot choose a route, a pool or a recipient.

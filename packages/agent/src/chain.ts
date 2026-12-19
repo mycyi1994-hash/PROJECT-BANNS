@@ -55,6 +55,9 @@ export const VAULT_ABI = parseAbi([
   "error OverMargin()",
   "error OverDailyLoss()",
   "error MarketNotAllowed()",
+  "error SlippageRuleOff()",
+  "error TooManyOrders()",
+  "error ReturnedTooLittle(uint256 got, uint256 min)",
 ]);
 const ERC20 = parseAbi([
   "function balanceOf(address) view returns (uint256)",
@@ -63,7 +66,9 @@ const ERC20 = parseAbi([
 
 /** Error names by selector, for the reason inside a Refused event. */
 export const REASONS = new Map(
-  VAULT_ABI.filter((x) => x.type === "error").map((x) => [toFunctionSelector(`${x.name}()`), x.name] as const),
+  VAULT_ABI.filter((x) => x.type === "error").map(
+    (x) => [toFunctionSelector(`${x.name}(${x.inputs.map((i) => i.type).join(",")})`), x.name] as const,
+  ),
 );
 
 /** What happened to one call the agent asked the vault to make. */

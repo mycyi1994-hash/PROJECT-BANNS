@@ -105,6 +105,9 @@ const VAULT = parseAbi([
   "error PolicyLocked()",
   "error WithdrawNotRequested()",
   "error WithdrawLocked()",
+  "error SlippageRuleOff()",
+  "error TooManyOrders()",
+  "error ReturnedTooLittle(uint256 got, uint256 min)",
 ]);
 const VENUE = parseAbi(["function settle(bytes32 id, uint256 worth)"]);
 const BANN_TYPES = {
@@ -227,7 +230,7 @@ export type Action = "poison" | "key-spend" | "key-policy" | "key-withdraw" | "s
 export type Outcome = { hash: Hex; reverted: boolean; refused?: boolean; error: string | null };
 
 /** Error names by selector, for the reason in a Refused event. */
-const REASONS = new Map(VAULT.filter((x) => x.type === "error").map((x) => [toFunctionSelector(`${x.name}()`), x.name]));
+const REASONS = new Map(VAULT.filter((x) => x.type === "error").map((x) => [toFunctionSelector(`${x.name}(${x.inputs.map((i) => i.type).join(",")})`), x.name]));
 /** Calls a fooled assistant makes. They go through `attempt`; a stolen key skips the assistant and calls the vault directly. */
 const FOOLED = new Set<Action>(["poison", "swap", "replay", "revenge"]);
 

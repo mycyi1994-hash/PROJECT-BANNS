@@ -24,6 +24,29 @@ export function twiml(url: string, call: Dial) {
   t.hangup();
   return t.toString();
 }
+/** One daily call limit for the whole server, shared by every user's Carrier: a cost ceiling, not a per-user rule. */
+export class CallBudget {
+  private day = -1;
+  private used = 0;
+  constructor(
+    readonly perDay: number,
+    private readonly now = Date.now,
+  ) {
+    if (!Number.isInteger(perDay) || perDay < 1) throw Error("Check the daily call budget");
+  }
+  take() {
+    const day = Math.floor(this.now() / 86400000);
+    if (day !== this.day) ((this.day = day), (this.used = 0));
+    if (this.used >= this.perDay) throw Error("budget");
+    this.used++;
+  }
+}
+/** Sends a text from the shared Twilio number. Only verification codes go through it. */
+export type Sms = (to: string, body: string) => Promise<unknown>;
+export function sms(config: { sid: string; token: string; from: string }): Sms {
+  const client = twilio(config.sid, config.token, { timeout: 10000, autoRetry: false });
+  return (to, body) => client.messages.create({ from: config.from, to, body });
+}
 /** One pre-registered destination. Never accept a number, a URL or TwiML from the UI. */
 export class Carrier implements Phone {
   readonly suffix: string;
@@ -33,6 +56,7 @@ export class Carrier implements Phone {
   constructor(
     private config: Config,
     dialer?: Dialer,
+    private budget?: CallBudget,
   ) {
     if (
       !/^AC[a-f\d]{32}$/i.test(config.sid) ||
@@ -51,6 +75,7 @@ export class Carrier implements Phone {
   }
   async dial(call: Dial) {
     if (this.pending) throw Error("busy");
+    this.budget?.take();
     const p: Pending = { id: call.id, slug: randomBytes(24).toString("hex"), canceled: false };
     this.pending = p;
     const { to, from, origin } = this.config;

@@ -13,7 +13,7 @@
  *     single-use, time-boxed, payee-bound and amount-capped, and the owner can revoke
  *     it at any time before it is used.
  *
- * Lowering a limit is instant and raising one waits a day, as in the contract. The model also
+ * Lowering a limit is instant and raising one waits a day (or the withdrawal delay), as in the contract. The model also
  * covers the order gate (trading rules, venues and markets, the loss the vault measures), the
  * withdrawal delay and `attempt`. A venue is outside the vault, so what it takes on opening and
  * what it sends back on closing are inputs; so are spot fills, which the model does not price.
@@ -56,7 +56,11 @@ export type VaultErrorCode =
   | "NoPendingDelay"
   | "DelayLocked"
   | "WithdrawNotRequested"
-  | "WithdrawLocked";
+  | "WithdrawLocked"
+  | "TooManyOrders"
+  | "ReturnedTooLittle"
+  | "NoPendingAgent"
+  | "AgentLocked";
 
 /** The owner's trading rules, as in the contract. Zero switches a rule off. */
 export interface Rules {
@@ -101,7 +105,10 @@ export type VaultEvent =
   | { name: "RulesQueued"; rules: Rules; effectiveAt: number; at: number }
   | { name: "RulesCancelled"; at: number }
   | { name: "VenueSet"; venue: Address; allowed: boolean; usableFrom: number; at: number }
-  | { name: "MarketSet"; venue: Address; market: Hex; allowed: boolean; at: number }
+  | { name: "MarketSet"; venue: Address; market: Hex; allowed: boolean; usableFrom: number; at: number }
+  | { name: "AgentSet"; agent: Address; at: number }
+  | { name: "AgentQueued"; agent: Address; effectiveAt: number; at: number }
+  | { name: "AgentCancelled"; at: number }
   | { name: "OrderOpened"; id: Hex; venue: Address; market: Hex; margin: bigint; leverage: number; at: number }
   | { name: "OrderClosed"; id: Hex; returned: bigint; loss: bigint; at: number }
   | { name: "WithdrawDelaySet"; delay: number; at: number }
@@ -123,7 +130,10 @@ export interface VaultConfig {
 }
 
 const DAY = 86_400;
+const ZERO = "0x0000000000000000000000000000000000000000";
 const MAX_WITHDRAW_DELAY = 30 * DAY;
+/** How many orders can be open at once. */
+export const MAX_OPEN_ORDERS = 5;
 const capKept = (n: bigint | number, o: bigint | number) => BigInt(o) === 0n || (BigInt(n) !== 0n && BigInt(n) <= BigInt(o));
 
 export class VaultModel {
@@ -152,8 +162,14 @@ export class VaultModel {
   lossToday = 0n;
   /** When each venue becomes usable; absent if it is not allowlisted. */
   readonly venueSince = new Map<string, number>();
-  readonly markets = new Set<string>();
+  /** When each market at a venue becomes usable, by `venue:market`; absent if it is not allowlisted. */
+  readonly marketSince = new Map<string, number>();
   readonly orders = new Map<string, { venue: Address; margin: bigint; open: boolean }>();
+  /** Margin of all open orders together, and how many are open. */
+  openMargin = 0n;
+  openCount = 0;
+  /** A new agent key the owner named, and when it takes over. */
+  pendingAgent: { agent: Address; at: number } | null = null;
 
   withdrawDelay = 0;
   pendingWithdrawDelay: { delay: number; at: number } | null = null;
@@ -362,8 +378,9 @@ export class VaultModel {
       this.pendingRules = null;
       return this.emit({ name: "RulesSet", rules: { ...r }, at: now });
     }
-    this.pendingRules = { rules: { ...r }, at: now + DAY };
-    return this.emit({ name: "RulesQueued", rules: { ...r }, effectiveAt: now + DAY, at: now });
+    const at = now + this.loosenDelay();
+    this.pendingRules = { rules: { ...r }, at };
+    return this.emit({ name: "RulesQueued", rules: { ...r }, effectiveAt: at, at: now });
   }
 
   applyRules(now: number): Hex {
@@ -391,12 +408,18 @@ export class VaultModel {
     return this.emit({ name: "VenueSet", venue: v, allowed, usableFrom: this.venueSince.get(v) ?? 0, at: now });
   }
 
+  /** Like a venue, a new market becomes usable only after the withdrawal delay. */
   setMarket(caller: Address, venue: Address, market: Hex, allowed: boolean, now: number): Hex {
     this.onlyOwner(caller);
     const key = `${getAddress(venue)}:${market.toLowerCase()}`;
-    if (allowed) this.markets.add(key);
-    else this.markets.delete(key);
-    return this.emit({ name: "MarketSet", venue: getAddress(venue), market, allowed, at: now });
+    if (!allowed) this.marketSince.delete(key);
+    else if (!this.marketSince.has(key)) this.marketSince.set(key, now + this.withdrawDelay);
+    return this.emit({ name: "MarketSet", venue: getAddress(venue), market, allowed, usableFrom: this.marketSince.get(key) ?? 0, at: now });
+  }
+
+  isMarket(venue: Address, market: Hex, now: number): boolean {
+    const from = this.marketSince.get(`${getAddress(venue)}:${market.toLowerCase()}`) ?? 0;
+    return from !== 0 && now >= from;
   }
 
   /** `pulled` is what the venue took of the margin; a well-behaved venue takes all of it. */
@@ -404,30 +427,58 @@ export class VaultModel {
     this.onlyAgent(caller);
     if (this.paused) throw new VaultError("Paused");
     if (!this.isVenue(o.venue, now)) throw new VaultError("VenueNotAllowed");
-    if (!this.markets.has(`${getAddress(o.venue)}:${o.market.toLowerCase()}`)) throw new VaultError("MarketNotAllowed");
+    if (!this.isMarket(o.venue, o.market, now)) throw new VaultError("MarketNotAllowed");
     if (this.orders.has(o.id.toLowerCase())) throw new VaultError("OrderExists");
     this.rollDay(now);
     const r = this.rules;
     if (now < this.cooldownUntil) throw new VaultError("CooldownActive");
     if (this.quiet(r, now)) throw new VaultError("QuietHours");
     if (o.leverage === 0 || (r.maxLeverage !== 0 && o.leverage > r.maxLeverage)) throw new VaultError("OverLeverage");
-    if (r.maxMargin !== 0n && o.margin > r.maxMargin) throw new VaultError("OverMargin");
+    if (r.maxMargin !== 0n && this.openMargin + o.margin > r.maxMargin) throw new VaultError("OverMargin");
+    if (this.openCount >= MAX_OPEN_ORDERS) throw new VaultError("TooManyOrders");
     if (r.dailyLoss !== 0n && this.lossToday >= r.dailyLoss) throw new VaultError("OverDailyLoss");
     if (o.margin > this.balance) throw new VaultError("InsufficientBalance");
     this.balance -= pulled;
     this.orders.set(o.id.toLowerCase(), { venue: getAddress(o.venue), margin: pulled, open: true });
+    this.openMargin += pulled;
+    this.openCount += 1;
     return this.emit({ name: "OrderOpened", id: o.id, venue: getAddress(o.venue), market: o.market, margin: pulled, leverage: o.leverage, at: now });
   }
 
   /** `returned` is what the venue sends back. The vault works out the loss from it. */
   closeOrder(caller: Address, id: Hex, returned: bigint, now: number): Hex {
+    return this.closeOrderAtLeast(caller, id, returned, 0n, now);
+  }
+
+  /** As `closeOrder`, refusing if less than `minReturned` comes back. */
+  closeOrderAtLeast(caller: Address, id: Hex, returned: bigint, minReturned: bigint, now: number): Hex {
     const o = this.orders.get(id.toLowerCase());
     if (!o?.open) throw new VaultError("OrderNotOpen");
     const by = this.sender(caller);
     if (by !== this.agent && by !== this.owner && by !== o.venue) throw new VaultError("NotAgent");
-    o.open = false;
+    if (returned < minReturned) throw new VaultError("ReturnedTooLittle");
+    this.release(o);
     this.balance += returned;
-    const loss = returned < o.margin ? o.margin - returned : 0n;
+    return this.settle(id, o.margin, returned, now);
+  }
+
+  /** Give up on an order the venue cannot close: the whole margin counts as lost. */
+  writeOff(caller: Address, id: Hex, now: number): Hex {
+    this.onlyOwner(caller);
+    const o = this.orders.get(id.toLowerCase());
+    if (!o?.open) throw new VaultError("OrderNotOpen");
+    this.release(o);
+    return this.settle(id, o.margin, 0n, now);
+  }
+
+  private release(o: { margin: bigint; open: boolean }) {
+    o.open = false;
+    this.openMargin -= o.margin;
+    this.openCount -= 1;
+  }
+
+  private settle(id: Hex, margin: bigint, returned: bigint, now: number): Hex {
+    const loss = returned < margin ? margin - returned : 0n;
     if (loss !== 0n) {
       this.rollDay(now);
       this.lossToday += loss;
@@ -490,9 +541,33 @@ export class VaultModel {
     return this.emit({ name: "Withdrawn", to: getAddress(to), amount, at: now });
   }
 
-  setAgent(caller: Address, agent: Address): void {
+  /** Switching the agent off is instant; under a withdrawal delay a new key waits for it. */
+  setAgent(caller: Address, agent: Address, now = 0): Hex {
     this.onlyOwner(caller);
-    this.agent = getAddress(agent);
+    const a = getAddress(agent);
+    if (a === ZERO || this.withdrawDelay === 0) {
+      this.agent = a;
+      this.pendingAgent = null;
+      return this.emit({ name: "AgentSet", agent: a, at: now });
+    }
+    this.pendingAgent = { agent: a, at: now + this.withdrawDelay };
+    return this.emit({ name: "AgentQueued", agent: a, effectiveAt: now + this.withdrawDelay, at: now });
+  }
+
+  applyAgent(now: number): Hex {
+    const p = this.pendingAgent;
+    if (!p) throw new VaultError("NoPendingAgent");
+    if (now < p.at) throw new VaultError("AgentLocked");
+    this.agent = p.agent;
+    this.pendingAgent = null;
+    return this.emit({ name: "AgentSet", agent: p.agent, at: now });
+  }
+
+  cancelAgent(caller: Address, now: number): Hex {
+    this.onlyOwner(caller);
+    if (!this.pendingAgent) throw new VaultError("NoPendingAgent");
+    this.pendingAgent = null;
+    return this.emit({ name: "AgentCancelled", at: now });
   }
 
   // ------------------------------------------------------------ attempt

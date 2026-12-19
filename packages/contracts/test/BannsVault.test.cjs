@@ -1,6 +1,7 @@
 const { expect } = require("chai");
 const { ethers } = require("hardhat");
 const { time, loadFixture } = require("@nomicfoundation/hardhat-network-helpers");
+const { anyValue } = require("@nomicfoundation/hardhat-chai-matchers/withArgs");
 
 const U = (n) => ethers.parseUnits(String(n), 18);
 const TYPES = {
@@ -174,7 +175,7 @@ describe("BannsVault", () => {
       const DOGE = ethers.id("DOGE-USD");
       await expect(open("a", 100, 3, { market: DOGE })).to.be.revertedWithCustomError(vault, "MarketNotAllowed");
       await expect(vault.connect(agent).setMarket(venue.target, DOGE, true)).to.be.revertedWithCustomError(vault, "NotOwner");
-      await expect(vault.connect(owner).setMarket(venue.target, DOGE, true)).to.emit(vault, "MarketSet").withArgs(venue.target, DOGE, true);
+      await expect(vault.connect(owner).setMarket(venue.target, DOGE, true)).to.emit(vault, "MarketSet").withArgs(venue.target, DOGE, true, anyValue);
 
       await open("a", 100, 3, { market: DOGE, long: false, limit: 1234 });
       const p = await venue.positions(oid("a"));
@@ -192,6 +193,43 @@ describe("BannsVault", () => {
       await expect(open("a", 300, 0)).to.be.revertedWithCustomError(vault, "OverLeverage");
       await expect(open("a", 301, 5)).to.be.revertedWithCustomError(vault, "OverMargin");
       await expect(open("a", 300, 5)).to.emit(vault, "OrderOpened");
+    });
+
+    it("caps the margin of all open orders together, and how many are open, so a losing position cannot be averaged down", async () => {
+      const { vault, owner, open, close } = await loadFixture(withVenue);
+      await vault.connect(owner).setRules(rules({ maxMargin: U(300) }));
+      await open("a", 200, 1);
+      await expect(open("b", 101, 1)).to.be.revertedWithCustomError(vault, "OverMargin");
+      await open("b", 100, 1);
+      expect(await vault.openMargin()).to.equal(U(300));
+      await close("a", 200);
+      expect([await vault.openMargin(), await vault.openCount()]).to.deep.equal([U(100), 1n]);
+      await expect(open("c", 200, 1)).to.emit(vault, "OrderOpened");
+
+      // With no margin cap, the number of open orders is still capped.
+      const { vault: v2, open: open2 } = await loadFixture(withVenue);
+      const max = Number(await v2.MAX_OPEN_ORDERS());
+      for (let i = 0; i < max; i++) await open2(`n${i}`, 1, 1);
+      await expect(open2("one-more", 1, 1)).to.be.revertedWithCustomError(v2, "TooManyOrders");
+    });
+
+    it("lets the owner close only at a price they accept, and write off an order the venue cannot close", async () => {
+      const { vault, owner, agent, venue, open } = await loadFixture(withVenue);
+      await vault.connect(owner).setRules(rules({ cooldown: 600 }));
+      await open("a", 100, 1);
+      await venue.settle(oid("a"), U(40));
+      await expect(vault.connect(owner).closeOrderAtLeast(oid("a"), U(90)))
+        .to.be.revertedWithCustomError(vault, "ReturnedTooLittle")
+        .withArgs(U(40), U(90));
+      expect((await vault.orders(oid("a"))).open).to.equal(true);
+      await expect(vault.connect(owner).closeOrderAtLeast(oid("a"), U(40))).to.emit(vault, "OrderClosed").withArgs(oid("a"), U(40), U(60));
+
+      await time.increase(600);
+      await open("b", 100, 1);
+      await expect(vault.connect(agent).writeOff(oid("b"))).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).writeOff(oid("b"))).to.emit(vault, "OrderClosed").withArgs(oid("b"), 0, U(100));
+      expect([await vault.openMargin(), await vault.openCount()]).to.deep.equal([0n, 0n]);
+      await expect(open("c", 1, 1)).to.be.revertedWithCustomError(vault, "CooldownActive");
     });
 
     it("pauses new orders after a loss it measured itself, not after a win", async () => {
@@ -314,7 +352,7 @@ describe("BannsVault", () => {
     const oid = (name) => ethers.id(`order:${name}`);
 
     /** A pool of 90,000 USDT and 200 mBNB (450 each), a feed that says 450, and the adapter in front of them. */
-    async function withDex() {
+    async function withDexNoRule() {
       const f = await deploy();
       const bnb = await ethers.deployContract("MockToken", ["Mock BNB", "mBNB"]);
       const router = await ethers.deployContract("MockRouter");
@@ -329,6 +367,59 @@ describe("BannsVault", () => {
       const buy = (name, margin, more) => f.vault.connect(f.agent).openOrder(order(name, margin, more));
       return { ...f, bnb, router, feed, venue, market, order, buy };
     }
+
+    /** The same, with a 5% slippage rule: without one the agent may not trade spot at all. */
+    async function withDex() {
+      const f = await withDexNoRule();
+      await f.vault.connect(f.owner).setRules({ ...OFF, maxSlippageBps: 500 });
+      return f;
+    }
+
+    it("lets the agent neither buy nor sell spot while the slippage rule is off; the owner can still get out", async () => {
+      const { vault, owner, agent, buy } = await loadFixture(withDexNoRule);
+      await expect(buy("a", 100)).to.be.revertedWithCustomError(vault, "SlippageRuleOff");
+      await vault.connect(owner).setRules({ ...OFF, maxSlippageBps: 100 });
+      await buy("a", 100);
+      // Loosening the rule back to off waits, and once it is off the agent cannot sell either.
+      await vault.connect(owner).setRules(OFF);
+      await time.increase(24 * 60 * 60);
+      await vault.applyRules();
+      await expect(vault.connect(agent).closeOrder(oid("a"))).to.be.revertedWithCustomError(vault, "SlippageRuleOff");
+      await expect(vault.connect(owner).closeOrder(oid("a"))).to.emit(vault, "OrderClosed");
+    });
+
+    it("lets the owner refuse a sandwiched sale with a minimum", async () => {
+      const { vault, owner, attacker, token, bnb, router, buy } = await loadFixture(withDex);
+      await buy("a", 100);
+      await bnb.mint(attacker.address, U(20));
+      await bnb.connect(attacker).approve(router.target, U(20));
+      await router.connect(attacker).swapExactTokensForTokens(U(20), 0, [bnb.target, token.target], attacker.address, 2n ** 40n);
+      await expect(vault.connect(owner).closeOrderAtLeast(oid("a"), U(98))).to.be.revertedWithCustomError(vault, "ReturnedTooLittle");
+      expect((await vault.orders(oid("a"))).open).to.equal(true);
+    });
+
+    it("rescues a spot token after a write-off, but never one that backs an open order, nor the stablecoin", async () => {
+      const { vault, owner, agent, attacker, token, bnb, buy } = await loadFixture(withDex);
+      await buy("a", 100);
+      await buy("b", 100);
+      const held = (await vault.orders(oid("a"))).held;
+      await expect(vault.connect(owner).rescue(bnb.target, owner.address, 1)).to.be.revertedWithCustomError(vault, "InsufficientBalance");
+      await expect(vault.connect(owner).rescue(token.target, owner.address, 1)).to.be.revertedWithCustomError(vault, "BadRules");
+      await expect(vault.connect(agent).rescue(bnb.target, agent.address, 1)).to.be.revertedWithCustomError(vault, "NotOwner");
+
+      await vault.connect(owner).writeOff(oid("a"));
+      await expect(vault.connect(owner).rescue(bnb.target, owner.address, held + 1n)).to.be.revertedWithCustomError(vault, "InsufficientBalance");
+
+      // Under a withdrawal delay a rescue waits like a withdrawal.
+      await vault.connect(owner).setWithdrawDelay(2 * 24 * 60 * 60);
+      await expect(vault.connect(owner).rescue(bnb.target, attacker.address, held)).to.be.revertedWithCustomError(vault, "WithdrawNotRequested");
+      await vault.connect(owner).requestRescue(bnb.target, owner.address, held);
+      await expect(vault.connect(owner).rescue(bnb.target, owner.address, held)).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      await time.increase(2 * 24 * 60 * 60);
+      await expect(vault.connect(owner).rescue(bnb.target, owner.address, held)).to.emit(vault, "Rescued");
+      expect(await bnb.balanceOf(owner.address)).to.equal(held);
+      expect(await vault.heldTotal(bnb.target)).to.equal((await vault.orders(oid("b"))).held);
+    });
 
     it("buys through the router into the vault, and sells exactly that back to the vault only", async () => {
       const { vault, agent, stranger, token, bnb, venue, buy } = await loadFixture(withDex);
@@ -379,7 +470,7 @@ describe("BannsVault", () => {
 
     it("refuses a fill too far from the price feed once the owner sets a slippage rule", async () => {
       const { vault, owner, venue, buy } = await loadFixture(withDex);
-      // No rule: a 900 buy moves this pool by about one percent and still goes through.
+      // A loose 5% rule: a 900 buy moves this pool by about one percent and still goes through.
       await expect(buy("big-before", 900)).to.emit(venue, "Bought");
       await vault.connect(owner).closeOrder(oid("big-before"));
 
@@ -422,7 +513,7 @@ describe("BannsVault", () => {
       await vault.connect(owner).setSpotMarket(lazy.target, market, bnb.target, feed.target, 3600);
       const buy = (name, margin) => vault.connect(agent).openOrder({ id: oid(name), venue: lazy.target, market, long: true, margin: U(margin), leverage: 1, limit: 0 });
 
-      // No rule: the venue fills a large order at whatever the pool gives.
+      // A loose 5% rule: the venue fills a large order at whatever the pool gives, within it.
       await expect(buy("before", 900)).to.emit(vault, "OrderOpened");
       await vault.connect(owner).closeOrder(oid("before"));
 
@@ -593,37 +684,78 @@ describe("BannsVault", () => {
       await vault.announceBann(early, earlySig);
       await vault.connect(owner).setWithdrawDelay(2 * DAY);
 
-      // The owner makes itself the agent, which is instant by design (a leaked agent key must be replaceable at once).
-      await vault.connect(owner).setAgent(owner.address);
-      await expect(vault.connect(owner).spendWithBann(early, earlySig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      // The owner tries to make itself the agent: a new agent key waits for the delay too.
+      await expect(vault.connect(owner).setAgent(owner.address)).to.emit(vault, "AgentQueued");
+      await expect(vault.applyAgent()).to.be.revertedWithCustomError(vault, "AgentLocked");
+      expect(await vault.agent()).to.equal(agent.address);
+      await expect(vault.connect(owner).spendAutonomous(cafe.address, U(1), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "NotAgent");
+
+      // Even through the real agent, approvals wait.
+      await expect(vault.connect(agent).spendWithBann(early, earlySig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
       const bann = await makeBann({ payee: attacker.address, max: 900, ttl: 30 * DAY });
       const sig = await owner.signTypedData(domain, TYPES, bann);
-      await expect(vault.connect(owner).spendWithBann(bann, sig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      await expect(vault.connect(agent).spendWithBann(bann, sig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
       await expect(vault.announceBann({ ...bann, payee: cafe.address }, sig)).to.be.revertedWithCustomError(vault, "BadSignature");
       await expect(vault.announceBann(bann, sig)).to.emit(vault, "BannAnnounced");
-      await expect(vault.connect(owner).spendWithBann(bann, sig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
+      await expect(vault.connect(agent).spendWithBann(bann, sig, U(900))).to.be.revertedWithCustomError(vault, "WithdrawLocked");
 
       // A venue of the owner's own making is somewhere money could go: it waits too.
       await vault.connect(owner).setVenue(venue.target, true);
       await vault.connect(owner).setMarket(venue.target, ETH, true);
       const order = { id: ethers.id("order:out"), venue: venue.target, market: ETH, long: true, margin: U(900), leverage: 1, limit: 0 };
       expect(await vault.isVenue(venue.target)).to.equal(false);
-      await expect(vault.connect(owner).openOrder(order)).to.be.revertedWithCustomError(vault, "VenueNotAllowed");
+      expect(await vault.isMarket(venue.target, ETH)).to.equal(false);
+      await expect(vault.connect(agent).openOrder(order)).to.be.revertedWithCustomError(vault, "VenueNotAllowed");
 
-      // Raising the pocket money waits for the withdrawal delay, not just a day.
+      // Raising the pocket money, and loosening a trading rule, wait for the withdrawal delay, not just a day.
+      await vault.connect(owner).setRules({ cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0, maxSlippageBps: 100 });
+      await vault.connect(owner).setRules({ cooldown: 0, maxLeverage: 0, quietStart: 0, quietEnd: 0, maxMargin: 0, dailyLoss: 0, maxSlippageBps: 0 });
       await vault.connect(owner).setPolicy(U(900), U(900));
       await time.increase(DAY);
       await expect(vault.applyPolicy()).to.be.revertedWithCustomError(vault, "PolicyLocked");
+      await expect(vault.applyRules()).to.be.revertedWithCustomError(vault, "RulesLocked");
 
       // What is left is the pocket money: 20 at a time, 60 a day, to an allowlisted payee.
-      await expect(vault.connect(owner).spendAutonomous(cafe.address, U(21), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
+      await expect(vault.connect(agent).spendAutonomous(cafe.address, U(21), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "OverTxLimit");
       expect(await token.balanceOf(attacker.address)).to.equal(0);
 
       // After the delay, each of them goes through.
       await time.increase(DAY);
-      await expect(vault.connect(owner).spendWithBann(bann, sig, U(900))).to.emit(vault, "BannExecuted");
+      await expect(vault.connect(agent).spendWithBann(bann, sig, U(900))).to.emit(vault, "BannExecuted");
       expect(await vault.isVenue(venue.target)).to.equal(true);
+      expect(await vault.isMarket(venue.target, ETH)).to.equal(true);
       await expect(vault.applyPolicy()).to.emit(vault, "PolicyUpdated");
+      await expect(vault.applyRules()).to.emit(vault, "RulesSet");
+      await expect(vault.applyAgent()).to.emit(vault, "AgentSet").withArgs(owner.address);
+    });
+
+    it("lets a spot market's feed take effect only after the delay, even on a market allowlisted before", async () => {
+      const { vault, owner, token } = await loadFixture(deploy);
+      const venue = await ethers.deployContract("MockVenue", [token.target]);
+      const bnb = await ethers.deployContract("MockToken", ["Mock BNB", "mBNB"]);
+      const feed = await ethers.deployContract("MockFeed", [450n * 10n ** 8n]);
+      const M = ethers.id("BNB-USD");
+      await vault.connect(owner).setVenue(venue.target, true);
+      await vault.connect(owner).setMarket(venue.target, M, true);
+      expect(await vault.isMarket(venue.target, M)).to.equal(true);
+      await vault.connect(owner).setWithdrawDelay(2 * DAY);
+      await vault.connect(owner).setSpotMarket(venue.target, M, bnb.target, feed.target, 3600);
+      expect(await vault.isMarket(venue.target, M)).to.equal(false);
+      await time.increase(2 * DAY);
+      expect(await vault.isMarket(venue.target, M)).to.equal(true);
+    });
+
+    it("switches a leaked agent key off at once, and lets the owner cancel a queued one", async () => {
+      const { vault, owner, agent, stranger, cafe } = await loadFixture(deploy);
+      await vault.connect(owner).setWithdrawDelay(2 * DAY);
+      await expect(vault.connect(owner).setAgent(ethers.ZeroAddress)).to.emit(vault, "AgentSet").withArgs(ethers.ZeroAddress);
+      await expect(vault.connect(agent).spendAutonomous(cafe.address, U(1), ethers.ZeroHash)).to.be.revertedWithCustomError(vault, "NotAgent");
+      await vault.connect(owner).setAgent(stranger.address);
+      await expect(vault.connect(stranger).cancelAgent()).to.be.revertedWithCustomError(vault, "NotOwner");
+      await expect(vault.connect(owner).cancelAgent()).to.emit(vault, "AgentCancelled");
+      await time.increase(2 * DAY);
+      await expect(vault.applyAgent()).to.be.revertedWithCustomError(vault, "NoPendingAgent");
+      expect(await vault.agent()).to.equal(ethers.ZeroAddress);
     });
   });
 

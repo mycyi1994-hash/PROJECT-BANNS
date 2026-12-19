@@ -107,13 +107,55 @@ type Route =
   | "/fapi/v3/positionRisk"
   | "/fapi/v1/userTrades";
 const fapi = "https://fapi.binance.com";
+/** Request weight per route, from Binance's docs. A listen-key call weighs 1. */
+const WEIGHT: Record<Route, number> = {
+  "/sapi/v1/account/apiRestrictions": 1,
+  "/fapi/v1/accountConfig": 5,
+  "/fapi/v1/symbolConfig": 5,
+  "/fapi/v3/positionRisk": 5,
+  "/fapi/v1/userTrades": 5,
+};
+/**
+ * Binance counts request weight per server IP, not per API key, and bans the IP after repeated 429s.
+ * Every user's client on this server draws from one budget per host and backs off together.
+ */
+export class Weights {
+  private used = new Map<string, { minute: number; n: number }>();
+  private cold = new Map<string, number>();
+  constructor(
+    /** Per host and minute; Binance allows 2400 on fapi. Half leaves room for anything else on the IP. */
+    private readonly perMinute: Record<string, number> = { "fapi.binance.com": 1200, "api.binance.com": 6000 },
+    private readonly now = Date.now,
+  ) {}
+  take(host: string, weight: number) {
+    const t = this.now();
+    if (t < (this.cold.get(host) ?? 0)) throw Error("backoff");
+    const minute = Math.floor(t / 60000);
+    const u = this.used.get(host);
+    const n = u && u.minute === minute ? u.n : 0;
+    if (n + weight > (this.perMinute[host] ?? 0)) throw Error("backoff");
+    this.used.set(host, { minute, n: n + weight });
+  }
+  /** The exchange's own count for this IP, from its response headers. */
+  seen(host: string, total: number) {
+    const t = this.now(),
+      minute = Math.floor(t / 60000);
+    const u = this.used.get(host);
+    this.used.set(host, { minute, n: Math.max(total, u && u.minute === minute ? u.n : 0) });
+  }
+  cool(host: string, seconds: number) {
+    this.cold.set(host, Math.max(this.cold.get(host) ?? 0, this.now() + 1000 * Math.max(60, seconds)));
+  }
+}
+const shared = new Weights();
+/** With the user stream up and quiet, the position is re-read this often; any account event re-reads it at once. */
+export const SLOW = 30000;
 const stream = "wss://fstream.binance.com";
 /** There is intentionally no generic authenticated proxy, order endpoint or writable client. */
 export class Binance implements Feed {
   private running = false;
   private generation = 0;
   private dirty = 0;
-  private coldUntil = 0;
   private cache?: { o: Observation; at: number; version: number };
   private allowedUntil = 0;
   private mark?: { value: number; at: number };
@@ -125,18 +167,21 @@ export class Binance implements Feed {
     private readonly http = fetch,
     private readonly connectSocket = (path: string) =>
       new WebSocket(stream + path, { handshakeTimeout: 6000, maxPayload: 1 << 20 }),
+    private readonly weights = shared,
   ) {}
-  private async request(url: string, method: "GET" | "POST" | "PUT") {
-    if (Date.now() < this.coldUntil) throw Error("backoff");
+  private async request(url: string, method: "GET" | "POST" | "PUT", weight = 1) {
+    const host = new URL(url).host;
+    this.weights.take(host, weight);
     const r = await this.http(url, {
       method,
       redirect: "error",
       signal: AbortSignal.timeout(2600),
       headers: { "X-MBX-APIKEY": this.keys.key },
     });
+    const used = Number(r.headers.get("x-mbx-used-weight-1m") ?? r.headers.get("x-sapi-used-ip-weight-1m"));
+    if (used > 0) this.weights.seen(host, used);
     if (!r.ok) {
-      if ([429, 418].includes(r.status))
-        this.coldUntil = Date.now() + 1000 * Math.max(60, Number(r.headers.get("retry-after")) || 0);
+      if ([429, 418].includes(r.status)) this.weights.cool(host, Number(r.headers.get("retry-after")) || 0);
       throw Error("exchange");
     }
     return r.json() as Promise<unknown>;
@@ -150,7 +195,7 @@ export class Binance implements Feed {
     q.set("timestamp", String(Date.now()));
     const sig = createHmac("sha256", this.keys.secret).update(q.toString()).digest("hex");
     const base = route.startsWith("/sapi") ? "https://api.binance.com" : fapi;
-    return this.request(base + route + "?" + q + "&signature=" + sig, "GET");
+    return this.request(base + route + "?" + q + "&signature=" + sig, "GET", WEIGHT[route]);
   }
   private async permission(force: boolean) {
     if (!force && Date.now() < this.allowedUntil) return true;
@@ -311,18 +356,21 @@ export class Binance implements Feed {
       if (!(await this.permission(force))) return "unsupported";
       const at = Date.now(),
         version = this.dirty;
-      if (force || !this.cache || this.cache.version !== version || at - this.cache.at >= 2500) {
+      if (force || !this.cache || this.cache.version !== version || at - this.cache.at >= SLOW) {
         const fresh = await this.snapshot(at);
         if (generation !== this.generation || version !== this.dirty || !this.ready()) return "unavailable";
         this.cache = { o: fresh, at, version };
       }
       const o = this.cache.o,
         m = this.mark;
-      if (!m || !this.ready() || generation !== this.generation || Date.now() - this.cache.at > FRESH)
+      if (!m || !this.ready() || generation !== this.generation || Date.now() - this.cache.at > SLOW)
         return "unavailable";
       if (typeof o === "string") return o;
-      // A pre-dial or on-call read uses both prices from the same new REST snapshot.
-      return force || m.at <= o.at ? o : { ...o, mark: m.value };
+      // A pre-dial or on-call read uses both prices from the same new REST snapshot. Otherwise the
+      // live mark goes with the last snapshot: an isolated position's liquidation price moves only
+      // when its size or margin does, and each such change (fills, funding, margin) arrives on the
+      // user stream and marks the snapshot stale. Both sockets are checked open just above.
+      return force || m.at <= o.at ? o : { ...o, mark: m.value, at: m.at };
     } catch {
       this.cache = undefined;
       return "unavailable";

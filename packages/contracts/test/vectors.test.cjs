@@ -43,7 +43,8 @@ describe("differential vectors", () => {
         await (await fn()).wait();
         return "ok";
       } catch (e) {
-        const data = e.data ?? e.error?.data ?? e.info?.error?.data;
+        const raw = e.data ?? e.error?.data ?? e.info?.error?.data;
+        const data = typeof raw === "object" && raw !== null ? raw.data : raw;
         const parsed = data ? vault.interface.parseError(data) : null;
         if (!parsed) throw e;
         return parsed.name;
@@ -223,6 +224,36 @@ describe("differential vectors", () => {
     await open("o4", 100, 9, "ok");
     await close("o4", 130, "ok");
 
+    // The margin cap covers every open order together, and only so many can be open at once.
+    expect(await ownerOp("setRules", [rules({ maxMargin: U(300).toString() })])).to.equal("ok");
+    await open("t1", 200, 1, "ok");
+    await open("t2", 101, 1, "OverMargin");
+    await open("t2", 100, 1, "ok");
+    await close("t1", 200, "ok");
+    await close("t2", 100, "ok");
+    for (let i = 0; i < 5; i++) await open(`n${i}`, 1, 1, "ok");
+    await open("n5", 1, 1, "TooManyOrders");
+    for (let i = 0; i < 5; i++) await close(`n${i}`, 1, "ok");
+
+    // The owner closes only at a price they accept, and writes off what the venue cannot close.
+    async function closeAtLeast(name, worth, min, expected) {
+      const id = ethers.id(`vector-order-${name}`);
+      await time.setNextBlockTimestamp(tick());
+      await (await venue.settle(id, U(worth))).wait();
+      const before = await token.balanceOf(vault.target);
+      const got = await ownerOp("closeOrderAtLeast", [id, U(min).toString()]);
+      expect(got, `closeAtLeast ${name}`).to.equal(expected);
+      // What the venue would have sent back, whether or not the vault took it.
+      steps[steps.length - 1].returned = got === "ok" ? ((await token.balanceOf(vault.target)) - before).toString() : U(worth).toString();
+    }
+    await open("m1", 100, 1, "ok");
+    await closeAtLeast("m1", 40, 90, "ReturnedTooLittle");
+    await closeAtLeast("m1", 40, 40, "ok");
+    await open("w1", 100, 1, "ok");
+    expect(await ownerOp("writeOff", [ethers.id("vector-order-w1")], "agent")).to.equal("NotOwner");
+    expect(await ownerOp("writeOff", [ethers.id("vector-order-w1")])).to.equal("ok");
+    expect(await ownerOp("writeOff", [ethers.id("vector-order-w1")])).to.equal("OrderNotOpen");
+
     // ---------------------------------------------------------------- attempt
     async function viaAttempt(inner, args, expected, caller = "agent") {
       const t = tick();
@@ -234,7 +265,8 @@ describe("differential vectors", () => {
         const refused = receipt.logs.map((l) => vault.interface.parseLog(l)).find((l) => l?.name === "Refused");
         got = refused ? `refused:${vault.interface.getError(refused.args.reason).name}` : "ok";
       } catch (e) {
-        got = vault.interface.parseError(e.data ?? e.info?.error?.data).name;
+        const raw = e.data ?? e.info?.error?.data;
+        got = vault.interface.parseError(typeof raw === "object" && raw !== null ? raw.data : raw).name;
       }
       expect(got, `attempt ${inner}`).to.equal(expected);
       steps.push({ op: "attempt", caller, inner, args, ts: t, expect: got });
@@ -262,10 +294,23 @@ describe("differential vectors", () => {
     const venue2 = await ethers.deployContract("MockVenue", [token.target]);
     expect(await ownerOp("setVenue", [venue2.target, true])).to.equal("ok");
     expect(await ownerOp("setMarket", [venue2.target, ETH, true])).to.equal("ok");
+    // A new market, a new agent key and looser rules all wait for the delay too.
+    expect(await ownerOp("setMarket", [venue.target, DOGE, true])).to.equal("ok");
+    expect(await ownerOp("setAgent", [stranger.address])).to.equal("ok"); // queued
+    expect(await ownerOp("setRules", [rules()])).to.equal("ok"); // queued
     ts += 86400 + 60;
     expect(await ownerOp("applyPolicy", [], "stranger")).to.equal("PolicyLocked");
+    expect(await ownerOp("applyRules", [], "stranger")).to.equal("RulesLocked");
+    expect(await ownerOp("applyAgent", [], "stranger")).to.equal("AgentLocked");
     await open("new-venue", 100, 2, "VenueNotAllowed", { venue: venue2.target });
+    await open("doge-early", 1, 1, "MarketNotAllowed", { market: DOGE });
     ts += 86400;
+    expect(await ownerOp("applyRules", [], "stranger")).to.equal("ok");
+    expect(await ownerOp("cancelAgent", [], "stranger")).to.equal("NotOwner");
+    expect(await ownerOp("cancelAgent", [])).to.equal("ok");
+    expect(await ownerOp("applyAgent", [], "stranger")).to.equal("NoPendingAgent");
+    await open("doge-late", 1, 1, "ok", { market: DOGE });
+    await close("doge-late", 1, "ok");
     expect(await ownerOp("withdraw", [stranger.address, U(10).toString()])).to.equal("ok");
     await withBann(g, gSig, 10, "ok");
     expect(await ownerOp("applyPolicy", [], "stranger")).to.equal("ok");

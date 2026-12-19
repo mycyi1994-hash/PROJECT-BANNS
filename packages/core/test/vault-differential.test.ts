@@ -74,6 +74,16 @@ async function call(model: VaultModel, op: string, caller: Address, args: unknow
       return model.openOrder(caller, toOrder(a[0]), s.ts);
     case "closeOrder":
       return model.closeOrder(caller, a[0], BigInt(s.returned ?? "0"), s.ts);
+    case "closeOrderAtLeast":
+      return model.closeOrderAtLeast(caller, a[0], BigInt(s.returned ?? "0"), BigInt(a[1]), s.ts);
+    case "writeOff":
+      return model.writeOff(caller, a[0], s.ts);
+    case "setAgent":
+      return model.setAgent(caller, a[0], s.ts);
+    case "applyAgent":
+      return model.applyAgent(s.ts);
+    case "cancelAgent":
+      return model.cancelAgent(caller, s.ts);
     case "setWithdrawDelay":
       return model.setWithdrawDelay(caller, Number(a[0]), s.ts);
     case "applyWithdrawDelay":

@@ -9,7 +9,7 @@ import { AgentKeys, assertTestnet } from "@banns/agent/keys";
 import { Binance } from "./exchange";
 import { WatchService } from "./service";
 import { Store } from "./store";
-import { Carrier } from "./phone";
+import { CallBudget, Carrier, sms } from "./phone";
 import { notifier } from "./push";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "./intent";
@@ -65,12 +65,16 @@ if (users) {
     ? { sid: required("TWILIO_ACCOUNT_SID"), token: required("TWILIO_AUTH_TOKEN"), from: required("TWILIO_FROM") }
     : undefined;
   const board = twilioConfig ? new Switchboard() : undefined;
+  // One ceiling on calls a day for the whole server, whoever the calls are for.
+  const budget = twilioConfig && new CallBudget(Number(env.BANNS_CALLS_PER_DAY || 50));
+  const countries = (env.BANNS_PHONE_COUNTRIES || "+82").split(",").map((c) => c.trim());
+  if (!countries.every((c) => /^\+[1-9]\d{0,3}$/.test(c))) throw Error("BANNS_PHONE_COUNTRIES: e.g. +82 or +82,+1");
   const registry = new Registry(
     db,
     {
       mode,
       feed: (u) => new Binance({ key: u.binance!.key, secret: u.binance!.secret }),
-      carrier: twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin })),
+      carrier: twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin }, undefined, budget)),
       push,
       vapid,
       classify,
@@ -91,6 +95,9 @@ if (users) {
       scheduler,
       vaultOwner: chainOwner(rpc),
       agentAddress: keys && ((id) => keys.address(id)),
+      // A number is texted a code, and saved only when the code comes back, before it can be called.
+      sms: twilioConfig && sms(twilioConfig),
+      countries,
       // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
       chat: anthropic && chat({ db, registry, client: anthropic, keys, rpc }),
     },

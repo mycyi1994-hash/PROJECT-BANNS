@@ -49,13 +49,16 @@ interface IBannsPriceFeed {
 ///            leverage cap, a margin cap, quiet hours, a daily loss limit and a slippage cap. The vault
 ///            measures each loss itself, from what the venue sends back. On a spot market the owner
 ///            gave a price feed for, the bought token comes to the vault, so the vault also measures
-///            every fill itself and holds it to the slippage cap, whatever the venue does. Tightening a rule
-///            is instant; loosening one waits `RULE_DELAY`, so a rule set with a clear head
-///            still holds two minutes after a loss.
+///            every fill itself and holds it to the slippage cap, whatever the venue does; the agent
+///            cannot trade a spot market at all while the slippage rule is off. The margin cap covers
+///            every open order together, and at most `MAX_OPEN_ORDERS` can be open at once. Tightening a
+///            rule is instant; loosening one waits a day, or the withdrawal delay if that is longer, so a
+///            rule set with a clear head still holds right after a loss.
 ///
 ///         The same holds for money leaving. Raising a spending limit waits; lowering one is
 ///         instant. The owner can set a withdrawal delay, and while it is set the owner key
-///         alone cannot move more than the daily pocket money out in less than that delay.
+///         alone cannot move more than the daily pocket money out in less than that delay:
+///         a new agent, a new venue or market, looser rules and rescued tokens all wait for it.
 ///
 ///         The agent can send any of its calls through `attempt`, which records a refusal as
 ///         an event instead of reverting, so what the vault stopped can be counted on-chain.
@@ -79,7 +82,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
         uint16 maxLeverage;
         uint16 quietStart; // minutes into the UTC day; equal to quietEnd means no quiet hours
         uint16 quietEnd;
-        uint256 maxMargin; // per order
+        uint256 maxMargin; // margin of all open orders together
         uint256 dailyLoss; // realised loss per UTC day after which new orders are refused
         uint16 maxSlippageBps; // how far a fill may be from the reference price: the vault checks spot fills, a venue its own
     }
@@ -116,9 +119,19 @@ contract BannsVault is EIP712, ReentrancyGuard {
         uint64 readyAt;
     }
 
+    /// @notice A token other than the stablecoin the owner is taking out, and when it may leave.
+    struct Rescue {
+        address asset;
+        address to;
+        uint256 amount;
+        uint64 readyAt;
+    }
+
     /// @notice How long a looser set of rules waits before it can take effect.
     uint64 public constant RULE_DELAY = 1 days;
     uint64 public constant MAX_WITHDRAW_DELAY = 30 days;
+    /// @notice How many orders can be open at once.
+    uint8 public constant MAX_OPEN_ORDERS = 5;
 
     bytes32 public constant BANN_TYPEHASH =
         keccak256("Bann(bytes32 id,address payee,uint256 maxAmount,uint64 validAfter,uint64 validUntil,bytes32 intentHash)");
@@ -143,10 +156,20 @@ contract BannsVault is EIP712, ReentrancyGuard {
     uint256 public lossToday;
     /// @notice When a venue becomes usable; zero if it is not allowlisted.
     mapping(address => uint64) public venueSince;
-    mapping(address => mapping(bytes32 => bool)) public isMarket;
+    /// @notice When a market at a venue becomes usable; zero if it is not allowlisted.
+    mapping(address => mapping(bytes32 => uint64)) public marketSince;
     /// @notice Spot markets the vault checks fills on, by venue and market.
     mapping(address => mapping(bytes32 => Spot)) public spotOf;
     mapping(bytes32 => Order) public orders;
+    /// @notice Margin of all open orders together, and how many are open.
+    uint256 public openMargin;
+    uint8 public openCount;
+    /// @notice How much of each spot token backs open orders. Only the rest can be rescued.
+    mapping(address => uint256) public heldTotal;
+
+    /// @notice A new agent key the owner named, and when it takes over.
+    address public pendingAgent;
+    uint64 public pendingAgentAt;
 
     uint256 public pendingPerTxLimit;
     uint256 public pendingDailyLimit;
@@ -159,6 +182,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
     /// @notice When the delay was last switched on or lengthened. Nothing lined up before then counts.
     uint64 public lockedSince;
     Withdrawal public pendingWithdrawal;
+    Rescue public pendingRescue;
     /// @notice When a signed bann was first shown to the vault, by its digest.
     mapping(bytes32 => uint64) public announcedAt;
 
@@ -174,11 +198,15 @@ contract BannsVault is EIP712, ReentrancyGuard {
     event MerchantSet(address indexed merchant, bool allowed);
     event PausedSet(bool paused);
     event AgentSet(address indexed agent);
+    event AgentQueued(address indexed agent, uint64 effectiveAt);
+    event AgentCancelled();
+    event RescueRequested(address indexed asset, address indexed to, uint256 amount, uint64 readyAt);
+    event Rescued(address indexed asset, address indexed to, uint256 amount);
     event OwnerSet(address indexed owner);
     event AuditAnchored(bytes32 indexed root, uint64 seq);
     event Withdrawn(address indexed to, uint256 amount);
     event VenueSet(address indexed venue, bool allowed, uint64 usableFrom);
-    event MarketSet(address indexed venue, bytes32 indexed market, bool allowed);
+    event MarketSet(address indexed venue, bytes32 indexed market, bool allowed, uint64 usableFrom);
     event SpotMarketSet(address indexed venue, bytes32 indexed market, address base, address feed, uint32 maxAge);
     event PolicyQueued(uint256 perTxLimit, uint256 dailyLimit, uint64 effectiveAt);
     event PolicyCancelled();
@@ -231,6 +259,11 @@ contract BannsVault is EIP712, ReentrancyGuard {
     error WithdrawLocked();
     error StalePrice();
     error FillOffPrice(uint256 got, uint256 fair);
+    error SlippageRuleOff();
+    error TooManyOrders();
+    error ReturnedTooLittle(uint256 got, uint256 min);
+    error NoPendingAgent();
+    error AgentLocked();
 
     modifier onlyOwner() {
         if (_sender() != owner) revert NotOwner();
@@ -307,18 +340,21 @@ contract BannsVault is EIP712, ReentrancyGuard {
     function openOrder(OrderRequest calldata o) external onlyAgent nonReentrant {
         if (paused) revert Paused();
         if (!isVenue(o.venue)) revert VenueNotAllowed();
-        if (!isMarket[o.venue][o.market]) revert MarketNotAllowed();
+        if (!isMarket(o.venue, o.market)) revert MarketNotAllowed();
         if (orders[o.id].venue != address(0)) revert OrderExists();
         _rollDay();
         Rules memory r = rules;
         if (block.timestamp < cooldownUntil) revert CooldownActive();
         if (_quiet(r)) revert QuietHours();
         if (o.leverage == 0 || (r.maxLeverage != 0 && o.leverage > r.maxLeverage)) revert OverLeverage();
-        if (r.maxMargin != 0 && o.margin > r.maxMargin) revert OverMargin();
+        if (r.maxMargin != 0 && openMargin + o.margin > r.maxMargin) revert OverMargin();
+        if (openCount >= MAX_OPEN_ORDERS) revert TooManyOrders();
         if (r.dailyLoss != 0 && lossToday >= r.dailyLoss) revert OverDailyLoss();
         uint256 before = token.balanceOf(address(this));
         if (o.margin > before) revert InsufficientBalance();
         Spot memory s = spotOf[o.venue][o.market];
+        // Without a slippage rule nothing would stop a sandwiched fill, so the agent may not buy at all.
+        if (s.base != address(0) && r.maxSlippageBps == 0) revert SlippageRuleOff();
         uint256 baseBefore = s.base == address(0) ? 0 : IERC20(s.base).balanceOf(address(this));
 
         orders[o.id] = Order(o.venue, o.margin, true, o.market, 0);
@@ -327,11 +363,14 @@ contract BannsVault is EIP712, ReentrancyGuard {
         token.forceApprove(o.venue, 0);
         uint256 pulled = before - token.balanceOf(address(this));
         orders[o.id].margin = pulled;
+        openMargin += pulled;
+        openCount += 1;
         if (s.base != address(0)) {
             // The vault counts what it was given for the money, and prices it itself.
             uint256 held = IERC20(s.base).balanceOf(address(this)) - baseBefore;
             orders[o.id].held = held;
-            if (r.maxSlippageBps != 0) _checkFill(_worth(s, held), pulled, r.maxSlippageBps);
+            heldTotal[s.base] += held;
+            _checkFill(_worth(s, held), pulled, r.maxSlippageBps);
         }
         emit OrderOpened(o.id, o.venue, o.market, o.long, pulled, o.leverage);
     }
@@ -340,14 +379,25 @@ contract BannsVault is EIP712, ReentrancyGuard {
     ///         so nobody can report a losing trade as a winner to dodge the pause.
     /// @dev    Callable by the agent, the owner, or the venue itself (a liquidation). Closing
     ///         reduces risk, so it stays possible while the vault is frozen. The slippage rule
-    ///         applies to everyone but the owner, who can always get out at the market's price.
+    ///         applies to everyone but the owner, who can always get out without a price feed.
     function closeOrder(bytes32 id) external nonReentrant {
+        _close(id, 0);
+    }
+
+    /// @notice Close a position, refusing if less than `minReturned` comes back. An owner closing
+    ///         in a hurry uses this so that a front-run sale reverts instead of filling at any price.
+    function closeOrderAtLeast(bytes32 id, uint256 minReturned) external nonReentrant {
+        _close(id, minReturned);
+    }
+
+    function _close(bytes32 id, uint256 minReturned) private {
         Order memory o = orders[id];
         if (!o.open) revert OrderNotOpen();
         address caller = _sender();
         if (caller != agent && caller != owner && caller != o.venue) revert NotAgent();
-        orders[id].open = false;
         uint16 bps = caller == owner ? 0 : rules.maxSlippageBps;
+        if (o.held != 0 && caller != owner && bps == 0) revert SlippageRuleOff();
+        _release(id, o);
         Spot memory s = spotOf[o.venue][o.market];
         // On a spot market the vault holds the token: the venue may take exactly this order's amount to sell.
         if (o.held != 0) IERC20(s.base).forceApprove(o.venue, o.held);
@@ -359,7 +409,31 @@ contract BannsVault is EIP712, ReentrancyGuard {
             IERC20(s.base).forceApprove(o.venue, 0);
             if (bps != 0) _checkFill(returned, _worth(s, o.held), bps);
         }
-        uint256 loss = returned < o.margin ? o.margin - returned : 0;
+        if (returned < minReturned) revert ReturnedTooLittle(returned, minReturned);
+        _settle(id, o.margin, returned);
+    }
+
+    /// @notice Give up on an order the venue can no longer close, for example a spot token whose
+    ///         pool has dried up. The whole margin counts as lost, and a spot token the vault holds
+    ///         for it stops backing the order, so the owner can rescue it.
+    function writeOff(bytes32 id) external onlyOwner nonReentrant {
+        Order memory o = orders[id];
+        if (!o.open) revert OrderNotOpen();
+        _release(id, o);
+        _settle(id, o.margin, 0);
+    }
+
+    /// @dev The order stops counting as open.
+    function _release(bytes32 id, Order memory o) private {
+        orders[id].open = false;
+        openMargin -= o.margin;
+        openCount -= 1;
+        if (o.held != 0) heldTotal[spotOf[o.venue][o.market].base] -= o.held;
+    }
+
+    /// @dev Record what a closed order lost; a loss starts the cooldown.
+    function _settle(bytes32 id, uint256 margin, uint256 returned) private {
+        uint256 loss = returned < margin ? margin - returned : 0;
         if (loss != 0) {
             _rollDay();
             lossToday += loss;
@@ -447,26 +521,30 @@ contract BannsVault is EIP712, ReentrancyGuard {
     }
 
     /// @notice Allowlist or remove one market at a venue. Orders in any other market are refused.
+    ///         Like a venue, a new market becomes usable only after the withdrawal delay.
     function setMarket(address venue, bytes32 market, bool allowed) external onlyOwner {
-        isMarket[venue][market] = allowed;
-        emit MarketSet(venue, market, allowed);
+        if (!allowed) marketSince[venue][market] = 0;
+        else if (marketSince[venue][market] == 0) marketSince[venue][market] = uint64(block.timestamp) + withdrawDelay;
+        emit MarketSet(venue, market, allowed, marketSince[venue][market]);
     }
 
     /// @notice Allowlist a spot market whose token the vault itself will hold, with the price feed
-    ///         the vault checks every fill against when a slippage rule is set. Set once per market.
+    ///         the vault checks every fill against. Set once per market. The feed decides what a fill
+    ///         is worth, so the market waits the withdrawal delay even if it was allowlisted before.
     /// @dev    The venue must send the bought token to the vault, and take it back only when the
     ///         order is closed; the vault approves exactly the order's amount for that.
     function setSpotMarket(address venue, bytes32 market, address base, IBannsPriceFeed feed, uint32 maxAge) external onlyOwner {
         if (base == address(0) || address(feed) == address(0) || base == address(token)) revert ZeroAddress();
         if (maxAge == 0 || spotOf[venue][market].base != address(0)) revert BadRules();
-        isMarket[venue][market] = true;
+        marketSince[venue][market] = uint64(block.timestamp) + withdrawDelay;
         spotOf[venue][market] = Spot(base, feed, maxAge);
-        emit MarketSet(venue, market, true);
+        emit MarketSet(venue, market, true, marketSince[venue][market]);
         emit SpotMarketSet(venue, market, base, address(feed), maxAge);
     }
 
     /// @notice Change the trading rules. Rules that are at least as strict as the current ones
-    ///         apply at once. Anything looser is queued and can be applied after `RULE_DELAY`.
+    ///         apply at once. Anything looser is queued and can be applied after `RULE_DELAY`, or
+    ///         after the withdrawal delay if that is longer.
     function setRules(Rules calldata r) external onlyOwner {
         if (r.quietStart >= 1440 || r.quietEnd >= 1440 || r.maxSlippageBps > 10_000) revert BadRules();
         if (_tighter(r, rules)) {
@@ -475,7 +553,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
             emit RulesSet(r);
         } else {
             pendingRules = r;
-            pendingRulesAt = uint64(block.timestamp) + RULE_DELAY;
+            pendingRulesAt = uint64(block.timestamp) + _loosenDelay();
             emit RulesQueued(r, pendingRulesAt);
         }
     }
@@ -501,11 +579,34 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit PausedSet(paused_);
     }
 
-    /// @notice Rotate the agent key (e.g. after an enclave upgrade or a suspected leak).
+    /// @notice Rotate the agent key (e.g. after an enclave upgrade or a suspected leak). Switching
+    ///         the agent off (the zero address) is instant. A new key can spend, so under a
+    ///         withdrawal delay it takes over only once that delay has passed.
     function setAgent(address agent_) external onlyOwner {
-        if (agent_ == address(0)) revert ZeroAddress();
-        agent = agent_;
-        emit AgentSet(agent_);
+        if (agent_ == address(0) || withdrawDelay == 0) {
+            agent = agent_;
+            pendingAgentAt = 0;
+            emit AgentSet(agent_);
+        } else {
+            pendingAgent = agent_;
+            pendingAgentAt = uint64(block.timestamp) + withdrawDelay;
+            emit AgentQueued(agent_, pendingAgentAt);
+        }
+    }
+
+    /// @notice Hand over to the queued agent key once its wait has passed. Anyone may call it.
+    function applyAgent() external {
+        if (pendingAgentAt == 0) revert NoPendingAgent();
+        if (block.timestamp < pendingAgentAt) revert AgentLocked();
+        agent = pendingAgent;
+        pendingAgentAt = 0;
+        emit AgentSet(agent);
+    }
+
+    function cancelAgent() external onlyOwner {
+        if (pendingAgentAt == 0) revert NoPendingAgent();
+        pendingAgentAt = 0;
+        emit AgentCancelled();
     }
 
     function setOwner(address owner_) external onlyOwner {
@@ -522,6 +623,7 @@ contract BannsVault is EIP712, ReentrancyGuard {
             if (delay > withdrawDelay) {
                 lockedSince = uint64(block.timestamp);
                 delete pendingWithdrawal;
+                delete pendingRescue;
             }
             withdrawDelay = delay;
             pendingWithdrawDelayAt = 0;
@@ -567,6 +669,28 @@ contract BannsVault is EIP712, ReentrancyGuard {
         emit Withdrawn(to, amount);
     }
 
+    /// @notice Line up taking out a token other than the vault's stablecoin, such as a spot token
+    ///         left over from a written-off order. It waits like a withdrawal.
+    function requestRescue(address asset, address to, uint256 amount) external onlyOwner {
+        if (asset == address(token)) revert BadRules();
+        pendingRescue = Rescue(asset, to, amount, uint64(block.timestamp) + withdrawDelay);
+        emit RescueRequested(asset, to, amount, pendingRescue.readyAt);
+    }
+
+    /// @notice Take out a token other than the stablecoin. Tokens that back an open order stay.
+    function rescue(address asset, address to, uint256 amount) external onlyOwner nonReentrant {
+        if (asset == address(token)) revert BadRules();
+        if (withdrawDelay != 0) {
+            Rescue memory w = pendingRescue;
+            if (w.readyAt == 0 || w.asset != asset || w.to != to || w.amount != amount) revert WithdrawNotRequested();
+            if (block.timestamp < w.readyAt) revert WithdrawLocked();
+            delete pendingRescue;
+        }
+        if (amount + heldTotal[asset] > IERC20(asset).balanceOf(address(this))) revert InsufficientBalance();
+        IERC20(asset).safeTransfer(to, amount);
+        emit Rescued(asset, to, amount);
+    }
+
     // ---------------------------------------------------------------- views
 
     function bannDigest(Bann calldata b) public view returns (bytes32) {
@@ -586,6 +710,11 @@ contract BannsVault is EIP712, ReentrancyGuard {
 
     function isVenue(address venue) public view returns (bool) {
         uint64 from = venueSince[venue];
+        return from != 0 && block.timestamp >= from;
+    }
+
+    function isMarket(address venue, bytes32 market) public view returns (bool) {
+        uint64 from = marketSince[venue][market];
         return from != 0 && block.timestamp >= from;
     }
 

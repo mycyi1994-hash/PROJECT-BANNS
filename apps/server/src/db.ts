@@ -1,8 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
-import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 
 /**
- * One SQLite file, nine per-user tables. Every read and write below goes through a `Scope`,
+ * One SQLite file, ten per-user tables. Every read and write below goes through a `Scope`,
  * which binds `user_id` into the SQL itself: there is no query here that can return another
  * user's rows. Deleting a user removes all their rows (foreign keys cascade).
  */
@@ -28,11 +28,20 @@ CREATE TABLE IF NOT EXISTS briefs(id INTEGER PRIMARY KEY, user_id INTEGER NOT NU
   at INTEGER NOT NULL, body TEXT NOT NULL, opened INTEGER);
 CREATE TABLE IF NOT EXISTS calls(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   incident INTEGER NOT NULL, dialed INTEGER NOT NULL, connected INTEGER, ended INTEGER, result TEXT);
+CREATE TABLE IF NOT EXISTS phone_checks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  phone TEXT NOT NULL, code_hash TEXT NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, done INTEGER);
+CREATE INDEX IF NOT EXISTS phone_checks_user ON phone_checks(user_id, at);
 CREATE INDEX IF NOT EXISTS memories_user ON memories(user_id); CREATE INDEX IF NOT EXISTS messages_user ON messages(user_id, at);
 CREATE INDEX IF NOT EXISTS tasks_due ON tasks(status, next_at); CREATE INDEX IF NOT EXISTS actions_user ON actions(user_id, at);
 CREATE INDEX IF NOT EXISTS calls_user ON calls(user_id, dialed); CREATE INDEX IF NOT EXISTS briefs_user ON briefs(user_id, at); CREATE INDEX IF NOT EXISTS acks_user ON acks(user_id, at);
 `;
 export const RETENTION_MS = 30 * 86400000;
+/** Phone check: codes sent per user a day, how long a code lives, and wrong tries per code. */
+export const PHONE_CHECKS_PER_DAY = 3;
+const CODE_MS = 10 * 60000,
+  CODE_TRIES = 5;
+/** Forwarded messages kept per user; older ones are dropped as new ones come in. */
+export const INBOX_KEEP = 100;
 export const DEFAULT_BRIEF = "07:30";
 /** The next time it is `hhmm` in Korea (UTC+9, no daylight saving). */
 export function nextKst(now: number, hhmm: string) {
@@ -171,6 +180,47 @@ export class Db {
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw Error("phone");
     this.sql.prepare("UPDATE users SET phone=? WHERE id=?").run(this.sealer.seal(phone, id), id);
   }
+  /**
+   * Starts a check of a number the user claims: returns a 6-digit code to text to it. The number is
+   * saved only when the code comes back, so the server never calls a number its owner did not confirm.
+   */
+  phoneCheck(id: number, phone: string, now = Date.now()) {
+    if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw Error("phone");
+    const sent = this.sql
+      .prepare("SELECT COUNT(*) AS n FROM phone_checks WHERE user_id=? AND at>?")
+      .get(id, now - 86400000);
+    if (Number(sent?.n) >= PHONE_CHECKS_PER_DAY) throw Error("rate");
+    const code = String(randomInt(0, 1000000)).padStart(6, "0");
+    this.sql.prepare("UPDATE phone_checks SET done=? WHERE user_id=? AND done IS NULL").run(now, id);
+    this.sql
+      .prepare("INSERT INTO phone_checks(user_id, phone, code_hash, at) VALUES(?,?,?,?)")
+      .run(id, this.sealer.seal(phone, id), hash(id + ":" + code), now);
+    return code;
+  }
+  /** Saves the number of the user's latest open check if `code` matches. Five wrong tries end the check. */
+  verifyPhone(id: number, code: string, now = Date.now()) {
+    const r = this.sql
+      .prepare(
+        "SELECT id, phone, code_hash, at, tries FROM phone_checks WHERE user_id=? AND done IS NULL ORDER BY id DESC",
+      )
+      .get(id);
+    if (!r || now - Number(r.at) > CODE_MS || Number(r.tries) >= CODE_TRIES) throw Error("code");
+    const a = Buffer.from(hash(id + ":" + code)),
+      b = Buffer.from(String(r.code_hash));
+    if (!/^\d{6}$/.test(code) || !timingSafeEqual(a, b)) {
+      this.sql.prepare("UPDATE phone_checks SET tries=tries+1 WHERE id=?").run(r.id as number);
+      throw Error("code");
+    }
+    this.sql.exec("BEGIN IMMEDIATE");
+    try {
+      this.sql.prepare("UPDATE phone_checks SET done=? WHERE id=?").run(now, r.id as number);
+      this.setPhone(id, this.sealer.open(String(r.phone), id));
+      this.sql.exec("COMMIT");
+    } catch (e) {
+      this.sql.exec("ROLLBACK");
+      throw e;
+    }
+  }
   setBinance(id: number, key: string, secret: string) {
     if (![key, secret].every((s) => /^[A-Za-z0-9]{16,128}$/.test(s))) throw Error("binance");
     this.sql
@@ -224,6 +274,7 @@ export class Db {
     this.sql.prepare("DELETE FROM calls WHERE dialed<?").run(cut);
     this.sql.prepare("DELETE FROM acks WHERE at<?").run(cut);
     this.sql.prepare("DELETE FROM briefs WHERE at<?").run(cut);
+    this.sql.prepare("DELETE FROM phone_checks WHERE at<?").run(now - 2 * 86400000);
   }
 }
 
@@ -258,6 +309,16 @@ export class Scope {
   /** "forwarded" rows are messages the user passed on from elsewhere: never the user's own words. */
   say(role: "user" | "assistant" | "forwarded", body: string, now = Date.now()) {
     this.sql.prepare("INSERT INTO messages(user_id, role, body, at) VALUES(?,?,?,?)").run(this.user, role, body, now);
+  }
+  /** A message passed on from elsewhere. Only the newest INBOX_KEEP stay. */
+  forward(body: string, now = Date.now()) {
+    this.say("forwarded", body, now);
+    this.sql
+      .prepare(
+        "DELETE FROM messages WHERE user_id=? AND role='forwarded' AND id NOT IN " +
+          "(SELECT id FROM messages WHERE user_id=? AND role='forwarded' ORDER BY id DESC LIMIT ?)",
+      )
+      .run(this.user, this.user, INBOX_KEEP);
   }
   messages(limit = 50) {
     return this.sql
