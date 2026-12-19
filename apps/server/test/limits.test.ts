@@ -269,21 +269,23 @@ const READ_ONLY = {
   enableSpotAndMarginTrading: false,
 };
 
-test("a Binance key that can trade or move funds is refused when it is entered, not only when used", async (t) => {
-  let rights = READ_ONLY;
+test("a Binance key that can trade, move funds or be used from any IP is refused when it is entered", async (t) => {
+  let rights: Record<string, boolean> = { ...READ_ONLY, ipRestrict: true };
   const http: typeof fetch = async () => Response.json(rights);
-  const check = async (key: string, secret: string) => {
-    if (!(await new Binance({ key, secret }, http, undefined, new Weights()).readOnlyKey())) throw Error("binance");
-  };
+  const check = (key: string, secret: string) => new Binance({ key, secret }, http, undefined, new Weights()).vet();
   const h = await harness(t, undefined, check);
   const a = h.user();
   const key = { key: "k".repeat(64), secret: "s".repeat(64) };
-  rights = { ...READ_ONLY, enableFutures: true };
+  rights = { ...READ_ONLY, ipRestrict: true, enableFutures: true };
   assert.equal((await h.call("/api/me/binance", a.token, key)).json.error, "binance");
   assert.equal(h.db.user(a.user.id)!.binance, undefined, "nothing saved");
-  rights = { ...READ_ONLY, enableWithdrawals: true };
+  rights = { ...READ_ONLY, ipRestrict: true, enableWithdrawals: true };
   assert.equal((await h.call("/api/me/binance", a.token, key)).json.error, "binance");
-  rights = READ_ONLY;
+  // Read-only but usable from anywhere: refused with its own reason, so the app can say what to change.
+  rights = { ...READ_ONLY, ipRestrict: false };
+  assert.equal((await h.call("/api/me/binance", a.token, key)).json.error, "binance_ip");
+  assert.equal(h.db.user(a.user.id)!.binance, undefined);
+  rights = { ...READ_ONLY, ipRestrict: true };
   assert.equal((await h.call("/api/me/binance", a.token, key)).status, 200);
   assert.equal(h.db.user(a.user.id)!.binance?.key, key.key);
   // Binance unreachable: the key cannot be checked, so it is not saved.

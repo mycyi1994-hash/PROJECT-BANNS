@@ -4,6 +4,7 @@ import { encodeAbiParameters, encodeEventTopics, keccak256, toFunctionSelector, 
 import type Anthropic from "@anthropic-ai/sdk";
 import { Assistant } from "../src/brain";
 import { numbers, unsupported } from "../src/numbers";
+import { advises } from "../src/advice";
 import { VAULT_ABI, settle, type Outcome, type VaultClient } from "../src/chain";
 import type { Desk, Memory, Position } from "../src/tools";
 
@@ -224,6 +225,46 @@ test("memory keeps only the user's own words, and invented numbers are sent back
   const stubborn = await ask("손익 알려줘", [{ text: "이익은 777 USDT예요." }, { text: "다시 말해도 777 USDT예요." }]);
   assert.equal(stubborn.reply.verified, false);
   assert.doesNotMatch(stubborn.reply.text, /777/);
+});
+
+test("trade calls and price predictions are sent back for a rewrite, then replaced", async () => {
+  const r = await ask("롱 더 탈까?", [
+    { text: "지금이 기회예요. 추매하세요." },
+    { text: "왜 지금 더 타고 싶으세요? 틀렸다고 볼 지점은 어디예요?" },
+  ]);
+  assert.equal(r.reply.verified, true);
+  assert.match(r.reply.text, /왜 지금/);
+  assert.match(JSON.stringify(r.seen[1]), /Do not tell me to buy, sell/);
+  const stubborn = await ask("오를까?", [{ text: "곧 반등할 거예요." }, { text: "확실히 올라요." }]);
+  assert.equal(stubborn.reply.verified, false);
+  assert.doesNotMatch(stubborn.reply.text, /반등|올라요/);
+});
+
+test("the advice rule catches orders and price calls, and lets risk facts, questions and pauses through", () => {
+  for (const t of [
+    "지금 사세요",
+    "손절하시는 게 좋겠어요",
+    "진입을 추천해요",
+    "곧 반등할 것 같아요",
+    "내일은 오를 거예요",
+    "지금이 기회예요",
+    "You should close this now.",
+    "I recommend averaging down.",
+    "BTC will bounce from here.",
+    "Now is a good time to enter.",
+  ])
+    assert.notDeepEqual(advises(t), [], t);
+  for (const t of [
+    "주문은 거래소에서 직접 해 주세요.",
+    "잠깐 쉬었다가 다시 보세요.",
+    "설정에 들어가세요.",
+    "생각을 정리하세요.",
+    "왜 지금 들어가고 싶으세요?",
+    "가격이 내려가면 청산가에 가까워져요.",
+    "On a call I am read-only. Place orders on your exchange.",
+    "If the price falls 2%, you reach the line.",
+  ])
+    assert.deepEqual(advises(t), [], t);
 });
 
 test("a refused attempt is read from the receipt's Refused event", () => {

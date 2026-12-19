@@ -10,6 +10,7 @@ import {
 } from "@banns/core";
 import { financeTools, type Desk } from "./tools";
 import { unsupported } from "./numbers";
+import { advises } from "./advice";
 import { talk } from "./talk";
 export { talk };
 
@@ -176,20 +177,24 @@ export class Assistant {
         .join("\n")
         .trim();
       const bad = unsupported(said, sources);
-      if (!bad.length) {
+      const advice = advises(said);
+      if (!bad.length && !advice.length) {
         kernel.say(said);
         return { text: said, events, verified: true };
       }
       if (rewrites++ >= 1) break;
-      messages.push({
-        role: "user",
-        content: `Rewrite your reply. These numbers are not in this turn's tool results, my words or my memories: ${bad.join(", ")}. Get them with a tool or leave them out.`,
-      });
+      const fix = [
+        bad.length &&
+          `These numbers are not in this turn's tool results, my words or my memories: ${bad.join(", ")}. Get them with a tool or leave them out.`,
+        advice.length &&
+          "Do not tell me to buy, sell, enter, exit or resize, and do not say where the price will go. Describe the risk and ask me one question instead.",
+      ].filter(Boolean);
+      messages.push({ role: "user", content: "Rewrite your reply. " + fix.join(" ") });
     }
     const fallback =
       desk.lang === "ko"
-        ? "확인된 숫자로만 답하려 했는데 맞추지 못했어요. 포지션이나 금고를 다시 물어봐 주세요."
-        : "I could not answer with verified numbers only. Please ask about the position or the vault again.";
+        ? "확인된 숫자로, 매매 지시 없이 답하려 했는데 맞추지 못했어요. 포지션이나 금고를 다시 물어봐 주세요."
+        : "I could not answer with verified numbers and without trade calls. Please ask about the position or the vault again.";
     return { text: fallback, events, verified: false };
   }
 }

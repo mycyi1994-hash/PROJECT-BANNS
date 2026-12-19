@@ -16,6 +16,7 @@ import { classifier } from "./intent";
 import { chat } from "./chat";
 import { Scheduler } from "./scheduler";
 import { heartbeat, selfCheck } from "./heartbeat";
+import { purge } from "./backup";
 import { VaultClient } from "@banns/agent/chain";
 import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
@@ -60,7 +61,8 @@ if (env.BANNS_HEARTBEAT_URL && new URL(env.BANNS_HEARTBEAT_URL).protocol !== "ht
 
 if (users) {
   // Many users on one server: each brings their own vault, exchange key and phone number.
-  const db = new Db(dir + "/banns.sqlite", new Sealer(env.BANNS_DATA_KEY));
+  const sealer = new Sealer(env.BANNS_DATA_KEY);
+  const db = new Db(dir + "/banns.sqlite", sealer);
   // Every multi-user server reads vault owners from the chain, so the RPC must be BSC testnet (97)
   // whether or not an agent seed is set. The seed itself is also bound to testnet.
   const rpc = env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
@@ -112,10 +114,11 @@ if (users) {
       // A number is texted a code, and saved only when the code comes back, before it can be called.
       sms: texter,
       countries,
-      // A key with any trading, withdrawal or transfer right is refused when it is entered.
-      checkKey: async (key, secret) => {
-        if (!(await new Binance({ key, secret }).readOnlyKey())) throw Error("binance");
-      },
+      purgeBackups: (id) => purge(dir + "/backups", id, sealer),
+      // A key with any trading, withdrawal or transfer right is refused when it is entered, and so is a
+      // key usable from any IP (BANNS_REQUIRE_KEY_IP=no turns that off for a server with no fixed IP).
+      checkKey: (key, secret) => new Binance({ key, secret }).vet(env.BANNS_REQUIRE_KEY_IP === "no"),
+      serverIp: env.BANNS_SERVER_IP?.trim() || undefined,
       // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
       chat:
         anthropic &&

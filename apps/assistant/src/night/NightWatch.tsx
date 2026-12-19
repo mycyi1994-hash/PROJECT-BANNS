@@ -291,6 +291,8 @@ function Rules({ v }: { v: View }) {
   const { act, inspect, subscribe, busy: working, stale, draft, setDraft } = useWatch();
   const [editing, setEditing] = useState(false);
   const [consent, setConsent] = useState(false);
+  // Banns is a second alarm: the owner says their own exchange alerts and phone alarm are on.
+  const [backup, setBackup] = useState(false);
   const busy = working || stale;
   const s = v.state;
   const tel = pstn(s.mode);
@@ -425,6 +427,24 @@ function Rules({ v }: { v: View }) {
         </label>
       )}
       {!simulated(s.mode) && (
+        <label className="nw-check">
+          <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
+          <span>
+            {t(
+              "Banns는 보조 알람이에요. 전화가 늦거나 안 올 수 있어서, 거래소 앱의 청산 경고 알림과 휴대폰 알람을 따로 켜 두었어요.",
+              "Banns is a second alarm. A call can be late or not come, so I have my exchange's liquidation alerts and a phone alarm on as well.",
+            )}{" "}
+            <a href={DOCS + "TERMS.ko.md"} target="_blank" rel="noreferrer">
+              {t("이용약관", "Terms")}
+            </a>{" "}
+            ·{" "}
+            <a href={DOCS + "PRIVACY.ko.md"} target="_blank" rel="noreferrer">
+              {t("개인정보 처리방침", "Privacy")}
+            </a>
+          </span>
+        </label>
+      )}
+      {!simulated(s.mode) && (
         <ul className="nw-needs" aria-label={t("시작 전에 필요한 것", "Needed before starting")}>
           <li className={ready ? "is-ok" : ""}>
             {ready ? <IconCheck size={15} /> : <span className="nw-needs-dot" />}
@@ -440,6 +460,10 @@ function Rules({ v }: { v: View }) {
               {t("이 기기 푸시 켜기", "Push on this device")}
             </li>
           )}
+          <li className={backup ? "is-ok" : ""}>
+            {backup ? <IconCheck size={15} /> : <span className="nw-needs-dot" />}
+            {t("거래소 알림·휴대폰 알람도 켜 둠 (위 체크)", "Exchange alerts and phone alarm on too (above)")}
+          </li>
           {tel && (
             <li className={consent ? "is-ok" : ""}>
               {consent ? <IconCheck size={15} /> : <span className="nw-needs-dot" />}
@@ -457,6 +481,7 @@ function Rules({ v }: { v: View }) {
           Number(threshold) < 1 ||
           Number(threshold) > 3 ||
           (tel && !consent) ||
+          (!simulated(s.mode) && !backup) ||
           (s.mode === "live" && !v.config?.push)
         }
         onClick={() =>
@@ -560,7 +585,25 @@ function Lab({ v, act }: { v: View; act: Act }) {
     </section>
   );
 }
-function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
+/**
+ * What a real Banns call looks like, shown while the watch is on: an impostor can fake the caller ID
+ * and the voice, but not the four digits that only this app shows and only the real call reads out.
+ */
+/** The drafts of the terms and the privacy policy, in the repository. */
+const DOCS = "https://github.com/mycyi1994-hash/PROJECT-BANNS/blob/claude/bold-cori-1zsa47/docs/";
+function Expected({ from }: { from?: string }) {
+  return (
+    <p className="nw-expect">
+      {t(
+        (from ? `Banns 전화와 문자는 끝자리 ${from} 번호로만 와요. ` : "") +
+          "전화는 네 자리 통화 번호를 읽어 주고, 그 번호는 이 앱에 직접 넣어요. 전화나 문자로 키·비밀번호·인증번호·송금을 요구하면 Banns가 아니에요. 끊고 거래소 앱을 여세요.",
+        (from ? `Banns calls and texts come only from a number ending ${from}. ` : "") +
+          "A call reads you a four-digit call number, which you type into this app yourself. A call or text that asks for keys, passwords, codes or a transfer is not Banns. Hang up and open your exchange app.",
+      )}
+    </p>
+  );
+}
+function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; from?: string }) {
   const r = latest(s),
     bad = stale || s.health === "degraded" || s.health === "unsupported";
   const due = s.pending !== undefined && r && !r.called && !r.acknowledged && s.rule.arm !== "push";
@@ -628,6 +671,7 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
           )}
         </p>
       )}
+      {pstn(s.mode) && s.rule.arm !== "push" && <Expected from={from} />}
       {r?.acknowledged && (
         <p>
           {again
@@ -799,7 +843,7 @@ export function NightWatch() {
               {s.active ? (
                 <>
                   <Position v={v} stale={stale} />
-                  <Active s={s} act={act} stale={stale} />
+                  <Active s={s} act={act} stale={stale} from={v.config?.from} />
                   {simulated(s.mode) && <Lab v={v} act={act} />}
                 </>
               ) : (

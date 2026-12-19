@@ -6,4 +6,6 @@ Type=oneshot
 User=banns
 Group=banns
 UMask=0077
+# BANNS_DATA_KEY: the backup key is derived from it.
+EnvironmentFile=/etc/banns/server.env
 ExecStart=/opt/banns/app/deploy/backup.sh /var/lib/banns

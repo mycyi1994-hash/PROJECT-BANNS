@@ -13,6 +13,7 @@ const errors: Record<string, [string, string]> = {
   taken: ["이미 다른 계정에 연결된 금고예요. 가입했다면 아래 '로그인'을 눌러 주세요", "This vault is already linked. If you joined before, use 'Sign in' below"],
   phone: ["국가번호부터 넣어 주세요. 예: +821012345678", "Start with the country code, e.g. +14155550123"],
   binance: ["키를 쓸 수 없어요. 읽기 전용인지, 주문·출금 권한이 꺼져 있는지 확인해 주세요", "We can't use this key. Make sure it's read-only, with trading and withdrawals off"],
+  binance_ip: ["이 키에 IP 제한이 없어요. 바이낸스 API 관리에서 '신뢰할 수 있는 IP만 허용'을 켜고 아래 서버 IP를 넣어 주세요", "This key has no IP restriction. In Binance API Management, turn on 'Restrict access to trusted IPs only' and add the server IP below"],
   code: ["인증번호가 틀렸거나 10분이 지났어요. '번호 다시 넣기'로 새 번호를 받아 주세요", "The code is wrong or over 10 minutes old. Use 'Change number' to get a new one"],
   rate: ["시도가 많았어요. 몇 분 뒤에 다시 해 주세요", "Too many tries. Wait a few minutes and try again"],
   join: ["가입을 마치지 못했어요. 잠시 뒤 다시 해 주세요", "Couldn't finish joining. Try again shortly"],
@@ -119,7 +120,9 @@ function steps(me: Me, linked: boolean): Step[] {
     out.push({
       id: "binance",
       title: t("바이낸스 읽기 전용 키", "Binance read-only key"),
-      why: t("포지션을 읽기만 해요. 주문·출금 권한이 있는 키는 거절돼요.", "Used only to read positions. A key that can trade or withdraw is refused."),
+      why:
+        t("포지션을 읽기만 해요. 주문·출금 권한이 있는 키, IP 제한이 없는 키는 거절돼요.", "Used only to read positions. A key that can trade or withdraw, or has no IP restriction, is refused.") +
+        (me.serverIp ? t(` 허용할 서버 IP: ${me.serverIp}`, ` Server IP to allow: ${me.serverIp}`) : ""),
       done: !me.missing.includes("binance"),
     });
   if (me.agent)

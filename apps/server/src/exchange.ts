@@ -231,6 +231,15 @@ export class Binance implements Feed {
   async readOnlyKey() {
     return this.permission(true);
   }
+  /**
+   * The check a key passes before it is saved: read-only (throws "binance"), and unless `anyIp`, usable only
+   * from allowlisted IPs (throws "binance_ip"), so a leaked copy is useless from anywhere else.
+   */
+  async vet(anyIp = false) {
+    const r = await this.get("/sapi/v1/account/apiRestrictions");
+    if (!readOnly(r)) throw Error("binance");
+    if (!anyIp && !(row(r) && r.ipRestrict === true)) throw Error("binance_ip");
+  }
   async inspect(): Promise<Observation> {
     try {
       if (!(await this.permission(true))) return "unsupported";

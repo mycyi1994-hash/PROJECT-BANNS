@@ -25,6 +25,8 @@ import { localOnly, type Classify } from "./intent";
 export type Dial = { id: number; lang: Language; prompt: string; seconds: number };
 export interface Phone {
   suffix: string;
+  /** Last four digits of the caller ID. */
+  from?: string;
   dial(call: Dial): Promise<void>;
   speak(id: number, text: string): void;
   hangup(id: number): void;
@@ -123,6 +125,7 @@ export class WatchService {
       ...this.data.book,
       config: {
         phone: phone?.suffix,
+        from: phone?.from,
         callsLeft: phone
           ? Math.max(0, (this.opts.maxCalls ?? 5) - this.data.calls.filter((at) => this.now() - at < 86400000).length)
           : undefined,

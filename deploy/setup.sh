@@ -75,6 +75,8 @@ BANNS_PHONE_COUNTRIES=+82
 BANNS_CALLS_PER_DAY=50
 # Optional: an outside dead-man check (https ping URL, e.g. healthchecks.io). Pinged every minute while healthy.
 BANNS_HEARTBEAT_URL=
+# This server's public IP, shown to users for their Binance key's trusted-IP list (keys without one are refused).
+BANNS_SERVER_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || true)
 # Optional: Korean call voice and recognizer (defaults: Google ko-KR-Neural2-A, Google telephony). Unverified.
 # BANNS_KO_TTS_PROVIDER=Google
 # BANNS_KO_VOICE=ko-KR-Neural2-A

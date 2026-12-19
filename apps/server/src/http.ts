@@ -62,6 +62,10 @@ export type Accounts = {
   countries?: string[];
   /** Resolves when a Binance key is read-only, before it is saved. Rejects a key with any trading or transfer right. */
   checkKey?: (key: string, secret: string) => Promise<void>;
+  /** Shown to users so they can allowlist it on their Binance key. */
+  serverIp?: string;
+  /** Deletes a user who left from every stored backup as well. */
+  purgeBackups?: (user: number) => void;
   now?: () => number;
 };
 const BRIEFS_ON_DEMAND = 3;
@@ -204,6 +208,7 @@ function serve(r: Router) {
             lang: user.lang,
             phone: user.phone ? user.phone.slice(-4) : undefined,
             binance: !!user.binance,
+            serverIp: a?.serverIp,
             agent: a?.agentAddress?.(user.id),
             missing: a!.registry.missing(user),
           };
@@ -239,13 +244,14 @@ function serve(r: Router) {
             if (![key, secret].every((s) => /^[A-Za-z0-9]{16,128}$/.test(s))) throw Error("binance");
             // A key that can trade or move funds is refused here, not only later when it is used.
             if (a.checkKey)
-              await a.checkKey(key, secret).catch(() => {
-                throw Error("binance");
+              await a.checkKey(key, secret).catch((e) => {
+                throw Error(e?.message === "binance_ip" ? "binance_ip" : "binance");
               });
             a.db.setBinance(id, key, secret);
           } else if (path === "/api/me/forget") {
             a.registry.reload(id);
             a.db.forget(id);
+            a.purgeBackups?.(id);
             return json(200, { forgotten: true });
           } else return json(404, { error: "route" });
           // A new number or key takes effect on a fresh service, never mid-watch.
@@ -356,6 +362,7 @@ function serve(r: Router) {
         "taken",
         "phone",
         "binance",
+        "binance_ip",
         "chat",
         "rate",
         "brief",

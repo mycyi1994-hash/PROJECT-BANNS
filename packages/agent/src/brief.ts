@@ -1,5 +1,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { unsupported } from "./numbers";
+import { advises } from "./advice";
 import type { Habit, HabitId } from "./habits";
 
 /**
@@ -268,7 +269,7 @@ export async function writeBrief(f: BriefFacts, s: Suggestion[], client?: Anthro
       .flatMap((b) => (b.type === "text" ? [b.text] : []))
       .join(" ")
       .trim();
-    if (!text || text.length > 1200 || unsupported(text, [facts, fallback]).length)
+    if (!text || text.length > 1200 || unsupported(text, [facts, fallback]).length || advises(text).length)
       return { text: fallback, by: "template" as const };
     return { text, by: "claude" as const };
   } catch {

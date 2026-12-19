@@ -1,6 +1,14 @@
 import { nextLocal } from "@banns/agent/clock";
 import { DatabaseSync } from "node:sqlite";
-import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  hkdfSync,
+  randomBytes,
+  randomInt,
+  timingSafeEqual,
+} from "node:crypto";
 
 /**
  * One SQLite file, ten per-user tables. Every read and write below goes through a `Scope`,
@@ -58,7 +66,11 @@ export type Allowance = { hour?: number; day?: number; serverDay?: number; reser
 export const nextKst = (now: number, hhmm: string) => nextLocal(now, hhmm, "Asia/Seoul");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 
-/** AES-256-GCM for phone numbers and exchange keys. The key lives only in BANNS_DATA_KEY. */
+const SEALED = "s1:";
+/**
+ * AES-256-GCM for phone numbers, exchange keys, conversation messages and memories. The key lives only
+ * in BANNS_DATA_KEY; a copy of the database file alone reads as ciphertext for all of them.
+ */
 export class Sealer {
   private key: Buffer;
   constructor(hex: string | undefined) {
@@ -71,6 +83,17 @@ export class Sealer {
     c.setAAD(Buffer.from("user:" + user)); // a sealed value cannot be moved to another user's row
     const body = Buffer.concat([c.update(plain, "utf8"), c.final()]);
     return Buffer.concat([iv, c.getAuthTag(), body]).toString("base64");
+  }
+  /** Sealed text carries a prefix, so rows written before sealing (plain text) still read. */
+  sealText(plain: string, user: number) {
+    return SEALED + this.seal(plain, user);
+  }
+  openText(stored: string, user: number) {
+    return stored.startsWith(SEALED) ? this.open(stored.slice(SEALED.length), user) : stored;
+  }
+  /** A key for something other than row values (backups), derived so the row key is never reused. */
+  derive(purpose: string) {
+    return Buffer.from(hkdfSync("sha256", this.key, Buffer.alloc(0), "banns:" + purpose, 32));
   }
   open(sealed: string, user: number) {
     const raw = Buffer.from(sealed, "base64");
@@ -345,7 +368,7 @@ export class Db {
   }
   scope(id: number) {
     if (!this.user(id)) throw Error("user");
-    return new Scope(this.sql, id);
+    return new Scope(this.sql, id, this.sealer);
   }
   /** 30-day retention for conversation and call history. `actions` stay: they are the attack-test evidence. */
   prune(now = Date.now()) {
@@ -365,7 +388,14 @@ export class Scope {
   constructor(
     private sql: DatabaseSync,
     readonly user: number,
+    private sealer: Sealer,
   ) {}
+  private seal(text: string) {
+    return this.sealer.sealText(text, this.user);
+  }
+  private open<T extends Row>(rows: T[]): T[] {
+    return rows.map((r) => ({ ...r, body: this.sealer.openText(String(r.body), this.user) }));
+  }
   readWatch(): string | undefined {
     const r = this.sql.prepare("SELECT payload FROM watch WHERE user_id=?").get(this.user);
     return r ? String(r.payload) : undefined;
@@ -376,21 +406,28 @@ export class Scope {
   remember(kind: string, body: string, source: string, now = Date.now()) {
     this.sql
       .prepare("INSERT INTO memories(user_id, kind, body, source, created) VALUES(?,?,?,?,?)")
-      .run(this.user, kind, body, source, now);
+      .run(this.user, kind, this.seal(body), source, now);
   }
   memories() {
-    return this.sql
-      .prepare("SELECT id, kind, body, source, created FROM memories WHERE user_id=? AND deleted IS NULL ORDER BY id")
-      .all(this.user);
+    return this.open(
+      this.sql
+        .prepare("SELECT id, kind, body, source, created FROM memories WHERE user_id=? AND deleted IS NULL ORDER BY id")
+        .all(this.user),
+    );
   }
+  /** The words are erased at once; only the row (kind and times) stays until retention removes it. */
   forgetMemory(id: number, now = Date.now()) {
     return (
-      this.sql.prepare("UPDATE memories SET deleted=? WHERE id=? AND user_id=?").run(now, id, this.user).changes === 1
+      this.sql
+        .prepare("UPDATE memories SET deleted=?, body='' WHERE id=? AND user_id=? AND deleted IS NULL")
+        .run(now, id, this.user).changes === 1
     );
   }
   /** "forwarded" rows are messages the user passed on from elsewhere: never the user's own words. */
   say(role: "user" | "assistant" | "forwarded", body: string, now = Date.now()) {
-    this.sql.prepare("INSERT INTO messages(user_id, role, body, at) VALUES(?,?,?,?)").run(this.user, role, body, now);
+    this.sql
+      .prepare("INSERT INTO messages(user_id, role, body, at) VALUES(?,?,?,?)")
+      .run(this.user, role, this.seal(body), now);
   }
   /** A message passed on from elsewhere. Only the newest INBOX_KEEP stay. */
   forward(body: string, now = Date.now()) {
@@ -403,24 +440,28 @@ export class Scope {
       .run(this.user, this.user, INBOX_KEEP);
   }
   messages(limit = 50) {
-    return this.sql
-      .prepare("SELECT role, body, at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT ?")
-      .all(this.user, limit)
-      .reverse();
+    return this.open(
+      this.sql
+        .prepare("SELECT role, body, at FROM messages WHERE user_id=? ORDER BY id DESC LIMIT ?")
+        .all(this.user, limit),
+    ).reverse();
   }
   /** The conversation only, oldest first. */
   history(limit = 12) {
-    return this.sql
-      .prepare(
-        "SELECT role, body, at FROM messages WHERE user_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
-      )
-      .all(this.user, limit)
-      .reverse() as { role: "user" | "assistant"; body: string; at: number }[];
+    return this.open(
+      this.sql
+        .prepare(
+          "SELECT role, body, at FROM messages WHERE user_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
+        )
+        .all(this.user, limit),
+    ).reverse() as unknown as { role: "user" | "assistant"; body: string; at: number }[];
   }
   inbox(limit = 10) {
-    return this.sql
-      .prepare("SELECT body, at FROM messages WHERE user_id=? AND role='forwarded' ORDER BY id DESC LIMIT ?")
-      .all(this.user, limit) as { body: string; at: number }[];
+    return this.open(
+      this.sql
+        .prepare("SELECT body, at FROM messages WHERE user_id=? AND role='forwarded' ORDER BY id DESC LIMIT ?")
+        .all(this.user, limit),
+    ) as unknown as { body: string; at: number }[];
   }
   cancelTask(id: number) {
     return (

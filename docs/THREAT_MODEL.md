@@ -1,6 +1,6 @@
 # Threat model
 
-> This document covers the kernel (`packages/core`) and the vault contract (`packages/contracts`). Its examples (bookings, inbox, friends' agents) come from the earlier kernel demo in `apps/web`. The trader app is `apps/assistant`, and the [README](../README.md) says which of its rules the contract enforces today.
+> This document covers the kernel (`packages/core`) and the vault contract (`packages/contracts`). Its examples (bookings, inbox, friends' agents) come from the earlier kernel demo in `apps/web`. The trader app is `apps/assistant`, and the [README](../README.md) says which of its rules the contract enforces today. The night watch server (`apps/server`) has its own section below.
 
 ## What we protect
 
@@ -49,6 +49,25 @@
 | 25 | Hijacked agent sandwiches its own spot buys while the slippage rule is off | `SlippageRuleOff`: without the rule the agent cannot trade spot at all | Hardhat PancakeSwap venue |
 | 26 | The agent (or the owner in the heat of the moment) averages down a losing position instead of closing it | The margin cap covers every open order together, and at most 5 are open (`OverMargin`, `TooManyOrders`) | Hardhat order gate, differential vectors |
 | 23 | Hijacked agent picks its own route, pool or recipient on the exchange | The adapter builds the route itself from the listed token and sends proceeds only to the vault that opened the position | Hardhat PancakeSwap venue |
+
+## Night watch: calls, texts and the server
+
+The night watch protects something different: that the owner hears about a risk they asked to hear about, and that nobody uses "a call from Banns" to get at their accounts. The server (`apps/server`) never trades and its exchange key is read-only, so the worst a compromise of the watch can do is stay silent or lie about a position.
+
+| # | Threat | Defense | Where tested |
+|---|---|---|---|
+| N1 | The call never comes: server down, frozen or offline | `/healthz` reports server health (DB, scheduler); an outside dead-man service is pinged every minute (`BANNS_HEARTBEAT_URL`) and alerts when pings stop; the app warns after 30 s of silence or a frozen watch clock that the call may not come | `health.test.ts` |
+| N2 | The call is placed but missed or not answered | One text to the verified number (no link, no amount), at most every 10 minutes; push as well when registered; no automatic redial except the one recall inside 1% | `server.test.ts` missed text |
+| N3 | Other users' busy night uses up the server's daily calls | The server cap is counted in the database over 24 hours, and each user's first call in 24 hours is reserved | `limits.test.ts` call budget |
+| N4 | Binance rate limits shared by all users stop the watch's reads | Background refreshes stop at 75% of the minute's weight; reads before a call may use the rest; 429/418 back off for everyone | `exchange.test.ts` |
+| N5 | Caller-ID spoofing: someone calls pretending to be Banns | Caller ID can be faked, so it is not the proof. A real call reads a four-digit call number that the owner types into the app they opened themselves; no number is spoken until it matches, and three wrong tries end the call. The app shows the sending number's last digits and says what Banns never asks for | `server.test.ts` call numbers |
+| N6 | Vishing: a fake "Banns" call asks for keys, codes, a transfer or a trade | Banns never asks for any of these; on a call it can only read and says so when asked to trade. The app's watch screen says what Banns never asks for | app banner, `voice.ts` trade answer |
+| N7 | Smishing: a fake "Banns" text with a link | Banns texts never contain links or amounts, and say so in the text itself | `server.test.ts` missed text |
+| N8 | A leaked read-only Binance key used from elsewhere | Keys must be read-only and IP-restricted when entered (`binance`, `binance_ip`); they are sealed per user at rest | `limits.test.ts` key check |
+| N9 | A copy of the database or a backup is taken | Phone numbers, exchange keys, chat messages, forwarded messages and memories are AES-256-GCM sealed per user; backups are encrypted whole with a derived key; deleting an account deletes it from every backup | `backup.test.ts` |
+| N10 | The assistant talks the owner into a trade or a price call | The prompt forbids it and a phrase check sends a reply that gives orders or predictions back for a rewrite, then replaces it | `brain.test.ts` advice rule |
+
+Limits: the carrier itself (Twilio, the Korean network) can drop calls and texts without telling us, and the dead-man service is a third party that can fail too. None of N1–N7 has been tried over a real carrier yet ([LIVE_CHECK](LIVE_CHECK.md)). The watch is a backup to the exchange's own alerts and a phone alarm, not a replacement.
 
 ## Checked by random search
 

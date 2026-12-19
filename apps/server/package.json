@@ -13,6 +13,7 @@
     "invite": "node --env-file-if-exists=.env --import tsx src/invite.ts",
     "relay:check": "node --import tsx src/relaycheck.ts",
     "live:check": "node --env-file-if-exists=.env --import tsx src/livecheck.ts",
+    "backup": "node --env-file-if-exists=.env --import tsx src/backup.ts",
     "live:report": "node --env-file-if-exists=.env --import tsx src/livereport.ts"
   },
   "devDependencies": {

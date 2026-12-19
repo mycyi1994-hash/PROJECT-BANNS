@@ -25,6 +25,8 @@ import {
 
 export type Credentials = {
   phone?: string;
+  /** Last four digits of the number Banns calls and texts from, so the owner can tell a real call from a fake. */
+  from?: string;
   callsLeft?: number;
   vapid?: string;
   push?: boolean;

@@ -106,6 +106,7 @@ export function sms(config: { sid: string; token: string; from: string }): Sms {
 /** One pre-registered destination. Never accept a number, a URL or TwiML from the UI. */
 export class Carrier implements Phone {
   readonly suffix: string;
+  readonly from: string;
   private dialer: Dialer;
   private pending?: Pending;
   private service?: WatchService;
@@ -123,6 +124,7 @@ export class Carrier implements Phone {
     )
       throw Error("Check Twilio configuration");
     this.suffix = config.to.slice(-4);
+    this.from = config.from.slice(-4);
     const client = twilio(config.sid, config.token, { timeout: 10000, autoRetry: false });
     this.dialer = dialer ?? {
       create: (opts) => client.calls.create(opts),

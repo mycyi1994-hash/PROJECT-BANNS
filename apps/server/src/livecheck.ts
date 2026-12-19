@@ -36,6 +36,15 @@ async function binance() {
       ok ? "" : "turn off every trading, transfer and withdrawal right",
     );
     if (!ok) return;
+    const ip = await b.vet().then(
+      () => true,
+      (e) => (e?.message === "binance_ip" ? false : undefined),
+    );
+    line(
+      ip ? "PASS" : "FAIL",
+      "Binance key is limited to trusted IPs",
+      ip ? "" : "turn on 'Restrict access to trusted IPs only' and add this server's IP",
+    );
   } catch {
     return line("FAIL", "Binance key", "Binance did not answer (wrong key, IP restriction, or region block)");
   }

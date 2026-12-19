@@ -66,6 +66,8 @@ export type Me = {
   lang: "ko" | "en";
   phone?: string;
   binance: boolean;
+  /** The server's public IP, for the Binance key's IP allowlist. */
+  serverIp?: string;
   /** The agent address this server uses for this user's vault. */
   agent?: string;
   missing: string[];
