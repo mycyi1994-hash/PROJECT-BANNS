@@ -26,6 +26,7 @@ import {
   shift,
   sinceAlert,
   talkNext,
+  talkPending,
   talkStart,
   type Band,
   type TalkThrough,
@@ -192,12 +193,21 @@ export class WatchService {
       text = this.opts.text;
     if (!text || !pstn(s.mode) || this.now() - this.texted < TEXT_GAP) return;
     this.texted = this.now();
-    log(s, "texted", this.now());
-    void text(missedText(s.rule.lang, s.mode === "rehearsal")).catch(() => {
-      if (this.stopped) return;
-      log(this.state, "textFailed", this.now());
-      this.save();
-    });
+    const at = this.now();
+    void text(missedText(s.rule.lang, s.mode === "rehearsal")).then(
+      () => {
+        if (this.stopped) return;
+        log(this.state, "texted", at);
+        this.save();
+      },
+      (e: Error) => {
+        // "rate": a text went out less than ten minutes ago (counted in the database, so a restart or
+        // a settings change does not reset it). Nothing failed.
+        if (this.stopped || e?.message === "rate") return;
+        log(this.state, "textFailed", this.now());
+        this.save();
+      },
+    );
   }
   async subscribe(value: unknown) {
     if (!this.opts.push || !this.opts.vapid || this.state.mode === "demo") throw Error("push");
@@ -208,6 +218,8 @@ export class WatchService {
   }
   private unlink(id: number) {
     this.pairing = undefined;
+    // A talk-through belongs to one call; a recall for the same incident starts fresh.
+    if (this.talking?.id === id) this.talking = undefined;
     this.turn++;
     this.opts.phone?.hangup(id);
   }
@@ -485,7 +497,9 @@ export class WatchService {
       delay: s.rule.delay,
       lang: s.rule.lang,
       arm: s.rule.arm,
+      // A scheduled night needs one night armed by hand first, where both were given.
       consent: true,
+      backup: true,
     });
     return "armed";
   }
@@ -574,7 +588,9 @@ export class WatchService {
     const words = answer(view, kind, this.clock(), r);
     // "How about now?" also says how the gap moved since the first alert.
     const since = kind === "now" ? sinceAlert(view, this.clock(), r) : undefined;
-    return since ? words + " " + since : words;
+    const said = since ? words + " " + since : words;
+    // A question in the middle of a talk-through is answered, then the waiting question comes back.
+    return t ? said + talkPending(t.talk, lang) : said;
   }
   async reply(id: number, text: string, first = false) {
     if (!this.inCall(id)) return;

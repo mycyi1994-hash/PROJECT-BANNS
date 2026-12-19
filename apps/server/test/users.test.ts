@@ -288,7 +288,7 @@ test("two users on one server: separate watches, separate calls, separate settin
     assert.equal((await call("POST", "/api/me/phone", B.token, { phone: "+821033334444" })).status, 200);
     assert.equal((await call("GET", "/api/me", A.token)).json.phone, "2222");
     // A arms with a 3% limit, B with 1%.
-    const arm = { type: "arm", end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" };
+    const arm = { type: "arm", end: "07:00", delay: 15, consent: true, backup: true, lang: "en", arm: "dialog" };
     assert.equal((await call("POST", "/api/night/action", A.token, { ...arm, threshold: 3 })).status, 200);
     assert.equal((await call("POST", "/api/night/action", B.token, { ...arm, threshold: 1 })).status, 200);
     now += 1000;
@@ -360,7 +360,7 @@ test("after a restart, each user's armed watch resumes from their own row", (t) 
   t.after(() => first.close());
   first
     .get(ids[0])!
-    .command({ type: "arm", threshold: 2, end: "07:00", delay: 30, consent: true, lang: "en", arm: "dialog" });
+    .command({ type: "arm", threshold: 2, end: "07:00", delay: 30, consent: true, backup: true, lang: "en", arm: "dialog" });
   first.close();
   now += 2000;
   const second = make();
@@ -384,7 +384,7 @@ test("an acknowledgment is kept in the user's own acks table with the reading th
   });
   const [a, b] = [1, 2].map((n) => db.join(db.invite(), addr(n), addr(10 + n), "en", "Asia/Seoul").user.id);
   const watch = registry.get(a)!;
-  watch.command({ type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" });
+  watch.command({ type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, backup: true, lang: "en", arm: "dialog" });
   watch.command({ type: "simulate", side: "LONG", mark: 100000, liq: 98000, status: "ok" });
   now += 1000;
   await watch.tick();

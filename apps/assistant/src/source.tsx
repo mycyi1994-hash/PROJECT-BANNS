@@ -7,7 +7,18 @@ import { useApp } from "./app-context";
  * Screens that still run on the built-in sample account even on a server: the server does not feed
  * them yet. On a server they say so instead of reading as the user's own numbers.
  */
-export const SAMPLE_SCREENS = ["portfolio", "journal", "report", "checkup", "lab", "activity", "inbox", "companions"] as const;
+export const SAMPLE_SCREENS = [
+  "portfolio",
+  "journal",
+  "report",
+  "checkup",
+  "lab",
+  "activity",
+  "inbox",
+  "companions",
+  "rules",
+  "tasks",
+] as const;
 export const sampleScreen = (view: string) => (SAMPLE_SCREENS as readonly string[]).includes(view);
 
 /**

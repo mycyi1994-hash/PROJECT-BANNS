@@ -30,6 +30,7 @@ import {
   shift,
   sinceAlert,
   talkNext,
+  talkPending,
   talkStart,
   watchPrompt,
 } from "../src/voice";
@@ -252,6 +253,25 @@ test("a trade urge on a call is talked through: three questions, the owner's wor
   assert.match(end.words, /"아까 떨어진 거 만회하려고".*"93000 깨지면".*"100달러".*결정은 거래소에서 직접/);
   const en = talkStart("should I go all in", "en");
   assert.match(en.words, /read-only.*urgent.*why this trade now/);
+  // Speech-to-text drops "?": an account question mid-talk still reaches the account answer.
+  for (const text of [
+    "청산가까지 얼마나 남았어",
+    "왜 전화했어",
+    "얼마 남았지",
+    "what about now",
+    "how close am I now",
+    "is it safe now",
+  ])
+    assert.ok(!answersTalk(text), text);
+  // Answers that mention the market or the past are still answers.
+  for (const text of ["지금 바닥인 것 같아서", "왜냐면 아까 손실 복구하려고", "93000 깨지면 정리", "100달러"])
+    assert.ok(answersTalk(text), text);
+  assert.match(talkPending(en.talk, "en"), /Back to my question: .*why this trade now/);
+  // Not every "should I" or "close" is a trade.
+  for (const text of ["I want to know how close I am", "should I be worried", "should I check the app", "시장 불타네"])
+    assert.notEqual(classify(text), "trade", text);
+  for (const text of ["should I buy more", "불타기 할까", "I want to close my position"])
+    assert.equal(classify(text), "trade", text);
 });
 test("in-call answers: position, comparison with the acknowledged reading, opening and crossings", () => {
   const { s, at } = rig();
@@ -529,4 +549,12 @@ test("how about now also says how far the gap moved since the first alert", () =
   assert.match(closing(r, "ko"), /한 번 더 전화할게요\. 끊을게요\.$/);
   assert.doesNotMatch(closing({ ...r, recalled: s.now }, "ko"), /한 번 더/);
   assert.doesNotMatch(answer(s, "trade", s.now), /금고/);
+});
+test("outside drills, arming needs the owner's word that their own alarm and exchange alerts stay on", () => {
+  const base = Date.UTC(2026, 11, 1, 12);
+  const arm = { type: "arm", threshold: 3, delay: 15, lang: "ko", arm: "dialog", end: "07:00", consent: true } as const;
+  assert.throws(() => change(create("shadow", base), arm, base), /consent/);
+  change(create("shadow", base), { ...arm, backup: true }, base);
+  // A drill on synthetic prices needs only the call consent.
+  change(create("rehearsal", base), arm, base);
 });

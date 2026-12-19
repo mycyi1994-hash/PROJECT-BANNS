@@ -3,7 +3,7 @@ import type { Db, User } from "./db";
 import type { Feed } from "./exchange";
 import type { Carrier, Switchboard } from "./phone";
 import type { notifier } from "./push";
-import { WatchService } from "./service";
+import { TEXT_GAP, WatchService } from "./service";
 import { Store } from "./store";
 import type { Classify } from "./intent";
 
@@ -26,6 +26,19 @@ type Live = { service: WatchService; carrier?: Carrier };
 /** One WatchService per user, built from that user's own keys, number and stored state. */
 export class Registry {
   private live = new Map<number, Live>();
+  /** The missed-call text, at most one per user per ten minutes, counted in the database. */
+  private texter(u: User) {
+    const send = this.f.text?.(u);
+    if (!send) return undefined;
+    return (body: string) => {
+      try {
+        this.db.spend("text", u.id, Date.now(), { gap: TEXT_GAP });
+      } catch (e) {
+        return Promise.reject(e);
+      }
+      return send(body);
+    };
+  }
   constructor(
     private db: Db,
     private f: Factory,
@@ -58,7 +71,7 @@ export class Registry {
         if (event === "dialed") scope.dialed(incident, at);
         else scope.callEvent(incident, event, at, result);
       },
-      text: pstn(this.f.mode) && u.phone ? this.f.text?.(u) : undefined,
+      text: pstn(this.f.mode) && u.phone ? this.texter(u) : undefined,
       onAck: (incident, at, seen) => scope.ack(incident, at, seen?.mark, seen?.liq, seen && distance(seen)),
     });
     if (carrier) {

@@ -97,7 +97,7 @@ function memoryLedger(): CallLedger {
     },
   };
 }
-/** Sends a text from the shared Twilio number. Only verification codes go through it. */
+/** Sends a text from the shared Twilio number: verification codes and the plain missed-call text, nothing else. */
 export type Sms = (to: string, body: string) => Promise<unknown>;
 export function sms(config: { sid: string; token: string; from: string }): Sms {
   const client = twilio(config.sid, config.token, { timeout: 10000, autoRetry: false });

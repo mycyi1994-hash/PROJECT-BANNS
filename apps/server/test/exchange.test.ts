@@ -30,7 +30,7 @@ const readOnly = {
   enableSpotAndMarginTrading: false,
 };
 
-test("on a crowded minute a background refresh keeps the last snapshot; a forced read still goes out", async () => {
+test("on a crowded minute an account event still refreshes the liquidation price; so does a forced read", async () => {
   let liq = 94000,
     reads = 0;
   const http: typeof fetch = async (input) => {
@@ -74,18 +74,31 @@ test("on a crowded minute a background refresh keeps the last snapshot; a forced
     const first = await feed.read(false);
     assert(typeof first === "object" && first.liq === 94000);
     assert.equal(reads, 1);
-    // A funding minute: the account changed and the background share is gone.
-    liq = 94100;
-    sockets["/private/ws/k"].emit("message", Buffer.from(JSON.stringify({ e: "ACCOUNT_UPDATE" })));
+    // Without an account event, the last snapshot goes with the live mark: no new request.
     mark();
     const kept = await feed.read(false);
     assert(typeof kept === "object" && kept.liq === 94000 && kept.mark === 99000, "last snapshot, live mark");
     assert.equal(reads, 1);
-    // Before a call the read is urgent and goes out.
-    const forced = await feed.read(true);
-    assert(typeof forced === "object" && forced.liq === 94100);
+    // A fill or margin change: the background share is gone, but this refresh is urgent and goes out,
+    // so a position the owner just enlarged is never shown with its old liquidation price.
+    liq = 94100;
+    sockets["/private/ws/k"].emit("message", Buffer.from(JSON.stringify({ e: "ACCOUNT_UPDATE" })));
+    mark();
+    const changed = await feed.read(false);
+    assert(typeof changed === "object" && changed.liq === 94100);
     assert.equal(reads, 2);
   } finally {
     feed.stop();
   }
+});
+
+test("a key vetted with an IP lock stops the watch if the lock is removed later", async () => {
+  let lock = true;
+  const http: typeof fetch = async () => Response.json({ ...readOnly, ipRestrict: lock });
+  const locked = new Binance({ key: "k", secret: "s", ip: true }, http);
+  assert.equal(await locked.readOnlyKey(), true);
+  lock = false;
+  assert.equal(await locked.readOnlyKey(), false);
+  // A server that allows keys without an IP lock (BANNS_REQUIRE_KEY_IP=no) does not check it.
+  assert.equal(await new Binance({ key: "k", secret: "s" }, http).readOnlyKey(), true);
 });

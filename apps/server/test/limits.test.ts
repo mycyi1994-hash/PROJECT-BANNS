@@ -210,6 +210,11 @@ test("the call budget lives in the database and keeps each user's first call of 
   assert.throws(() => after.take(c), /budget/);
   now += 86400000 + 1;
   after.take(a);
+  // The missed-call text gap is counted the same way: a reloaded service cannot text again at once.
+  db.spend("text", a, now, { gap: 600000 });
+  assert.throws(() => db.spend("text", a, now + 60000, { gap: 600000 }), /rate/);
+  db.spend("text", b, now + 60000, { gap: 600000 });
+  db.spend("text", a, now + 600001, { gap: 600000 });
   db.close();
 });
 

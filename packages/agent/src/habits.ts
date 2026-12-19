@@ -61,13 +61,17 @@ export const kstStamp = (at: number) =>
 /**
  * Fills to closed trades, one-way mode: a trade opens when the position leaves zero and closes when it
  * returns to zero. A fill that flips the position closes one trade and opens the next with the rest.
- * A position still open at the end is not a trade yet. A position opened before the first fill read is
- * left out: while flat, a fill carrying realized profit or loss closes something opened earlier, so it
- * and every closing fill after it are skipped until a fill opens a new position (realized P&L of zero).
- * Known gaps: a closing fill at exactly break-even reads as an opening one, and a single fill that closes
- * an earlier position and opens the other way is skipped whole, so the trade it opened is mis-sized.
+ * A position still open at the end is not a trade yet.
+ *
+ * A position opened before the first fill read is left out. With `held` (the signed position size per
+ * symbol at the end of the fills, from the exchange), the position at the start is known exactly:
+ * held minus every fill. That position is followed through adds and partial closes and never reported;
+ * a fill that flips it opens a real trade with the rest. Without `held`, a guess: while flat, a fill
+ * carrying realized profit or loss closes something opened earlier, so it and every closing fill after it
+ * are skipped until a fill opens a new position. That guess misreads a close at exactly break-even and an
+ * add to the earlier position, which is why the server always passes `held`.
  */
-export function roundTrips(fills: Fill[]): ClosedTrade[] {
+export function roundTrips(fills: Fill[], held?: Record<string, number>): ClosedTrade[] {
   const out: ClosedTrade[] = [];
   const bySymbol = new Map<string, Fill[]>();
   for (const f of fills) {
@@ -84,11 +88,30 @@ export function roundTrips(fills: Fill[]): ClosedTrade[] {
       closed: number;
       exitCost: number;
       pnl: number;
+      /** Opened before the window: followed, never reported. */
+      pre?: boolean;
     };
     let pos = 0;
     const st: { open: Open | null } = { open: null };
-    // True until the first opening fill: earlier closing fills belong to a position opened before the window.
-    let before = true;
+    const known = held && Number.isFinite(held[symbol]) ? held[symbol] : undefined;
+    // With the held size, the position at the window's start; without it, the realized-P&L guess below.
+    let before = known === undefined;
+    if (known !== undefined) {
+      const start = known - list.reduce((n, f) => n + (f.side === "BUY" ? f.qty : -f.qty), 0);
+      if (Math.abs(start) > EPS) {
+        pos = start;
+        st.open = {
+          side: start > 0 ? "long" : "short",
+          at: 0,
+          qty: Math.abs(start),
+          cost: 0,
+          closed: 0,
+          exitCost: 0,
+          pnl: 0,
+          pre: true,
+        };
+      }
+    }
     for (const f of list) {
       const signed = f.side === "BUY" ? f.qty : -f.qty;
       if (before) {
@@ -126,16 +149,17 @@ export function roundTrips(fills: Fill[]): ClosedTrade[] {
       o.pnl += f.realizedPnl - f.commission * share;
       pos += signed;
       if (Math.abs(pos) < EPS || Math.sign(pos) === Math.sign(signed)) {
-        out.push({
-          symbol,
-          side: o.side,
-          openedAt: o.at,
-          closedAt: f.time,
-          entry: o.cost / o.qty,
-          exit: o.exitCost / o.closed,
-          size: o.qty,
-          pnl: round2(o.pnl),
-        });
+        if (!o.pre)
+          out.push({
+            symbol,
+            side: o.side,
+            openedAt: o.at,
+            closedAt: f.time,
+            entry: o.cost / o.qty,
+            exit: o.exitCost / o.closed,
+            size: o.qty,
+            pnl: round2(o.pnl),
+          });
         st.open = null;
         const rest = f.qty - closing;
         if (rest > EPS) start(rest, f.commission * (1 - share));

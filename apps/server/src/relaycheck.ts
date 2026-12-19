@@ -49,7 +49,7 @@ const step = (ok: boolean, what: string) => {
 try {
   const health = await fetch(origin + "/healthz").catch(() => undefined);
   if (step(health?.status === 200, "HTTPS " + origin + "/healthz")) {
-    service.command({ type: "arm", end: "07:00", threshold: 3, delay: 15, arm: "dialog", lang: "en", consent: true });
+    service.command({ type: "arm", end: "07:00", threshold: 3, delay: 15, arm: "dialog", lang: "en", consent: true, backup: true });
     await new Promise((r) => setTimeout(r, 50));
     service.command({ type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" });
     for (let i = 0; i < 50 && !xml; i++) await new Promise((r) => setTimeout(r, 20));

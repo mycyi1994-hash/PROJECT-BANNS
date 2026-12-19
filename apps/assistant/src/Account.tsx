@@ -327,7 +327,55 @@ export function ServerHome() {
         <button className="btn is-ghost wide" onClick={() => void logout()}>
           {t("이 기기에서 로그아웃", "Sign out on this device")}
         </button>
+        <Forget />
       </section>
     </>
+  );
+}
+
+/**
+ * Deletes the account: number, key, conversation, memories, briefs and call history, and the same rows
+ * in every backup. Two steps, because it cannot be undone. The vault on testnet is not the server's to delete.
+ */
+function Forget() {
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  if (!ask)
+    return (
+      <button className="btn is-ghost wide forget-open" onClick={() => setAsk(true)}>
+        {t("계정과 데이터 삭제", "Delete my account and data")}
+      </button>
+    );
+  return (
+    <div className="forget" role="alertdialog" aria-labelledby="forget-title">
+      <b id="forget-title">{t("정말 삭제할까요?", "Delete everything?")}</b>
+      <p>
+        {t(
+          "전화번호, 바이낸스 키, 대화, 기억, 브리핑, 통화 기록이 지워지고 백업에서도 지워집니다. 되돌릴 수 없어요. 야간 감시도 멈춥니다. 테스트넷 금고는 체인 위에 그대로 남습니다.",
+          "Your phone number, Binance key, conversations, memories, briefs and call history are deleted, from the backups too. This cannot be undone, and the night watch stops. The testnet vault stays on chain.",
+        )}
+      </p>
+      {error && <p className="forget-error">{error}</p>}
+      <div className="forget-row">
+        <button className="btn is-ghost" disabled={busy} onClick={() => setAsk(false)}>
+          {t("취소", "Cancel")}
+        </button>
+        <button
+          className="btn is-danger"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setError("");
+            call("me/forget", {})
+              .then(() => setSession(null))
+              .catch(() => setError(t("지금은 삭제하지 못했어요. 잠시 뒤 다시 해 주세요.", "Could not delete right now. Try again in a moment.")))
+              .finally(() => setBusy(false));
+          }}
+        >
+          {busy ? t("삭제 중…", "Deleting…") : t("영구 삭제", "Delete permanently")}
+        </button>
+      </div>
+    </div>
   );
 }

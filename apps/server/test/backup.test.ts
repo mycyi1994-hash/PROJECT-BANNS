@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { Db, Sealer } from "../src/db";
-import { backup, purge, restore } from "../src/backup";
+import { backup, purge, purgeLater, restore } from "../src/backup";
+import { utimesSync } from "node:fs";
 
 const addr = (n: number) => ("0x" + String(n).padStart(40, "0")) as `0x${string}`;
 
@@ -28,7 +29,26 @@ test("messages and memories are sealed at rest; a forgotten memory loses its wor
     assert.ok(s.messages().some((m) => m.body === "예전 메시지"));
     assert.equal(s.forgetMemory(Number(s.memories()[0].id)), true);
     assert.equal(db.sql.prepare("SELECT body FROM memories").get()!.body, "");
+    // Briefs quote plans and tool arguments quote the owner: both sealed too.
+    s.addBrief(10, { text: "계획: 93000 깨지면 정리", facts: {} });
+    s.act("remember", { body: "물타기 금지" }, "failed", 11);
+    assert.match(String(s.briefs()[0].text), /93000 깨지면/);
+    assert.match(String(s.actions()[0].args), /물타기 금지/);
+    assert.doesNotMatch(
+      JSON.stringify(db.sql.prepare("SELECT body AS v FROM briefs UNION ALL SELECT args FROM actions").all()),
+      /93000|물타기/,
+    );
     db.close();
+    // Opening the database again seals the plain-text row left from before.
+    const again = new Db(join(dir, "banns.sqlite"), new Sealer("ab".repeat(32)));
+    assert.doesNotMatch(JSON.stringify(again.sql.prepare("SELECT body FROM messages").all()), /예전 메시지/);
+    assert.ok(
+      again
+        .scope(u.id)
+        .messages()
+        .some((m) => m.body === "예전 메시지"),
+    );
+    again.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -74,6 +94,52 @@ test("backups are encrypted, keep seven, restore with the key, and a deleted use
     r.close();
     db.close();
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("the server's purge runs in a child process and waits for a backup in progress", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "banns-purge-")),
+    key = "cd".repeat(32),
+    sealer = new Sealer(key);
+  const before = process.env.BANNS_DATA_KEY;
+  process.env.BANNS_DATA_KEY = key;
+  try {
+    const path = join(dir, "banns.sqlite"),
+      backups = join(dir, "backups");
+    const db = new Db(path, sealer);
+    const a = db.join(db.invite(), addr(1), addr(11), "ko", "Asia/Seoul").user;
+    backup(path, backups, sealer, new Date(Date.UTC(2026, 11, 1)));
+    db.forget(a.id);
+    // A lock left by a crashed run more than 30 minutes ago does not block it.
+    writeFileSync(join(backups, ".lock"), "");
+    utimesSync(join(backups, ".lock"), new Date(Date.now() - 3_600_000), new Date(Date.now() - 3_600_000));
+    const started = Date.now();
+    purgeLater(backups, a.id);
+    // The server's event loop is free while the child works.
+    assert.ok(Date.now() - started < 200);
+    const one = join(backups, readdirSync(backups).find((f) => f.endsWith(".enc"))!);
+    const users = () => {
+      rmSync(join(dir, "restored.sqlite"), { force: true });
+      restore(one, join(dir, "restored.sqlite"), sealer);
+      const r = new DatabaseSync(join(dir, "restored.sqlite"));
+      try {
+        return Number(r.prepare("SELECT COUNT(*) AS n FROM users").get()!.n);
+      } finally {
+        r.close();
+      }
+    };
+    let n = users();
+    for (let i = 0; i < 200 && (n !== 0 || readdirSync(backups).includes(".lock")); i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      try {
+        n = users();
+      } catch {}
+    }
+    assert.equal(n, 0);
+    assert.ok(!readdirSync(backups).includes(".lock"));
+    db.close();
+  } finally {
+    process.env.BANNS_DATA_KEY = before;
     rmSync(dir, { recursive: true, force: true });
   }
 });

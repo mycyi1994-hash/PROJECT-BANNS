@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { prune } from "@banns/watch/engine";
-import { acknowledges, answer, answersTalk, classify, closing, sinceAlert, talkNext, talkStart, type TalkThrough } from "@banns/watch/voice";
+import { acknowledges, answer, answersTalk, classify, closing, sinceAlert, talkNext, talkPending, talkStart, type TalkThrough } from "@banns/watch/voice";
 import { sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
@@ -47,6 +47,8 @@ export function useNight() {
     talking = useRef<{ id: number; talk: TalkThrough; done?: boolean } | undefined>(undefined);
   const put = (v: View) => {
     current.current = v;
+    // A talk-through belongs to one call; a recall for the same incident starts fresh.
+    if (!v.call) talking.current = undefined;
     setView(v);
     setStale(false);
     if (!remote)
@@ -219,7 +221,8 @@ export function useNight() {
     }
     const words = answer(v.state, kind, v.state.now, r, getLang());
     const since = kind === "now" ? sinceAlert(v.state, v.state.now, r, getLang()) : undefined;
-    return since ? words + " " + since : words;
+    const said = since ? words + " " + since : words;
+    return t ? said + talkPending(t.talk, lang) : said;
   };
   const inspect = async () => {
     if (sending.current) return;

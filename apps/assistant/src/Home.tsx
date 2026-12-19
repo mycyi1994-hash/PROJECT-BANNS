@@ -17,7 +17,7 @@ function greeting(name: string) {
 
 /** The words a one-tap "talk before you trade" sends: weighing a trade, so the talk-through rules apply. */
 export const TALK_FIRST = () =>
-  t("BTC 들어갈까 고민 중이야. 주문하기 전에 같이 짚어 줘.", "I'm thinking about a BTC trade. Talk it through with me before I place it.");
+  t("BTC 들어갈까 고민 중이야. 주문하기 전에 같이 짚어 줘.", "I'm thinking about buying BTC. Talk it through with me before I place the order.");
 
 export function Home({ isPrivate }: { isPrivate: boolean }) {
   const s = useStore();

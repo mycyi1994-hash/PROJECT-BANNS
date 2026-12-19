@@ -494,6 +494,7 @@ function Rules({ v }: { v: View }) {
             arm,
             lang: getLang(),
             consent: !tel || consent,
+            backup: simulated(s.mode) || backup,
             origin: nano ? "nano" : "direct",
           }).then((ok) => {
             if (ok) setDraft();

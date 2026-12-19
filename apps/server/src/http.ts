@@ -134,8 +134,12 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
     // The server is healthy when it can store and schedule. One user's broken exchange key or
     // dropped feed is that user's watch status (shown in their app), not a reason to page the operator.
     health: () => {
-      const scheduler = account.scheduler ? account.scheduler.alive() : true;
-      return { ok: db.ping() && scheduler, scheduler, watches: registry.watches() };
+      // Except when every watch is degraded: with two or more users, that is the server's network,
+      // its IP (a Binance ban) or a shared credential, and the operator has to know.
+      const scheduler = account.scheduler ? account.scheduler.alive() : true,
+        watches = registry.watches(),
+        everyone = watches.total >= 2 && watches.degraded === watches.total;
+      return { ok: db.ping() && scheduler && !everyone, scheduler, watches };
     },
     status: board && ((path, sig, body) => board.status(path, sig, body)),
   });

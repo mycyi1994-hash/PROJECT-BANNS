@@ -61,7 +61,8 @@ export const SESSION_MS = 30 * 86400000;
  * `reserve`: the first uses by each user in 24 hours that the server-wide `serverDay` cap does not
  * stop, so one busy night for some users cannot leave another user with no call at all.
  */
-export type Allowance = { hour?: number; day?: number; serverDay?: number; reserve?: number };
+/** `gap`: at most one in this many milliseconds, per user. */
+export type Allowance = { hour?: number; day?: number; serverDay?: number; reserve?: number; gap?: number };
 /** The next time it is `hhmm` in Korea (UTC+9, no daylight saving). */
 export const nextKst = (now: number, hhmm: string) => nextLocal(now, hhmm, "Asia/Seoul");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -147,7 +148,27 @@ export class Db {
       this.sql.exec("ALTER TABLE users ADD COLUMN token_at INTEGER");
       this.sql.prepare("UPDATE users SET token_at=?").run(Date.now());
     }
-  } /** The database answers a trivial query. */
+    this.reseal();
+  }
+  /**
+   * Rows written before sealing (plain text) are sealed on start, so "sealed at rest" holds for old
+   * rows too. A value already carrying the prefix is left as it is.
+   */
+  private reseal() {
+    for (const [table, col] of [
+      ["messages", "body"],
+      ["memories", "body"],
+      ["briefs", "body"],
+      ["actions", "args"],
+    ] as const) {
+      const rows = this.sql
+        .prepare(`SELECT id, user_id, ${col} AS v FROM ${table} WHERE ${col}<>'' AND substr(${col},1,3)<>?`)
+        .all(SEALED);
+      const put = this.sql.prepare(`UPDATE ${table} SET ${col}=? WHERE id=?`);
+      for (const r of rows) put.run(this.sealer.sealText(String(r.v), Number(r.user_id)), Number(r.id));
+    }
+  }
+  /** The database answers a trivial query. */
   ping() {
     try {
       return this.sql.prepare("SELECT 1 AS one").get()?.one === 1;
@@ -247,6 +268,7 @@ export class Db {
                 .get(who, kind, since))!.n,
         );
       if (
+        (a.gap !== undefined && count(now - a.gap, user) >= 1) ||
         (a.hour !== undefined && count(now - 3600000, user) >= a.hour) ||
         (a.day !== undefined && count(now - 86400000, user) >= a.day) ||
         (a.serverDay !== undefined &&
@@ -489,8 +511,10 @@ export class Scope {
   }
   addBrief(at: number, body: unknown) {
     return Number(
-      this.sql.prepare("INSERT INTO briefs(user_id, at, body) VALUES(?,?,?)").run(this.user, at, JSON.stringify(body))
-        .lastInsertRowid,
+      // The brief quotes the owner's plans and closed trades, so it is sealed like the conversation.
+      this.sql
+        .prepare("INSERT INTO briefs(user_id, at, body) VALUES(?,?,?)")
+        .run(this.user, at, this.seal(JSON.stringify(body))).lastInsertRowid,
     );
   }
   briefs(limit = 7) {
@@ -501,7 +525,7 @@ export class Scope {
         id: Number(r.id),
         at: Number(r.at),
         opened: r.opened === null ? undefined : Number(r.opened),
-        ...(JSON.parse(String(r.body)) as BriefBody),
+        ...(JSON.parse(this.sealer.openText(String(r.body), this.user)) as BriefBody),
       }));
   }
   /** The first time the owner opens a brief: the pilot's "brief read" measure. */
@@ -524,12 +548,14 @@ export class Scope {
   act(tool: string, args: unknown, verdict: string, at: number, tx?: string, result?: string) {
     this.sql
       .prepare("INSERT INTO actions(user_id, tool, args, verdict, tx, result, at) VALUES(?,?,?,?,?,?,?)")
-      .run(this.user, tool, JSON.stringify(args), verdict, tx ?? null, result ?? null, at);
+      .run(this.user, tool, this.seal(JSON.stringify(args)), verdict, tx ?? null, result ?? null, at);
   }
+  /** Tool arguments can quote the owner ("remember: …"), so they are sealed; read back as JSON text. */
   actions() {
     return this.sql
       .prepare("SELECT tool, args, verdict, tx, result, at FROM actions WHERE user_id=? ORDER BY id")
-      .all(this.user);
+      .all(this.user)
+      .map((r) => ({ ...r, args: this.sealer.openText(String(r.args), this.user) }) as Row & { args: string });
   }
   /** Call history, written as the watch dials and calls end. */
   dialed(incident: number, at: number) {

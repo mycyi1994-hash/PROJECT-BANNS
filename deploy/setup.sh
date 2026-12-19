@@ -73,7 +73,8 @@ TWILIO_FROM=
 # Numbers users may register (comma-separated country codes), and calls a day for the whole server.
 BANNS_PHONE_COUNTRIES=+82
 BANNS_CALLS_PER_DAY=50
-# Optional: an outside dead-man check (https ping URL, e.g. healthchecks.io). Pinged every minute while healthy.
+# Strongly recommended: an outside dead-man check (https ping URL, e.g. healthchecks.io), pinged every minute
+# while healthy. Without it nobody is told when this server dies at night.
 BANNS_HEARTBEAT_URL=
 # This server's public IP, shown to users for their Binance key's trusted-IP list (keys without one are refused).
 BANNS_SERVER_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || true)
@@ -108,4 +109,9 @@ systemctl --no-pager --lines=5 status banns || true
 echo
 echo "Health: curl -s https://$DOMAIN/healthz"
 echo "Invites: sudo bash $APP/deploy/invite.sh 5"
+if ! grep -q '^BANNS_HEARTBEAT_URL=https://' "$ENV"; then
+  echo
+  echo "WARNING: BANNS_HEARTBEAT_URL is empty in $ENV. If this server stops at night, no one is told."
+  echo "         Add a dead-man ping URL (e.g. healthchecks.io), then: sudo systemctl restart banns"
+fi
 echo "Agent key gas: each user's agent address needs a little tBNB; the app sends it when the owner links the vault."

@@ -4,7 +4,7 @@ import { once } from "node:events";
 import { Db, Sealer } from "../src/db";
 import { Registry } from "../src/registry";
 import { multi } from "../src/http";
-import { Scheduler } from "../src/scheduler";
+import { STUCK, Scheduler } from "../src/scheduler";
 import { heartbeat } from "../src/heartbeat";
 
 async function healthz(port: number) {
@@ -32,6 +32,10 @@ test("/healthz is server health: one user's broken watch is counted, not a 503; 
   const ok = await healthz(port);
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.json, { ok: true, scheduler: true, watches: { total: 3, degraded: 1 } });
+  // Every watch degraded at once is the server's problem (its IP, network or a shared credential).
+  registry.watches = () => ({ total: 3, degraded: 3 });
+  assert.equal((await healthz(port)).status, 503);
+  registry.watches = () => ({ total: 3, degraded: 1 });
   scheduler.stop();
   assert.equal((await healthz(port)).status, 503);
 });
@@ -55,4 +59,18 @@ test("the heartbeat pings while healthy, pings /fail when not, and refuses plain
   assert.ok(sent.includes("https://hc.example.com/ping/abc"));
   assert.equal(sent.filter((s) => s === "https://hc.example.com/ping/abc/fail").length >= 2, true);
   assert.throws(() => heartbeat("http://hc.example.com/x", async () => true, 1000, send), /https/);
+});
+
+test("a scheduler pass stuck for more than five minutes is not alive", () => {
+  const db = new Db(":memory:", new Sealer("ab".repeat(32)));
+  const scheduler = new Scheduler({ db, registry: new Registry(db, { mode: "demo" }) });
+  const s = scheduler as unknown as { every: number; running: boolean; beat: number };
+  s.every = 20000;
+  s.beat = 1_000_000;
+  s.running = true;
+  assert.equal(scheduler.alive(1_000_000 + 4 * 60_000), true);
+  assert.equal(scheduler.alive(1_000_000 + STUCK + 1), false);
+  s.running = false;
+  assert.equal(scheduler.alive(1_000_000 + 59_000), true);
+  assert.equal(scheduler.alive(1_000_000 + 61_000), false);
 });

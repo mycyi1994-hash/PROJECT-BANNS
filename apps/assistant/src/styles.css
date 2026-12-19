@@ -1410,3 +1410,10 @@ div.row:active { background: none; }
 .talk-first b { font-size: 15px; }
 .talk-first span { grid-column: 1; color: var(--ink-2); font-size: 13px; }
 .talk-first svg { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--ink-2); }
+
+/* Account deletion: two steps. */
+.forget-open { margin-top: 8px; color: var(--down-ink); }
+.forget { margin-top: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; display: grid; gap: 8px; }
+.forget p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.forget .forget-error { color: var(--down-ink); }
+.forget-row { display: flex; gap: 8px; justify-content: flex-end; }

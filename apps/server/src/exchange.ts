@@ -103,7 +103,8 @@ export function fillsFrom(rows: unknown): Fill[] | undefined {
   return out;
 }
 
-type Key = { key: string; secret: string };
+/** `ip`: the key was vetted with an IP restriction and must keep it. */
+type Key = { key: string; secret: string; ip?: boolean };
 type Route =
   | "/sapi/v1/account/apiRestrictions"
   | "/fapi/v1/accountConfig"
@@ -212,7 +213,10 @@ export class Binance implements Feed {
   private async permission(force: boolean) {
     if (!force && Date.now() < this.allowedUntil) return true;
     this.allowedUntil = 0;
-    if (!readOnly(await this.get("/sapi/v1/account/apiRestrictions"))) return false;
+    const r = await this.get("/sapi/v1/account/apiRestrictions");
+    if (!readOnly(r)) return false;
+    // A key vetted with an IP lock stays locked: removing the lock later stops the watch, not just signup.
+    if (this.keys.ip && !(row(r) && r.ipRestrict === true)) return false;
     this.allowedUntil = Date.now() + 60000;
     return true;
   }
@@ -250,7 +254,8 @@ export class Binance implements Feed {
   }
   /**
    * Read-only: the user's BTCUSDT fills in 7-day windows (the exchange's limit), paged past 1000 fills a
-   * window, as closed trades. A position already open when the 30 days begin is left out (see roundTrips).
+   * window, as closed trades. A position already open when the 30 days begin is left out, worked back from
+   * the size held now (see roundTrips).
    */
   private tradesCache?: { at: number; days: number; v: ClosedTrade[] };
   async trades(days = 30): Promise<ClosedTrade[] | "unsupported" | "unavailable"> {
@@ -258,8 +263,19 @@ export class Binance implements Feed {
     if (c && c.days === days && Date.now() - c.at < 5 * 60000) return c.v;
     try {
       if (!(await this.permission(false))) return "unsupported";
+      // The size held now, read before the fills (which end at this moment): roundTrips works back from
+      // it to the position at the window's start, so a position opened earlier is never counted as a trade.
       const end = Date.now(),
         fills: Fill[] = [];
+      const risk = await this.get("/fapi/v3/positionRisk");
+      if (!Array.isArray(risk)) return "unavailable";
+      let held = 0;
+      for (const p of risk)
+        if (row(p) && p.symbol === "BTCUSDT") {
+          const n = Number(p.positionAmt);
+          if (!Number.isFinite(n)) return "unavailable";
+          held += n;
+        }
       const seen = new Set<string>();
       for (let from = end - days * 86400000; from < end; from += 7 * 86400000) {
         const to = Math.min(end, from + 7 * 86400000 - 1);
@@ -284,7 +300,7 @@ export class Binance implements Feed {
           since = last > since ? last : last + 1;
         }
       }
-      const v = roundTrips(fills);
+      const v = roundTrips(fills, { BTCUSDT: held });
       this.tradesCache = { at: Date.now(), days, v };
       return v;
     } catch {
@@ -402,15 +418,19 @@ export class Binance implements Feed {
       const at = Date.now(),
         version = this.dirty;
       let late = SLOW;
-      if (force || !this.cache || this.cache.version !== version || at - this.cache.at >= SLOW) {
+      // An account event (fill, margin, funding) means the last snapshot's liquidation price may be wrong:
+      // that refresh is as urgent as a pre-call read and may use the whole budget.
+      const changed = !!this.cache && this.cache.version !== version,
+        urgent = force || changed;
+      if (urgent || !this.cache || at - this.cache.at >= SLOW) {
         let fresh: Observation | undefined;
         try {
-          fresh = await this.snapshot(at, force);
+          fresh = await this.snapshot(at, urgent);
         } catch (e) {
           // The server's share of the minute is used up by other users' background refreshes. This
           // one waits its turn: the last snapshot stays usable with the live mark for up to a minute.
-          // A forced read (before a call, on a call) never gets here: it may use the whole budget.
-          if (force || (e as Error).message !== "budget" || !this.cache || at - this.cache.at >= 2 * SLOW) throw e;
+          // An urgent read (before a call, on a call, after an account event) never gets here.
+          if (urgent || (e as Error).message !== "budget" || !this.cache || at - this.cache.at >= 2 * SLOW) throw e;
           late = 2 * SLOW;
         }
         if (generation !== this.generation || !this.ready()) return "unavailable";

@@ -67,6 +67,35 @@ test("a position opened before the first fill read is left out, not counted as a
   assert.equal(trades[0].pnl, 100);
 });
 
+test("with the size held now, a position from before the window is followed through adds and break-even closes", () => {
+  const fills = [
+    // A 0.3 long opened before the window: 0.1 added inside it, then all 0.4 closed.
+    fill(0, "BUY", 0.1, 99000),
+    fill(5, "SELL", 0.4, 100000, 2000),
+    // A real round trip that closes at exactly break-even, then one more.
+    fill(10, "BUY", 0.2, 99000),
+    fill(20, "SELL", 0.2, 99000, 0),
+    fill(30, "SELL", 0.1, 99000),
+    fill(40, "BUY", 0.1, 98000, 100),
+  ];
+  // Flat now: the window started at +0.3.
+  const trades = roundTrips(fills, { BTCUSDT: 0 });
+  assert.equal(trades.length, 2);
+  assert.deepEqual(
+    trades.map((t) => [t.side, t.size, t.pnl]),
+    [
+      ["long", 0.2, 0],
+      ["short", 0.1, 100],
+    ],
+  );
+  // A flip out of the earlier position opens a real trade with the rest.
+  const flip = roundTrips([fill(0, "SELL", 0.5, 100000, 300), fill(10, "BUY", 0.2, 99000, 200)], { BTCUSDT: 0 });
+  assert.deepEqual(
+    flip.map((t) => [t.side, t.size]),
+    [["short", 0.2]],
+  );
+});
+
 /** A trade opened `at` minutes after T0, held `hold` minutes, with `pnl` on `notional`. */
 const trade = (at: number, hold: number, pnl: number, notional = 1000): ClosedTrade => ({
   symbol: "BTCUSDT",

@@ -16,7 +16,7 @@ import { classifier } from "./intent";
 import { chat } from "./chat";
 import { Scheduler } from "./scheduler";
 import { heartbeat, selfCheck } from "./heartbeat";
-import { purge } from "./backup";
+import { purgeLater } from "./backup";
 import { VaultClient } from "@banns/agent/chain";
 import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
@@ -51,7 +51,8 @@ const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
 const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
 if (mode === "live" && !vapid) throw Error("Configure push before live mode");
 // In-call questions the local rules cannot place go to a small Claude model, labels only.
-const anthropic = env.ANTHROPIC_API_KEY ? new Anthropic() : undefined;
+// A hung model call must not hold a scheduler pass for the SDK's default ten minutes.
+const anthropic = env.ANTHROPIC_API_KEY ? new Anthropic({ timeout: 90_000, maxRetries: 1 }) : undefined;
 const classify = pstn(mode) && anthropic ? classifier(anthropic) : undefined;
 const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
 // An outside dead-man check: pinged every minute while /healthz is OK, so a dead server still gets noticed.
@@ -87,7 +88,8 @@ if (users) {
     db,
     {
       mode,
-      feed: (u) => new Binance({ key: u.binance!.key, secret: u.binance!.secret }),
+      feed: (u) =>
+        new Binance({ key: u.binance!.key, secret: u.binance!.secret, ip: env.BANNS_REQUIRE_KEY_IP !== "no" }),
       text: texter && ((u) => (body) => texter(u.phone!, body)),
       carrier:
         twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin }, undefined, budget?.for(u.id))),
@@ -114,7 +116,7 @@ if (users) {
       // A number is texted a code, and saved only when the code comes back, before it can be called.
       sms: texter,
       countries,
-      purgeBackups: (id) => purge(dir + "/backups", id, sealer),
+      purgeBackups: (id) => purgeLater(dir + "/backups", id),
       // A key with any trading, withdrawal or transfer right is refused when it is entered, and so is a
       // key usable from any IP (BANNS_REQUIRE_KEY_IP=no turns that off for a server with no fixed IP).
       checkKey: (key, secret) => new Binance({ key, secret }).vet(env.BANNS_REQUIRE_KEY_IP === "no"),

@@ -50,6 +50,8 @@ export function watchedMinutes(s: State, from: number, to: number) {
  * Runs each user's scheduled tasks: the night watch (starts now, until its end time), the daily
  * morning brief, the journal check, and applying owner-signed rule changes whose delay has passed.
  */
+/** A pass running longer than this is stuck. */
+export const STUCK = 5 * 60_000;
 export class Scheduler {
   private timer?: NodeJS.Timeout;
   private running = false;
@@ -80,9 +82,14 @@ export class Scheduler {
     clearInterval(this.timer);
     this.every = 0;
   }
-  /** Started and ticking: the last pass began within three intervals (a long pass counts as alive). Wall clock. */
+  /**
+   * Started and ticking: the last pass began within three intervals. A long pass counts as alive for up
+   * to five minutes; a pass stuck longer (a hung model or RPC call) is not, so /healthz pages the operator.
+   * Wall clock.
+   */
   alive(now = Date.now()) {
-    return this.every > 0 && (this.running || now - this.beat < 3 * this.every);
+    const since = now - this.beat;
+    return this.every > 0 && (since < 3 * this.every || (this.running && since < Math.max(STUCK, 3 * this.every)));
   }
   /** One pass: sweep vaults for queued changes, then run every due task once. Returns how many ran. */
   async tick() {
@@ -179,10 +186,13 @@ export class Scheduler {
   /** Writes one brief for the user now, stores it and sends a push if they have one. Returns its id. */
   async brief(u: User, kind: "morning" | "journal" | "requested", at = this.now()) {
     const scope = this.o.db.scope(u.id);
-    const last = scope.briefs(1)[0];
+    // The window starts at the last scheduled brief: one asked for at 06:00 must not empty the 07:30
+    // brief of the night before it.
+    const last = scope.briefs(20).find((b) => b.kind !== "requested");
     const from = Math.max(at - DAY, last?.at ?? 0);
-    const { facts, history } = await this.gather(u, scope, from, at);
-    const suggestions = suggest(history);
+    const { facts, history, told } = await this.gather(u, scope, from, at);
+    // The 30-second suggestion stands until it is applied, so it is said at most once a week, like a habit.
+    const suggestions = suggest(history).filter((x) => x.id !== "wait_longer" || !told.has(x.id));
     const text = await writeBrief(facts, suggestions, this.o.client);
     const id = scope.addBrief(at, { kind, text: text.text, by: text.by, facts, suggestions });
     this.o.registry.get(u.id)?.tell("brief");
@@ -284,7 +294,7 @@ export class Scheduler {
       facts.closed = trades
         .filter((x) => x.closedAt >= from && x.closedAt < to)
         .map((x) => ({ side: x.side, holdMinutes: Math.round((x.closedAt - x.openedAt) / 60000), pnl: x.pnl }));
-    return { facts, history: { ...history, habits: found } };
+    return { facts, history: { ...history, habits: found }, told };
   }
 }
 

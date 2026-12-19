@@ -17,7 +17,7 @@ import type { Observation } from "@banns/watch/engine";
 import { demoLiq, type Action } from "@banns/watch/session";
 
 const startTime = Date.parse("2026-12-14T14:40:00Z");
-const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" } as const;
+const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, backup: true, lang: "en", arm: "dialog" } as const;
 const breach: Action = { type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" };
 class FakePhone implements Phone {
   suffix = "0000";
@@ -133,8 +133,9 @@ test("on a call, a trade urge is talked through one question at a time, then a s
     await service.reply(id, "Should I add more here");
     assert.match(phone.words.at(-1)!, /read-only.*why this trade now/);
     // A question in the middle is answered, and the talk-through waits.
-    await service.reply(id, "What about now?");
-    assert.match(phone.words.at(-1)!, /99,500/);
+    // Speech-to-text usually drops the "?": still a question, answered, then the waiting question again.
+    await service.reply(id, "what about now");
+    assert.match(phone.words.at(-1)!, /99,500.*Back to my question: .*why this trade now/);
     await service.reply(id, "It bounced twice at this level");
     assert.match(phone.words.at(-1)!, /Where would you say you were wrong/);
     await service.reply(id, "below 99000");
@@ -397,7 +398,8 @@ test("trade history is read with signed GETs in 7-day windows and malformed rows
     if (u.pathname === "/sapi/v1/account/apiRestrictions") return Response.json(permissions);
     // The whole round trip in the first window; the other windows are empty.
     return Response.json(
-      urls.length === 2
+      // 1: permissions, 2: the size held now, 3: the first fill window.
+      urls.length === 3
         ? [row(now - 29 * 86400000, "BUY", "0.01", "0"), row(now - 29 * 86400000 + 60000, "SELL", "0.01", "5")]
         : [],
     );
@@ -409,6 +411,7 @@ test("trade history is read with signed GETs in 7-day windows and malformed rows
   assert.equal(trades[0].pnl, 5 - 0.8);
   const windows = urls.filter((u) => u.pathname === "/fapi/v1/userTrades");
   assert.equal(windows.length, 5);
+  assert.equal(urls[1].pathname, "/fapi/v3/positionRisk");
   for (const w of windows) {
     assert.equal(w.searchParams.get("symbol"), "BTCUSDT");
     assert.ok(Number(w.searchParams.get("endTime")) - Number(w.searchParams.get("startTime")) < 7 * 86400000);

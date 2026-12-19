@@ -50,6 +50,8 @@ export type Action =
       lang: Language;
       arm: Arm;
       consent: boolean;
+      /** Outside drills: the owner keeps their own alarm and exchange alerts on, because Banns can miss. */
+      backup?: boolean;
       origin?: string;
     }
   | { type: "walkthrough"; lang: Language; origin?: string }
@@ -143,6 +145,7 @@ export function change(b: Session, a: Action, now: number) {
   switch (a.type) {
     case "arm": {
       if (a.consent !== true) throw Error("consent");
+      if (!simulated(s.mode) && a.backup !== true) throw Error("consent");
       if (s.mode === "live" && a.arm !== "dialog") throw Error("mode");
       if (s.mode === "rehearsal" && a.continuous) throw Error("mode");
       const until = nextKst(now, a.end);

@@ -13,7 +13,7 @@ export const intents = ["why", "now", "rule", "trade", "compare", "position", "u
 export type Intent = (typeof intents)[number];
 /** Weighing a trade out loud ("더 탈까?", "물타야 하나", "should I add"): talked through, not just refused. */
 export const URGE =
-  /(?:살|팔|탈|들어갈|진입할|추매할|물탈|손절할|익절할|정리할|청산할|잡을|올릴|키울)까|물타|불타|올인|몰빵|풀시드|\bshould i\b|\b(?:thinking (?:of|about)|want to|wanna|gonna)\b.{0,30}\b(?:long|short|buy|sell|add|enter|average|close|cut)|\ball[- ]in\b|\b(?:average down|win it back|make it back)\b/i;
+  /(?:살|팔|탈|들어갈|진입할|추매할|물탈|손절할|익절할|정리할|청산할|잡을|올릴|키울)까|물타|불타기|불탈|올인|몰빵|풀시드|\bshould i\b.{0,12}\b(?:buy|sell|add|long|short|close|cut|enter|average|go (?:long|short|in|all)|take (?:profit|the)|double)\b|\b(?:thinking (?:of|about)|want to|wanna|gonna)\b.{0,30}\b(?:long|short|buy|sell|add|enter|average|cut|close (?:it|my|the|this|out|half))\b|\ball[- ]in\b|\b(?:average down|win it back|make it back)\b/i;
 export function classify(text: string): Intent {
   if (URGE.test(text)) return "trade";
   if (
@@ -134,14 +134,22 @@ export function talkStart(text: string, lang: Language): { talk: TalkThrough; wo
       TALK[lang][0],
   };
 }
-/** During a talk-through, anything that is not itself a question is taken as the answer. */
+/** Words that only a question about the account uses. "왜냐면" is an answer, not a question. */
+const ASKS =
+  /얼마|몇|왜(?!냐)|어때|어떻|괜찮|안전|뭐야|뭐지|언제|남았|\b(?:how|what|why|when|is it|am i|are we|did it|does it|can you|tell me)\b/i;
+/**
+ * During a talk-through, the owner's reply is the answer unless it asks about the account.
+ * Speech-to-text rarely writes "?", so "청산가까지 얼마나 남았어" or "is it safe now" must still
+ * reach the account answer: a question mark, or a question word with an account intent, wins.
+ */
 export function answersTalk(text: string) {
-  return (
-    !/[?？]/.test(text) &&
-    !/(?:어때|얼마야|얼마예요|알려 ?줘|뭐야|몇이야|몇 ?배야|how (?:is|much|close)|what(?:'s| is))\s*$/i.test(
-      text.trim(),
-    )
-  );
+  if (/[?？]/.test(text)) return false;
+  const kind = classify(text);
+  return !(kind !== "unknown" && kind !== "trade" && ASKS.test(text));
+}
+/** The question still waiting in a talk-through, said again after an account answer. */
+export function talkPending(talk: TalkThrough, lang: Language) {
+  return (lang === "ko" ? " 아까 질문으로 돌아가면, " : " Back to my question: ") + TALK[lang][talk.step];
 }
 /** The owner answered the current question. `done` when all three are answered. */
 export function talkNext(talk: TalkThrough, text: string, lang: Language): { words: string; done: boolean } {

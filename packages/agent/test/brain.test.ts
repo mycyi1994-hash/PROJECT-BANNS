@@ -252,6 +252,27 @@ test("the advice rule catches orders and price calls, and lets risk facts, quest
     "I recommend averaging down.",
     "BTC will bounce from here.",
     "Now is a good time to enter.",
+    "지금 사요",
+    "팔아요",
+    "손절해",
+    "롱 가세요",
+    "정리하는 게 좋아 보여요",
+    "포지션 줄이세요",
+    "레버리지 낮추세요",
+    "비중 줄이세요",
+    "청산 전에 일부 정리하는 걸 권해요",
+    "상승할 가능성이 커 보입니다",
+    "곧 반등합니다",
+    "95000까지 갈 거예요",
+    "Close half your position.",
+    "Take profit now.",
+    "Reduce your leverage.",
+    "Consider closing half.",
+    "It's time to sell.",
+    "You'd better sell.",
+    "It will likely drop.",
+    "The price will hit 100k.",
+    "Expect a bounce.",
   ])
     assert.notDeepEqual(advises(t), [], t);
   for (const t of [
@@ -263,6 +284,14 @@ test("the advice rule catches orders and price calls, and lets risk facts, quest
     "가격이 내려가면 청산가에 가까워져요.",
     "On a call I am read-only. Place orders on your exchange.",
     "If the price falls 2%, you reach the line.",
+    "Sell orders are on your exchange.",
+    "Buy-in price was 97,500.",
+    "You need to close the app first.",
+    "I recommend closing the app and resting.",
+    "손절하세요 라는 말은 안 해요.",
+    "주문 전에 2분만 쉬어 보는 것도 방법이에요.",
+    "이유를 한 문장으로 말해 주세요.",
+    "결정은 거래소에서 직접 해 주세요.",
   ])
     assert.deepEqual(advises(t), [], t);
 });

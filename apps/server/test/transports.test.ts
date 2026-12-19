@@ -133,7 +133,7 @@ test("local ConversationRelay setup, user verification, streaming Q&A and hangup
   carrier.bind(server, service);
   let socket: WebSocket | undefined;
   try {
-    service.command({ type: "arm", end: "07:00", threshold: 3, delay: 15, arm: "dialog", lang: "en", consent: true });
+    service.command({ type: "arm", end: "07:00", threshold: 3, delay: 15, arm: "dialog", lang: "en", consent: true, backup: true });
     await pause(5);
     service.command({ type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" });
     await eventually(() => !!xml);
@@ -216,6 +216,7 @@ test(
           arm: "dialog",
           lang: "en",
           consent: true,
+          backup: true,
         });
       await pause(5);
       A.service.command({ type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" });

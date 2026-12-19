@@ -227,6 +227,30 @@ test("a daily brief is stored with its suggestion, pushed, and moved to the same
   assert.equal(db.scope(u.id).briefs().length, 1);
   assert.equal(db.scope(u.id).tasks()[0].last_result, "skipped");
   assert.equal(Number(db.scope(u.id).tasks()[0].next_at), MORNING + 2 * 86400000);
+  // The next morning: the 30-second suggestion was said yesterday, so not again this week.
+  const second = await scheduler.brief(db.user(u.id)!, "morning", MORNING + 2 * 86400000);
+  assert.ok(
+    !db
+      .scope(u.id)
+      .briefs()
+      .find((b) => b.id === second)!
+      .suggestions!.some((x) => x.id === "wait_longer"),
+  );
+  db.close();
+});
+
+test("a brief asked for before dawn does not shorten the morning brief's night", async () => {
+  const db = db0();
+  const u = db.join(db.invite(), addr(1), addr(11), "ko", "Asia/Seoul", MORNING - 10 * H).user;
+  const scope = db.scope(u.id);
+  scope.remember("decision", "93000 깨지면 정리", "user", MORNING - 5 * H);
+  const { registry } = fakeRegistry(night([]), []);
+  const scheduler = new Scheduler({ db, registry, now: () => MORNING });
+  await scheduler.brief(db.user(u.id)!, "requested", MORNING - 90 * 60000);
+  const id = await scheduler.brief(db.user(u.id)!, "morning", MORNING);
+  const morning = scope.briefs().find((b) => b.id === id)!;
+  // The plan from 02:30 is still in the 07:30 brief, though a brief was asked for at 06:00.
+  assert.match(JSON.stringify(morning.facts), /93000 깨지면 정리/);
   db.close();
 });
 
@@ -257,7 +281,7 @@ test("asking in chat for a new brief time replaces the old one; a night watch st
   assert.equal(registry.get(u.id)!.view.state.active, false);
   // After one night armed in the app, chat can start the next ones with the same settings.
   const watch = registry.get(u.id)!;
-  watch.command({ type: "arm", threshold: 3, end: "07:00", delay: 30, consent: true, lang: "ko", arm: "dialog" });
+  watch.command({ type: "arm", threshold: 3, end: "07:00", delay: 30, consent: true, backup: true, lang: "ko", arm: "dialog" });
   watch.command({ type: "stop" });
   scope.addTask("night_watch", { end: "06:30", threshold: 2 }, now);
   await scheduler.tick();
