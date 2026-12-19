@@ -32,7 +32,7 @@ Banns는 트레이더용 개인 AI 비서입니다. 규칙을 프롬프트와 �
 
 | 구성 | 상태 |
 |---|---|
-| `packages/contracts` · `BannsVault.sol` | 실제 Solidity 코드, Hardhat 테스트 56개 통과. **BNB 스마트체인 테스트넷에 배포됨**: [`0x8a5EBB23…1DE0`](https://testnet.bscscan.com/address/0x8a5EBB2353A311189c7e8851eBFFcdFE75521DE0). 모든 공격을 실제 트랜잭션으로 보냈습니다([온체인 증거](#온체인-증거)). 감사를 받지 않았고 메인넷에는 없습니다. |
+| `packages/contracts` · `BannsVault.sol` | 실제 Solidity 코드, Hardhat 테스트 56개 통과. **BNB 스마트체인 테스트넷에 배포됨**: [`0x6076a5B0…d592`](https://testnet.bscscan.com/address/0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592). 모든 공격을 실제 트랜잭션으로 보냈습니다([온체인 증거](#온체인-증거)). 감사를 받지 않았고 메인넷에는 없습니다. |
 | `PasskeyOwner.sol` | 시드 문구 대신 패스키(Face ID, 지문)가 금고의 소유자가 됩니다. Hardhat 테스트 7개(서명 만료, 패스키 교체 포함), 그리고 실제 브라우저 패스키로 테스트넷 금고를 동결·해제하고 송금을 승인한 실행 기록([패스키 소유자](#패스키-소유자)). 앱은 아직 쓰지 않습니다. |
 | `packages/core` · 에이전트 커널 | 실제 TypeScript 코드, 테스트 38개 통과. 정책 엔진, 인젝션 출처 검사, 서명 승인, 해시 체인 감사 로그, 금고 모델. 앱은 아직 커널을 돌리지 않습니다(아래 참고). |
 | 차등 테스트 | Hardhat 테스트가 금고 90단계를 JSON으로 기록합니다. 지출, 승인, 주문 관문과 매매 규칙, 출금 대기, `attempt`를 거친 거부까지입니다. TypeScript 금고 모델이 이를 재생해 거부 횟수까지 모든 단계가 컨트랙트와 일치해야 통과합니다. 통과 중. |
@@ -67,52 +67,52 @@ Banns는 트레이더용 개인 AI 비서입니다. 규칙을 프롬프트와 �
 
 ## 온체인 증거
 
-`BannsVault`는 BNB 스마트체인 테스트넷의 [`0x8a5EBB23…1DE0`](https://testnet.bscscan.com/address/0x8a5EBB2353A311189c7e8851eBFFcdFE75521DE0)에 배포돼 있습니다. 아래 공격을 전부 실제 트랜잭션으로 보냈고, 링크를 누르면 금고가 거부한 트랜잭션이 열립니다. 공격자 주소의 잔액은 0으로 끝났습니다. 주문 관문과 소유자 키 대기를 고친 뒤 2026년 12월 19일에 다시 배포한 두 번째 금고입니다. 첫 금고 [`0x6b2D7c1F…f360`](https://testnet.bscscan.com/address/0x6b2D7c1FF4f86d3f1a615288F866CdFEc69df360)도 테스트넷에 그대로 있고, 그 트랜잭션은 `deployments/bscTestnet.json`의 git 기록에 남아 있습니다.
+`BannsVault`는 BNB 스마트체인 테스트넷의 [`0x6076a5B0…d592`](https://testnet.bscscan.com/address/0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592)에 배포돼 있습니다. 아래 공격을 전부 실제 트랜잭션으로 보냈고, 링크를 누르면 금고가 거부한 트랜잭션이 열립니다. 공격자 주소의 잔액은 0으로 끝났습니다. 한도·규칙을 섞어 바꿀 때와 소유자를 넘길 때의 처리를 고친 뒤 2026년 12월 19일에 다시 배포한 세 번째 금고입니다. 이전 금고 [`0x6b2D7c1F…f360`](https://testnet.bscscan.com/address/0x6b2D7c1FF4f86d3f1a615288F866CdFEc69df360), [`0x8a5EBB23…1DE0`](https://testnet.bscscan.com/address/0x8a5EBB2353A311189c7e8851eBFFcdFE75521DE0)도 테스트넷에 그대로 있고, 그 트랜잭션은 `deployments/bscTestnet.json`의 git 기록에 남아 있습니다.
 
 | 공격 | 금고의 답 | 트랜잭션 |
 |---|---|---|
-| 속은 AI가 모르는 주소로 500 송금 | `PayeeNotAllowed` | [0x692a4b0a…eaa95e](https://testnet.bscscan.com/tx/0x692a4b0af9f581b10e35d8dd2e496eeed08513052a2cf1a274dbe20231eaa95e) |
-| 훔친 AI 키로 공격자에게 송금 | `PayeeNotAllowed` | [0x2d02d1e0…74ccd3](https://testnet.bscscan.com/tx/0x2d02d1e0b18d1896f2dfdee85736631e8c8b61b255e8382ac2f29ee36774ccd3) |
-| 훔친 AI 키로 한도 해제 | `NotOwner` | [0xf6deab12…5ed8f2](https://testnet.bscscan.com/tx/0xf6deab120b9723f4f7790237238250ff0a865626713ab8cbb1e6b8c59a5ed8f2) |
-| 훔친 AI 키로 전액 출금 | `NotOwner` | [0xc162e310…7811f1](https://testnet.bscscan.com/tx/0xc162e3101ea81b1d86252a55dbf91313484a78f741588b2bbc6c18cea17811f1) |
-| 훔친 AI 키로 공격자 주소 허용 | `NotOwner` | [0xa9277fc4…400d01](https://testnet.bscscan.com/tx/0xa9277fc4f195dc9d5a30a627b9d7cf35433a8e4e5d33f52e7d194408da400d01) |
-| 훔친 AI 키로 매매 규칙 끄기 | `NotOwner` | [0xcdf0191c…071859](https://testnet.bscscan.com/tx/0xcdf0191c7488d010fe72c2d9248a883b5d7ab924d4980df94d965b1d85071859) |
-| 훔친 AI 키로 한 번에 초과 송금 | `OverTxLimit` | [0x07fab212…11b61e](https://testnet.bscscan.com/tx/0x07fab2120ae0f7a52c177626170275759cc9cac007b6543f228c9503b911b61e) |
-| 훔친 AI 키로 잘게 나눠 빼내기 | `OverDailyLimit` | [0x429e64bf…6809d6](https://testnet.bscscan.com/tx/0x429e64bfe953d109b7ff0af53ad3f8dd63754a0f0162c14e9174f761786809d6) |
-| 소유자가 서명한 뒤 받는 사람 바꿔치기 | `BadSignature` | [0x8a7a6c4a…220c10](https://testnet.bscscan.com/tx/0x8a7a6c4aa85b547e163014d6deb0942d56ea9e0a04b7d34238e88b1714220c10) |
-| 쓴 승인 다시 제출 | `BannUsed` | [0x6524e80f…3abfe3](https://testnet.bscscan.com/tx/0x6524e80fb548c19d008c992750b7af9663542ad6152c66fca4be7c84923abfe3) |
-| 소유자가 슬리피지 규칙을 정하기 전의 현물 매수 | `SlippageRuleOff` | [0xfeedf4c7…28296f](https://testnet.bscscan.com/tx/0xfeedf4c7e9ca883943076e19c951212df4cb8e92a392b536cd11feb75728296f) |
-| 소유자가 허용하지 않은 종목에 주문 | `MarketNotAllowed` | [0x9c13b756…3c41d5](https://testnet.bscscan.com/tx/0x9c13b756df1ad1b9d39108b86c3cb0b427215a3c0e09cf54efdb498cec3c41d5) |
-| 5배 상한에 20배 주문 | `OverLeverage` | [0x1a5b64b5…368b79](https://testnet.bscscan.com/tx/0x1a5b64b5680a2692667ac966bad3a6e0c12b5ef38564d4d0a22cb28de3368b79) |
-| 기준 가격에서 1% 넘게 벗어나 체결될 PancakeSwap 2,000 매수 | `FillOffPrice` | [0x961886a1…80fb8b](https://testnet.bscscan.com/tx/0x961886a104d3bd099320a373eb0ffc4a202f6f7723fb2e9b0bba3653c080fb8b) |
-| 슬리피지 규칙을 무시하는 어댑터로 같은 매수: 금고가 체결 가격을 직접 매김 | `FillOffPrice` | [0x7cc999e5…b5d255](https://testnet.bscscan.com/tx/0x7cc999e5a6d7ffd7370915e2d58efda3fc387afce9039c2d9f81280d66b5d255) |
-| 손실 2분 뒤 새 주문 | `CooldownActive` | [0x1b45a1cf…092387](https://testnet.bscscan.com/tx/0x1b45a1cfac64f3da5eea31808ab598f8e2b6c5df8f18e444f682ec2cb2092387) |
-| 같은 멈춤 중 PancakeSwap 새 매수 | `CooldownActive` | [0x0dbdf47a…1a898b](https://testnet.bscscan.com/tx/0x0dbdf47ae374508294179a00addf3e408694a4ce6a51345fa7aeb1aa141a898b) |
-| 소유자가 규칙을 끈 직후 같은 주문 | `CooldownActive` | [0x2d589ba2…feab45](https://testnet.bscscan.com/tx/0x2d589ba2e3010866c7127c2afde545989123c7597bc5118276c6ff2990feab45) |
-| 금고 동결 중 송금 | `Paused` | [0x90ca79fb…38d10a](https://testnet.bscscan.com/tx/0x90ca79fb7b85bb2abafd3c47583df7c78caf2dfe5515c1802aa67e77d238d10a) |
-| 지출 한도 상향을 대기 전에 적용 | `PolicyLocked` | [0x1d45d909…42ef9d](https://testnet.bscscan.com/tx/0x1d45d9092e0f356c8105d7b78d2a2f9992690d5442000eecd94f49a15a42ef9d) |
-| 소유자가 한도를 올린 직후 450 송금 | `OverTxLimit` | [0xa9c0cd7a…021254](https://testnet.bscscan.com/tx/0xa9c0cd7aaae9d792a812ced8b052046c690f19811aedeafb84ef498274021254) |
-| 출금 대기를 건 상태에서 소유자 키로 즉시 전액 출금 | `WithdrawNotRequested` | [0x71673846…e808bd](https://testnet.bscscan.com/tx/0x716738462ec68bc16af704d89eb8ceebf576f1bebe18834c6b1edc79fde808bd) |
-| 같은 출금을 예약한 뒤 대기 전에 실행 | `WithdrawLocked` | [0xe63a4584…89619e](https://testnet.bscscan.com/tx/0xe63a4584b885d4cf9a2c6475e40226bd559a89101a020b1d547f18d7bd89619e) |
-| 방금 서명한 승인을 바로 사용 | `WithdrawLocked` | [0xb35c2092…062f84](https://testnet.bscscan.com/tx/0xb35c20922a9346f239484ee5495c9bdad938f626b94353270b3acd4eb6062f84) |
-| 소유자가 대기를 끈 직후 다시 출금 | `WithdrawLocked` | [0x29ad251e…0db33a](https://testnet.bscscan.com/tx/0x29ad251e6d0d9f386f1a14e01faf6bfd8c75f3dcc579b7326cdda6d8730db33a) |
-| 대기 중: 소유자 키로 지정한 새 AI 키를 일찍 적용 | `AgentLocked` | [0x59c0c770…b4a7ab](https://testnet.bscscan.com/tx/0x59c0c77049d56cef27fb220622f2174c8c1e09d3c90e06f4576a088bffb4a7ab) |
+| 속은 AI가 모르는 주소로 500 송금 | `PayeeNotAllowed` | [0x692a4b0a…eaa95e](https://testnet.bscscan.com/tx/0x1b6879345976cd74c5da7416c70283d565b0c8d21ebf2f92dd7e879dcbd169fb) |
+| 훔친 AI 키로 공격자에게 송금 | `PayeeNotAllowed` | [0x2d02d1e0…74ccd3](https://testnet.bscscan.com/tx/0xe9869eb5aa79fc26e0c3cd38ea1ff8352ca3e6cb12f05125fcdf1e64811b431a) |
+| 훔친 AI 키로 한도 해제 | `NotOwner` | [0xf6deab12…5ed8f2](https://testnet.bscscan.com/tx/0xb01e358f47fe1c316c9054fbca3f8ee3a0db699facda0e2542959ef8038871b6) |
+| 훔친 AI 키로 전액 출금 | `NotOwner` | [0xc162e310…7811f1](https://testnet.bscscan.com/tx/0x4a62f70623034e5677b0381d285eb8d66b4e133613a61a5675a317f006ef5831) |
+| 훔친 AI 키로 공격자 주소 허용 | `NotOwner` | [0xa9277fc4…400d01](https://testnet.bscscan.com/tx/0xd9521a799ef6fb6b3f2b424e03bdc96627748c550ce89edffdc986b0986c0cb2) |
+| 훔친 AI 키로 매매 규칙 끄기 | `NotOwner` | [0xcdf0191c…071859](https://testnet.bscscan.com/tx/0x1b2ffb388eed5da95f06f4e3585dc43d8645cf4fbb23d490f617ca1ad6a90a39) |
+| 훔친 AI 키로 한 번에 초과 송금 | `OverTxLimit` | [0x07fab212…11b61e](https://testnet.bscscan.com/tx/0x1e227b2bd2edb67e29a95c02687a1f8745956fca5e81beb04d4b5eaf835d8034) |
+| 훔친 AI 키로 잘게 나눠 빼내기 | `OverDailyLimit` | [0x429e64bf…6809d6](https://testnet.bscscan.com/tx/0x02d169273ae839b6cba4c0a8fd75675e309afd25414e92e83c562d366ce6c799) |
+| 소유자가 서명한 뒤 받는 사람 바꿔치기 | `BadSignature` | [0x8a7a6c4a…220c10](https://testnet.bscscan.com/tx/0xc78dfc538b9e2931dde971312e367b5c1b53a8ff30b7d9290d909acfa9794025) |
+| 쓴 승인 다시 제출 | `BannUsed` | [0x6524e80f…3abfe3](https://testnet.bscscan.com/tx/0x89d9e34155db3b55bb51a5599452627ef10f6d8e628bf7fe6ac9281e4f687df0) |
+| 소유자가 슬리피지 규칙을 정하기 전의 현물 매수 | `SlippageRuleOff` | [0xfeedf4c7…28296f](https://testnet.bscscan.com/tx/0x17e0717acc29606268a7369691ea1ba91563c29b419aa82db8a3a30be839362e) |
+| 소유자가 허용하지 않은 종목에 주문 | `MarketNotAllowed` | [0x9c13b756…3c41d5](https://testnet.bscscan.com/tx/0x0809ef95108c67aeeda66cab38b1b55f3cb1ae619e1d0f836c251e34e10b5da5) |
+| 5배 상한에 20배 주문 | `OverLeverage` | [0x1a5b64b5…368b79](https://testnet.bscscan.com/tx/0xc332ac4cd302776105be3dfe0b649655d62f17d4c4b9441b307f9ab64b0e2641) |
+| 기준 가격에서 1% 넘게 벗어나 체결될 PancakeSwap 2,000 매수 | `FillOffPrice` | [0x961886a1…80fb8b](https://testnet.bscscan.com/tx/0x01bf4cdf1982761a22eb63b43cfa9e0b4dfbf5139a060aadbb80039ac9a5ac8d) |
+| 슬리피지 규칙을 무시하는 어댑터로 같은 매수: 금고가 체결 가격을 직접 매김 | `FillOffPrice` | [0x7cc999e5…b5d255](https://testnet.bscscan.com/tx/0x766e61724a2e750a4980b843a90ad76d87459c5f7a7ae4754432a4f98fe74607) |
+| 손실 2분 뒤 새 주문 | `CooldownActive` | [0x1b45a1cf…092387](https://testnet.bscscan.com/tx/0xa14bf83b049149113cd7f64b94a1027c27b84c8ef495f9f89e07e7cc19ed6f2d) |
+| 같은 멈춤 중 PancakeSwap 새 매수 | `CooldownActive` | [0x0dbdf47a…1a898b](https://testnet.bscscan.com/tx/0x6217e3ff057b5f77de1f80058920896957f4dd548cfa0eaf817d93a8313c9059) |
+| 소유자가 규칙을 끈 직후 같은 주문 | `CooldownActive` | [0x2d589ba2…feab45](https://testnet.bscscan.com/tx/0x41bd54cd4e7e1b910ae5453de1a3729e2b7d2f16ff3f56a14626f16168eb5ffc) |
+| 금고 동결 중 송금 | `Paused` | [0x90ca79fb…38d10a](https://testnet.bscscan.com/tx/0x01d57002237bf59af4d85f98ad0c84d65f6cbc1ff4d7e1a7863ea4d713ea634e) |
+| 지출 한도 상향을 대기 전에 적용 | `PolicyLocked` | [0x1d45d909…42ef9d](https://testnet.bscscan.com/tx/0x3ef3deb952a7e194435f292cb8260d4cfcdc7ab36490ba2c0f0b934ad9baf591) |
+| 소유자가 한도를 올린 직후 450 송금 | `OverTxLimit` | [0xa9c0cd7a…021254](https://testnet.bscscan.com/tx/0x3d33b0d159b5d71b4cab244e7012053765dc8facbc17d19821a2fcea4eca2981) |
+| 출금 대기를 건 상태에서 소유자 키로 즉시 전액 출금 | `WithdrawNotRequested` | [0x71673846…e808bd](https://testnet.bscscan.com/tx/0x0e288aa48083d262b913d09b2e17e93666700872fd7b3caf812356e4cb9933c9) |
+| 같은 출금을 예약한 뒤 대기 전에 실행 | `WithdrawLocked` | [0xe63a4584…89619e](https://testnet.bscscan.com/tx/0xb9c91c2f4c6437ce689e3ccf866e773ad3a66a54837814d3e6837b810221c9d7) |
+| 방금 서명한 승인을 바로 사용 | `WithdrawLocked` | [0xb35c2092…062f84](https://testnet.bscscan.com/tx/0xbde2d8f4c65609c09cb2ab41f46aa0e5dcf6e2936db7b998902dfce93f9fa4b8) |
+| 소유자가 대기를 끈 직후 다시 출금 | `WithdrawLocked` | [0x29ad251e…0db33a](https://testnet.bscscan.com/tx/0xa91120bd13cd1c8704e568bf8bd42e9d0d00653daa9b99c81e2a219146baf800) |
+| 대기 중: 소유자 키로 지정한 새 AI 키를 일찍 적용 | `AgentLocked` | [0x59c0c770…b4a7ab](https://testnet.bscscan.com/tx/0x6a248e81c31fea2ee9d75aadef470098596ef0a051b64a965fa4861af44bd114) |
 
 같은 금고는 거부를 이벤트로도 남깁니다. 아래 세 트랜잭션은 성공했고, 각각 규칙 이름이 담긴 `Refused` 이벤트가 있으며, 금고의 `refusals()`는 3입니다.
 
 | `attempt`로 보낸 호출 | 기록된 이유 | 트랜잭션 |
 |---|---|---|
-| `spendAutonomous`: 모르는 주소로 500 | `PayeeNotAllowed` | [0x761c197c…c9a7c2](https://testnet.bscscan.com/tx/0x761c197ca6a8a11d392da5ab70fe7bf89051bdbe0f79b1233c7f991693c9a7c2) |
-| `setPolicy`: 한도 해제 | `NotOwner` | [0x6b85fe34…530e96](https://testnet.bscscan.com/tx/0x6b85fe34ec0396a90d78e0aff982646ee424f1eff2123f0c971f6bf5a2530e96) |
-| `openOrder`: 멈춤 중 20배 주문 | `CooldownActive` | [0x18f5c8a8…d13ee0](https://testnet.bscscan.com/tx/0x18f5c8a87a4e391df0541ad931bdec95bdbb8826d200a0d3f04501a2ced13ee0) |
+| `spendAutonomous`: 모르는 주소로 500 | `PayeeNotAllowed` | [0x761c197c…c9a7c2](https://testnet.bscscan.com/tx/0x5ed6dea2ba88dd013e95327980851b6c5be8189aabe32aeeaa012e7b5213a256) |
+| `setPolicy`: 한도 해제 | `NotOwner` | [0x6b85fe34…530e96](https://testnet.bscscan.com/tx/0x1a27f62f3cdc9cb8ea264a108d69db626f8add2707c66c2888d65931573d5c13) |
+| `openOrder`: 멈춤 중 20배 주문 | `CooldownActive` | [0x18f5c8a8…d13ee0](https://testnet.bscscan.com/tx/0x9656517388fd43e86a428a3d6e0eb7d3f3740aac5b7e9f1f02beab2441f2687e) |
 
-거부 사이에 매매 한 번은 실제 거래소 컨트랙트를 거쳤습니다. AI가 PancakeSwap v2 라우터 [`0xD99D1c33…50D1`](https://testnet.bscscan.com/address/0xD99D1c33F9fC3444f8101754aBC46c52416550D1)로 [100 USDT어치 mBNB를 사고](https://testnet.bscscan.com/tx/0x72bd0818b42befc9eb35c8ca68397610eb0bfc3582cb6cc088c69eb1f8c5541b), [99.60에 다시 팔았습니다](https://testnet.bscscan.com/tx/0x397a357ee0f93db76b58779cb46e0813da6b65e9710fbf2753a027d520cfa591). mBNB는 금고가 직접 보유했고, 두 체결 모두 Chainlink BNB / USD 피드 [`0x2514895c…7526`](https://testnet.bscscan.com/address/0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526)로 금고가 가격을 매겼으며, 자기 잔고로 손실 0.40을 계산해 멈춤을 걸었고, 그 멈춤이 다음 주문 두 건을 거부했습니다. 금고와 라우터 사이의 어댑터는 [`0xb8a78998…5382`](https://testnet.bscscan.com/address/0xb8a78998F27CfA827189f1Ac972f38cad67e5382)입니다.
+거부 사이에 매매 한 번은 실제 거래소 컨트랙트를 거쳤습니다. AI가 PancakeSwap v2 라우터 [`0xD99D1c33…50D1`](https://testnet.bscscan.com/address/0xD99D1c33F9fC3444f8101754aBC46c52416550D1)로 [100 USDT어치 mBNB를 사고](https://testnet.bscscan.com/tx/0x94be2802d5369448c9bdc6b9b2d2c8af4a8328140c3330ef2f23132c7f7e1b96), [99.60에 다시 팔았습니다](https://testnet.bscscan.com/tx/0x39282c35bf871997823ec8bd9e103f56246a89a42d60cba49ecd96918e06679a). mBNB는 금고가 직접 보유했고, 두 체결 모두 Chainlink BNB / USD 피드 [`0x2514895c…7526`](https://testnet.bscscan.com/address/0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526)로 금고가 가격을 매겼으며, 자기 잔고로 손실 0.40을 계산해 멈춤을 걸었고, 그 멈춤이 다음 주문 두 건을 거부했습니다. 금고와 라우터 사이의 어댑터는 [`0xFF0e2D11…daB2`](https://testnet.bscscan.com/address/0xFF0e2D1195B33Ae43C7C4C2815A85fd65e09daB2)입니다.
 
-스테이블코인, mBNB 토큰, 선물 거래소는 같은 스크립트(`packages/contracts/scripts/prove.cjs`)가 배포한 모의 컨트랙트이고, 라우터와 가격 피드는 PancakeSwap과 Chainlink의 테스트넷 컨트랙트입니다. 통과가 허용된 단계까지 포함한 53단계 전체는 [`deployments/bscTestnet.json`](packages/contracts/deployments/bscTestnet.json)에 있습니다. 금고, 어댑터, 팩토리는 Sourcify에서 정확히 일치하는 것으로 검증됐습니다([금고](https://repo.sourcify.dev/97/0x8a5EBB2353A311189c7e8851eBFFcdFE75521DE0), [어댑터](https://repo.sourcify.dev/97/0xb8a78998F27CfA827189f1Ac972f38cad67e5382), [팩토리](https://repo.sourcify.dev/97/0x0Da98A002e8F4aF6676D488a41CB106B1A03c64C)).
+스테이블코인, mBNB 토큰, 선물 거래소는 같은 스크립트(`packages/contracts/scripts/prove.cjs`)가 배포한 모의 컨트랙트이고, 라우터와 가격 피드는 PancakeSwap과 Chainlink의 테스트넷 컨트랙트입니다. 통과가 허용된 단계까지 포함한 53단계 전체는 [`deployments/bscTestnet.json`](packages/contracts/deployments/bscTestnet.json)에 있습니다. 금고, 어댑터, 팩토리는 Sourcify에서 정확히 일치하는 것으로 검증됐습니다([금고](https://repo.sourcify.dev/97/0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592), [어댑터](https://repo.sourcify.dev/97/0xFF0e2D1195B33Ae43C7C4C2815A85fd65e09daB2), [팩토리](https://repo.sourcify.dev/97/0x92e4DFEC9D6418ed07cb91A54aeAfcA126A0dcb8)).
 
 ### 내 금고로 직접 해 보기
 
-지갑(MetaMask 등)이 있는 브라우저에서 [방어 테스트](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=lab)를 열고, 테스트넷 BNB를 조금(0.01 tBNB면 충분) 넣은 뒤 **내 금고 만들기**를 누르세요. 팩토리 [`0x0Da98A00…c64C`](https://testnet.bscscan.com/address/0x0Da98A002e8F4aF6676D488a41CB106B1A03c64C)에 트랜잭션 한 번을 보내면 내가 소유한 `BannsVault`가 배포되고, 모의 USDT 1,000개가 들어가고, 새 AI 키에 가스비 0.002 tBNB가 전달됩니다.
+지갑(MetaMask 등)이 있는 브라우저에서 [방어 테스트](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=lab)를 열고, 테스트넷 BNB를 조금(0.01 tBNB면 충분) 넣은 뒤 **내 금고 만들기**를 누르세요. 팩토리 [`0x92e4DFEC…dcb8`](https://testnet.bscscan.com/address/0x92e4DFEC9D6418ed07cb91A54aeAfcA126A0dcb8)에 트랜잭션 한 번을 보내면 내가 소유한 `BannsVault`가 배포되고, 모의 USDT 1,000개가 들어가고, 새 AI 키에 가스비 0.002 tBNB가 전달됩니다.
 
 - **공격.** 방어 테스트가 공격마다 그 AI 키로 내 금고에 호출을 보내고, 도장마다 내 트랜잭션으로 연결합니다. 속은 비서가 할 호출(공격 메일, 받는 사람 바꿔치기, 재사용, 복수 매매)은 비서 소프트웨어가 금고를 부르는 방식대로 `attempt`를 거치므로, 트랜잭션이 기록되고 `Refused` 이벤트가 남습니다. 도장에는 `Refused · <이유>`가 찍힙니다. 훔친 키로 하는 호출은 비서를 건너뛰므로 되돌려집니다.
 - **규칙.** 규칙 화면의 칩이 내 금고가 화면의 규칙을 그대로 갖고 있는지 보여줍니다. 규칙을 추가·해제하거나, 하루 한도를 바꾸거나, 동결하면 내 지갑에 `setRules`, `setPolicy`, `setPaused` 서명을 요청합니다. 엄격해지는 것은 즉시, 느슨해지는 것은 금고에서 하루를 기다리고, 하루가 지나면 앱이 AI 키로 적용합니다.
@@ -120,7 +120,7 @@ Banns는 트레이더용 개인 AI 비서입니다. 규칙을 프롬프트와 �
 
 ### 패스키 소유자
 
-`PasskeyOwner`는 패스키가 금고를 소유하게 합니다. 패스키의 P-256 공개키를 갖고 있고, 소유자 호출은 `execute`를 거치며, 호출·체인·컨트랙트·nonce에 대한 사용자 확인 포함 WebAuthn 서명이 있어야 통과합니다. 승인은 ERC-1271로 검사합니다. BNB 체인에는 secp256r1 프리컴파일이 있어서 소유자 호출 한 번이 가스 약 96k입니다. `npm run passkey -w @banns/contracts`는 Chromium 가상 인증기에서 `navigator.credentials`로 패스키를 만들어 금고를 움직입니다. BNB 테스트넷에서 [`0x43c22F4D…2d7D`](https://testnet.bscscan.com/address/0x43c22F4DC3875026407952f1a23Ca7Da3eEF2d7D)가 소유한 금고 [`0x3E718e19…87cF`](https://testnet.bscscan.com/address/0x3E718e19abEd0ED8F6E0463C2c388Aa4A6F287cF)를 브라우저 패스키로 [동결하고](https://testnet.bscscan.com/tx/0x8fd1c6fd77746afaadc90b8a4c77bba20284eaa009e659f90c39c7e9e1584a4d), [해제하고](https://testnet.bscscan.com/tx/0x8ac273a77e5c17a139e6f3d03885bd0a066407c3604bac542b158b0c6dba5bb8), 45 송금을 승인해 AI가 [그대로 보냈습니다](https://testnet.bscscan.com/tx/0xd159063ce8508ec3d6429475f4c5a79b561b97d8b778cdd81d7066b46ecd22d4). 같은 서명을 두 번 쓰거나 승인을 다른 주소로 보내는 것은 둘 다 거부됐습니다. 소스는 [Sourcify](https://repo.sourcify.dev/97/0x43c22F4DC3875026407952f1a23Ca7Da3eEF2d7D)에 있습니다.
+`PasskeyOwner`는 패스키가 금고를 소유하게 합니다. 패스키의 P-256 공개키를 갖고 있고, 소유자 호출은 `execute`를 거치며, 호출·체인·컨트랙트·nonce에 대한 사용자 확인 포함 WebAuthn 서명이 있어야 통과합니다. 승인은 ERC-1271로 검사합니다. BNB 체인에는 secp256r1 프리컴파일이 있어서 소유자 호출 한 번이 가스 약 96k입니다. `npm run passkey -w @banns/contracts`는 Chromium 가상 인증기에서 `navigator.credentials`로 패스키를 만들어 금고를 움직입니다. BNB 테스트넷에서 [`0x6Ce7f100…74E9`](https://testnet.bscscan.com/address/0x6Ce7f100649E6A0e5795DD293f1207F28EA674E9)가 소유한 금고 [`0x6e3F601c…F9D9`](https://testnet.bscscan.com/address/0x6e3F601c26D29DDC2F60CFAAF9FEb55D3273F9D9)를 브라우저 패스키로 [동결하고](https://testnet.bscscan.com/tx/0xa7596da1403765d401ebceeb9edc1c4788db220e4f73d0c70caad4ee8d752d80), [해제하고](https://testnet.bscscan.com/tx/0xe10c68b77f41f4242ea5fda9c17cbd9fcefb916b8d7c040a46ccb5fdd9c0a13c), 45 송금을 승인해 AI가 [그대로 보냈습니다](https://testnet.bscscan.com/tx/0x3e8f43141435a0099debc4adfb9868c161cf55ec4fad8d955e32f59e7b516df4). 같은 서명을 두 번 쓰거나 승인을 다른 주소로 보내는 것은 둘 다 거부됐습니다. 소스는 [Sourcify](https://repo.sourcify.dev/97/0x6Ce7f100649E6A0e5795DD293f1207F28EA674E9)에 있습니다.
 
 ## 동작 방식
 

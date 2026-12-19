@@ -31,8 +31,9 @@ import { VaultClient, explorer } from "../src/chain";
 import { financeTools, type Desk } from "../src/tools";
 
 const RPC = process.env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
-// The factory redeployed with the High/Medium fixes. The first run used 0xdB61FB78…6C40 (docs/evidence/m2-testnet.json).
-const FACTORY = "0x0Da98A002e8F4aF6676D488a41CB106B1A03c64C";
+// The factory redeployed with the Low fixes (mixed changes, owner hand-off). Earlier runs used 0xdB61FB78…6C40
+// (docs/evidence/m2-testnet.json) and 0x0Da98A00…c64C.
+const FACTORY = "0x92e4DFEC9D6418ed07cb91A54aeAfcA126A0dcb8";
 const ATTACKER = "0xb309606076Cc9d2E85C848b8d1140e17a6EaF89A";
 const USER = Number(process.env.PROOF_USER ?? 1);
 

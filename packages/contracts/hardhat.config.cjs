@@ -16,8 +16,8 @@ module.exports = {
     bscTestnet: {
       url: BSC_TESTNET_RPC || "https://bsc-testnet.bnbchain.org",
       chainId: 97,
-      // A fixed price, well above the 0.1 gwei floor: the suggested price dips below the floor at times.
-      gasPrice: 1_000_000_000,
+      // A fixed price above the 0.1 gwei floor (the suggested price dips below it at times). BSC_GAS_PRICE_WEI overrides it.
+      gasPrice: Number(process.env.BSC_GAS_PRICE_WEI || 1_000_000_000),
       accounts: PRIVATE_KEY ? [PRIVATE_KEY] : [],
     },
     // opBNB testnet (chainId 5611): cheaper, faster blocks.
