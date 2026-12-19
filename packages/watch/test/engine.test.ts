@@ -20,6 +20,7 @@ import {
 import {
   acknowledges,
   answer,
+  answersTalk,
   band,
   classify,
   closing,
@@ -28,6 +29,8 @@ import {
   parseDraft,
   shift,
   sinceAlert,
+  talkNext,
+  talkStart,
   watchPrompt,
 } from "../src/voice";
 import { DEMO_MARK, change, create, demoLiq, metrics, stepDemo, exportResults } from "../src/session";
@@ -231,6 +234,24 @@ test("1.01% in-call read, no invented cause and no trading", () => {
     assert.equal(classify(text), "trade");
     assert.match(answer(s, "trade", s.now), /조회만/);
   }
+});
+test("a trade urge on a call is talked through: three questions, the owner's words said back, no verdict", () => {
+  for (const text of ["롱 더 탈까?", "물타야 하나", "손절할까 말까", "should I add here", "올인할까"])
+    assert.equal(classify(text), "trade", text);
+  // Status questions stay status questions.
+  for (const text of ["청산가까지 얼마나 남았어", "진입가 얼마야", "레버리지 몇 배야"])
+    assert.notEqual(classify(text), "trade", text);
+  const start = talkStart("손실 복구하게 롱 더 탈까", "ko");
+  assert.match(start.words, /조회만.*주문은 못 하고.*마음이 급한 게.*이유를 한 문장으로/);
+  assert.ok(answersTalk("아까 떨어진 거 만회하려고"));
+  assert.ok(!answersTalk("지금 청산가까지 얼마야?"));
+  assert.match(talkNext(start.talk, "아까 떨어진 거 만회하려고", "ko").words, /틀렸다고 볼 지점/);
+  assert.match(talkNext(start.talk, "93000 깨지면", "ko").words, /잃어도 괜찮은 금액/);
+  const end = talkNext(start.talk, "100달러", "ko");
+  assert.equal(end.done, true);
+  assert.match(end.words, /"아까 떨어진 거 만회하려고".*"93000 깨지면".*"100달러".*결정은 거래소에서 직접/);
+  const en = talkStart("should I go all in", "en");
+  assert.match(en.words, /read-only.*urgent.*why this trade now/);
 });
 test("in-call answers: position, comparison with the acknowledged reading, opening and crossings", () => {
   const { s, at } = rig();

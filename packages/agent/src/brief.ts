@@ -52,6 +52,10 @@ export type BriefFacts = {
     /** Stopped by the kernel before reaching the chain. */
     blocked: number;
   };
+  /** Plans the user stated in chat and asked to keep (their own words), saved since the last brief. */
+  plans?: { quote: string; at: number }[];
+  /** Trades that closed in this window, for a short look back. */
+  closed?: { side: "long" | "short"; holdMinutes: number; pnl: number }[];
 };
 /** The longer record the suggestion rules look at: the last three days. */
 export type BriefHistory = {
@@ -61,6 +65,11 @@ export type BriefHistory = {
   refusals: number;
   /** Habits found in the last 30 days of trades that the user has not heard about this week. */
   habits?: Habit[];
+  /**
+   * The watch's own 30-second rule (`learn` in @banns/watch/engine), passed in so the brief and the
+   * watch screen never disagree: the brief suggests waiting longer only when the watch would accept it.
+   */
+  wait?: { compared: number; avoided: number; suggest: boolean };
 };
 export type Suggestion = {
   id: "wait_longer" | "missed_calls" | "refused_attempts" | HabitId;
@@ -70,23 +79,20 @@ export type Suggestion = {
   text: { ko: string; en: string };
 };
 
-const SHORT_ALERT = 30;
-
 /** Fixed rules over three days of records. Each fires only with enough evidence to show. */
 export function suggest(h: BriefHistory): Suggestion[] {
   const out: Suggestion[] = [];
-  // Ordinary alerts that cleared by themselves within 30 seconds: waiting longer would have skipped them.
-  // Urgent ones (inside 1%) are never delayed, so they are left out of the count and the change.
-  const normal = h.incidents.filter((r) => !r.urgent);
-  const brief = normal.filter((r) => r.recoveredAfter !== undefined && r.recoveredAfter < SHORT_ALERT);
-  if (h.delay === 15 && normal.length >= 3 && brief.length * 10 >= normal.length * 6)
+  // The same rule as the watch screen's proposal: calls the owner rated as noise that cleared by
+  // themselves within 30 seconds, with no call they rated late. Urgent alerts are never delayed.
+  const w = h.wait;
+  if (h.delay === 15 && w?.suggest)
     out.push({
       id: "wait_longer",
-      evidence: { alerts: normal.length, clearedWithin30s: brief.length },
+      evidence: { rated: w.compared, avoidable: w.avoided },
       change: { delay: 30 },
       text: {
-        ko: `사흘간 일반 경고 ${normal.length}건 중 ${brief.length}건이 30초 안에 저절로 풀렸어요. 긴급 경고는 그대로 두고, 일반 경고만 30초 기다린 뒤 알리도록 바꿔 볼까요?`,
-        en: `Over three days, ${brief.length} of ${normal.length} ordinary alerts cleared by themselves within 30 seconds. Keep urgent alerts as they are and wait 30 seconds before ordinary ones?`,
+        ko: `평가해 주신 전화 ${w.compared}건 중 ${w.avoided}건은 30초 안에 저절로 풀렸고 불필요했다고 하셨어요. 긴급 경고는 그대로 두고, 일반 경고만 30초 기다린 뒤 알리도록 감시 화면에서 바꿔 볼까요?`,
+        en: `Of ${w.compared} calls you rated, ${w.avoided} cleared by themselves within 30 seconds and you said they were not needed. Keep urgent alerts as they are and wait 30 seconds before ordinary ones? You can change it on the watch screen.`,
       },
     });
   const missed = h.calls.filter((c) => !c.connected).length;
@@ -194,8 +200,43 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
           : `The looser rules you signed apply at ${kst(v.waiting[0])}.`,
       );
   }
+  out.push(...lookBack(f));
   for (const x of s.slice(0, 2)) out.push(x.text[f.lang]);
   return out.join(" ");
+}
+
+/**
+ * The follow-up on what the user said they would do, and a one-question look back at closed trades.
+ * Their plan is quoted, never graded: the question is whether it went as they meant it to.
+ */
+export function lookBack(f: BriefFacts): string[] {
+  const ko = f.lang === "ko";
+  const out: string[] = [];
+  const closed = f.closed ?? [];
+  const plan = (f.plans ?? []).at(-1);
+  if (closed.length) {
+    const net = Math.round(closed.reduce((n, c) => n + c.pnl, 0) * 100) / 100;
+    out.push(
+      ko
+        ? `어제 이후 닫힌 매매는 ${closed.length}건, 합계 ${net} USDT예요.`
+        : `${plural(closed.length, "trade", "trades")} closed since yesterday, ${net} USDT in total.`,
+    );
+  }
+  if (plan)
+    out.push(
+      ko
+        ? `남겨 두신 계획은 "${plan.quote}"였어요. ` +
+            (closed.length ? "그 계획대로 됐는지 한 줄로 남겨 볼래요?" : "아직 그대로인지 오늘 한 번 확인해 볼래요?")
+        : `Your plan was "${plan.quote}". ` +
+            (closed.length ? "Did it go as planned? One line is enough." : "Is it still your plan today?"),
+    );
+  else if (closed.length)
+    out.push(
+      ko
+        ? "마지막 매매, 들어갈 때 생각한 이유대로 나왔나요?"
+        : "Your last trade: did you get out for the reason you had going in?",
+    );
+  return out;
 }
 
 /** The facts as the model sees them: numbers already rounded, times already written. */
@@ -236,6 +277,8 @@ function forModel(f: BriefFacts, s: Suggestion[]) {
       stoppedByKernel: f.actions.blocked,
     },
     suggestions: s.slice(0, 2).map((x) => x.text[f.lang]),
+    // Already written, including the user's plan in their own words and the closing question.
+    lookBack: lookBack(f),
   };
 }
 
@@ -243,6 +286,7 @@ const SYSTEM = [
   "You write a morning brief for one crypto futures trader from the facts you are given, to be read aloud.",
   "- Three to five short sentences, no headings or lists. Say first whether anything needed them overnight.",
   "- Use only numbers and times that appear in the facts, written the same way. Do not calculate anything.",
+  "- If lookBack lines are given, include them, keeping the quoted plan word for word and the question.",
   "- If suggestions are given, end with them in your own words, keeping their numbers and any question. Add no other advice and no predictions.",
   "- Korean: warm, plain 해요체.",
 ].join("\n");

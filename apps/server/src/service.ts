@@ -16,7 +16,20 @@ import {
   valid,
 } from "@banns/watch/engine";
 import { accept, change, create, finishCall, readSample, stepDemo, type Action, type View } from "@banns/watch/session";
-import { acknowledges, answer, band, closing, opening, shift, sinceAlert, type Band } from "@banns/watch/voice";
+import {
+  acknowledges,
+  answer,
+  answersTalk,
+  band,
+  closing,
+  opening,
+  shift,
+  sinceAlert,
+  talkNext,
+  talkStart,
+  type Band,
+  type TalkThrough,
+} from "@banns/watch/voice";
 import type { Data, Store } from "./store";
 import type { Feed } from "./exchange";
 import { subscription, type notifier } from "./push";
@@ -72,6 +85,8 @@ export class WatchService {
   private turn = 0;
   /** The call whose last answer is a goodbye: hang up once it has been spoken. */
   private closing?: number;
+  /** A trade being talked through on this call: which question comes next, and what the owner said. */
+  private talking?: { id: number; talk: TalkThrough; done?: boolean };
   private checked?: Observation;
   private shift = 0;
   private lastProbe = -Infinity;
@@ -535,8 +550,22 @@ export class WatchService {
     }
     // The model label (when the local rules cannot place it) and the exchange read run side by side,
     // so a question waits for the slower of the two, not both. A label that needs no data wastes one read.
+    const lang = s.rule.lang;
+    // Mid talk-through: the owner's reply is the answer to the question asked, unless it is a question itself.
+    const t = this.talking?.id === id && !this.talking.done ? this.talking : undefined;
+    if (t && answersTalk(text)) {
+      const step = talkNext(t.talk, text, lang);
+      if (step.done) t.done = true;
+      return step.words;
+    }
     const [kind, next] = await Promise.all([(this.opts.classify ?? localOnly)(text), this.read(true)]);
     if (!this.inCall(id)) throw Error("call");
+    // The first trade urge or order on a call is talked through; after that, a short read-only answer.
+    if (kind === "trade" && this.talking?.id !== id) {
+      const start = talkStart(text, lang);
+      this.talking = { id, talk: start.talk };
+      return start.words;
+    }
     const view: State = {
       ...s,
       current: typeof next === "object" ? next : undefined,

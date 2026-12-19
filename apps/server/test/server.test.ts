@@ -12,6 +12,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "../src/intent";
 import { koreanVoice, twiml } from "../src/phone";
 import { subscription } from "../src/push";
+import { advises } from "@banns/agent/advice";
 import type { Observation } from "@banns/watch/engine";
 import { demoLiq, type Action } from "@banns/watch/session";
 
@@ -118,6 +119,32 @@ test("a verified call opens with the position, answers follow-ups and speaks fir
     assert.equal(phone.words.length, spoken);
     await service.reply(id, "is it better than before?");
     assert.match(phone.words.at(-1)!, /Compared with detection .*0.50% to 0.30%, closer/);
+  } finally {
+    service.close();
+  }
+});
+test("on a call, a trade urge is talked through one question at a time, then a status question still works", async () => {
+  const { phone, service } = await rehearsal();
+  try {
+    const id = phone.id;
+    service.connected(id);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    await service.reply(id, "Should I add more here");
+    assert.match(phone.words.at(-1)!, /read-only.*why this trade now/);
+    // A question in the middle is answered, and the talk-through waits.
+    await service.reply(id, "What about now?");
+    assert.match(phone.words.at(-1)!, /99,500/);
+    await service.reply(id, "It bounced twice at this level");
+    assert.match(phone.words.at(-1)!, /Where would you say you were wrong/);
+    await service.reply(id, "below 99000");
+    await service.reply(id, "about 50 dollars");
+    const summary = phone.words.at(-1)!;
+    assert.match(summary, /"It bounced twice at this level".*"below 99000".*"about 50 dollars"/);
+    assert.deepEqual(advises(summary), []);
+    // A second order on the same call gets the short read-only answer, not the questions again.
+    await service.reply(id, "just buy it");
+    assert.match(phone.words.at(-1)!, /^On a call I am read-only/);
   } finally {
     service.close();
   }

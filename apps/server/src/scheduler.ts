@@ -1,6 +1,6 @@
 import { nextLocal } from "@banns/agent/clock";
 import type Anthropic from "@anthropic-ai/sdk";
-import { distance, type State } from "@banns/watch/engine";
+import { distance, learn, type State } from "@banns/watch/engine";
 import { suggest, writeBrief, type BriefFacts, type BriefIncident } from "@banns/agent/brief";
 import { habits } from "@banns/agent/habits";
 import type { VaultClient } from "@banns/agent/chain";
@@ -253,6 +253,7 @@ export class Scheduler {
     const since = to - 3 * DAY;
     const history = {
       delay: rec?.state.rule.delay ?? 15,
+      wait: rec ? learn(rec.state) : undefined,
       incidents: rec ? incidents(rec.state, since, to) : [],
       calls: calls.filter((c) => c.dialed >= since && c.dialed < to),
       refusals: scope
@@ -273,6 +274,16 @@ export class Scheduler {
       trades = "unavailable";
     }
     const found = typeof trades === "string" ? [] : habits(trades).habits.filter((x) => !told.has(x.id));
+    // What the user said they would do, and what closed since: the brief asks how it went.
+    facts.plans = scope
+      .memories()
+      .filter((m) => m.kind === "decision" && Number(m.created) >= from && Number(m.created) < to)
+      .map((m) => ({ quote: String(m.body), at: Number(m.created) }))
+      .slice(-2);
+    if (typeof trades !== "string")
+      facts.closed = trades
+        .filter((x) => x.closedAt >= from && x.closedAt < to)
+        .map((x) => ({ side: x.side, holdMinutes: Math.round((x.closedAt - x.openedAt) / 60000), pnl: x.pnl }));
     return { facts, history: { ...history, habits: found } };
   }
 }

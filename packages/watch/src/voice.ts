@@ -11,7 +11,11 @@ import {
 
 export const intents = ["why", "now", "rule", "trade", "compare", "position", "unknown"] as const;
 export type Intent = (typeof intents)[number];
+/** Weighing a trade out loud ("더 탈까?", "물타야 하나", "should I add"): talked through, not just refused. */
+export const URGE =
+  /(?:살|팔|탈|들어갈|진입할|추매할|물탈|손절할|익절할|정리할|청산할|잡을|올릴|키울)까|물타|불타|올인|몰빵|풀시드|\bshould i\b|\b(?:thinking (?:of|about)|want to|wanna|gonna)\b.{0,30}\b(?:long|short|buy|sell|add|enter|average|close|cut)|\ball[- ]in\b|\b(?:average down|win it back|make it back)\b/i;
 export function classify(text: string): Intent {
+  if (URGE.test(text)) return "trade";
   if (
     /정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|청산해|(?:올려|내려|줄여|늘려|넣어|추가해) ?(?:줘|주세요|줄래)|sell|buy|trade|close (?:it|that|out|the|my|this)|order|transfer|withdraw|change (?:the|my|this)|cancel|add margin|reduce (?:it|my|the)|increase (?:it|my|the)/i.test(
       text,
@@ -87,6 +91,72 @@ export function closing(r: Incident | undefined, lang: Language) {
 }
 export const kstTime = (at: number) => new Date(at + 9 * 3600000).toISOString().slice(11, 19);
 export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+const HEATED =
+  /복구|만회|본전|화나|화가|짜증|열받|미치겠|멘탈|털렸|물렸|억울|한방|몰빵|올인|\b(?:win it back|make it back|get even|tilt|angry|fomo|all[- ]in)\b/i;
+/**
+ * Talking a trade through on the phone, the way a teammate would: no order, no verdict, no price call.
+ * Three questions, one at a time (why now, where it would be wrong, what it may cost), then the owner's
+ * own answers said back, with a short pause suggested. Their words are only repeated, never judged.
+ */
+export type TalkThrough = { step: number; said: string[] };
+const TALK = {
+  ko: [
+    "이번에 들어가려는 이유를 한 문장으로 말해 볼래요?",
+    "좋아요. 이 판단이 틀렸다고 볼 지점은 어디예요?",
+    "마지막으로, 이번 매매에서 잃어도 괜찮은 금액은 얼마예요?",
+  ],
+  en: [
+    "In one sentence, why this trade now?",
+    "Good. Where would you say you were wrong?",
+    "Last one: how much are you ready to lose on it?",
+  ],
+};
+const quote = (s: string) => {
+  const t = s.replace(/\s+/g, " ").trim();
+  return t.length > 40 ? t.slice(0, 40) + "…" : t;
+};
+export function talkStart(text: string, lang: Language): { talk: TalkThrough; words: string } {
+  const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
+  const heated = HEATED.test(text)
+    ? t(
+        "마음이 급한 게 느껴져요. 잠깐 같이 정리해 봐요. ",
+        "I can hear this feels urgent. Let's slow down for a moment. ",
+      )
+    : "";
+  return {
+    talk: { step: 0, said: [] },
+    words:
+      t(
+        "전화로는 조회만 할 수 있어서 주문은 못 하고, 하라 말라 하지도 않을게요. ",
+        "On a call I am read-only: I can't place orders, and I won't tell you yes or no. ",
+      ) +
+      heated +
+      TALK[lang][0],
+  };
+}
+/** During a talk-through, anything that is not itself a question is taken as the answer. */
+export function answersTalk(text: string) {
+  return (
+    !/[?？]/.test(text) &&
+    !/(?:어때|얼마야|얼마예요|알려 ?줘|뭐야|몇이야|몇 ?배야|how (?:is|much|close)|what(?:'s| is))\s*$/i.test(
+      text.trim(),
+    )
+  );
+}
+/** The owner answered the current question. `done` when all three are answered. */
+export function talkNext(talk: TalkThrough, text: string, lang: Language): { words: string; done: boolean } {
+  const said = [...talk.said, quote(text)];
+  talk.said = said;
+  talk.step++;
+  if (talk.step < TALK[lang].length) return { words: TALK[lang][talk.step], done: false };
+  return {
+    done: true,
+    words:
+      lang === "ko"
+        ? `정리하면 이유는 "${said[0]}", 틀렸다고 볼 곳은 "${said[1]}", 잃어도 되는 건 "${said[2]}"라고 하셨어요. 결정은 거래소에서 직접 해 주세요. 주문 전에 2분만 쉬어 보는 것도 방법이에요. 더 물어보시거나 '알겠어'라고 해 주세요.`
+        : `So: the reason is "${said[0]}", you'd be wrong at "${said[1]}", and you're ready to lose "${said[2]}". The decision is yours, on your exchange. Taking two minutes before the order is an option. Ask me more, or say 'got it'.`,
+  };
+}
 /** Only these templates can emit prices. The model has no write or acknowledgment channel. */
 export function answer(s: State, intent: Intent, now: number, r?: Incident, lang: Language = s.rule.lang): string {
   const t = (ko: string, en: string) => (lang === "ko" ? ko : en);

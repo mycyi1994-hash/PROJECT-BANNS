@@ -6,6 +6,7 @@ import { pct, t, usd } from "./i18n";
 import { useStore, vaultStatus } from "./store";
 import { tourSeen } from "./Tour";
 import { Gem, useCountUp } from "./ui";
+import { remote } from "./night/client";
 
 function greeting(name: string) {
   const h = new Date().getHours();
@@ -14,9 +15,13 @@ function greeting(name: string) {
   return t(`${ko}, ${name}님`, `${en}, ${name}`);
 }
 
+/** The words a one-tap "talk before you trade" sends: weighing a trade, so the talk-through rules apply. */
+export const TALK_FIRST = () =>
+  t("BTC 들어갈까 고민 중이야. 주문하기 전에 같이 짚어 줘.", "I'm thinking about a BTC trade. Talk it through with me before I place it.");
+
 export function Home({ isPrivate }: { isPrivate: boolean }) {
   const s = useStore();
-  const { go, name } = useApp();
+  const { go, name, ask } = useApp();
   const total = useCountUp(s.total);
   if (isPrivate) {
     return (
@@ -33,6 +38,13 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
   return (
     <div className="home">
       <p className="home-hi">{greeting(name)}</p>
+      <button className="talk-first" onClick={() => ask(TALK_FIRST())}>
+        <b>{t("주문 전에 얘기하기", "Talk before you trade")}</b>
+        <span>{t("하라 말라 안 해요. 질문 하나씩 같이 정리해요.", "No yes or no. One question at a time.")}</span>
+        <IconChevronRight size={16} />
+      </button>
+      {/* The total and the vault line come from the sample account: not shown as the user's own on a server. */}
+      {!remote && (
       <div className="glance">
         <button className="glance-row" onClick={() => go("portfolio")}>
           <span className="glance-label">{t("총자산", "Total")}</span>
@@ -49,6 +61,7 @@ export function Home({ isPrivate }: { isPrivate: boolean }) {
           <IconChevronRight size={16} />
         </button>
       </div>
+      )}
     </div>
   );
 }
@@ -73,6 +86,9 @@ export function Proposals({ onPick }: { onPick: (prompt: string) => void }) {
   );
   return (
     <div className="proposals" role="list" aria-label={t("제안", "Suggestions")}>
+      <button role="listitem" className="proposal" onClick={() => onPick(TALK_FIRST())}>
+        <b>{t("주문 전에 얘기하기", "Talk before you trade")}</b>
+      </button>
       <button role="listitem" className="proposal" onClick={() => onPick(t("아침 7시까지 BTC 청산가까지 3% 남으면 깨워줘", "Wake me at 3% until 7 am"))}>
         <b>{t("밤새 지켜봐 줘", "Watch overnight")}</b>
       </button>

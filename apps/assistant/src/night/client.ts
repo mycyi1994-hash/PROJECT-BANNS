@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { prune } from "@banns/watch/engine";
-import { acknowledges, answer, classify, closing, sinceAlert } from "@banns/watch/voice";
+import { acknowledges, answer, answersTalk, classify, closing, sinceAlert, talkNext, talkStart, type TalkThrough } from "@banns/watch/voice";
 import { sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
@@ -43,7 +43,8 @@ export function useNight() {
   const owner = useRef(remote ? (sessionToken() ?? "") : ""),
     current = useRef(view),
     revision = useRef(0),
-    sending = useRef(false);
+    sending = useRef(false),
+    talking = useRef<{ id: number; talk: TalkThrough; done?: boolean } | undefined>(undefined);
   const put = (v: View) => {
     current.current = v;
     setView(v);
@@ -201,8 +202,21 @@ export function useNight() {
           ? "알겠어요. 끊을게요."
           : "All right. Goodbye.";
     }
+    // The same talk-through as on the phone.
+    const lang = getLang();
+    const t = talking.current?.id === id && !talking.current.done ? talking.current : undefined;
+    if (t && answersTalk(text)) {
+      const step = talkNext(t.talk, text, lang);
+      if (step.done) t.done = true;
+      return step.words;
+    }
     const kind = classify(text),
       r = v.state.records.find((x) => x.id === id);
+    if (kind === "trade" && talking.current?.id !== id) {
+      const start = talkStart(text, lang);
+      talking.current = { id, talk: start.talk };
+      return start.words;
+    }
     const words = answer(v.state, kind, v.state.now, r, getLang());
     const since = kind === "now" ? sinceAlert(v.state, v.state.now, r, getLang()) : undefined;
     return since ? words + " " + since : words;

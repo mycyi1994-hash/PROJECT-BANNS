@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request } from "node:http";
 import { create } from "@banns/watch/session";
-import type { Incident, State } from "@banns/watch/engine";
+import { learn, type Incident, type State } from "@banns/watch/engine";
 import { suggest, template, writeBrief, type BriefFacts } from "@banns/agent/brief";
 import { Db, Sealer, nextKst } from "../src/db";
 import { Registry } from "../src/registry";
@@ -76,17 +76,17 @@ test("suggestions come from fixed rules with their evidence, and urgent alerts a
     }));
   const slow = { began: 9, triggerPct: 2.5, urgent: false, called: true, acknowledged: true, recoveredAfter: 300 };
   const urgent = { began: 10, triggerPct: 0.8, urgent: true, called: true, acknowledged: true };
-  // 5 of 7 ordinary alerts cleared within 30 seconds: wait 30 seconds for ordinary alerts only.
-  const s = suggest({ delay: 15, incidents: [...quick(5), slow, slow, urgent, urgent], calls: [], refusals: 0 });
+  // The brief takes the watch screen's own rule: it suggests waiting only when that rule does.
+  const base = { delay: 15 as const, incidents: [...quick(5), slow, slow, urgent, urgent], calls: [], refusals: 0 };
+  assert.equal(suggest(base).length, 0, "short alerts alone are not enough: the owner has not rated them");
+  const s = suggest({ ...base, wait: { compared: 4, avoided: 3, suggest: true } });
   assert.equal(s[0].id, "wait_longer");
-  assert.deepEqual(s[0].evidence, { alerts: 7, clearedWithin30s: 5 });
+  assert.deepEqual(s[0].evidence, { rated: 4, avoidable: 3 });
   assert.deepEqual(s[0].change, { delay: 30 });
-  assert.match(s[0].text.ko, /일반 경고 7건 중 5건이 30초 안에/);
+  assert.match(s[0].text.ko, /평가해 주신 전화 4건 중 3건은 30초 안에/);
   assert.match(s[0].text.ko, /긴급 경고는 그대로/);
-  // Not enough evidence, or already waiting 30 seconds: nothing.
-  assert.equal(suggest({ delay: 15, incidents: [...quick(2)], calls: [], refusals: 0 }).length, 0);
-  assert.equal(suggest({ delay: 15, incidents: [...quick(2), slow, slow], calls: [], refusals: 0 }).length, 0);
-  assert.equal(suggest({ delay: 30, incidents: quick(5), calls: [], refusals: 0 }).length, 0);
+  assert.equal(suggest({ ...base, wait: { compared: 4, avoided: 3, suggest: false } }).length, 0);
+  assert.equal(suggest({ ...base, delay: 30, wait: { compared: 4, avoided: 3, suggest: true } }).length, 0);
   // Missed calls and stopped money actions each have their own rule.
   const other = suggest({
     delay: 15,
@@ -188,11 +188,15 @@ test("Claude writes the brief only if every number is in the facts; otherwise th
 test("a daily brief is stored with its suggestion, pushed, and moved to the same time tomorrow", async () => {
   const db = db0();
   const u = db.join(db.invite(), addr(1), addr(11), "ko", "Asia/Seoul", MORNING - 10 * H).user;
-  const recent = (h: number, cleared: number) => ({
+  // Calls the owner rated: three cleared by themselves within 30 seconds and were rated noise.
+  const recent = (h: number, cleared: number, rating: "noise" | "useful" = "noise") => ({
     began: MORNING - h * H,
+    called: MORNING - h * H + 15000,
+    verified: MORNING - h * H + 18000,
     recovered: MORNING - h * H + cleared * 1000,
+    rating,
   });
-  const state = night([recent(30, 8), recent(28, 12), recent(5, 20), recent(4, 300)]);
+  const state = night([recent(30, 22), recent(28, 25), recent(5, 28), recent(4, 300, "useful")]);
   const { registry, told } = fakeRegistry(state, [
     { pct: 2.6, at: MORNING - 5 * H },
     { pct: 2.4137, at: MORNING - 3 * H },
@@ -207,9 +211,10 @@ test("a daily brief is stored with its suggestion, pushed, and moved to the same
   assert.equal(brief.kind, "morning");
   assert.equal(brief.by, "template");
   assert.match(brief.text, /가장 가까웠던 건 04:30, 2\.41%/);
-  // Three of four ordinary alerts over three days cleared within 30 seconds.
+  // The same rule as the watch screen: three of four rated calls cleared within 30 seconds as noise.
+  assert.equal(learn(state).suggest, true);
   assert.equal(brief.suggestions![0].id, "wait_longer");
-  assert.match(brief.text, /일반 경고 4건 중 3건이 30초 안에 저절로 풀렸어요/);
+  assert.match(brief.text, /평가해 주신 전화 4건 중 3건은 30초 안에 저절로 풀렸고/);
   assert.deepEqual(told, ["brief"]);
   const after = db.scope(u.id).tasks()[0];
   assert.equal(after.status, "scheduled");
@@ -441,6 +446,31 @@ test("a trading habit from the account's fills reaches the brief once a week, no
     second.suggestions!.map((x) => x.id),
     ["size_after_loss"],
   );
+  db.close();
+});
+
+test("the morning brief quotes the plan the user kept and asks how it went once a trade closed", async () => {
+  const db = new Db(":memory:", new Sealer(KEY));
+  const u = db.join(db.invite(), addr(1), addr(11), "ko", "Asia/Seoul", MORNING - 10 * H).user;
+  db.scope(u.id).remember("decision", "93000 깨지면 바로 정리", "user", MORNING - 8 * H);
+  db.scope(u.id).remember("preference", "레버리지 5배까지만", "user", MORNING - 8 * H);
+  const closed: ClosedTrade = {
+    symbol: "BTCUSDT",
+    side: "long",
+    openedAt: MORNING - 6 * H,
+    closedAt: MORNING - 5 * H,
+    entry: 94000,
+    exit: 93000,
+    size: 0.01,
+    pnl: -10.4,
+  };
+  const { registry } = fakeRegistry(night([]), [], [closed]);
+  const scheduler = new Scheduler({ db, registry, now: () => MORNING + 60000 });
+  await scheduler.tick();
+  const [b] = db.scope(u.id).briefs();
+  assert.match(b.text, /어제 이후 닫힌 매매는 1건, 합계 -10.4 USDT예요/);
+  assert.match(b.text, /남겨 두신 계획은 "93000 깨지면 바로 정리"였어요. 그 계획대로 됐는지 한 줄로 남겨 볼래요\?/);
+  assert.doesNotMatch(b.text, /레버리지 5배/, "only decisions are followed up");
   db.close();
 });
 
