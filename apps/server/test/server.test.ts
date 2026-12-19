@@ -5,12 +5,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../src/store";
-import { WatchService, type Dial, type Phone } from "../src/service";
+import { TEXT_GAP, WatchService, type Dial, type Phone } from "../src/service";
 import { Binance, readOnly, position, type Feed, fillsFrom } from "../src/exchange";
 import { app } from "../src/http";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "../src/intent";
-import { twiml } from "../src/phone";
+import { koreanVoice, twiml } from "../src/phone";
 import { subscription } from "../src/push";
 import type { Observation } from "@banns/watch/engine";
 import { demoLiq, type Action } from "@banns/watch/session";
@@ -155,6 +155,38 @@ test("failed carrier dispatch produces missed-call fallback without retry", asyn
   await service.tick();
   assert.equal(service.view.state.records[0].delivery, "failed");
   assert.equal(phone.calls.length, 1);
+  service.close();
+});
+test("a missed call sends one plain text to the owner's number: no link, no amount, once per 10 minutes", async () => {
+  let now = startTime;
+  const phone = new FakePhone();
+  const texts: string[] = [];
+  phone.dial = async (c) => {
+    phone.calls.push(c);
+    throw Error("declined");
+  };
+  const service = new WatchService(new Store(":memory:", "rehearsal", "T"), {
+    phone,
+    now: () => now,
+    text: async (body) => texts.push(body),
+  });
+  service.command({ ...arm, lang: "ko" });
+  await settle();
+  service.command(breach);
+  await settle();
+  await service.tick();
+  await settle();
+  assert.equal(texts.length, 1);
+  assert.match(texts[0], /^\[Banns\] \(연습\) .*거래소 앱에서 직접 확인하세요. Banns 문자에는 링크가 없습니다.$/);
+  assert.doesNotMatch(texts[0], /https?:|www\.|\d{3,}/);
+  assert.ok(service.view.state.logs.some((l) => l.kind === "texted"));
+  // A second failure inside 10 minutes does not text again.
+  now += 60000;
+  (service as unknown as { notify(k: string): void }).notify("missed");
+  assert.equal(texts.length, 1);
+  now += TEXT_GAP;
+  (service as unknown as { notify(k: string): void }).notify("missed");
+  assert.equal(texts.length, 2);
   service.close();
 });
 test("a canceled in-flight read cannot call after withdrawal, acknowledgment, recovery or expiry", async (t) => {
@@ -359,6 +391,26 @@ test("trade history is read with signed GETs in 7-day windows and malformed rows
   await client.trades(30);
   assert.equal(urls.filter((u) => u.pathname === "/fapi/v1/userTrades").length, 5);
 
+  // A window with more than 1000 fills is paged from the last fill's time; the same fill is not counted twice.
+  const busy = now - 3 * 86400000;
+  const many = Array.from({ length: 1200 }, (_, i) => ({
+    ...row(busy + Math.floor(i / 2) * 1000, i % 2 ? "SELL" : "BUY", "0.01", i % 2 ? "1" : "0"),
+    id: i + 1,
+  }));
+  const asked: URL[] = [];
+  const paged = new Binance({ key: "test", secret: "fixture" }, async (url) => {
+    const u = new URL(String(url));
+    asked.push(u);
+    if (u.pathname === "/sapi/v1/account/apiRestrictions") return Response.json(permissions);
+    const from = Number(u.searchParams.get("startTime")),
+      to = Number(u.searchParams.get("endTime"));
+    return Response.json(many.filter((f) => f.time >= from && f.time <= to).slice(0, 1000));
+  });
+  const all = await paged.trades(7);
+  assert.ok(Array.isArray(all));
+  assert.equal(all.length, 600, "every round trip, none doubled");
+  assert.equal(asked.filter((u) => u.pathname === "/fapi/v1/userTrades").length, 2);
+
   assert.equal(fillsFrom([{ ...row(1, "BUY", "x", "0") }]), undefined);
   assert.equal(fillsFrom([{ ...row(1, "HOLD", "1", "0") }]), undefined);
   assert.equal(fillsFrom({}), undefined);
@@ -396,6 +448,17 @@ test("the call classifier is optional, cannot override local rules, and returns 
 test("Korean ConversationRelay is interruptible and has no recording verb", () => {
   const xml = twiml("wss://example.org/relay", { id: 123, lang: "ko", prompt: "확인 & 통화", seconds: 120 });
   assert.match(xml, /language="ko-KR"/);
+  // The Korean voice and recognizer are named, not left to the provider's default.
+  assert.match(
+    xml,
+    /ttsProvider="Google" voice="ko-KR-Neural2-A" transcriptionProvider="Google" speechModel="telephony"/,
+  );
+  assert.doesNotMatch(
+    twiml("wss://example.org/relay", { id: 1, lang: "en", prompt: "hi", seconds: 60 }),
+    /ko-KR-Neural2/,
+  );
+  assert.equal(koreanVoice({ BANNS_KO_VOICE: "ko-KR-Wavenet-B" }).voice, "ko-KR-Wavenet-B");
+  assert.throws(() => koreanVoice({ BANNS_KO_VOICE: '"><Play>' }), /BANNS_KO_VOICE/);
   assert.match(xml, /interruptible="speech"/);
   assert.match(xml, /확인 &amp; 통화/);
   assert.doesNotMatch(xml, /Record/);

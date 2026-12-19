@@ -10,6 +10,8 @@ export const standalone = document.documentElement.dataset.export === "demo";
 export const remote = !standalone && params.get("server") === "1";
 export const nano = params.get("ref") === "nano";
 
+/** How long silence (or a frozen watch) lasts before the app says tonight's call may not come. */
+const DOWN = 30000;
 const key = standalone ? "banns.night.preview.v1" : "banns.night.demo.v1";
 function restore(): Session {
   try {
@@ -29,6 +31,10 @@ export function useNight() {
   const [view, setView] = useState<View | undefined>(() => (remote ? undefined : restore()));
   const [locked, setLocked] = useState(false),
     [stale, setStale] = useState(false);
+  // Longer than a blip: the server has not answered, or its watch has not moved, for DOWN ms.
+  const [down, setDown] = useState(false);
+  const heard = useRef(Date.now()),
+    moved = useRef({ at: Date.now(), now: 0 });
   // On a multi-user server: what the user still has to connect before their watch can run.
   const [setup, setSetup] = useState(false);
   const waiting = useRef(false);
@@ -94,6 +100,11 @@ export function useNight() {
     try {
       const v = await api("state");
       if (id === revision.current) {
+        const at = Date.now();
+        heard.current = at;
+        // An active watch whose clock stops advancing is stuck even though the server still answers.
+        if (v.state.now !== moved.current.now) moved.current = { at, now: v.state.now };
+        setDown(v.state.active && at - moved.current.at > DOWN);
         put(v);
         setLocked(false);
         waiting.current = false;
@@ -104,7 +115,10 @@ export function useNight() {
       if (id !== revision.current) return;
       waiting.current = code === "setup";
       setSetup(code === "setup");
-      if (code !== "locked" && code !== "setup") setStale(true);
+      if (code !== "locked" && code !== "setup") {
+        setStale(true);
+        setDown(Date.now() - heard.current > DOWN);
+      }
     }
   };
   useEffect(() => {
@@ -243,6 +257,7 @@ export function useNight() {
     locked,
     setup,
     stale,
+    down,
     busy,
     act,
     ask,

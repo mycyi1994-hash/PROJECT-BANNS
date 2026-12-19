@@ -44,7 +44,21 @@ export type Options = {
   onCall?: (event: "dialed" | "connected" | "ended", id: number, at: number, result?: string) => void;
   /** Acknowledgment hook: the multi-user server keeps the reading the owner saw in the user's `acks` table. */
   onAck?: (id: number, at: number, seen?: Snapshot) => void;
+  /** A text to the owner's registered number when a call was not answered or could not be placed. */
+  text?: (body: string) => Promise<unknown>;
 };
+/** At most one missed-call text in this long, however many calls fail. */
+export const TEXT_GAP = 10 * 60000;
+/** The text names no amount, no price and no link, so a copy of it cannot be used to phish. */
+export function missedText(lang: Language, drill: boolean) {
+  return lang === "ko"
+    ? "[Banns] " +
+        (drill ? "(연습) " : "") +
+        "감시 중인 포지션이 기준선 안에 들어왔는데 전화가 연결되지 않았어요. 거래소 앱에서 직접 확인하세요. Banns 문자에는 링크가 없습니다."
+    : "[Banns] " +
+        (drill ? "(Drill) " : "") +
+        "Your watched position crossed your line and the call did not connect. Check your exchange app directly. Banns texts never contain links.";
+}
 type Kind = "review" | "risk" | "health" | "missed" | "test" | "brief";
 export class WatchService {
   private data: Data;
@@ -142,7 +156,9 @@ export class WatchService {
   private now() {
     return this.state.mode === "demo" ? Math.max(this.clock() + this.shift, this.state.now) : this.clock();
   }
+  private texted = -Infinity;
   private notify(kind: Kind) {
+    if (kind === "missed") this.textMissed();
     const sub = this.data.push,
       push = this.opts.push;
     if (!sub || !push || this.state.mode === "demo") return;
@@ -150,6 +166,18 @@ export class WatchService {
       if (this.stopped || sub.endpoint !== this.data.push?.endpoint) return;
       if (e?.statusCode === 404 || e?.statusCode === 410) this.data.push = undefined;
       log(this.state, "pushFailed", this.now());
+      this.save();
+    });
+  }
+  private textMissed() {
+    const s = this.state,
+      text = this.opts.text;
+    if (!text || !pstn(s.mode) || this.now() - this.texted < TEXT_GAP) return;
+    this.texted = this.now();
+    log(s, "texted", this.now());
+    void text(missedText(s.rule.lang, s.mode === "rehearsal")).catch(() => {
+      if (this.stopped) return;
+      log(this.state, "textFailed", this.now());
       this.save();
     });
   }
@@ -502,9 +530,9 @@ export class WatchService {
           ? "알겠어요. 끊을게요."
           : "All right. Goodbye.";
     }
-    const kind = await (this.opts.classify ?? localOnly)(text);
-    if (!this.inCall(id)) throw Error("call");
-    const next = await this.read(true);
+    // The model label (when the local rules cannot place it) and the exchange read run side by side,
+    // so a question waits for the slower of the two, not both. A label that needs no data wastes one read.
+    const [kind, next] = await Promise.all([(this.opts.classify ?? localOnly)(text), this.read(true)]);
     if (!this.inCall(id)) throw Error("call");
     const view: State = {
       ...s,

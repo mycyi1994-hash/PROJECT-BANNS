@@ -36,6 +36,8 @@ export function eventName(kind: EventKind) {
     missed: ["미확인 전화", "Unconfirmed call"],
     failed: ["전화 연결 실패", "Call failed"],
     pushFailed: ["푸시 전달 실패", "Push failed"],
+    texted: ["문자 보냄", "Text sent"],
+    textFailed: ["문자 전달 실패", "Text failed"],
     limited: ["발신 제한", "Call limited"],
     rated: ["평가 기록", "Feedback saved"],
     applied: ["새 대기 시간 적용", "New delay applied"],

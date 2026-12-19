@@ -49,7 +49,11 @@ export const DEFAULT_BRIEF = "07:30";
 /** A session token stops working this long after it was issued; signing in with the wallet issues a new one. */
 export const SESSION_MS = 30 * 86400000;
 /** Per-kind allowances for `spend`: per user an hour and a day, and for all users together a day. */
-export type Allowance = { hour?: number; day?: number; serverDay?: number };
+/**
+ * `reserve`: the first uses by each user in 24 hours that the server-wide `serverDay` cap does not
+ * stop, so one busy night for some users cannot leave another user with no call at all.
+ */
+export type Allowance = { hour?: number; day?: number; serverDay?: number; reserve?: number };
 /** The next time it is `hhmm` in Korea (UTC+9, no daylight saving). */
 export const nextKst = (now: number, hhmm: string) => nextLocal(now, hhmm, "Asia/Seoul");
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -120,7 +124,15 @@ export class Db {
       this.sql.exec("ALTER TABLE users ADD COLUMN token_at INTEGER");
       this.sql.prepare("UPDATE users SET token_at=?").run(Date.now());
     }
+  } /** The database answers a trivial query. */
+  ping() {
+    try {
+      return this.sql.prepare("SELECT 1 AS one").get()?.one === 1;
+    } catch {
+      return false;
+    }
   }
+
   close() {
     this.sql.close();
   }
@@ -214,7 +226,9 @@ export class Db {
       if (
         (a.hour !== undefined && count(now - 3600000, user) >= a.hour) ||
         (a.day !== undefined && count(now - 86400000, user) >= a.day) ||
-        (a.serverDay !== undefined && count(now - 86400000) >= a.serverDay)
+        (a.serverDay !== undefined &&
+          count(now - 86400000) >= a.serverDay &&
+          count(now - 86400000, user) >= (a.reserve ?? 0))
       )
         throw Error("rate");
       this.sql.prepare("INSERT INTO usage(kind, user_id, at) VALUES(?,?,?)").run(kind, user, now);

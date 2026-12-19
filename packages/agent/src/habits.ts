@@ -14,6 +14,8 @@ export type Fill = {
   /** In the quote asset. */
   commission: number;
   time: number;
+  /** The exchange's fill id, to drop the same fill read twice across pages. */
+  id?: number;
 };
 export type ClosedTrade = {
   symbol: string;
@@ -59,7 +61,11 @@ export const kstStamp = (at: number) =>
 /**
  * Fills to closed trades, one-way mode: a trade opens when the position leaves zero and closes when it
  * returns to zero. A fill that flips the position closes one trade and opens the next with the rest.
- * A position still open at the end is not a trade yet.
+ * A position still open at the end is not a trade yet. A position opened before the first fill read is
+ * left out: while flat, a fill carrying realized profit or loss closes something opened earlier, so it
+ * and every closing fill after it are skipped until a fill opens a new position (realized P&L of zero).
+ * Known gaps: a closing fill at exactly break-even reads as an opening one, and a single fill that closes
+ * an earlier position and opens the other way is skipped whole, so the trade it opened is mis-sized.
  */
 export function roundTrips(fills: Fill[]): ClosedTrade[] {
   const out: ClosedTrade[] = [];
@@ -81,8 +87,14 @@ export function roundTrips(fills: Fill[]): ClosedTrade[] {
     };
     let pos = 0;
     const st: { open: Open | null } = { open: null };
+    // True until the first opening fill: earlier closing fills belong to a position opened before the window.
+    let before = true;
     for (const f of list) {
       const signed = f.side === "BUY" ? f.qty : -f.qty;
+      if (before) {
+        if (Math.abs(f.realizedPnl) > EPS) continue;
+        before = false;
+      }
       const start = (qty: number, fee: number) => {
         st.open = {
           side: signed > 0 ? "long" : "short",

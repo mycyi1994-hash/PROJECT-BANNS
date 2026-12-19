@@ -73,6 +73,13 @@ TWILIO_FROM=
 # Numbers users may register (comma-separated country codes), and calls a day for the whole server.
 BANNS_PHONE_COUNTRIES=+82
 BANNS_CALLS_PER_DAY=50
+# Optional: an outside dead-man check (https ping URL, e.g. healthchecks.io). Pinged every minute while healthy.
+BANNS_HEARTBEAT_URL=
+# Optional: Korean call voice and recognizer (defaults: Google ko-KR-Neural2-A, Google telephony). Unverified.
+# BANNS_KO_TTS_PROVIDER=Google
+# BANNS_KO_VOICE=ko-KR-Neural2-A
+# BANNS_KO_STT_PROVIDER=Google
+# BANNS_KO_SPEECH_MODEL=telephony
 # Assistant replies a day for the whole server (each user also has 30 an hour, 200 a day).
 BANNS_CHAT_PER_DAY=1000
 CONF

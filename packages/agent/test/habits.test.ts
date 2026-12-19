@@ -52,6 +52,21 @@ test("fills become closed trades: scaling in, partial exits, a flip, fees, and a
   assert.equal(short.pnl, -300 - 6 - 6);
 });
 
+test("a position opened before the first fill read is left out, not counted as a trade the other way", () => {
+  const trades = roundTrips([
+    // Closing fills of a long opened before the 30 days: realized P&L, but no opening fill was read.
+    fill(0, "SELL", 0.1, 100000, 150),
+    fill(3, "SELL", 0.1, 100500, 200),
+    // Then a fresh long, opened and closed inside the window.
+    fill(10, "BUY", 0.2, 99000),
+    fill(20, "SELL", 0.2, 99500, 100),
+  ]);
+  assert.equal(trades.length, 1);
+  assert.equal(trades[0].side, "long");
+  assert.equal(trades[0].size, 0.2);
+  assert.equal(trades[0].pnl, 100);
+});
+
 /** A trade opened `at` minutes after T0, held `hold` minutes, with `pnl` on `notional`. */
 const trade = (at: number, hold: number, pnl: number, notional = 1000): ClosedTrade => ({
   symbol: "BTCUSDT",

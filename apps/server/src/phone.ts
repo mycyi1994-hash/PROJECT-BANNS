@@ -4,18 +4,46 @@ import type { Duplex } from "node:stream";
 import twilio from "twilio";
 import { WebSocket, WebSocketServer } from "ws";
 import type { Dial, Phone, WatchService } from "./service";
+import type { Allowance } from "./db";
 
-type Config = { sid: string; token: string; to: string; from: string; origin: string };
+/**
+ * Text-to-speech and speech-to-text for one call language. Left to Twilio's defaults, a Korean call is
+ * read by whatever voice the default provider picks; naming them makes the call sound the same every night.
+ * UNVERIFIED on a real call: the defaults below are a choice to try first, set from the environment.
+ */
+export type Voice = { ttsProvider: string; voice: string; transcriptionProvider: string; speechModel: string };
+export const KOREAN_VOICE: Voice = {
+  ttsProvider: "Google",
+  voice: "ko-KR-Neural2-A",
+  transcriptionProvider: "Google",
+  speechModel: "telephony",
+};
+/** BANNS_KO_TTS_PROVIDER, BANNS_KO_VOICE, BANNS_KO_STT_PROVIDER, BANNS_KO_SPEECH_MODEL override the defaults. */
+export function koreanVoice(env: Record<string, string | undefined>): Voice {
+  const pick = (k: string, d: string) => {
+    const v = env[k]?.trim();
+    if (v && !/^[A-Za-z0-9_.-]{1,64}$/.test(v)) throw Error("Check " + k);
+    return v || d;
+  };
+  return {
+    ttsProvider: pick("BANNS_KO_TTS_PROVIDER", KOREAN_VOICE.ttsProvider),
+    voice: pick("BANNS_KO_VOICE", KOREAN_VOICE.voice),
+    transcriptionProvider: pick("BANNS_KO_STT_PROVIDER", KOREAN_VOICE.transcriptionProvider),
+    speechModel: pick("BANNS_KO_SPEECH_MODEL", KOREAN_VOICE.speechModel),
+  };
+}
+type Config = { sid: string; token: string; to: string; from: string; origin: string; korean?: Voice };
 interface Dialer {
   create(options: Parameters<twilio.Twilio["calls"]["create"]>[0]): Promise<{ sid: string }>;
   end(sid: string): Promise<unknown>;
 }
 type Pending = { id: number; slug: string; sid?: string; ws?: WebSocket; canceled: boolean };
-export function twiml(url: string, call: Dial) {
+export function twiml(url: string, call: Dial, korean: Voice = KOREAN_VOICE) {
   const t = new twilio.twiml.VoiceResponse();
   t.connect().conversationRelay({
     url,
     language: call.lang === "ko" ? "ko-KR" : "en-US",
+    ...(call.lang === "ko" ? korean : {}),
     welcomeGreeting: call.prompt,
     interruptible: "speech",
     welcomeGreetingInterruptible: "none",
@@ -24,22 +52,50 @@ export function twiml(url: string, call: Dial) {
   t.hangup();
   return t.toString();
 }
-/** One daily call limit for the whole server, shared by every user's Carrier: a cost ceiling, not a per-user rule. */
+/** Where placed calls are counted. On a multi-user server, the database, so a restart does not reset it. */
+export type CallLedger = { spend(kind: string, user: number, now: number, a: Allowance): void };
+/**
+ * One ceiling on outbound calls in any 24 hours for the whole server, whoever they are for. Each user's
+ * first `reserve` calls in 24 hours go through even when the ceiling is reached: the per-user limit
+ * (5 a day in the engine) still applies, so the worst case is `perDay` plus `reserve` per user.
+ */
 export class CallBudget {
-  private day = -1;
-  private used = 0;
+  private ledger: CallLedger;
   constructor(
     readonly perDay: number,
     private readonly now = Date.now,
+    ledger?: CallLedger,
+    readonly reserve = 1,
   ) {
     if (!Number.isInteger(perDay) || perDay < 1) throw Error("Check the daily call budget");
+    this.ledger = ledger ?? memoryLedger();
   }
-  take() {
-    const day = Math.floor(this.now() / 86400000);
-    if (day !== this.day) ((this.day = day), (this.used = 0));
-    if (this.used >= this.perDay) throw Error("budget");
-    this.used++;
+  take(user = 0) {
+    try {
+      this.ledger.spend("call", user, this.now(), { serverDay: this.perDay, reserve: this.reserve });
+    } catch {
+      throw Error("budget");
+    }
   }
+  /** The budget as one user's carrier sees it. */
+  for(user: number) {
+    return { take: () => this.take(user) };
+  }
+}
+function memoryLedger(): CallLedger {
+  const used: { user: number; at: number }[] = [];
+  return {
+    spend(_kind, user, now, a) {
+      const day = used.filter((u) => u.at > now - 86400000);
+      if (
+        a.serverDay !== undefined &&
+        day.length >= a.serverDay &&
+        day.filter((u) => u.user === user).length >= (a.reserve ?? 0)
+      )
+        throw Error("rate");
+      used.push({ user, at: now });
+    },
+  };
 }
 /** Sends a text from the shared Twilio number. Only verification codes go through it. */
 export type Sms = (to: string, body: string) => Promise<unknown>;
@@ -56,7 +112,7 @@ export class Carrier implements Phone {
   constructor(
     private config: Config,
     dialer?: Dialer,
-    private budget?: CallBudget,
+    private budget?: { take(): void },
   ) {
     if (
       !/^AC[a-f\d]{32}$/i.test(config.sid) ||
@@ -86,7 +142,7 @@ export class Carrier implements Phone {
       record: false,
       timeout: 20,
       timeLimit: call.seconds,
-      twiml: twiml(url, call),
+      twiml: twiml(url, call, this.config.korean),
       statusCallback: origin + "/night/status/" + p.slug,
       statusCallbackMethod: "POST",
       statusCallbackEvent: ["completed"],

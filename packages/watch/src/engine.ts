@@ -86,6 +86,8 @@ export type EventKind =
   | "missed"
   | "failed"
   | "pushFailed"
+  | "texted"
+  | "textFailed"
   | "limited"
   | "rated"
   | "applied"

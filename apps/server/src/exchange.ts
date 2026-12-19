@@ -76,6 +76,9 @@ export function position(account: unknown, symbols: unknown, positions: unknown,
 }
 
 /** Exchange fill rows to fills; any malformed row makes the whole answer unusable rather than partial. */
+/** Fills per userTrades answer, and answers per 7-day window before the read gives up. */
+const PAGE = 1000,
+  MAX_PAGES = 20;
 export function fillsFrom(rows: unknown): Fill[] | undefined {
   if (!Array.isArray(rows)) return undefined;
   const num = (x: unknown) => (typeof x === "string" && /^-?\d+(?:\.\d+)?$/.test(x) ? Number(x) : NaN);
@@ -92,6 +95,7 @@ export function fillsFrom(rows: unknown): Fill[] | undefined {
       // Fees in BNB or another asset are left out rather than converted at a guessed price.
       commission: r.commissionAsset === "USDT" ? num(r.commission) : 0,
       time: r.time as number,
+      ...(Number.isSafeInteger(r.id) && { id: r.id as number }),
     } as Fill;
     if (![f.price, f.qty, f.realizedPnl, f.commission].every(Number.isFinite)) return undefined;
     out.push(f);
@@ -127,13 +131,19 @@ export class Weights {
     private readonly perMinute: Record<string, number> = { "fapi.binance.com": 1200, "api.binance.com": 6000 },
     private readonly now = Date.now,
   ) {}
-  take(host: string, weight: number) {
+  /**
+   * `urgent` reads (just before a call, during a call) may use the whole budget. Background refreshes
+   * stop at three quarters of it, so a funding minute or a market crash, when every user's account
+   * changes at once, cannot use up the room a call needs.
+   */
+  take(host: string, weight: number, urgent = false) {
     const t = this.now();
     if (t < (this.cold.get(host) ?? 0)) throw Error("backoff");
     const minute = Math.floor(t / 60000);
     const u = this.used.get(host);
     const n = u && u.minute === minute ? u.n : 0;
-    if (n + weight > (this.perMinute[host] ?? 0)) throw Error("backoff");
+    const cap = this.perMinute[host] ?? 0;
+    if (n + weight > (urgent ? cap : Math.floor(cap * BACKGROUND))) throw Error(urgent ? "backoff" : "budget");
     this.used.set(host, { minute, n: n + weight });
   }
   /** The exchange's own count for this IP, from its response headers. */
@@ -147,6 +157,8 @@ export class Weights {
     this.cold.set(host, Math.max(this.cold.get(host) ?? 0, this.now() + 1000 * Math.max(60, seconds)));
   }
 }
+/** Share of each minute's budget that background refreshes may use. */
+export const BACKGROUND = 0.75;
 const shared = new Weights();
 /** With the user stream up and quiet, the position is re-read this often; any account event re-reads it at once. */
 export const SLOW = 30000;
@@ -169,9 +181,9 @@ export class Binance implements Feed {
       new WebSocket(stream + path, { handshakeTimeout: 6000, maxPayload: 1 << 20 }),
     private readonly weights = shared,
   ) {}
-  private async request(url: string, method: "GET" | "POST" | "PUT", weight = 1) {
+  private async request(url: string, method: "GET" | "POST" | "PUT", weight = 1, urgent = false) {
     const host = new URL(url).host;
-    this.weights.take(host, weight);
+    this.weights.take(host, weight, urgent);
     const r = await this.http(url, {
       method,
       redirect: "error",
@@ -186,7 +198,7 @@ export class Binance implements Feed {
     }
     return r.json() as Promise<unknown>;
   }
-  private get(route: Route, extra: Record<string, string> = {}) {
+  private get(route: Route, extra: Record<string, string> = {}, urgent = false, paid = false) {
     const q = new URLSearchParams();
     if (route.endsWith("Risk") || route.endsWith("symbolConfig") || route.endsWith("userTrades"))
       q.set("symbol", "BTCUSDT");
@@ -195,7 +207,7 @@ export class Binance implements Feed {
     q.set("timestamp", String(Date.now()));
     const sig = createHmac("sha256", this.keys.secret).update(q.toString()).digest("hex");
     const base = route.startsWith("/sapi") ? "https://api.binance.com" : fapi;
-    return this.request(base + route + "?" + q + "&signature=" + sig, "GET", WEIGHT[route]);
+    return this.request(base + route + "?" + q + "&signature=" + sig, "GET", paid ? 0 : WEIGHT[route], urgent);
   }
   private async permission(force: boolean) {
     if (!force && Date.now() < this.allowedUntil) return true;
@@ -204,12 +216,15 @@ export class Binance implements Feed {
     this.allowedUntil = Date.now() + 60000;
     return true;
   }
-  private async snapshot(at: number) {
-    const [a, s, p] = await Promise.all([
-      this.get("/fapi/v1/accountConfig"),
-      this.get("/fapi/v1/symbolConfig"),
-      this.get("/fapi/v3/positionRisk"),
-    ]);
+  private async snapshot(at: number, urgent = false) {
+    // All three requests or none: a half-taken snapshot would spend budget and still fail.
+    const routes = ["/fapi/v1/accountConfig", "/fapi/v1/symbolConfig", "/fapi/v3/positionRisk"] as const;
+    this.weights.take(
+      new URL(fapi).host,
+      routes.reduce((n, r) => n + WEIGHT[r], 0),
+      urgent,
+    );
+    const [a, s, p] = await Promise.all(routes.map((r) => this.get(r, {}, urgent, true)));
     return position(a, s, p, at);
   }
   /** Asks Binance what this key may do. True only for read-only; throws when Binance cannot be reached. */
@@ -219,12 +234,15 @@ export class Binance implements Feed {
   async inspect(): Promise<Observation> {
     try {
       if (!(await this.permission(true))) return "unsupported";
-      return await this.snapshot(Date.now());
+      return await this.snapshot(Date.now(), true);
     } catch {
       return "unavailable";
     }
   }
-  /** Read-only: the user's BTCUSDT fills in 7-day windows (the exchange's limit), as closed trades. */
+  /**
+   * Read-only: the user's BTCUSDT fills in 7-day windows (the exchange's limit), paged past 1000 fills a
+   * window, as closed trades. A position already open when the 30 days begin is left out (see roundTrips).
+   */
   private tradesCache?: { at: number; days: number; v: ClosedTrade[] };
   async trades(days = 30): Promise<ClosedTrade[] | "unsupported" | "unavailable"> {
     const c = this.tradesCache;
@@ -233,15 +251,29 @@ export class Binance implements Feed {
       if (!(await this.permission(false))) return "unsupported";
       const end = Date.now(),
         fills: Fill[] = [];
+      const seen = new Set<string>();
       for (let from = end - days * 86400000; from < end; from += 7 * 86400000) {
-        const rows = await this.get("/fapi/v1/userTrades", {
-          startTime: String(from),
-          endTime: String(Math.min(end, from + 7 * 86400000 - 1)),
-          limit: "1000",
-        });
-        const parsed = fillsFrom(rows);
-        if (!parsed) return "unavailable";
-        fills.push(...parsed);
+        const to = Math.min(end, from + 7 * 86400000 - 1);
+        // A window holds at most 1000 fills per answer: a full answer is read again from its last fill's
+        // time (that millisecond again, deduplicated by fill id) until a short answer comes back.
+        let since = from;
+        for (let page = 0; ; page++) {
+          if (page >= MAX_PAGES) return "unavailable";
+          const rows = await this.get("/fapi/v1/userTrades", {
+            startTime: String(since),
+            endTime: String(to),
+            limit: String(PAGE),
+          });
+          const parsed = fillsFrom(rows);
+          if (!parsed) return "unavailable";
+          for (const f of parsed) {
+            const k = f.id !== undefined ? "#" + f.id : [f.time, f.side, f.price, f.qty, f.realizedPnl].join("|");
+            if (!seen.has(k)) (seen.add(k), fills.push(f));
+          }
+          if (parsed.length < PAGE) break;
+          const last = Math.max(...parsed.map((f) => f.time));
+          since = last > since ? last : last + 1;
+        }
       }
       const v = roundTrips(fills);
       this.tradesCache = { at: Date.now(), days, v };
@@ -360,14 +392,27 @@ export class Binance implements Feed {
       if (!(await this.permission(force))) return "unsupported";
       const at = Date.now(),
         version = this.dirty;
+      let late = SLOW;
       if (force || !this.cache || this.cache.version !== version || at - this.cache.at >= SLOW) {
-        const fresh = await this.snapshot(at);
-        if (generation !== this.generation || version !== this.dirty || !this.ready()) return "unavailable";
-        this.cache = { o: fresh, at, version };
+        let fresh: Observation | undefined;
+        try {
+          fresh = await this.snapshot(at, force);
+        } catch (e) {
+          // The server's share of the minute is used up by other users' background refreshes. This
+          // one waits its turn: the last snapshot stays usable with the live mark for up to a minute.
+          // A forced read (before a call, on a call) never gets here: it may use the whole budget.
+          if (force || (e as Error).message !== "budget" || !this.cache || at - this.cache.at >= 2 * SLOW) throw e;
+          late = 2 * SLOW;
+        }
+        if (generation !== this.generation || !this.ready()) return "unavailable";
+        if (fresh !== undefined) {
+          if (version !== this.dirty) return "unavailable";
+          this.cache = { o: fresh, at, version };
+        }
       }
-      const o = this.cache.o,
+      const o = this.cache!.o,
         m = this.mark;
-      if (!m || !this.ready() || generation !== this.generation || Date.now() - this.cache.at > SLOW)
+      if (!m || !this.ready() || generation !== this.generation || Date.now() - this.cache!.at > late)
         return "unavailable";
       if (typeof o === "string") return o;
       // A pre-dial or on-call read uses both prices from the same new REST snapshot. Otherwise the
@@ -375,8 +420,8 @@ export class Binance implements Feed {
       // when its size or margin does, and each such change (fills, funding, margin) arrives on the
       // user stream and marks the snapshot stale. Both sockets are checked open just above.
       return force || m.at <= o.at ? o : { ...o, mark: m.value, at: m.at };
-    } catch {
-      this.cache = undefined;
+    } catch (e) {
+      if ((e as Error).message !== "budget") this.cache = undefined;
       return "unavailable";
     }
   }

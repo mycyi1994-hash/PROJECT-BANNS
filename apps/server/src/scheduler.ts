@@ -55,6 +55,8 @@ export class Scheduler {
   private running = false;
   private swept = new Map<number, number>();
   private pruned = -Infinity;
+  private every = 0;
+  private beat = -Infinity;
   private now: () => number;
   constructor(
     private o: {
@@ -69,17 +71,24 @@ export class Scheduler {
     this.now = o.now ?? Date.now;
   }
   start(every = 20000) {
+    this.every = every;
     this.o.db.resumeTasks();
     this.timer = setInterval(() => void this.tick(), every);
     void this.tick();
   }
   stop() {
     clearInterval(this.timer);
+    this.every = 0;
+  }
+  /** Started and ticking: the last pass began within three intervals (a long pass counts as alive). Wall clock. */
+  alive(now = Date.now()) {
+    return this.every > 0 && (this.running || now - this.beat < 3 * this.every);
   }
   /** One pass: sweep vaults for queued changes, then run every due task once. Returns how many ran. */
   async tick() {
     if (this.running) return 0;
     this.running = true;
+    this.beat = Date.now();
     let ran = 0;
     try {
       // 30-day retention for conversations, calls and briefs, checked a few times a day.

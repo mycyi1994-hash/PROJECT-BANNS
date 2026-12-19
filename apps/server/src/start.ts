@@ -9,12 +9,13 @@ import { AgentKeys, assertTestnet } from "@banns/agent/keys";
 import { Binance } from "./exchange";
 import { WatchService } from "./service";
 import { Store } from "./store";
-import { CallBudget, Carrier, sms } from "./phone";
+import { CallBudget, Carrier, koreanVoice, sms } from "./phone";
 import { notifier } from "./push";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "./intent";
 import { chat } from "./chat";
 import { Scheduler } from "./scheduler";
+import { heartbeat, selfCheck } from "./heartbeat";
 import { VaultClient } from "@banns/agent/chain";
 import { pstn, simulated, type Mode } from "@banns/watch/engine";
 
@@ -52,6 +53,10 @@ if (mode === "live" && !vapid) throw Error("Configure push before live mode");
 const anthropic = env.ANTHROPIC_API_KEY ? new Anthropic() : undefined;
 const classify = pstn(mode) && anthropic ? classifier(anthropic) : undefined;
 const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
+// An outside dead-man check: pinged every minute while /healthz is OK, so a dead server still gets noticed.
+const pulse = () => env.BANNS_HEARTBEAT_URL && heartbeat(env.BANNS_HEARTBEAT_URL, selfCheck(port, host));
+if (env.BANNS_HEARTBEAT_URL && new URL(env.BANNS_HEARTBEAT_URL).protocol !== "https:")
+  throw Error("BANNS_HEARTBEAT_URL must be https");
 
 if (users) {
   // Many users on one server: each brings their own vault, exchange key and phone number.
@@ -62,11 +67,18 @@ if (users) {
   await assertTestnet(rpc);
   const keys = env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
   const twilioConfig = pstn(mode)
-    ? { sid: required("TWILIO_ACCOUNT_SID"), token: required("TWILIO_AUTH_TOKEN"), from: required("TWILIO_FROM") }
+    ? {
+        sid: required("TWILIO_ACCOUNT_SID"),
+        token: required("TWILIO_AUTH_TOKEN"),
+        from: required("TWILIO_FROM"),
+        korean: koreanVoice(env),
+      }
     : undefined;
   const board = twilioConfig ? new Switchboard() : undefined;
-  // One ceiling on calls a day for the whole server, whoever the calls are for.
-  const budget = twilioConfig && new CallBudget(Number(env.BANNS_CALLS_PER_DAY || 50));
+  const texter = twilioConfig && sms(twilioConfig);
+  // One ceiling on calls in 24 hours for the whole server, counted in the database. Each user's
+  // first call in 24 hours is kept back from it, so a busy night elsewhere cannot leave them uncalled.
+  const budget = twilioConfig && new CallBudget(Number(env.BANNS_CALLS_PER_DAY || 50), Date.now, db, 1);
   const countries = (env.BANNS_PHONE_COUNTRIES || "+82").split(",").map((c) => c.trim());
   if (!countries.every((c) => /^\+[1-9]\d{0,3}$/.test(c))) throw Error("BANNS_PHONE_COUNTRIES: e.g. +82 or +82,+1");
   const registry = new Registry(
@@ -74,7 +86,9 @@ if (users) {
     {
       mode,
       feed: (u) => new Binance({ key: u.binance!.key, secret: u.binance!.secret }),
-      carrier: twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin }, undefined, budget)),
+      text: texter && ((u) => (body) => texter(u.phone!, body)),
+      carrier:
+        twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin }, undefined, budget?.for(u.id))),
       push,
       vapid,
       classify,
@@ -96,7 +110,7 @@ if (users) {
       vaultOwner: chainOwner(rpc),
       agentAddress: keys && ((id) => keys.address(id)),
       // A number is texted a code, and saved only when the code comes back, before it can be called.
-      sms: twilioConfig && sms(twilioConfig),
+      sms: texter,
       countries,
       // A key with any trading, withdrawal or transfer right is refused when it is entered.
       checkKey: async (key, secret) => {
@@ -121,6 +135,7 @@ if (users) {
   server.listen(port, host, () => {
     registry.resume();
     scheduler.start();
+    pulse();
     console.log("Banns assistant server [" + mode + ", multi-user] " + origin);
   });
   for (const signal of ["SIGINT", "SIGTERM"])
@@ -133,15 +148,17 @@ if (users) {
 } else {
   const key = simulated(mode) ? "" : required("BINANCE_KEY");
   const feed = key ? new Binance({ key, secret: required("BINANCE_SECRET") }) : undefined;
-  const phone = pstn(mode)
-    ? new Carrier({
+  const twilioConfig = pstn(mode)
+    ? {
         sid: required("TWILIO_ACCOUNT_SID"),
         token: required("TWILIO_AUTH_TOKEN"),
-        to: required("WATCH_OWNER_PHONE"),
         from: required("TWILIO_FROM"),
-        origin,
-      })
+        korean: koreanVoice(env),
+      }
     : undefined;
+  const owner = twilioConfig ? required("WATCH_OWNER_PHONE") : "";
+  const phone = twilioConfig ? new Carrier({ ...twilioConfig, to: owner, origin }) : undefined;
+  const texter = twilioConfig && sms(twilioConfig);
   const store = new Store(dir + "/watch.sqlite", mode, [key, phone ? env.WATCH_OWNER_PHONE : "", vapid].join("|"));
   const service = new WatchService(store, {
     feed,
@@ -149,10 +166,12 @@ if (users) {
     vapid,
     push,
     classify,
+    text: texter && ((body) => texter(owner, body)),
   });
   const server = app(service, dist, token, origin, phone);
   server.listen(port, host, () => {
     service.start();
+    pulse();
     console.log("Banns Night Watch [" + mode + "] " + origin + "/?view=watch&server=1");
   });
   for (const signal of ["SIGINT", "SIGTERM"])

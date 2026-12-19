@@ -34,13 +34,15 @@ const types: Record<string, string> = {
   ".png": "image/png",
   ".json": "application/json",
 };
+export type Health = { ok: boolean; watches?: { total: number; degraded: number }; scheduler?: boolean };
 type Resolved = { service?: WatchService; user?: User; setup?: string[] };
 type Router = {
   dist: string;
   origin: string;
   /** Who the bearer token belongs to. `undefined` = locked. */
   resolve(auth: string): Resolved | undefined;
-  health(): boolean;
+  /** `ok` decides the status code; the rest is counts only, never user ids. */
+  health(): Health;
   status?(path: string, signature: string, body: Record<string, string>): boolean;
   account?: Accounts;
 };
@@ -105,7 +107,7 @@ export function app(service: WatchService, dist: string, token: string, origin: 
     dist,
     origin,
     resolve: (auth) => (!token || matches(token, auth) ? { service } : undefined),
-    health: () => service.available,
+    health: () => ({ ok: service.available }),
     status: carrier && ((path, sig, body) => carrier.status(path, sig, body)),
   });
   carrier?.bind(server, service);
@@ -125,7 +127,12 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
       const setup = registry.missing(user);
       return { user, setup, service: setup.length ? undefined : registry.get(user.id) };
     },
-    health: () => registry.available,
+    // The server is healthy when it can store and schedule. One user's broken exchange key or
+    // dropped feed is that user's watch status (shown in their app), not a reason to page the operator.
+    health: () => {
+      const scheduler = account.scheduler ? account.scheduler.alive() : true;
+      return { ok: db.ping() && scheduler, scheduler, watches: registry.watches() };
+    },
     status: board && ((path, sig, body) => board.status(path, sig, body)),
   });
   board?.bind(server);
@@ -147,7 +154,10 @@ function serve(r: Router) {
     try {
       const url = new URL(req.url ?? "/", origin),
         path = url.pathname;
-      if (path === "/healthz" && req.method === "GET") return json(r.health() ? 200 : 503, { ok: r.health() });
+      if (path === "/healthz" && req.method === "GET") {
+        const h = r.health();
+        return json(h.ok ? 200 : 503, h);
+      }
       if (path.startsWith("/night/status/") && req.method === "POST" && r.status) {
         const params = Object.fromEntries(new URLSearchParams(await body(req)));
         const ok = r.status(path, String(req.headers["x-twilio-signature"] ?? ""), params);

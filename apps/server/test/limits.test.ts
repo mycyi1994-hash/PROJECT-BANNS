@@ -193,6 +193,26 @@ test("one daily call budget is shared by every user's carrier", async () => {
   assert.equal(placed.length, 3, "a new day");
 });
 
+test("the call budget lives in the database and keeps each user's first call of the day", () => {
+  let now = start;
+  const db = new Db(":memory:", new Sealer("cd".repeat(32)));
+  const [a, b, c] = [1, 2, 3].map((n) => db.join(db.invite(), addr(n), addr(n + 10), "ko", "Asia/Seoul").user.id);
+  const budget = new CallBudget(2, () => now, db, 1);
+  budget.take(a);
+  budget.take(a);
+  // The server ceiling is reached, but b and c have not had a call today.
+  budget.take(b);
+  budget.take(c);
+  assert.throws(() => budget.take(a), /budget/);
+  assert.throws(() => budget.take(b), /budget/);
+  // A restart builds a new budget on the same database: the count is not reset.
+  const after = new CallBudget(2, () => now, db, 1);
+  assert.throws(() => after.take(c), /budget/);
+  now += 86400000 + 1;
+  after.take(a);
+  db.close();
+});
+
 test("every Binance client on the server draws from one weight budget and backs off together", async () => {
   let now = start;
   const weights = new Weights({ "fapi.binance.com": 15, "api.binance.com": 100 }, () => now);

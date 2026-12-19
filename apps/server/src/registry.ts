@@ -13,6 +13,8 @@ export type Factory = {
   feed?: (u: User) => Feed;
   /** The user's own destination number on the shared Twilio sender. Required in call modes. */
   carrier?: (u: User) => Carrier;
+  /** Texts the user's own verified number after a missed call. */
+  text?: (u: User) => (body: string) => Promise<unknown>;
   push?: ReturnType<typeof notifier>;
   vapid?: string;
   classify?: Classify;
@@ -56,6 +58,7 @@ export class Registry {
         if (event === "dialed") scope.dialed(incident, at);
         else scope.callEvent(incident, event, at, result);
       },
+      text: pstn(this.f.mode) && u.phone ? this.f.text?.(u) : undefined,
       onAck: (incident, at, seen) => scope.ack(incident, at, seen?.mark, seen?.liq, seen && distance(seen)),
     });
     if (carrier) {
@@ -80,6 +83,11 @@ export class Registry {
   }
   get available() {
     return [...this.live.values()].every((l) => l.service.available);
+  }
+  /** How many loaded watches there are and how many of them cannot read or call right now. No user ids. */
+  watches() {
+    const all = [...this.live.values()];
+    return { total: all.length, degraded: all.filter((l) => !l.service.available).length };
   }
   close() {
     for (const id of [...this.live.keys()]) this.reload(id);

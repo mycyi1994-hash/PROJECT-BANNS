@@ -730,7 +730,7 @@ function Locked() {
 
 export function NightWatch() {
   const { view: page, go, toast } = useApp();
-  const { view: v, act, stale, busy, error, setError, draft, setDraft } = useWatch();
+  const { view: v, act, stale, down, busy, error, setError, draft, setDraft } = useWatch();
   const s = v?.state;
   const proposal = s && learn(s).suggest;
   useEffect(() => {
@@ -744,7 +744,12 @@ export function NightWatch() {
     }
     return ok;
   };
-  const problem = stale
+  const problem = down
+    ? t(
+        "감시 서버가 30초 넘게 응답하지 않아요. 오늘 밤 전화가 오지 않을 수 있어요. 거래소 알림을 확인하세요.",
+        "The watch server has not answered for over 30 seconds. Tonight's call may not come. Rely on your exchange alerts.",
+      )
+    : stale
     ? t("서버 연결이 끊겼어요. 거래소에서 직접 확인해 주세요.", "Connection lost. Check the exchange directly.")
     : error;
   return (
