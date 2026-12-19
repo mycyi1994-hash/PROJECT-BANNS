@@ -28,7 +28,7 @@ The demo is synthetic. An ordinary watch runs on server time. Phone drills use s
 ## What is implemented
 
 - A deterministic risk engine, Binance REST and WebSocket adapters, SQLite event history, Web Push, Twilio ConversationRelay and a Korean/English call interface. The current implementation uses a spoken call code and an authenticated app before sharing account details over the phone.
-- A local intent classifier, with optional structured classification of ambiguous follow-ups through OpenAI. The language model cannot change permissions or invent a price in the spoken template. The night watch has no exchange order path.
+- A local intent classifier, with optional classification of ambiguous follow-ups by Anthropic's Claude Haiku (`apps/server/src/intent.ts`), with numbers masked and a 2.5-second local fallback. The language model cannot change permissions or invent a price in the spoken template. The night watch has no exchange order path.
 - A three-condition drill, an event-level export without account IDs or prices, and a paired comparison tool. Simulated transports and local browser checks cover the end-to-end flow. The older on-chain vault is a separate project in this repository.
 
 **Evidence boundary.** Real-account compatibility, phone pickup, accuracy over a carrier, actual push receipt, willingness to pay and retention still require field tests. There is no production service or paid checkout in this branch. The earlier audio-streaming cost model must be remeasured for ConversationRelay.
