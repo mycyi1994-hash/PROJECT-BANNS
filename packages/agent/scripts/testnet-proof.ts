@@ -10,7 +10,7 @@
  *   PRIVATE_KEY=0x… BANNS_AGENT_SEED=0x… BANNS_AGENT_NETWORK=bsc-testnet npx tsx packages/agent/scripts/testnet-proof.ts
  *
  * Keys are read from the environment only and never written. The result (addresses and transaction
- * hashes, all public) goes to docs/evidence/m2-testnet.json.
+ * hashes, all public) goes to docs/evidence/m2-testnet.json, or the file named by PROOF_OUT.
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import {
@@ -31,7 +31,8 @@ import { VaultClient, explorer } from "../src/chain";
 import { financeTools, type Desk } from "../src/tools";
 
 const RPC = process.env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
-const FACTORY = "0xdB61FB78Ae568e0ca5b0Df994ec14C862b016C40";
+// The factory redeployed with the High/Medium fixes. The first run used 0xdB61FB78…6C40 (docs/evidence/m2-testnet.json).
+const FACTORY = "0x0Da98A002e8F4aF6676D488a41CB106B1A03c64C";
 const ATTACKER = "0xb309606076Cc9d2E85C848b8d1140e17a6EaF89A";
 const USER = Number(process.env.PROOF_USER ?? 1);
 
@@ -162,7 +163,7 @@ const evidence = {
 };
 mkdirSync(new URL("../../../docs/evidence/", import.meta.url), { recursive: true });
 writeFileSync(
-  new URL("../../../docs/evidence/m2-testnet.json", import.meta.url),
+  new URL("../../../docs/evidence/" + (process.env.PROOF_OUT || "m2-testnet.json"), import.meta.url),
   JSON.stringify(evidence, null, 2) + "\n",
 );
 if (records.at(-1)?.verdict !== "executed" || stolen.status !== "refused") process.exitCode = 1;

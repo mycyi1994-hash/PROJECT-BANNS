@@ -187,7 +187,9 @@ async function main() {
   await (await token.mint(vault.target, U(2500))).wait(confirmations);
   const fixed = network.config.gasPrice;
   const gasPrice = typeof fixed === "number" ? BigInt(fixed) : ((await ethers.provider.getFeeData()).gasPrice ?? 1_000_000_000n);
-  await (await owner.sendTransaction({ to: agent.address, value: gasPrice * 300_000n * 40n })).wait(confirmations);
+  const agentGas = gasPrice * 300_000n * 40n;
+  const agentHas = await ethers.provider.getBalance(agent.address);
+  if (agentHas < agentGas) await (await owner.sendTransaction({ to: agent.address, value: agentGas - agentHas })).wait(confirmations);
   await send("allow", "Owner allowlists the cafe", owner, "setMerchant", [cafe, true]);
 
   // What is allowed.
@@ -216,6 +218,7 @@ async function main() {
 
   // Attack 5: the owner, right after a loss.
   const strict = { ...OFF, cooldown: 30 * 60, maxLeverage: 5, maxSlippageBps: 100 };
+  const swap = (name, amount) => [{ id: ethers.id(`order:${name}`), venue: dex.target, market: dexMarket, long: true, margin: U(amount), leverage: 1, limit: 0 }];
   const order = (name, margin, leverage, market = ETH) => [{ id: ethers.id(`order:${name}`), venue: venue.target, market, long: true, margin: U(margin), leverage, limit: 0 }];
   await send("venue", "Owner allowlists the venue", owner, "setVenue", [venue.target, true]);
   await send("market-allow", "Owner allowlists one market there: ETH-USD", owner, "setMarket", [venue.target, ETH, true]);
@@ -226,10 +229,11 @@ async function main() {
   await lazy.waitForDeployment();
   await send("lazy-allow", "Owner allowlists an adapter that ignores the slippage rule", owner, "setVenue", [lazy.target, true]);
   await send("lazy-market", "Owner allowlists mBNB there, priced by the same feed", owner, "setSpotMarket", [lazy.target, dexMarket, bnb.target, feed.target, DAY]);
+  // No slippage rule yet: the vault would have nothing to price a fill against, so it lets the AI trade no spot at all.
+  await send("slip-off", "A spot buy before the owner set any slippage rule", agent, "openOrder", [{ ...swap("no-rule", 100)[0] }], "SlippageRuleOff");
   await send("rules", "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x, fills within 1% of the price feed", owner, "setRules", [strict]);
   await send("market", "An order in a market the owner never allowed", agent, "openOrder", order("doge", 100, 3, ethers.id("DOGE-USD")), "MarketNotAllowed");
   await send("leverage", "A 20x order", agent, "openOrder", order("too-much", 300, 20), "OverLeverage");
-  const swap = (name, amount) => [{ id: ethers.id(`order:${name}`), venue: dex.target, market: dexMarket, long: true, margin: U(amount), leverage: 1, limit: 0 }];
   await send("dex-slippage", "A 2,000 buy that would move the pool more than 1% from the price feed", agent, "openOrder", swap("too-big", 2000), "FillOffPrice");
   await send("lazy-slippage", "The same buy through the adapter that ignores the rule: the vault prices the fill itself", agent, "openOrder", [{ ...swap("too-big-lazy", 2000)[0], venue: lazy.target }], "FillOffPrice");
   await send("dex-buy", "A 100 buy of mBNB on the exchange", agent, "openOrder", swap("bnb", 100));
@@ -270,6 +274,10 @@ async function main() {
   await send("lock-off", "Owner switches the delay off: queued for 24 hours", owner, "setWithdrawDelay", [0]);
   await send("lock-still", "The withdrawal again, delay still in force", owner, "withdraw", [attacker, all], "WithdrawLocked");
   await send("lock-cancel", "Owner cancels the withdrawal", owner, "cancelWithdraw", []);
+  // A stolen owner key cannot swap in its own AI key either: a new agent waits out the same delay.
+  await send("lock-agent", "The owner key names a new AI key: queued for 24 hours", owner, "setAgent", [attacker]);
+  await send("lock-agent-early", "Putting the new AI key in force early", agent, "applyAgent", [], "AgentLocked");
+  await send("lock-agent-cancel", "Owner cancels the new AI key", owner, "cancelAgent", []);
 
   const [vaultBal, cafeBal, jiminBal, attackerBal] = await Promise.all([vault.target, cafe, jimin, attacker].map((a) => token.balanceOf(a)));
   const f = (x) => ethers.formatUnits(x, 18);
