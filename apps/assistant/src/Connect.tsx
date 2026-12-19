@@ -27,7 +27,7 @@ export function ConnectPage() {
           <b>{tx(v.name)}</b>
         </span>
         {v.connected ? (
-          <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? t("읽기 전용", "Read only") : t("주문 가능", "Can trade")}</span>
+          <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? t("읽기 전용", "Read only") : t("금고 서명", "Vault signer")}</span>
         ) : (
           <span className="add" aria-hidden="true">
             <IconPlus size={16} />
@@ -201,11 +201,16 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
       {step === "access" && (
         <>
           <div className="ob-choices" role="radiogroup">
+            {isCex && (
+              <p className="fine">{t("Banns는 거래소의 주문·출금 권한을 요청하지 않아요. 읽기 전용 키만 받아요.", "Banns never asks for exchange trading or withdrawal permission. Read-only keys only.")}</p>
+            )}
             {(
-              [
-                ["read", t("읽기만", "Read only")],
-                ["trade", t("주문까지", "Read and trade")],
-              ] as [Access, string][]
+              (isCex
+                ? [["read", t("읽기만", "Read only")]]
+                : [
+                    ["read", t("읽기만", "Read only")],
+                    ["trade", t("금고 서명까지", "Read and sign vault actions")],
+                  ]) as [Access, string][]
             ).map(([a, label]) => (
               <button key={a} role="radio" aria-checked={access === a} className={`ob-choice${access === a ? " is-on" : ""}`} onClick={() => setAccess(a)}>
                 <b>
@@ -214,6 +219,14 @@ function ConnectSheet({ venue, onClose, onDone }: { venue: Venue; onClose: () =>
                 <span className="ob-radio">{access === a && <IconCheck size={14} />}</span>
               </button>
             ))}
+            {isCex && (
+              <div className="ob-choice is-locked" aria-disabled="true">
+                <b>{t("주문", "Trade")}</b>
+                <span className="lock">
+                  <IconLock size={13} /> {t("잠김", "Locked")}
+                </span>
+              </div>
+            )}
             <div className="ob-choice is-locked" aria-disabled="true">
               <b>{t("출금", "Withdraw")}</b>
               <span className="lock">

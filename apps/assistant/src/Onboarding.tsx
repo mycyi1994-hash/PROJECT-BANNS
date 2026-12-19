@@ -267,6 +267,12 @@ function Welcome({ onEmail, onSocial, onWatch }: { onEmail: () => void; onSocial
       <div className="ob-hero">
         <Character color="#f3ba2f" size={156} listening />
         <h1>Banns</h1>
+        <p className="ob-tagline">
+          {t(
+            "주문 전엔 같이 따져 보고, 잠든 사이엔 대신 지켜봐요. 청산이 가까워지면 전화로 깨워요.",
+            "Talks a trade through before you place it, and watches while you sleep. Calls you when liquidation gets close.",
+          )}
+        </p>
       </div>
       <div className="ob-actions">
         <button className="btn is-yellow wide" onClick={onWatch}>{t("야간 감시 열기", "Open night watch")}</button>
@@ -276,7 +282,7 @@ function Welcome({ onEmail, onSocial, onWatch }: { onEmail: () => void; onSocial
         <button className="btn-outline wide" onClick={onSocial}>
           <span className="ob-social">A</span> {t("Apple로 계속하기", "Continue with Apple")}
         </button>
-        <button className="btn-dark wide" onClick={onEmail}>
+        <button className="btn-outline wide" onClick={onEmail}>
           {t("이메일로 계속하기", "Continue with email")}
         </button>
       </div>

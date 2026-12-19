@@ -10,7 +10,7 @@ import { DEMO_MARK, demoLiq, type View } from "@banns/watch/session";
 
 // The sample mark moves 1% toward liquidation during a demo call.
 const moved = (side?: "LONG" | "SHORT") => Math.round(DEMO_MARK * (side === "SHORT" ? 1.01 : 0.99));
-import { answer } from "@banns/watch/voice";
+import { opening } from "@banns/watch/voice";
 import { type Act } from "./client";
 
 export function VoiceInput({ receive }: { receive: (text: string) => void }) {
@@ -88,6 +88,13 @@ export function Call({ v, act, ask, error, stale }: Props) {
     [mine, setMine] = useState(""),
     [speaking, setSpeaking] = useState(false);
   const [audible, setAudible] = useState(true);
+  // One press per stage: a double tap on "받기" must not send a second, stale pickup.
+  const [pressed, setPressed] = useState("");
+  const once = (key: string, run: () => void) => {
+    if (pressed === key) return;
+    setPressed(key);
+    run();
+  };
   const box = useRef<HTMLDialogElement>(null);
   // Declared before the effect that closes the dialog, so the copy left behind is still open and can slide away.
   useLeave(box, 220);
@@ -122,7 +129,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
   }, []);
   useEffect(() => {
     if (stage === "talk" && demo) {
-      const msg = answer(s, "why", s.now, incident);
+      const msg = opening(s, s.now, incident);
       setLine(msg);
       if (audible) speech.say("greeting", msg);
     }
@@ -162,7 +169,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
       className={"nw nw-call is-" + stage}
       tabIndex={-1}
       ref={box}
-      aria-label="Banns AI"
+      aria-label={stage === "ringing" ? t("Banns 전화 · 감시 기준 도달", "Banns is calling · watch limit reached") : t("Banns 통화 중", "Banns call")}
       onCancel={(e) => {
         e.preventDefault();
         end();
@@ -212,7 +219,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
               {t("거절", "Decline")}
             </button>
             {demo && (
-              <button className="nw-phone" onClick={() => void act({ type: "pickup", id })}>
+              <button className="nw-phone" disabled={pressed === "pickup"} onClick={() => once("pickup", () => void act({ type: "pickup", id }).then((ok) => ok || setPressed("")))}>
                 <Handset />
                 {t("받기", "Answer")}
               </button>
@@ -236,7 +243,9 @@ export function Call({ v, act, ask, error, stale }: Props) {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void act({ type: "verify", id, code: pin });
+              if (pressed === "verify:" + pin) return;
+              setPressed("verify:" + pin);
+              void act({ type: "verify", id, code: pin }).then((ok) => ok || setPressed(""));
               setPin("");
             }}
           >
@@ -254,7 +263,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
             )}
             <button className="btn wide is-yellow" disabled={stale}>
               <IconLock size={16} />
-              {t("이번 통화 확인", "Confirm this call")}
+              {demo ? t("네, 들을게요", "Yes, go ahead") : t("이번 통화 확인", "Confirm this call")}
             </button>
           </form>
         </>
@@ -277,7 +286,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
                   {[
                     t("왜 전화했어?", "Why call?"),
                     t("지금은?", "How about now?"),
-                    t("네가 정리해 줘", "Close it"),
+                    t("어떻게 해야 돼?", "What should I do?"),
                   ].map((x) => (
                     <button key={x} onClick={() => void send(x)}>
                       {x}
@@ -334,11 +343,11 @@ export function Call({ v, act, ask, error, stale }: Props) {
       {stage === "talk" && s.mode === "rehearsal" && incident?.before && s.current && !stale && (
         <Quiz s={s} act={act} r={incident} />
       )}
-      {stage === "talk" && incident?.acknowledged && incident.recalled === undefined && (
+      {stage === "talk" && incident?.acknowledged && incident.recalled === undefined && !line.startsWith(t("확인했어요", "Acknowledged")) && (
         <p className="nw-acked" role="status">
           {t(
-            "확인했어요. 감시는 계속돼요. 1% 안으로 새로 들어오면 한 번 더 전화해요.",
-            "Acknowledged. The watch keeps going. If it newly gets within 1%, I'll call once more.",
+            "확인했어요. 감시는 계속돼요. 더 가까워져서 1% 안으로 들어오면 한 번 더 전화해요.",
+            "Acknowledged. The watch keeps going. If it gets closer, inside 1%, I'll call once more.",
           )}
         </p>
       )}
@@ -350,8 +359,20 @@ export function Call({ v, act, ask, error, stale }: Props) {
             {t("종료", "End call")}
           </button>
           {stage === "talk" && s.open === id && !incident?.acknowledged && (
-            <button className="nw-phone" onClick={() => void act({ type: "ack", id })}>
-              {t("위험 확인", "Acknowledge")}
+            <button
+              className="nw-phone"
+              disabled={pressed === "ack"}
+              onClick={() =>
+                once("ack", () => {
+                  // Same as saying "알겠어": acknowledged, then the call ends by itself.
+                  void act({ type: "ack", id }).then((ok) => {
+                    if (ok) window.setTimeout(() => box.current?.open && end(), 1500);
+                    else setPressed("");
+                  });
+                })
+              }
+            >
+              {t("알겠어요", "Got it")}
             </button>
           )}
         </div>

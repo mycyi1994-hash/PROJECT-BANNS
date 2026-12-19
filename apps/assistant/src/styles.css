@@ -115,7 +115,7 @@ body {
   word-break: keep-all; overflow-wrap: anywhere;
 }
 .device { height: 100%; position: relative; background: var(--bg); overflow: hidden; }
-@media (min-width: 560px) {
+@media (min-width: 560px) and (min-height: 700px) and (pointer: fine) {
   body { background: var(--frame); }
   #root { display: flex; align-items: center; justify-content: center; padding: 24px; }
   .device {
@@ -696,7 +696,7 @@ button.status:disabled { opacity: 0.7; }
 .rule-input { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 18px; border-radius: 999px; background: var(--bg); box-shadow: var(--shadow); }
 .rule-input input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; height: 44px; }
 .rule-input input::placeholder { color: var(--muted); }
-.rule-input:focus-within { box-shadow: var(--shadow), inset 0 0 0 2px var(--y); }
+.rule-input:focus-within { box-shadow: var(--shadow), inset 0 0 0 2px var(--ink); }
 .templates, .idea-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .templates button, .idea-chips button { height: 44px; padding: 0 12px; border-radius: 999px; background: var(--tint); font-size: 14px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: var(--ui); }
 .templates button:active, .idea-chips button:active { background: var(--y-soft); }
@@ -911,7 +911,7 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .ob-form { display: flex; flex-direction: column; gap: 10px; }
 .ob-label { font-size: 14px; font-weight: 600; }
 .ob-input { height: 52px; padding: 0 16px; border-radius: 12px; border: 1.5px solid var(--line); outline: 0; font-size: 16px; background: var(--bg); transition: var(--ui); }
-.ob-input:focus { border-color: var(--y-deep); }
+.ob-input:focus { border-color: var(--ink); }
 .ob-input:focus-visible, .ob-digit:focus-visible, .rule-input input:focus-visible { outline: none; }
 .ob-input.is-error { border-color: var(--down); }
 .ob-error { color: var(--down-ink); font-size: 14px; margin: -4px 0 0; }
@@ -921,6 +921,7 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .ob-welcome { width: 100%; flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 28px; }
 .ob-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .ob-hero h1 { font-size: 40px; font-weight: 700; letter-spacing: -0.04em; margin: 12px 0 6px; line-height: 1.1; }
+.ob-tagline { margin: 4px 24px 0; max-width: 300px; font-size: 15px; line-height: 1.5; color: var(--ink-2); text-wrap: balance; }
 .ob-hero p { color: var(--ink-2); max-width: 280px; font-size: 16px; line-height: 1.5; }
 .ob-actions { display: flex; flex-direction: column; gap: 10px; }
 .ob-social { width: 22px; height: 22px; border-radius: 12px; background: var(--soft-2); display: grid; place-items: center; font-size: 12px; font-weight: 800; }
@@ -928,7 +929,7 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .ob-digit { width: 46px; height: 56px; text-align: center; font-size: 22px; font-weight: 600; border: 1.5px solid var(--line); outline: 0; background: var(--bg); margin-left: -1.5px; font-variant-numeric: tabular-nums; border-radius: 0; }
 .ob-digit:nth-child(1), .ob-digit:nth-child(5) { border-radius: 12px 0 0 12px; margin-left: 0; }
 .ob-digit:nth-child(3), .ob-digit:nth-child(7) { border-radius: 0 12px 12px 0; }
-.ob-digit:focus { border-color: var(--y-deep); position: relative; z-index: 1; }
+.ob-digit:focus { border-color: var(--ink); position: relative; z-index: 1; }
 .ob-dash { width: 14px; height: 2px; background: var(--faint); margin: 0 10px; }
 .ob-choices { display: flex; flex-direction: column; gap: 10px; }
 .ob-choice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px; border-radius: 20px; box-shadow: inset 0 0 0 1.5px var(--line); transition: var(--ui); }
@@ -1409,6 +1410,8 @@ div.row:active { background: none; }
 .talk-first { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; text-align: left; margin: 0 0 12px; padding: 14px 16px; border-radius: 20px; background: var(--warn-soft, var(--bg)); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
 .talk-first b { font-size: 15px; }
 .talk-first span { grid-column: 1; color: var(--ink-2); font-size: 13px; }
+.talk-first:active { transform: scale(.974); }
+.talk-first { transition: transform .12s ease; }
 .talk-first svg { grid-row: 1 / span 2; grid-column: 2; align-self: center; color: var(--ink-2); }
 
 /* Account deletion: two steps. */

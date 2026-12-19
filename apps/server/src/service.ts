@@ -28,6 +28,7 @@ import {
   talkNext,
   talkPending,
   talkStart,
+  weighs,
   type Band,
   type TalkThrough,
 } from "@banns/watch/voice";
@@ -575,7 +576,7 @@ export class WatchService {
     const [kind, next] = await Promise.all([(this.opts.classify ?? localOnly)(text), this.read(true)]);
     if (!this.inCall(id)) throw Error("call");
     // The first trade urge or order on a call is talked through; after that, a short read-only answer.
-    if (kind === "trade" && this.talking?.id !== id) {
+    if (kind === "trade" && weighs(text) && this.talking?.id !== id) {
       const start = talkStart(text, lang);
       this.talking = { id, talk: start.talk };
       return start.words;

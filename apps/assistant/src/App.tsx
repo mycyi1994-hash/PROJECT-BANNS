@@ -436,16 +436,16 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
             )}
             {tab ? (
               <nav className="seg" aria-label={t("화면", "Screens")}>
-                <button className={view === "overview" ? "on" : ""} onClick={() => go("overview")}>
+                <button className={view === "overview" ? "on" : ""} aria-current={view === "overview" ? "page" : undefined} onClick={() => go("overview")}>
                   {t("개요", "Home")}
                 </button>
-                <button className={view === "chat" ? "on" : ""} onClick={() => go("chat")}>
+                <button className={view === "chat" ? "on" : ""} aria-current={view === "chat" ? "page" : undefined} onClick={() => go("chat")}>
                   {t("질문", "Ask")}
                 </button>
-                <button className={view === "today" ? "on" : ""} onClick={() => go("today")}>
+                <button className={view === "today" ? "on" : ""} aria-current={view === "today" ? "page" : undefined} onClick={() => go("today")}>
                   {t("브리핑", "Today")}
                 </button>
-                <button className={view === "connect" ? "on" : ""} onClick={() => go("connect")}>
+                <button className={view === "connect" ? "on" : ""} aria-current={view === "connect" ? "page" : undefined} onClick={() => go("connect")}>
                   {t("연결", "Connect")}
                 </button>
               </nav>

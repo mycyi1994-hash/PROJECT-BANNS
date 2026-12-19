@@ -171,18 +171,25 @@ function RuleEditor({
   const [pending, setPending] = useState(false);
   const title = t("감시 규칙", "Watch rule");
   const valid = Number(threshold) >= 1 && Number(threshold) <= 3 && !!end;
+  // A sentence fills the fields below; one it cannot read never locks saving, the fields stay as they are.
   function propose(text: string) {
     setDraft(text);
+    setPending(false);
     const rule = parseDraft(text);
-    setPending(!rule);
     if (!rule) {
-      setHint(t("종료 시각 한 개와 1~3% 사이의 기준을 말해 주세요.", "Use one end time and one limit from 1 to 3%."));
-      return;
+      setHint(
+        t(
+          `문장에서 시각과 %를 찾지 못했어요. 아래 값(${continuous ? "직접 끌 때까지" : end} · ${threshold}%)으로 저장돼요. 바꾸려면 숫자를 고치세요.`,
+          `I couldn't find a time and a percent in that. The values below (${continuous ? "until stopped" : end} · ${threshold}%) will be saved; edit them to change.`,
+        ),
+      );
+      return undefined;
     }
     setContinuous(false);
     setThreshold(String(rule.threshold));
     setEnd(rule.end);
-    setHint(t("아래 시간과 기준을 확인해 주세요.", "Review the time and limit below."));
+    setHint(t("문장대로 아래 시각과 기준을 채웠어요.", "Filled in the time and limit from your words."));
+    return rule;
   }
   return (
     <Sheet label={title} onClose={close} tall>
@@ -269,17 +276,23 @@ function RuleEditor({
           {!valid
             ? t("종료 시각과 1~3% 사이의 기준을 확인해 주세요.", "Check the time and the 1–3% limit.")
             : pending
-              ? t(
-                  "입력한 규칙을 미리 보거나 입력란을 비워 주세요.",
-                  "Preview the draft or clear it to use manual settings.",
-                )
+              ? t("저장하면 입력한 문장을 먼저 반영해요.", "Saving applies your sentence first.")
               : t("규칙을 저장한 뒤 감시 화면에서 시작해 주세요.", "Review the rule, then start on the watch screen.")}
         </p>
       </div>
       <button
         className="btn wide is-yellow"
-        disabled={!valid || pending}
-        onClick={() => onSave({ end, continuous, threshold: Number(threshold), arm, delay })}
+        disabled={!valid}
+        onClick={() => {
+          // A typed sentence not yet previewed is applied first; if it reads, its values are saved.
+          const rule = pending ? propose(draft) : undefined;
+          if (pending && !rule) return;
+          onSave(
+            rule
+              ? { end: rule.end, continuous: false, threshold: rule.threshold, arm, delay }
+              : { end, continuous, threshold: Number(threshold), arm, delay },
+          );
+        }}
       >
         {t("이대로 설정", "Use this rule")}
       </button>
@@ -289,6 +302,7 @@ function RuleEditor({
 
 function Rules({ v }: { v: View }) {
   const { act, inspect, subscribe, busy: working, stale, draft, setDraft } = useWatch();
+  const { toast } = useApp();
   const [editing, setEditing] = useState(false);
   const [consent, setConsent] = useState(false);
   // Banns is a second alarm: the owner says their own exchange alerts and phone alarm are on.
@@ -343,7 +357,7 @@ function Rules({ v }: { v: View }) {
           </b>
         </span>
         <span className="nw-pair">
-          <span>{t("감시 종료", "Watch until")}</span>
+          <span>{t("끝나는 시각", "Watch until")}</span>
           <b>{until}</b>
         </span>
         <span className="nw-pair">
@@ -359,6 +373,12 @@ function Rules({ v }: { v: View }) {
             setDraft(next);
             setConsent(false);
             setEditing(false);
+            toast(
+              t(
+                `저장했어요 · ${next.continuous ? "직접 끌 때까지" : next.end + "까지"} ${next.threshold}%`,
+                `Saved · ${next.continuous ? "until stopped" : "until " + next.end} at ${next.threshold}%`,
+              ),
+            );
           }}
           close={() => setEditing(false)}
         />
@@ -418,7 +438,7 @@ function Rules({ v }: { v: View }) {
             {t(
               "내 번호 끝자리 " +
                 v.config?.phone +
-                "로 설정한 시간 동안 자동 전화 수신 및 외부 음성 처리에 동의해요. 감시 종료로 철회할 수 있어요.",
+                "로 설정한 시간 동안 자동 전화 수신 및 외부 음성 처리에 동의해요. '오늘 감시 끄기'로 철회할 수 있어요.",
               "I consent to automated calls to my phone ending in " +
                 v.config?.phone +
                 " and third-party speech processing. Stop the watch to revoke.",
@@ -638,7 +658,7 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
       ) : (
         due && (
           <>
-            <div className="nw-count" aria-hidden="true">{remain}s</div>
+            <div className="nw-count" aria-hidden="true">{remain}{t("초", "s")}</div>
             <p>
               {t(
                 `${remain}초 뒤 전화해요. 그 사이 거리가 기준 밖으로 회복되거나 아래 '확인'을 누르면 걸지 않아요.`,
@@ -660,14 +680,14 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
         <button className="btn is-yellow wide" onClick={() => void act({ type: "ack", id: r.id })}>
           <IconCheck size={17} />
           {r.called || r.recovered || s.rule.arm === "push"
-            ? t("위험 확인", "Acknowledge")
+            ? t("알겠어요", "Got it")
             : t("확인했어요 · 이번 전화 차단", "Acknowledge · silence this call")}
         </button>
       )}
       {r && !r.acknowledged && r.finished && again && (
         <p>
           {t(
-            "전화는 끝났어요. '위험 확인'을 누르기 전까지 이 위험은 열려 있어요. 1% 안으로 새로 들어오면 한 번 더 전화해요.",
+            "전화는 끝났어요. '알겠어요'를 누르기 전까지 이 위험은 열려 있어요. 더 가까워져서 1% 안으로 들어오면 한 번 더 전화해요.",
             "The call ended. This alert stays open until you acknowledge it. If it newly gets within 1%, I'll call once more.",
           )}
         </p>
@@ -677,7 +697,7 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
         <p>
           {again
             ? t(
-                "확인했어요. 위험이 사라진 건 아니에요. 감시는 계속되고, 1% 안으로 새로 들어오면 한 번 더 전화해요.",
+                "확인했어요. 위험이 사라진 건 아니에요. 감시는 계속되고, 더 가까워져서 1% 안으로 들어오면 한 번 더 전화해요.",
                 "Acknowledged. The risk may still be there. The watch keeps going, and I'll call once more if it newly gets within 1%.",
               )
             : t("확인했어요. 위험이 사라진 건 아니에요. 감시는 계속돼요.", "Acknowledged. The risk may still be there. The watch keeps going.")}
@@ -685,10 +705,32 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
       )}
       {r?.before && simulated(s.mode) && s.current && <Quiz key={r.id} s={s} act={act} r={r} />}
       {r?.finished && <RatingRow r={r} act={act} />}
-      <button className="btn is-ghost wide" onClick={() => void act({ type: "stop" })}>
-        {t("감시 종료", "Stop watch")}
-      </button>
+      <StopWatch act={act} />
     </section>
+  );
+}
+
+/** Turning the watch off asks once: one stray tap must not silence the night. */
+function StopWatch({ act }: { act: Act }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking)
+    return (
+      <button className="btn is-ghost wide" onClick={() => setAsking(true)}>
+        {t("오늘 감시 끄기", "Turn off tonight's watch")}
+      </button>
+    );
+  return (
+    <div className="nw-confirm" role="group" aria-label={t("감시 끄기 확인", "Confirm turning off")}>
+      <p>{t("끄면 오늘 밤에는 전화가 오지 않아요.", "Once it is off, no call will come tonight.")}</p>
+      <div className="nw-actions">
+        <button className="btn is-ghost" onClick={() => setAsking(false)}>
+          {t("계속 감시", "Keep watching")}
+        </button>
+        <button className="btn is-danger" onClick={() => void act({ type: "stop" })}>
+          {t("끄기", "Turn off")}
+        </button>
+      </div>
+    </div>
   );
 }
 

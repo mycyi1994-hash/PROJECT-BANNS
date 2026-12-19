@@ -17,7 +17,7 @@ export const URGE =
 export function classify(text: string): Intent {
   if (URGE.test(text)) return "trade";
   if (
-    /정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|청산해|(?:올려|내려|줄여|늘려|넣어|추가해) ?(?:줘|주세요|줄래)|sell|buy|trade|close (?:it|that|out|the|my|this)|order|transfer|withdraw|change (?:the|my|this)|cancel|add margin|reduce (?:it|my|the)|increase (?:it|my|the)/i.test(
+    /어떻게 ?(?:해야|하면|할까)|뭘 ?해야|what (?:should|do) i do|what now|정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|청산해|(?:올려|내려|줄여|늘려|넣어|추가해) ?(?:줘|주세요|줄래)|sell|buy|trade|close (?:it|that|out|the|my|this)|order|transfer|withdraw|change (?:the|my|this)|cancel|add margin|reduce (?:it|my|the)|increase (?:it|my|the)/i.test(
       text,
     )
   )
@@ -42,12 +42,16 @@ export function classify(text: string): Intent {
 }
 const ACK =
   "(?:알겠어(?:요)?|알았어(?:요)?|알겠습니다|알았습니다|확인했어(?:요)?|확인했습니다|확인 완료|확인|위험 ?확인(?:했어(?:요)?|했습니다| 완료)?|오케이|ok|okay|got it|understood|acknowledged|acknowledge(?: risk)?|risk acknowledged|i see|roger)";
+const FILLER =
+  "(?:응|어|아|음|네|넵|예|그래|ㅇㅇ|ㅇㅋ|오키|좋아|됐고|됐어|됐다|그래그래|yes|yeah|yep|alright|all right|fine|sure|okay then)";
 const ACK_RE = new RegExp(
-  "^(?:(?:응|어|네|넵|예|그래|yes|yeah|yep|alright|all right) )?" +
+  "^(?:" +
+    FILLER +
+    " ){0,2}(?:" +
     ACK +
-    "(?: " +
+    "|ㅇㅋ|오키)(?: " +
     ACK +
-    ")?(?: (?:고마워(?:요)?|감사합니다|thanks|thank you))?$",
+    ")?(?: (?:고마워(?:요)?|감사합니다|thanks|thank you))?(?: (?:끊어(?:요|도 돼|줘)?|끊을게(?:요)?|끊자|bye|goodbye|hang up))?$",
 );
 /**
  * A short "got it" on a call: the owner has heard the alert. Local rules only, so the language model
@@ -61,7 +65,7 @@ export function acknowledges(text: string): boolean {
     .replace(/[.,!~…·]+/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return s.length > 0 && s.length <= 30 && ACK_RE.test(s);
+  return s.length > 0 && s.length <= 40 && ACK_RE.test(s);
 }
 /**
  * One line on how the gap moved since the first alert, for "how about now?". Only from verified
@@ -84,9 +88,11 @@ export function sinceAlert(s: State, now: number, r?: Incident, lang: Language =
 export function closing(r: Incident | undefined, lang: Language) {
   const again = r?.recalled === undefined;
   return lang === "ko"
-    ? "확인했어요. 감시는 계속할게요." + (again ? " 1% 안으로 새로 들어오면 한 번 더 전화할게요." : "") + " 끊을게요."
+    ? "확인했어요. 감시는 계속할게요." +
+        (again ? " 더 가까워져서 1% 안으로 들어오면 한 번 더 전화할게요." : "") +
+        " 끊을게요."
     : "Acknowledged. I'll keep watching." +
-        (again ? " I'll call once more only if you newly get within one percent." : "") +
+        (again ? " If it gets closer, inside one percent, I'll call once more." : "") +
         " Goodbye.";
 }
 export const kstTime = (at: number) => new Date(at + 9 * 3600000).toISOString().slice(11, 19);
@@ -98,7 +104,7 @@ const HEATED =
  * Three questions, one at a time (why now, where it would be wrong, what it may cost), then the owner's
  * own answers said back, with a short pause suggested. Their words are only repeated, never judged.
  */
-export type TalkThrough = { step: number; said: string[] };
+export type TalkThrough = { step: number; said: string[]; reminded?: number };
 const TALK = {
   ko: [
     "이번에 들어가려는 이유를 한 문장으로 말해 볼래요?",
@@ -145,12 +151,20 @@ const ASKS =
 export function answersTalk(text: string) {
   if (/[?？]/.test(text)) return false;
   const kind = classify(text);
-  return !(kind !== "unknown" && kind !== "trade" && ASKS.test(text));
+  return !(kind !== "unknown" && (kind !== "trade" || !URGE.test(text)) && ASKS.test(text));
 }
 /** The question still waiting in a talk-through, said again after an account answer. */
 export function talkPending(talk: TalkThrough, lang: Language) {
+  // Once per question: repeating it after every account answer sounds like a script.
+  if (talk.reminded === talk.step) return "";
+  talk.reminded = talk.step;
   return (lang === "ko" ? " 아까 질문으로 돌아가면, " : " Back to my question: ") + TALK[lang][talk.step];
 }
+/**
+ * Only weighing a trade out loud starts a talk-through. "네가 정리해 줘" or "close it" asks for an
+ * order, which a read-only call answers in one line.
+ */
+export const weighs = (text: string) => URGE.test(text);
 /** The owner answered the current question. `done` when all three are answered. */
 export function talkNext(talk: TalkThrough, text: string, lang: Language): { words: string; done: boolean } {
   const said = [...talk.said, quote(text)];
@@ -161,8 +175,8 @@ export function talkNext(talk: TalkThrough, text: string, lang: Language): { wor
     done: true,
     words:
       lang === "ko"
-        ? `정리하면 이유는 "${said[0]}", 틀렸다고 볼 곳은 "${said[1]}", 잃어도 되는 건 "${said[2]}"라고 하셨어요. 결정은 거래소에서 직접 해 주세요. 주문 전에 2분만 쉬어 보는 것도 방법이에요. 더 물어보시거나 '알겠어'라고 해 주세요.`
-        : `So: the reason is "${said[0]}", you'd be wrong at "${said[1]}", and you're ready to lose "${said[2]}". The decision is yours, on your exchange. Taking two minutes before the order is an option. Ask me more, or say 'got it'.`,
+        ? `정리하면 이유는 "${said[0]}", 틀렸다고 볼 곳은 "${said[1]}", 잃어도 되는 건 "${said[2]}"라고 하셨어요. 결정은 거래소에서 직접 해 주세요. 주문 전에 5분만 쉬어 보는 것도 방법이에요. 더 물어보시거나 '알겠어'라고 해 주세요.`
+        : `So: the reason is "${said[0]}", you'd be wrong at "${said[1]}", and you're ready to lose "${said[2]}". The decision is yours, on your exchange. Taking five minutes before the order is an option. Ask me more, or say 'got it'.`,
   };
 }
 /** Only these templates can emit prices. The model has no write or acknowledgment channel. */
@@ -170,8 +184,8 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
   const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
   if (intent === "trade")
     return t(
-      "전화로는 조회만 할 수 있어요. 주문은 거래소에서 직접 해 주세요.",
-      "On a call I am read-only. Place orders on your exchange.",
+      "전화로는 조회만 할 수 있어서 제가 주문하거나 정리할 수는 없어요. 포지션을 줄이거나 증거금을 넣는 건 바이낸스 앱에서 직접 하실 수 있어요.",
+      "On a call I am read-only, so I can't place or close anything. Reducing the position or adding margin is done in your Binance app.",
     );
   if (intent === "unknown")
     return t(
@@ -219,7 +233,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
     const liq = b && b.liq !== x.liq ? price(b.liq) + " → " + price(x.liq) : price(x.liq);
     const ko =
       b && b.liq !== x.liq
-        ? "예상 청산가가 " + price(b.liq) + "에서 " + price(x.liq) + "로 바뀌었어요. 원인은 확인되지 않았어요."
+        ? "예상 청산가가 " + price(b.liq) + "에서 " + price(x.liq) + "로 바뀌었어요."
         : "당시 예상 청산가는 " + price(x.liq) + "였어요.";
     const crossing = distance(x) <= 0;
     return t(
@@ -242,8 +256,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         ". " +
         (crossing
           ? "The estimate was reached."
-          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit.") +
-        " I cannot verify the cause.",
+          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit."),
     );
   }
   if (intent === "position") return holding(c, lang) ?? answer(s, "now", now, r, lang);
@@ -284,7 +297,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
     );
   }
   return t(
-    kstTime(c.at) +
+    kstTime(c.at).slice(0, 5) +
       " 기준, 비트코인 " +
       (c.side === "LONG" ? "롱" : "숏") +
       " 표시가격은 " +
@@ -297,7 +310,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
       distanceText(c) +
       "예요.",
     "As of " +
-      kstTime(c.at) +
+      kstTime(c.at).slice(0, 5) +
       " Korea time, the BTC " +
       c.side.toLowerCase() +
       " mark is " +
@@ -348,7 +361,15 @@ export function opening(s: State, now: number, r?: Incident, lang: Language = s.
   // A second call leads with what changed since the owner last heard, not with the original trigger.
   const again =
     r?.recalled !== undefined && (r.finished === undefined ? r.acknowledged !== undefined : r.finished < r.recalled);
-  const why = again ? answer(s, "compare", now, r, lang) : answer(s, "why", now, r, lang);
+  const fresh = !!s.current && s.health === "ok" && valid(s.current, now) && distance(s.current) > 0;
+  // The first call says why in one sentence; "왜 전화했어" gives the before-and-after readings.
+  const why = again
+    ? answer(s, "compare", now, r, lang)
+    : r && fresh
+      ? lang === "ko"
+        ? "정하신 기준 " + r.rule.threshold + "% 안으로 들어와서 전화했어요."
+        : "I'm calling because you're inside your " + r.rule.threshold + " percent limit."
+      : answer(s, "why", now, r, lang);
   const c = s.current && s.health === "ok" && valid(s.current, now) ? holding(s.current, lang) : undefined;
   return [
     again

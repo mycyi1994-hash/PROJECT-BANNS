@@ -33,7 +33,7 @@ There are no users yet. Nothing below has been tried by a trader on a real night
 
 | Piece | Status |
 |---|---|
-| Watch engine (rule, delay, recheck, recall, close) | Real code, 48 tests |
+| Watch engine (rule, delay, recheck, recall, close) | Real code, 50 tests |
 | Call flow (code check, questions, acknowledgment) | Real code. Tested with simulated carrier, exchange and browser. **Not yet tried over a real phone line** |
 | Binance read-only connection | Real code. Keys with trading, transfer or withdrawal rights are refused before saving. **Not yet tried on a real account** |
 | Question understanding on the call | Local rules first; unclear questions go to Claude Haiku with numbers masked, with a 2.5-second fallback to the local rules. Not yet measured over a carrier |
@@ -103,7 +103,7 @@ docs/                demo and study design, real-call check, vault, architecture
 npm test
 ```
 
-Watch engine 48, server 79, app 11, agent 29, kernel 38, contracts 60, contract fuzzing 20. All run on simulated accounts and carriers. `npm run live:check -w @banns/server` checks real Binance, Twilio, server and Anthropic settings without placing a call or an order.
+Watch engine 50, server 79, app 11, agent 29, kernel 38, contracts 60, contract fuzzing 20. All run on simulated accounts and carriers. `npm run live:check -w @banns/server` checks real Binance, Twilio, server and Anthropic settings without placing a call or an order.
 
 ## License
 

@@ -33,6 +33,7 @@ import {
   talkPending,
   talkStart,
   watchPrompt,
+  weighs,
 } from "../src/voice";
 import { DEMO_MARK, change, create, demoLiq, metrics, stepDemo, exportResults } from "../src/session";
 
@@ -229,7 +230,9 @@ test("1.01% in-call read, no invented cause and no trading", () => {
   at(1);
   at(2, sample(2, 98000, 99000));
   assert.equal(distanceText(s.current!), "1.01%");
-  assert.match(answer(s, "why", s.now, latest(s)), /원인은 확인되지/);
+  // The change is stated; no cause is guessed.
+  assert.match(answer(s, "why", s.now, latest(s)), /예상 청산가가 94,000에서 98,000로 바뀌었어요\. 거리가/);
+  assert.doesNotMatch(answer(s, "why", s.now, latest(s)), /때문|because/);
   assert.match(answer(s, "now", s.now), /1.01%/);
   for (const text of ["정리해 줘", "출금해", "Why not sell now?", "close my position", "주문 취소"]) {
     assert.equal(classify(text), "trade");
@@ -521,6 +524,12 @@ test("a short got-it acknowledges on a call; questions and orders do not", () =>
     "Got it.",
     "okay, thanks",
     "risk acknowledged",
+    "됐고 알겠어",
+    "ㅇㅋ 알겠어",
+    "ㅇㅋ",
+    "그래 알았어 끊어",
+    "알겠어요 끊을게요",
+    "fine, got it, bye",
   ])
     assert.equal(acknowledges(text), true, text);
   for (const text of [
@@ -557,4 +566,34 @@ test("outside drills, arming needs the owner's word that their own alarm and exc
   change(create("shadow", base), { ...arm, backup: true }, base);
   // A drill on synthetic prices needs only the call consent.
   change(create("rehearsal", base), arm, base);
+});
+
+test("asking for an order gets one read-only line; weighing a trade gets the talk-through", () => {
+  for (const text of ["네가 정리해 줘", "close it", "어떻게 해야 돼?", "what should I do"]) {
+    assert.equal(classify(text), "trade", text);
+    assert.equal(weighs(text), false, text);
+  }
+  for (const text of ["롱 더 탈까", "물타야 하나", "should I add here"]) assert.equal(weighs(text), true, text);
+  const { s } = rig();
+  assert.match(answer(s, "trade", s.now), /제가 주문하거나 정리할 수는 없어요.*바이낸스 앱에서 직접/);
+  // Mid talk-through, "어떻게 해야 돼" is a question, not the answer to "why now".
+  assert.equal(answersTalk("어떻게 해야 돼"), false);
+  // The waiting question comes back once per question, not after every answer.
+  const start = talkStart("롱 더 탈까", "ko");
+  assert.match(talkPending(start.talk, "ko"), /아까 질문으로 돌아가면/);
+  assert.equal(talkPending(start.talk, "ko"), "");
+  talkNext(start.talk, "지지선이라서", "ko");
+  assert.match(talkPending(start.talk, "ko"), /틀렸다고 볼 지점/);
+});
+test("the first words on a call give one reason; the details wait for why", () => {
+  const { s, at } = rig();
+  at(0, sample(0, 94000));
+  at(1);
+  at(2, sample(2, 98000, 100000));
+  const r = latest(s)!;
+  const first = opening(s, s.now, r);
+  assert.match(first, /^정하신 기준 3% 안으로 들어와서 전화했어요\. \d\d:\d\d 기준, 비트코인 롱/);
+  assert.doesNotMatch(first, /에서 98,000로 바뀌었어요/);
+  assert.match(answer(s, "why", s.now, r), /94,000에서 98,000로 바뀌었어요/);
+  assert.match(closing(r, "ko"), /더 가까워져서 1% 안으로 들어오면 한 번 더 전화할게요/);
 });

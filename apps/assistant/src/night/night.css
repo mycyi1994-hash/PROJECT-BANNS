@@ -228,3 +228,8 @@
 .nw-big {transition:color var(--t-2) var(--out);transform-origin:left center;}
 .nw-big.down {animation:nw-tick var(--t-3) var(--out) 2;}
 .nw-expect { margin-top:12px; padding:10px 12px; border-radius:12px; background:var(--bg); color:var(--ink-2); font-size:13px; line-height:1.5; }
+.nw-confirm {border-radius:16px;padding:12px;background:var(--soft);}
+.nw-confirm p {margin:0 0 10px;font-size:14px;}
+.nw-confirm .nw-actions > .btn {flex:1;}
+/* The call buttons stay reachable on short and landscape screens. */
+.nw-call .nw-actions {position:sticky;bottom:0;background:inherit;padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}

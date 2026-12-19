@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { prune } from "@banns/watch/engine";
-import { acknowledges, answer, answersTalk, classify, closing, sinceAlert, talkNext, talkPending, talkStart, type TalkThrough } from "@banns/watch/voice";
+import { acknowledges, answer, answersTalk, classify, closing, sinceAlert, talkNext, talkPending, talkStart, weighs, type TalkThrough } from "@banns/watch/voice";
 import { sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
@@ -214,7 +214,7 @@ export function useNight() {
     }
     const kind = classify(text),
       r = v.state.records.find((x) => x.id === id);
-    if (kind === "trade" && talking.current?.id !== id) {
+    if (kind === "trade" && weighs(text) && talking.current?.id !== id) {
       const start = talkStart(text, lang);
       talking.current = { id, talk: start.talk };
       return start.words;

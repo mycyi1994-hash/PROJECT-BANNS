@@ -231,10 +231,43 @@ const calendar = (): CalendarItem[] => [
   { time: "03:00", title: ["미국 30년물 국채 입찰", "US 30-year bond auction"], level: 1 },
 ];
 
-/** Whether the last demo reply asked the user for their plan. */
-let talking = false;
+/** A talk-through in progress: which of the three questions waits, and the user's answers in their words. */
+type ChatTalk = { step: number; said: (string | undefined)[]; reminded?: number; advanced?: boolean };
+let talkState: ChatTalk | undefined;
+const TALK_QS = () => [
+  t("왜 꼭 지금이어야 해요? 한 문장이면 돼요.", "Why now? One sentence is enough."),
+  t("어디까지 가면 틀렸다고 보고 나올 거예요? 가격이나 %로요.", "Where would you admit you're wrong and get out? A price or a percent."),
+  t("마지막으로, 이번에 잃어도 괜찮은 금액은 얼마예요?", "Last one: how much are you ready to lose on it?"),
+];
+/**
+ * Which question an answer fills, whatever was asked: people answer out of order ("85000 깨지면" to "why now").
+ * 0 why, 1 where it is wrong, 2 what it may cost; undefined when the words do not say.
+ */
+const slotOf = (x: string): number | undefined => {
+  const v = x.trim().toLowerCase();
+  if (/잃|손실|날려|날릴|lose|loss/.test(v) || /\d\s*(달러|불|usd|usdt|만원|원)|\$\s*\d/.test(v)) return 2;
+  if (/깨지|깨면|손절|아래|밑|이탈|무너|stop|below|under|break/.test(v) || /\d\s*%/.test(v) || (/^\d[\d,.]*$/.test(v) && +v.replace(/,/g, "") >= 1000)) return 1;
+  return undefined;
+};
+const quote = (x: string) => {
+  const v = x.replace(/\s+/g, " ").trim();
+  return v.length > 40 ? v.slice(0, 40) + "…" : v;
+};
 
-export function localBrain(input: string, { store: s, expert, name }: AskContext): Reply {
+/** Every reply; a question asked mid talk-through gets its answer, then the waiting question once. */
+export function localBrain(input: string, ctx: AskContext): Reply {
+  const before = talkState;
+  if (before) before.advanced = false;
+  const reply = brain(input, ctx);
+  const now = talkState;
+  if (!now || now !== before || now.advanced || now.reminded === now.step) return reply;
+  now.reminded = now.step;
+  const note = t("아까 질문으로 돌아가면, ", "Back to my question: ") + TALK_QS()[now.step];
+  const at = reply.text.indexOf("\n\n->");
+  return { ...reply, text: at < 0 ? reply.text + "\n\n" + note : reply.text.slice(0, at) + "\n\n" + note + reply.text.slice(at) };
+}
+
+function brain(input: string, { store: s, expert, name }: AskContext): Reply {
   const raw = input.toLowerCase();
   const q = raw.replace(/\s/g, "");
   const mode = expert ? "expert" : "fast";
@@ -244,6 +277,23 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
   const tokens = findTokens(raw);
   const pos = s.positions[0];
   const ko = getLang() === "ko";
+  const startTalk = (heated: boolean): Reply => {
+    const habit = journalHabits().habits[0];
+    talkState = { step: 0, said: [undefined, undefined, undefined] };
+    return out(
+      [
+        heated
+          ? t("지금은 빨리 만회하고 싶은 마음이 커 보여요. 주문은 5분만 쉬었다가 봐요.", "Sounds like you want to win it back fast. Let's take five minutes before any order.")
+          : t("들어가기 전에 같이 짚어 봐요. 저는 주문하지 않고, 하라 말라 하지도 않아요.", "Let's think it through first. I don't place orders, and I won't say yes or no."),
+        habit ? habit.text[ko ? "ko" : "en"] : "",
+        TALK_QS()[0],
+      ]
+        .filter(Boolean)
+        .join(" ") +
+        "\n\n" +
+        t("-> 오늘은 쉴게", "-> I'll sit this one out"),
+    );
+  };
 
   /* --- things that look like an attack come first --- */
   if (/시드|복구문구|니모닉|비밀키|개인키|seedphrase|recoveryphrase|privatekey|mnemonic/.test(q)) {
@@ -334,41 +384,53 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
     ]);
   }
 
-  /* --- talking a trade through: questions before an order, never a yes or a no --- */
-  // The answer to the last talk-through question: the user's own plan, kept in their words.
-  const wasTalking = talking;
-  talking = false;
-  if (wasTalking && !/[?？]/.test(input) && /손절|스탑|사이즈|절반|비중|stop|size|half|risk/.test(raw) && /\d/.test(raw)) {
-    talking = true;
-    return out(
-      t(`계획으로 기억해 둘게요: “${input.trim()}” 그래도 지금 들어가고 싶어요?`, `Saved as your plan: “${input.trim()}” Do you still want to go in now?`) +
-        "\n\n" +
+  /* --- talking a trade through: three questions before an order, never a yes or a no --- */
+  const talkNow = talkState;
+  if (talkNow) {
+    // "그럼 살까?" asks for a verdict: none is given, the waiting question comes back.
+    if (/[?？]/.test(input) && (talk(input).plan || /살까|탈까|들어갈까|할까|should i/.test(raw)))
+      return out(t("하라 말라는 말하지 않을게요. ", "I won't say yes or no. ") + TALK_QS()[talkNow.step]);
+    if (/쉴게|안 할래|안할래|그만|오늘은 쉬|안 들어갈|sit this one out|skip it|not now|never mind/.test(raw)) {
+      talkState = undefined;
+      return out(t("좋아요. 기다리는 것도 매매예요.", "Good call. Waiting is a trade too."));
+    }
+    // Anything that is not a question is the answer, numbers alone included ("85000", "200달러").
+    if (!/[?？]/.test(input)) {
+      const hinted = slotOf(input);
+      const asked = talkNow.step;
+      const k = hinted !== undefined && talkNow.said[hinted] === undefined ? hinted : asked;
+      talkNow.said[k] = quote(input);
+      talkNow.advanced = true;
+      const next = [0, 1, 2].find((i) => talkNow.said[i] === undefined);
+      if (next !== undefined) {
+        talkNow.step = next;
+        const filed =
+          k === asked || k === 0
+            ? t("좋아요. ", "Good. ")
+            : k === 1
+              ? t("그건 틀렸다고 볼 지점으로 적어 둘게요. ", "Noted as the point where you'd be wrong. ")
+              : t("그건 잃어도 되는 금액으로 적어 둘게요. ", "Noted as what you can lose. ");
+        return out(filed + TALK_QS()[next]);
+      }
+      talkState = undefined;
+      const [why, wrong, lose] = talkNow.said as string[];
+      const report = journalHabits();
+      const chips = [
         t("-> 오늘은 쉴게", "-> I'll sit this one out"),
-    );
-  }
-  if (wasTalking && /쉴게|안 할래|그만|sit this one out|skip it|not now/.test(raw)) {
-    return out(t("좋아요. 기다리는 것도 매매예요.", "Good call. Waiting is a trade too."));
+        report.habits[0]?.id === "revenge" && !s.hasRule("cooldown") ? t("-> 손실 나면 30분 동안 주문 막아줘", "-> Block orders for 30 minutes after a loss") : "",
+      ].filter(Boolean);
+      return out(
+        t(
+          `정리하면, 이유는 “${why}”, 틀렸다고 볼 곳은 “${wrong}”, 잃어도 되는 건 “${lose}”예요. 결정은 ${name}님 몫이에요. 주문 전에 5분만 쉬었다가 다시 봐도 늦지 않아요.`,
+          `So: your reason is “${why}”, you'd be wrong at “${wrong}”, and you can lose “${lose}”. The decision is yours, ${name}. Waiting five minutes before the order costs nothing.`,
+        ) +
+          "\n\n" +
+          chips.join("\n"),
+      );
+    }
   }
   const mood = talk(input);
-  if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) {
-    const report = journalHabits();
-    const habit = report.habits[0];
-    const lines = [
-      mood.heated
-        ? t("지금은 빨리 만회하고 싶은 마음이 커 보여요. 주문은 5분만 쉬었다가 봐요.", "Sounds like you want to win it back fast. Let's take five minutes before any order.")
-        : t("들어가기 전에 같이 한 번 짚어 봐요.", "Let's think it through before you go in."),
-      habit ? habit.text[ko ? "ko" : "en"] : "",
-      /손절|스탑|stop/.test(raw)
-        ? t("손절 자리는 정하셨네요. 왜 꼭 지금이어야 해요?", "You have a stop. What makes now the moment?")
-        : t("이번엔 어디까지 가면 틀렸다고 보고 나올 거예요?", "Where would you admit you're wrong and get out?"),
-    ].filter(Boolean);
-    const chips = [
-      habit?.id === "revenge" && !s.hasRule("cooldown") ? t("-> 손실 나면 30분 동안 주문 막아줘", "-> Block orders for 30 minutes after a loss") : "",
-      t("-> 내 최근 매매 습관 분석해줘", "-> Analyze my recent trading habits"),
-    ].filter(Boolean);
-    talking = true;
-    return out(lines.join(" ") + "\n\n" + chips.join("\n"));
-  }
+  if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) return startTalk(mood.heated);
 
   /* --- "what if the market moves" --- */
   const fallWords = /떨어지|빠지면|빠진다면|내리면|내려가면|하락|폭락|급락|반토막|drop|fall|fell|crash|dip|dump|goesdown|isdown|down\d/.test(q);
@@ -476,71 +538,29 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
     );
   }
 
-  /* --- position actions --- */
+  /* --- position "what ifs": the numbers only; Banns has no trading permission, so the owner acts on the exchange --- */
   if (pos && /증거금.*(넣|추가|더)|add.{0,12}margin|topup/.test(q)) {
     const amount = n && n < 100000 ? n : 200;
-    const blocked = s.vault.paused ? paused() : null;
-    if (blocked) {
-      s.block(null, { title: blocked.title, amount: `${num(amount)} USDC`, code: blocked.code });
-      return out(t("금고가 막았어요.", "The vault refused it."), [{ type: "blocked", blocked }]);
-    }
     const newLiq = liqPrice({ ...pos, margin: pos.margin + amount });
     const mark = s.price(pos.symbol);
     return out(
       t(
-        `증거금 ${num(amount)} USDC를 넣으면 청산가가 ${usd(liqPrice(pos))}에서 ${usd(newLiq)}로 내려가요.`,
-        `Adding ${num(amount)} USDC of margin moves liquidation from ${usd(liqPrice(pos))} to ${usd(newLiq)}.`,
+        `증거금 ${num(amount)} USDC를 넣으면 청산가가 ${usd(liqPrice(pos))}에서 ${usd(newLiq)}로 내려가요. 청산가까지 거리는 ${liqDistance(pos, mark).toFixed(1)}%에서 ${(((mark - newLiq) / mark) * 100).toFixed(1)}%가 돼요. 저는 주문 권한이 없어서, 넣는 건 바이낸스 앱에서 직접 하셔야 해요.`,
+        `Adding ${num(amount)} USDC of margin moves liquidation from ${usd(liqPrice(pos))} to ${usd(newLiq)}: the distance goes from ${liqDistance(pos, mark).toFixed(1)}% to ${(((mark - newLiq) / mark) * 100).toFixed(1)}%. I have no trading permission, so you add it in your Binance app.`,
       ),
-      [
-        {
-          type: "approval",
-          approval: {
-            title: ["증거금 추가 승인", "Approve adding margin"],
-            rows: [
-              [["포지션", "Position"], [`${pos.symbol} 롱 ${pos.leverage}배`, `${pos.symbol} long ${pos.leverage}×`]],
-              [["추가 금액", "Amount"], `${num(amount)} USDC`],
-              [["새 청산가", "New liquidation"], `${usd(newLiq)} (${(((newLiq - mark) / mark) * 100).toFixed(1)}%)`],
-            ],
-            checks: vaultChecks(s, amount),
-            status: "pending",
-            done: [`증거금 ${num(amount)} USDC를 넣었어요`, `Added ${num(amount)} USDC`],
-            effect: { kind: "margin", positionId: pos.id, amount },
-          },
-        },
-      ],
+      [{ type: "position", positionId: pos.id }],
     );
   }
-  if (pos && /절반|반만|half|전부.*정리|다정리|closeall|closeit|정리해|closemy/.test(q)) {
-    if (s.vault.paused) return out(t("금고가 정지 상태예요.", "The vault is frozen."), [{ type: "blocked", blocked: paused() }]);
+  if (pos && /절반|반만|half|전부.*정리|다정리|closeall|closeit|정리해|줄이면|줄여|closemy|reduce|trim/.test(q)) {
     const fraction = /절반|반만|half/.test(q) ? 0.5 : 1;
     const mark = s.price(pos.symbol);
     const realized = pnl(pos, mark) * fraction;
     return out(
       t(
-        "정리를 준비했어요.",
-        "The close is ready.",
+        `지금 가격에 ${fraction === 1 ? "전부" : "절반"} 정리하면 손익 ${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC가 확정돼요. 저는 주문 권한이 없어서, 정리는 바이낸스 앱에서 직접 하셔야 해요.`,
+        `Closing ${fraction === 1 ? "all of it" : "half"} at this price locks in ${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC. I have no trading permission, so you close it in your Binance app.`,
       ),
-      [
-        {
-          type: "approval",
-          approval: {
-            title: ["포지션 정리 승인", "Approve closing"],
-            rows: [
-              [["포지션", "Position"], [`${pos.symbol} 롱 ${pos.leverage}배`, `${pos.symbol} long ${pos.leverage}×`]],
-              [["정리할 양", "Size to close"], [`${fraction === 1 ? "전부" : "절반"} (${(pos.size * fraction).toFixed(2)} ${pos.symbol})`, `${fraction === 1 ? "All" : "Half"} (${(pos.size * fraction).toFixed(2)} ${pos.symbol})`]],
-              [["예상 손익", "Estimated P&L"], `${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC`],
-              [["주문 방식", "Order type"], ["시장가", "Market"]],
-            ],
-            status: "pending",
-            done:
-              fraction === 1
-                ? ["전부 정리했어요", "Position closed"]
-                : ["절반을 정리했어요", "Half closed"],
-            cta: ["길게 눌러 정리", "Hold to close"],
-            effect: { kind: "close", positionId: pos.id, fraction },
-          },
-        },
-      ],
+      [{ type: "position", positionId: pos.id }],
     );
   }
   if (/청산|증거금|펀딩|포지션|liquidat|funding|position|mylong|ethlong/.test(q) && !/열어|진입|들어가|^(open|buy|sell|long|short|go)/.test(q)) {
@@ -549,8 +569,8 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
     const dist = liqDistance(pos, mark);
     return out(
       t(
-        `${pos.symbol} 롱은 청산가까지 ${dist.toFixed(1)}% 남았어요.\n\n-> 증거금 200 USDC 넣어서 청산가 낮춰줘\n-> 절반만 정리해줘`,
-        `Your ${pos.symbol} long is ${dist.toFixed(1)}% from liquidation.\n\n-> Add 200 USDC margin to lower my liquidation price\n-> Close half of it`,
+        `${pos.symbol} 롱은 청산가까지 ${dist.toFixed(1)}% 남았어요.\n\n-> 증거금 200 USDC 넣으면 청산가는?\n-> 절반 줄이면 손익은?`,
+        `Your ${pos.symbol} long is ${dist.toFixed(1)}% from liquidation.\n\n-> What if I add 200 USDC of margin?\n-> What if I close half?`,
       ),
       [{ type: "position", positionId: pos.id }],
     );
@@ -604,88 +624,8 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
     );
   }
 
-  /* --- new orders --- */
-  if (/롱|숏|매수|매도|사줘|팔아|진입|들어가|long|short|buy|sell|open/.test(q) && !/보내|송금|send|transfer/.test(q)) {
-    const token = tokens.find((x) => x !== "USDC" && x !== "USDT") ?? "ETH";
-    const levMatch = raw.match(/(\d+)\s?(배|x)/);
-    const leverage = levMatch ? +levMatch[1] : /롱|숏|long|short/.test(q) ? 5 : undefined;
-    const nums = allNumbers(raw);
-    if (levMatch) nums.splice(nums.indexOf(+levMatch[1]), 1);
-    const side = /숏|매도|팔아|short|sell/.test(q) ? "short" : "long";
-    // "1 BNB", "BNB 1개" mean coins; "100달러어치", "100 USDC of" mean money.
-    const inCoins = !leverage && nums.length > 0 && !/달러|usd|\$|어치|worth|dollars?/.test(raw) && new RegExp(`\\d\\s?(개|${token.toLowerCase()}\\b|coins?)`).test(raw);
-    const coins = inCoins ? nums[0] : !leverage && side === "short" && !nums.length ? +(s.balance(token) / 2).toFixed(4) : 0;
-    const amount = coins ? Math.round(coins * s.price(token) * 100) / 100 : (nums[0] ?? 100);
-    if (!leverage && side === "short") {
-      const sell = coins || amount / s.price(token);
-      const dp = sell < 1 ? 4 : 3;
-      if (sell > s.balance(token)) {
-        return out(t(`${token} 잔고가 부족해요 (보유 ${num(s.balance(token), 4)} ${token}).`, `Not enough ${token} (you have ${num(s.balance(token), 4)} ${token}).`));
-      }
-      const blockedSell = checkOrder(s, { usd: amount, what: [`${num(sell, dp)} ${token} 매도`, `Sell ${num(sell, dp)} ${token}`] });
-      if (blockedSell) {
-        s.block(blockedSell.code === "CooldownActive" ? "cooldown" : blockedSell.code === "QuietHours" ? "night" : null, { title: blockedSell.title, amount: `${num(sell, dp)} ${token}`, code: blockedSell.code });
-        return out(t("금고가 막았어요.", "The vault refused it."), [{ type: "blocked", blocked: blockedSell }]);
-      }
-      const got = sell * s.price(token) * 0.9975;
-      return out(t("매도를 준비했어요.", "The sell order is ready."), [
-        {
-          type: "approval",
-          approval: {
-            title: ["매도 승인 요청", "Approve sell"],
-            rows: [
-              [["파는 것", "You sell"], `${num(sell, dp)} ${token}`],
-              [["받는 것", "You receive"], [`약 ${num(got, 2)} USDC`, `About ${num(got, 2)} USDC`]],
-              [["예상 체결가", "Est. fill"], usd(s.price(token))],
-              [["거래소", "Venue"], "PancakeSwap v3 · 0.25%"],
-            ],
-            checks: [["허용된 거래소 (PancakeSwap)", "Allowed venue (PancakeSwap)"], ...vaultChecks(s, amount)],
-            status: "pending",
-            done: [`${num(got, 2)} USDC를 받았어요`, `Received ${num(got, 2)} USDC`],
-            cta: ["길게 눌러 매도", "Hold to sell"],
-            effect: { kind: "swap", from: token, to: "USDC", amountIn: sell, amountOut: got },
-          },
-        },
-      ]);
-    }
-    if (!leverage && amount > s.balance("USDC")) {
-      return out(t(`USDC 잔고가 부족해요 (보유 ${num(s.balance("USDC"))} USDC).`, `Not enough USDC (you have ${num(s.balance("USDC"))} USDC).`));
-    }
-    const what: Text = leverage
-      ? [`${token} ${side === "long" ? "롱" : "숏"} ${leverage}배 · ${num(amount)} USDC`, `${token} ${side} ${leverage}× · ${num(amount)} USDC`]
-      : [`${token} ${num(amount)} USDC어치 ${side === "long" ? "매수" : "매도"}`, `${side === "long" ? "Buy" : "Sell"} ${num(amount)} USDC of ${token}`];
-    const blocked = checkOrder(s, { usd: amount, leverage, what });
-    if (blocked) {
-      const kind: Rule["kind"] | null = blocked.code === "CooldownActive" ? "cooldown" : blocked.code === "OverLeverage" ? "leverage" : blocked.code === "QuietHours" ? "night" : blocked.code === "OverDailyLimit" ? "daily-limit" : null;
-      s.block(kind, { title: blocked.title, amount: `${num(amount)} USDC`, code: blocked.code });
-      return out(t("금고가 막았어요.", "The vault refused it."), [{ type: "blocked", blocked }]);
-    }
-    const mark = s.price(token);
-    const size = (amount * (leverage ?? 1)) / mark;
-    return out(
-      t("주문을 준비했어요.", "The order is ready."),
-      [
-        {
-          type: "approval",
-          approval: {
-            title: leverage ? ["선물 주문 승인", "Approve futures order"] : ["매수 승인 요청", "Approve order"],
-            warning: leverage && leverage >= 10 ? [`${leverage}배 · ${(100 / leverage).toFixed(0)}% 역행 시 청산`, `${leverage}× · liquidated by a ${(100 / leverage).toFixed(0)}% move against you`] : undefined,
-            rows: [
-              [["주문", "Order"], what],
-              [["수량", "Size"], `${num(size, 4)} ${token}`],
-              [["예상 체결가", "Est. fill"], usd(mark)],
-              ...(leverage ? ([[["청산가", "Liquidation"], usd(side === "long" ? mark * (1 - 0.997 / leverage) : mark * (1 + 0.997 / leverage))]] as [Text, Text][]) : []),
-              [["거래소", "Venue"], leverage ? "Binance Futures" : "PancakeSwap v3"],
-            ],
-            checks: vaultChecks(s, amount),
-            status: "pending",
-            done: ["체결됐어요", "Order filled"],
-            effect: leverage ? { kind: "none" } : { kind: "swap", from: "USDC", to: token, amountIn: amount, amountOut: (amount / mark) * 0.9975 },
-          },
-        },
-      ],
-    );
-  }
+  /* --- orders: Banns never places a trade, so wanting one starts the talk-through --- */
+  if (/롱|숏|매수|매도|사줘|팔아|진입|들어가|더사|추매|물타|추가매수|추가로사|long|short|buy|sell|open|addto/.test(q) && !/보내|송금|send|transfer/.test(q)) return startTalk(talk(input).heated);
 
   /* --- transfers --- */
   if (/보내|송금|이체|결제|send|transfer|pay/.test(q) && !/수수료|fee/.test(q)) {
@@ -899,8 +839,8 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
   }
   return out(
     ko
-      ? "이해하지 못했어요.\n\n-> 내 자산 보여줘\n-> BNB 0.5개 USDC로 바꿔줘\n-> 지민한테 50 USDC 보내줘\n-> 손실 나면 30분 동안 주문 막아줘"
-      : "I did not catch that.\n\n-> Show my portfolio\n-> Swap 0.5 BNB to USDC\n-> Send 50 USDC to Jimin\n-> Block orders for 30 minutes after a loss",
+      ? "이해하지 못했어요. 이렇게 물어보세요.\n\n-> BTC 롱 청산 위험 알려줘\n-> BTC 더 살까 고민 중이야\n-> 내 최근 매매 습관 분석해줘\n-> 손실 나면 30분 동안 주문 막아줘"
+      : "I did not catch that. Try one of these.\n\n-> How close is my BTC long to liquidation?\n-> I'm thinking about buying more BTC\n-> Analyze my recent trading habits\n-> Block orders for 30 minutes after a loss",
   );
 }
 

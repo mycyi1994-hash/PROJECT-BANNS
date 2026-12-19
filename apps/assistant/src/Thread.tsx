@@ -58,7 +58,7 @@ export function Thread(p: Props) {
   }, [p.messages.length, last?.text.length, last?.cards?.length]);
 
   return (
-    <div className="thread">
+    <div className="thread" role="log" aria-live="polite" aria-label={t("대화", "Conversation")}>
       {p.messages.map((m) =>
         m.role === "user" ? (
           <div key={m.id} className="msg-user">
