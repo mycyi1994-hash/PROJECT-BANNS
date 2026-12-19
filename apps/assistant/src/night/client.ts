@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { prune } from "@banns/watch/engine";
-import { answer, classify } from "@banns/watch/voice";
+import { acknowledges, answer, classify, closing, sinceAlert } from "@banns/watch/voice";
 import { sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
@@ -174,13 +174,24 @@ export function useNight() {
     const v = current.current;
     if (!v || v.call?.stage !== "talk" || v.call.id !== id) throw Error("call");
     if (remote) return (await api("question", { text, id })).text;
-    return answer(
-      v.state,
-      classify(text),
-      v.state.now,
-      v.state.records.find((r) => r.id === id),
-      getLang(),
-    );
+    // Same rule as the phone: a short "got it" acknowledges, says goodbye and hangs up.
+    if (acknowledges(text)) {
+      if (v.state.open === id) await act({ type: "ack", id });
+      const after = current.current?.state.records.find((r) => r.id === id);
+      window.setTimeout(() => {
+        if (current.current?.call?.id === id) void act({ type: "hangup", id });
+      }, 2500);
+      return after?.acknowledged !== undefined
+        ? closing(after, getLang())
+        : getLang() === "ko"
+          ? "알겠어요. 끊을게요."
+          : "All right. Goodbye.";
+    }
+    const kind = classify(text),
+      r = v.state.records.find((x) => x.id === id);
+    const words = answer(v.state, kind, v.state.now, r, getLang());
+    const since = kind === "now" ? sinceAlert(v.state, v.state.now, r, getLang()) : undefined;
+    return since ? words + " " + since : words;
   };
   const inspect = async () => {
     if (sending.current) return;

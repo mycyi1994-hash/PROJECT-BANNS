@@ -157,6 +157,13 @@ test("local ConversationRelay setup, user verification, streaming Q&A and hangup
     socket.send(JSON.stringify({ type: "prompt", last: true, voicePrompt: "Close it for me" }));
     await eventually(() => words.length === 2);
     assert.match(words[1], /read-only/);
+    // A goodbye ends the relay session; ConversationRelay then reaches the TwiML <Hangup/>.
+    const ended = new Promise((resolve) =>
+      socket!.on("message", (m) => JSON.parse(m.toString()).type === "end" && resolve(true)),
+    );
+    carrier.close(service.view.call!.id, 1);
+    assert.equal(await ended, true);
+    assert.match(xml, /<\/Connect><Hangup\/>/);
     const statusPath = path.replace("/relay/", "/status/");
     const params = { AccountSid: sid, CallSid: callSid, CallStatus: "completed" };
     assert(carrier.status(statusPath, twilio.getExpectedTwilioSignature(token, origin + statusPath, params), params));

@@ -105,6 +105,24 @@ export class Carrier implements Phone {
     p.ws?.close();
     if (p.sid) this.terminate(p.sid);
   }
+  /**
+   * Ends the relay session after `ms`, so the goodbye is heard. ConversationRelay then falls through
+   * to the TwiML <Hangup/>. If the session is still open a few seconds later, the call is ended outright.
+   */
+  close(id: number, ms: number) {
+    const p = this.pending;
+    if (!p || p.id !== id) return;
+    const end = setTimeout(
+      () => {
+        if (this.pending !== p || p.ws?.readyState !== WebSocket.OPEN) return;
+        p.ws.send(JSON.stringify({ type: "end" }));
+        const force = setTimeout(() => this.hangup(id), 5000);
+        force.unref?.();
+      },
+      Math.min(ms, 15000),
+    );
+    end.unref?.();
+  }
   speak(id: number, text: string) {
     const p = this.pending;
     if (p && p.id === id && p.ws?.readyState === WebSocket.OPEN) {

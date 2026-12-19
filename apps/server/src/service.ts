@@ -16,7 +16,7 @@ import {
   valid,
 } from "@banns/watch/engine";
 import { accept, change, create, finishCall, readSample, stepDemo, type Action, type View } from "@banns/watch/session";
-import { answer, band, opening, shift, type Band } from "@banns/watch/voice";
+import { acknowledges, answer, band, closing, opening, shift, sinceAlert, type Band } from "@banns/watch/voice";
 import type { Data, Store } from "./store";
 import type { Feed } from "./exchange";
 import { subscription, type notifier } from "./push";
@@ -28,6 +28,8 @@ export interface Phone {
   dial(call: Dial): Promise<void>;
   speak(id: number, text: string): void;
   hangup(id: number): void;
+  /** Ends the call once `ms` have passed, so the last words are heard first. */
+  close?(id: number, ms: number): void;
 }
 export type Options = {
   feed?: Feed;
@@ -52,6 +54,8 @@ export class WatchService {
   private clock: () => number;
   private timer?: NodeJS.Timeout;
   private turn = 0;
+  /** The call whose last answer is a goodbye: hang up once it has been spoken. */
+  private closing?: number;
   private checked?: Observation;
   private shift = 0;
   private lastProbe = -Infinity;
@@ -467,6 +471,16 @@ export class WatchService {
     this.heard = { id: c.id, band: to, at: now };
     if (words) this.opts.phone?.speak(c.id, words);
   }
+  /** A question typed in the app during a call. A typed goodbye ends the phone call too. */
+  async ask(text: string, id: number) {
+    this.closing = undefined;
+    const words = await this.question(text, id);
+    if (this.closing === id) {
+      this.closing = undefined;
+      this.opts.phone?.close?.(id, 0);
+    }
+    return words;
+  }
   async question(text: string, id: number) {
     const s = this.state;
     if (!this.inCall(id) || typeof text !== "string" || text.length > 400) throw Error("call");
@@ -475,34 +489,38 @@ export class WatchService {
       return s.rule.lang === "ko"
         ? "고정 안내 훈련입니다. 앱에서 확인해 주세요."
         : "This is a fixed voice drill. Check the app.";
-    if (
-      /^(위험 ?확인(했어|했어요)?|위험 ?확인 완료|acknowledge( risk)?|risk acknowledged)[.! ]*$/i.test(text.trim()) &&
-      s.open === id
-    ) {
-      this.command({ type: "ack", id });
-      return s.rule.lang === "ko"
-        ? "위험을 확인한 것으로 기록했어요. 감시는 계속할게요."
-        : "Acknowledged. Monitoring continues.";
+    // Local rules only: the model never acknowledges for the owner.
+    if (acknowledges(text)) {
+      if (s.open === id) this.command({ type: "ack", id });
+      this.closing = id;
+      return s.open === id || r?.acknowledged !== undefined
+        ? closing(
+            s.records.find((x) => x.id === id),
+            s.rule.lang,
+          )
+        : s.rule.lang === "ko"
+          ? "알겠어요. 끊을게요."
+          : "All right. Goodbye.";
     }
     const kind = await (this.opts.classify ?? localOnly)(text);
     if (!this.inCall(id)) throw Error("call");
     const next = await this.read(true);
     if (!this.inCall(id)) throw Error("call");
-    return answer(
-      {
-        ...s,
-        current: typeof next === "object" ? next : undefined,
-        health: typeof next === "object" ? "ok" : next === "closed" ? "closed" : "degraded",
-      },
-      kind,
-      this.clock(),
-      r,
-    );
+    const view: State = {
+      ...s,
+      current: typeof next === "object" ? next : undefined,
+      health: typeof next === "object" ? "ok" : next === "closed" ? "closed" : "degraded",
+    };
+    const words = answer(view, kind, this.clock(), r);
+    // "How about now?" also says how the gap moved since the first alert.
+    const since = kind === "now" ? sinceAlert(view, this.clock(), r) : undefined;
+    return since ? words + " " + since : words;
   }
   async reply(id: number, text: string, first = false) {
     if (!this.inCall(id)) return;
     const turn = ++this.turn;
     const s = this.state;
+    this.closing = undefined;
     try {
       if (!first && s.rule.arm === "fixed") return;
       let words: string;
@@ -518,7 +536,14 @@ export class WatchService {
         if (snapshot.current && snapshot.health === "ok")
           this.heard = { id, band: band(snapshot.current, s.rule.threshold), at: this.clock() };
       } else words = await this.question(text, id);
-      if (turn === this.turn && this.inCall(id)) this.opts.phone?.speak(id, words);
+      if (turn === this.turn && this.inCall(id)) {
+        this.opts.phone?.speak(id, words);
+        if (this.closing === id) {
+          this.closing = undefined;
+          // Roughly how long the voice takes to say it: Korean syllables are slower than English letters.
+          this.opts.phone?.close?.(id, 1500 + words.length * (s.rule.lang === "ko" ? 150 : 65));
+        }
+      }
     } catch {
       if (this.inCall(id)) this.ended(id, true);
     }

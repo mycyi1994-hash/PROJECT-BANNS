@@ -23,6 +23,7 @@ class FakePhone implements Phone {
   calls: Dial[] = [];
   words: string[] = [];
   stopped: number[] = [];
+  closed: { id: number; ms: number }[] = [];
   async dial(call: Dial) {
     this.calls.push(call);
   }
@@ -31,6 +32,9 @@ class FakePhone implements Phone {
   }
   hangup(id: number) {
     this.stopped.push(id);
+  }
+  close(id: number, ms: number) {
+    this.closed.push({ id, ms });
   }
   get id() {
     return this.calls.at(-1)!.id;
@@ -553,6 +557,31 @@ test("after the owner acknowledged at 2%, entering 1% calls once more and both a
     service.command({ type: "hangup", id });
     for (let i = 0; i < 5; i++) await step();
     assert.equal(phone.calls.length, 2, "never a third call for the same incident");
+  } finally {
+    service.close();
+  }
+});
+
+test("got it on a call acknowledges, says goodbye and ends the call; a question with it does not", async () => {
+  const { phone, service } = await rehearsal();
+  try {
+    const id = phone.id;
+    assert(service.connected(id));
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    await service.reply(id, "Got it, what about now?");
+    assert.equal(service.view.state.records[0].acknowledged, undefined);
+    assert.match(phone.words.at(-1)!, /first alert/);
+    assert.equal(phone.closed.length, 0);
+    await service.reply(id, "Got it.");
+    assert(service.view.state.records[0].acknowledged);
+    assert.match(phone.words.at(-1)!, /^Acknowledged\. I'll keep watching\. .*Goodbye\.$/);
+    assert.equal(phone.closed.length, 1);
+    assert.equal(phone.closed[0].id, id);
+    assert(phone.closed[0].ms > 1500 && phone.closed[0].ms < 15000);
+    // Typed in the app during the call: the goodbye ends the phone call at once.
+    await service.ask("ok", id);
+    assert.deepEqual(phone.closed.at(-1), { id, ms: 0 });
   } finally {
     service.close();
   }

@@ -13,11 +13,11 @@ Banns is meant to be that voice. It knows your position and your own trading rec
 **Night watch.** Before bed you say "Wake me if BTC gets within 3% until 7 am" and confirm the rule. The server keeps reading your position. When the rule is crossed it waits the delay you chose (15 or 30 seconds), reads the account again, and calls if the position is still inside the rule. On the call you can ask:
 
 - "Why did you call?" It tells you what changed since you set the rule, and says so when it cannot tell why.
-- "How about now?" It reads the account again and gives the current gap.
+- "How about now?" It reads the account again, gives the current gap, and says how far it moved since the first alert.
 - "Is it better than before?" It compares with the moment you acknowledged, or with the first alert if you have not.
 - "What's my leverage?" Size, entry, leverage and unrealised result come from the same fresh read.
 - "Close it." It says it can only look on a call, and that orders are placed on your exchange.
-- "Risk acknowledged." The alert is marked acknowledged and the watch keeps running; you hang up. Only that exact phrase counts on a call for now ("got it" does not). It calls once more only if the position newly gets within 1%.
+- "Got it." The alert is marked acknowledged, it says goodbye and hangs up, and the watch keeps running. A short "got it", "okay" or "알겠어" counts; one with a question or an order in it ("got it, what about now?") is answered as a question. Only local rules decide this, never the model. It calls once more only if the position newly gets within 1%.
 
 Every number it speaks comes from that read, never from the language model. It asks you to type the 4-digit code you heard on the call into the app before it says anything about your account.
 

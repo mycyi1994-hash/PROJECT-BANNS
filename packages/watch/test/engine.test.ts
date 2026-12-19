@@ -17,7 +17,19 @@ import {
   type Observation,
   type Snapshot,
 } from "../src/engine";
-import { answer, band, classify, holding, opening, parseDraft, shift, watchPrompt } from "../src/voice";
+import {
+  acknowledges,
+  answer,
+  band,
+  classify,
+  closing,
+  holding,
+  opening,
+  parseDraft,
+  shift,
+  sinceAlert,
+  watchPrompt,
+} from "../src/voice";
 import { DEMO_MARK, change, create, demoLiq, metrics, stepDemo, exportResults } from "../src/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
@@ -250,7 +262,7 @@ test("in-call answers: position, comparison with the acknowledged reading, openi
   const first = opening(s, s.now, r);
   assert.match(first, /청산가는 98,000/);
   assert.match(first, /진입가 97,500/);
-  assert.match(first, /물어보세요/);
+  assert.match(first, /물어보시고, 다 들었으면 '알겠어'라고/);
   // Crossings are said once per change; staying in the same band says nothing.
   const c = s.current!;
   assert.equal(band(c, 3), "inside");
@@ -454,4 +466,46 @@ test("no second call when the owner already heard the 1% reading, or chose push 
   observe(p, sample(0, 98000), base, true);
   acknowledge(p, latest(p)!.id, base + 1000);
   for (let t = 2; t < 6; t++) assert.equal(observe(p, sample(t, 99200), base + t * 1000, true).includes("dial"), false);
+});
+
+test("a short got-it acknowledges on a call; questions and orders do not", () => {
+  for (const text of [
+    "알겠어",
+    "알겠어요.",
+    "응 알겠어",
+    "알겠어, 확인했어",
+    "확인했어",
+    "위험 확인",
+    "네 알겠습니다",
+    "Got it.",
+    "okay, thanks",
+    "risk acknowledged",
+  ])
+    assert.equal(acknowledges(text), true, text);
+  for (const text of [
+    "확인해 줘",
+    "알겠어 근데 지금은?",
+    "알겠어, 근데 지금은",
+    "몰라",
+    "ok close it",
+    "알겠어 정리해 줘",
+    "got it, what about now",
+    "아니",
+  ])
+    assert.equal(acknowledges(text), false, text);
+});
+test("how about now also says how far the gap moved since the first alert", () => {
+  const { s, at } = rig();
+  at(0, sample(0, 94000));
+  at(1);
+  at(2, sample(2, 98000, 99000));
+  const r = latest(s)!;
+  assert.match(
+    sinceAlert(s, s.now, r, "ko")!,
+    /처음 알린 \d\d:\d\d(과 거의 같아요|보다 [\d.]+%p (가까워졌어요|멀어졌어요))\./,
+  );
+  assert.equal(sinceAlert(s, s.now, undefined, "ko"), undefined);
+  assert.match(closing(r, "ko"), /한 번 더 전화할게요\. 끊을게요\.$/);
+  assert.doesNotMatch(closing({ ...r, recalled: s.now }, "ko"), /한 번 더/);
+  assert.doesNotMatch(answer(s, "trade", s.now), /금고/);
 });

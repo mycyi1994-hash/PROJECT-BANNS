@@ -303,8 +303,7 @@ function serve(r: Router) {
         if (path === "/api/night/action") service.command(input);
         else if (path === "/api/night/inspect") await service.inspect();
         else if (path === "/api/night/push") await service.subscribe(input);
-        else if (path === "/api/night/question")
-          return json(200, { text: await service.question(input.text, input.id) });
+        else if (path === "/api/night/question") return json(200, { text: await service.ask(input.text, input.id) });
         else return json(404, { error: "route" });
         return json(200, service.view);
       }

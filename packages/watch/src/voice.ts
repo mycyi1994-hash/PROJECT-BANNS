@@ -36,6 +36,55 @@ export function classify(text: string): Intent {
     return "now";
   return "unknown";
 }
+const ACK =
+  "(?:알겠어(?:요)?|알았어(?:요)?|알겠습니다|알았습니다|확인했어(?:요)?|확인했습니다|확인 완료|확인|위험 ?확인(?:했어(?:요)?|했습니다| 완료)?|오케이|ok|okay|got it|understood|acknowledged|acknowledge(?: risk)?|risk acknowledged|i see|roger)";
+const ACK_RE = new RegExp(
+  "^(?:(?:응|어|네|넵|예|그래|yes|yeah|yep|alright|all right) )?" +
+    ACK +
+    "(?: " +
+    ACK +
+    ")?(?: (?:고마워(?:요)?|감사합니다|thanks|thank you))?$",
+);
+/**
+ * A short "got it" on a call: the owner has heard the alert. Local rules only, so the language model
+ * can never acknowledge for the owner. Anything with a question or an order in it is not an
+ * acknowledgment ("알겠어, 근데 지금은?", "확인해 줘", "ok close it").
+ */
+export function acknowledges(text: string): boolean {
+  if (typeof text !== "string" || /[?？]/.test(text) || classify(text) === "trade") return false;
+  const s = text
+    .toLowerCase()
+    .replace(/[.,!~…·]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.length > 0 && s.length <= 30 && ACK_RE.test(s);
+}
+/**
+ * One line on how the gap moved since the first alert, for "how about now?". Only from verified
+ * readings; nothing when there is no fresh reading or no incident.
+ */
+export function sinceAlert(s: State, now: number, r?: Incident, lang: Language = s.rule.lang) {
+  const c = s.current;
+  if (!r || !c || s.health !== "ok" || !valid(c, now) || distance(c) <= 0) return undefined;
+  const d0 = distance(r.trigger),
+    d1 = distance(c),
+    step = Math.abs(d1 - d0).toFixed(2);
+  const at = kstTime(r.trigger.at).slice(0, 5);
+  if (Math.abs(d1 - d0) < 0.05)
+    return lang === "ko" ? `처음 알린 ${at}과 거의 같아요.` : `About the same as at the first alert, ${at}.`;
+  return lang === "ko"
+    ? `처음 알린 ${at}보다 ${step}%p ${d1 > d0 ? "멀어졌어요" : "가까워졌어요"}.`
+    : `${step} points ${d1 > d0 ? "further away" : "closer"} than at the first alert, ${at}.`;
+}
+/** What the call says after an acknowledgment, just before it hangs up. */
+export function closing(r: Incident | undefined, lang: Language) {
+  const again = r?.recalled === undefined;
+  return lang === "ko"
+    ? "확인했어요. 감시는 계속할게요." + (again ? " 1% 안으로 새로 들어오면 한 번 더 전화할게요." : "") + " 끊을게요."
+    : "Acknowledged. I'll keep watching." +
+        (again ? " I'll call once more only if you newly get within one percent." : "") +
+        " Goodbye.";
+}
 export const kstTime = (at: number) => new Date(at + 9 * 3600000).toISOString().slice(11, 19);
 export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
 /** Only these templates can emit prices. The model has no write or acknowledgment channel. */
@@ -43,13 +92,13 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
   const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
   if (intent === "trade")
     return t(
-      "전화로는 조회만 할 수 있어요. 증거금 넣기 같은 금고 작업은 반스 앱에서 직접 승인해야 하고, 금고 한도 안에서만 돼요. 주문은 거래소에서 해 주세요.",
-      "On a call I am read-only. Vault actions like adding margin need your approval in the Banns app and stay inside the vault's limits. Place orders on your exchange.",
+      "전화로는 조회만 할 수 있어요. 주문은 거래소에서 직접 해 주세요.",
+      "On a call I am read-only. Place orders on your exchange.",
     );
   if (intent === "unknown")
     return t(
-      "전화한 이유, 지금 청산가까지의 거리, 포지션 손익, 아까보다 나아졌는지 물어보세요.",
-      "Ask why I called, how close you are now, your profit or loss, or whether it got better.",
+      "전화한 이유, 지금 청산가까지의 거리, 포지션 손익, 아까보다 나아졌는지 물어보세요. 다 들었으면 '알겠어'라고 말해 주세요.",
+      "Ask why I called, how close you are now, your profit or loss, or whether it got better. Say 'got it' when you're done.",
     );
   if (!s.active || expired(s, now))
     return t("감시 시간이 끝났어요. 거래소를 직접 확인해 주세요.", "Monitoring has ended. Check your exchange.");
@@ -231,7 +280,9 @@ export function opening(s: State, now: number, r?: Incident, lang: Language = s.
       : undefined,
     why === current ? current : why + " " + current,
     c,
-    lang === "ko" ? "궁금한 걸 물어보세요." : "Ask me anything about it.",
+    lang === "ko"
+      ? "궁금한 걸 물어보시고, 다 들었으면 '알겠어'라고 말해 주세요."
+      : "Ask me anything about it, or say 'got it' when you're done.",
   ]
     .filter(Boolean)
     .join(" ");
