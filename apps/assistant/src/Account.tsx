@@ -1,20 +1,23 @@
 import { useEffect, useState } from "react";
 import { getLang, t } from "./i18n";
-import { IconSpeaker } from "./icons";
+import { useApp } from "./app-context";
+import { IconCheck, IconSpeaker } from "./icons";
 import { myVault, walletMessage, type Hex } from "./wallet";
 import { call, logout, setSession, useMe, useSession, type Brief, type Me } from "./server";
 
 const errors: Record<string, [string, string]> = {
-  invite: ["초대 코드를 확인해 주세요", "Check the invite code"],
-  owner: ["이 금고의 소유자 지갑으로 서명해 주세요", "Sign with the wallet that owns this vault"],
-  signature: ["서명이 맞지 않아요", "The signature did not match"],
-  taken: ["이미 연결된 금고예요", "This vault is already linked"],
-  phone: ["+82로 시작하는 번호를 넣어 주세요", "Use the international format, e.g. +8210…"],
-  binance: ["읽기 전용 키를 확인해 주세요", "Check the read-only key"],
-  code: ["인증번호가 맞지 않거나 시간이 지났어요", "The code is wrong or has expired"],
-  rate: ["잠시 뒤에 다시 해 주세요", "Too many tries, please wait a while"],
-  join: ["다시 시도해 주세요", "Please try again"],
-  locked: ["다시 로그인해 주세요", "Please sign in again"],
+  invite: ["초대 코드가 맞지 않거나 이미 쓰였어요. 받은 코드를 그대로 붙여 넣어 주세요", "The invite code is wrong or already used. Paste it exactly as you got it"],
+  owner: ["이 금고의 소유자 지갑이 아니에요. 금고를 만든 지갑으로 바꿔서 다시 해 주세요", "This wallet doesn't own the vault. Switch to the wallet that created it and try again"],
+  signature: ["서명이 맞지 않아요. 지갑에서 다시 서명해 주세요", "The signature didn't match. Sign again in your wallet"],
+  taken: ["이미 다른 계정에 연결된 금고예요. 가입했다면 아래 '로그인'을 눌러 주세요", "This vault is already linked. If you joined before, use 'Sign in' below"],
+  phone: ["국가번호부터 넣어 주세요. 예: +821012345678", "Start with the country code, e.g. +14155550123"],
+  binance: ["키를 쓸 수 없어요. 읽기 전용인지, 주문·출금 권한이 꺼져 있는지 확인해 주세요", "We can't use this key. Make sure it's read-only, with trading and withdrawals off"],
+  code: ["인증번호가 틀렸거나 10분이 지났어요. '번호 다시 넣기'로 새 번호를 받아 주세요", "The code is wrong or over 10 minutes old. Use 'Change number' to get a new one"],
+  rate: ["시도가 많았어요. 몇 분 뒤에 다시 해 주세요", "Too many tries. Wait a few minutes and try again"],
+  join: ["가입을 마치지 못했어요. 잠시 뒤 다시 해 주세요", "Couldn't finish joining. Try again shortly"],
+  offline: ["서버에 닿지 못했어요. 인터넷 연결을 확인해 주세요", "Couldn't reach the server. Check your connection"],
+  request: ["요청을 처리하지 못했어요. 다시 해 주세요", "That didn't go through. Please try again"],
+  locked: ["로그인이 끝났어요. 다시 로그인해 주세요", "Your session ended. Please sign in again"],
 };
 const say = (e: unknown) => {
   const code = (e as Error)?.message;
@@ -26,6 +29,7 @@ const say = (e: unknown) => {
  * again later with the same wallet. A session lasts 30 days, one device at a time.
  */
 export function Join() {
+  const app = useApp();
   const [returning, setReturning] = useState(false);
   const [invite, setInvite] = useState("");
   const [vault, setVault] = useState(myVault()?.vault ?? "");
@@ -70,6 +74,17 @@ export function Join() {
         void join();
       }}
     >
+      {!returning && (
+        <div className="join-need">
+          <strong>{t("가입에 필요한 것", "To join you need")}</strong>
+          <ul>
+            <li>{t("초대 코드", "An invite code")}</li>
+            <li>{t("테스트넷 금고 주소", "Your testnet vault address")}</li>
+            <li>{t("그 금고를 만든 지갑 (서명만, 돈은 안 나가요)", "The wallet that created it (a signature only, nothing is spent)")}</li>
+          </ul>
+          <small>{t("가입 다음: 전화번호 인증 → 금고에 비서 연결 → 밤 감시 켜기", "After joining: verify phone → link assistant to vault → turn on night watch")}</small>
+        </div>
+      )}
       {!returning && <input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder={t("초대 코드", "Invite code")} autoComplete="off" required />}
       <input value={vault} onChange={(e) => setVault(e.target.value)} placeholder={t("금고 주소 0x…", "Vault address 0x…")} pattern="0x[0-9a-fA-F]{40}" required />
       {error && <p className="acct-error" role="alert">{error}</p>}
@@ -79,12 +94,48 @@ export function Join() {
       <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => (setReturning((r) => !r), setError(""))}>
         {returning ? t("처음이에요: 초대 코드로 가입", "New here: join with an invite") : t("이미 가입했어요: 로그인", "Already joined: sign in")}
       </button>
+      {!returning && !vault && (
+        <button type="button" className="link-btn" onClick={() => app.go("connect")}>
+          {t("금고가 아직 없나요? 연결 탭에서 먼저 만들어요", "No vault yet? Create one in the Connect tab first")}
+        </button>
+      )}
     </form>
   );
 }
 
-/** What is left before the server can watch and act for this user. */
+type Step = { id: string; title: string; why: string; done: boolean };
+
+/** Sign-up first, then each thing the server still needs, in order, one open at a time. */
+function steps(me: Me, linked: boolean): Step[] {
+  const out: Step[] = [{ id: "join", title: t("가입", "Join"), why: "", done: true }];
+  out.push({
+    id: "phone",
+    title: t("전화번호 인증", "Verify your phone"),
+    why: t("위험할 때 이 번호로 전화해요. 문자로 받은 번호로 확인해요.", "We call this number when it matters. Confirm it with the code we text you."),
+    done: !me.missing.includes("phone"),
+  });
+  if (me.binance || me.missing.includes("binance"))
+    out.push({
+      id: "binance",
+      title: t("바이낸스 읽기 전용 키", "Binance read-only key"),
+      why: t("포지션을 읽기만 해요. 주문·출금 권한이 있는 키는 거절돼요.", "Used only to read positions. A key that can trade or withdraw is refused."),
+      done: !me.missing.includes("binance"),
+    });
+  if (me.agent)
+    out.push({
+      id: "link",
+      title: t("금고에 비서 연결", "Link the assistant to your vault"),
+      why: t("지갑에서 최대 세 번 확인해요: 비서 등록, 내 주소로만 보내기 허용, 수수료용 테스트넷 BNB 조금.", "Up to three wallet confirmations: add the assistant, allow sending to your own address only, a little testnet BNB for fees."),
+      done: linked,
+    });
+  return out;
+}
+
+const READY = "banns.setup.ready";
+
+/** What is left before the server can watch and act for this user, as numbered steps. */
 function Setup({ me, reload }: { me: Me; reload: () => void }) {
+  const app = useApp();
   const [phone, setPhone] = useState("");
   // Set once a code was texted to the number: it is saved only when the code comes back.
   const [checking, setChecking] = useState(false);
@@ -94,6 +145,7 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
   const [link, setLink] = useState<{ agent: boolean; own: boolean; gas: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [seen, setSeen] = useState(() => localStorage.getItem(READY) === me.vault);
   useEffect(() => {
     if (!me.agent) return;
     void import("./onchain")
@@ -113,48 +165,105 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
       setBusy(false);
     }
   }
-  const linked = !me.agent || (link?.agent && link.own && link.gas);
-  if (!me.missing.length && linked) return null;
-  return (
-    <section className="section acct">
-      <h2 className="section-title">{t("연결", "Connect")}</h2>
-      {me.missing.includes("phone") && !checking && (
+  const linked = !me.agent || !!(link?.agent && link.own && link.gas);
+  const list = steps(me, linked);
+  const current = list.find((s) => !s.done);
+  const done = list.filter((s) => s.done).length;
+  if (!current) {
+    if (seen) return null;
+    return (
+      <section className="section">
+        <div className="card setup-ready">
+          <span className="setup-ready-mark" aria-hidden="true"><IconCheck size={18} /></span>
+          <div>
+            <strong>{t("준비 끝났어요", "You're set up")}</strong>
+            <p>{t("이제 밤 감시를 켜면 위험할 때 전화가 와요.", "Turn on the night watch and we'll call when it matters.")}</p>
+          </div>
+          <button className="btn is-yellow wide" onClick={() => {
+            localStorage.setItem(READY, me.vault);
+            setSeen(true);
+            app.go("watch");
+          }}>{t("밤 감시 켜러 가기", "Set up the night watch")}</button>
+        </div>
+      </section>
+    );
+  }
+  const form = (id: string) => {
+    if (id === "phone" && !checking)
+      return (
         <form onSubmit={(e) => (e.preventDefault(), void run(async () => {
           const r = await call<{ verify?: boolean }>("me/phone", { phone: phone.trim() });
           if (r.verify) setChecking(true);
         }))}>
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+8210…" inputMode="tel" autoComplete="tel" required />
-          <button className="btn is-ghost wide" disabled={busy}>{t("전화번호 저장", "Save phone")}</button>
+          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+8210…" inputMode="tel" autoComplete="tel" aria-label={t("전화번호", "Phone number")} required />
+          <button className="btn is-yellow wide" disabled={busy}>{busy ? t("보내는 중…", "Sending…") : t("인증번호 받기", "Text me a code")}</button>
         </form>
-      )}
-      {me.missing.includes("phone") && checking && (
+      );
+    if (id === "phone")
+      return (
         <form onSubmit={(e) => (e.preventDefault(), void run(async () => {
           await call("me/phone/verify", { code: code.trim() });
           setChecking(false);
           setCode("");
         }))}>
-          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("문자로 받은 6자리", "6-digit code from the text")} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required />
-          <button className="btn is-ghost wide" disabled={busy}>{t("인증", "Verify")}</button>
-          <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => (setChecking(false), setCode(""))}>{t("번호 다시 넣기", "Change number")}</button>
+          <p className="setup-note">{t(`${phone.trim()}로 6자리를 보냈어요. 10분 안에 넣어 주세요.`, `We texted a 6-digit code to ${phone.trim()}. It lasts 10 minutes.`)}</p>
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t("문자로 받은 6자리", "6-digit code from the text")} inputMode="numeric" autoComplete="one-time-code" maxLength={6} aria-label={t("인증번호", "Code")} required />
+          <button className="btn is-yellow wide" disabled={busy}>{t("인증", "Verify")}</button>
+          <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => (setChecking(false), setCode(""), setError(""))}>{t("번호 다시 넣기", "Change number")}</button>
         </form>
-      )}
-      {me.missing.includes("binance") && (
+      );
+    if (id === "binance")
+      return (
         <form onSubmit={(e) => (e.preventDefault(), void run(() => call("me/binance", { key: key.trim(), secret: secret.trim() })))}>
-          <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("바이낸스 읽기 전용 API 키", "Binance read-only API key")} autoComplete="off" required />
-          <input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={t("시크릿", "Secret")} type="password" autoComplete="off" required />
-          <button className="btn is-ghost wide" disabled={busy}>{t("키 저장", "Save key")}</button>
+          <input value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("API 키", "API key")} aria-label={t("바이낸스 API 키", "Binance API key")} autoComplete="off" required />
+          <input value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={t("시크릿", "Secret")} aria-label={t("바이낸스 시크릿", "Binance secret")} type="password" autoComplete="off" required />
+          <button className="btn is-yellow wide" disabled={busy}>{busy ? t("권한 확인 중…", "Checking permissions…") : t("키 확인하고 저장", "Check and save key")}</button>
         </form>
-      )}
-      {me.agent && link && !linked && (
+      );
+    if (id === "link")
+      return link ? (
         <button className="btn is-yellow wide" disabled={busy} onClick={() => void run(async () => {
           const c = await import("./onchain");
           await c.linkServer(me.vault as Hex, me.agent as Hex);
           setLink(await c.serverLink(me.vault as Hex, me.agent as Hex, me.owner as Hex));
         })}>
-          {busy ? t("지갑에서 확인해 주세요", "Confirm in your wallet") : t("금고에 비서 연결", "Link assistant to vault")}
+          {busy ? t("지갑에서 확인해 주세요", "Confirm in your wallet") : t("지갑으로 연결", "Link with wallet")}
         </button>
-      )}
-      {error && <p className="acct-error" role="alert">{error}</p>}
+      ) : (
+        <p className="setup-note">{t("금고 상태를 읽는 중이에요…", "Reading your vault…")}</p>
+      );
+    return null;
+  };
+  return (
+    <section className="section acct">
+      <div className="setup-head">
+        <h2 className="section-title">{t("시작하기", "Get started")}</h2>
+        <span className="setup-count">{done}/{list.length + 1}</span>
+      </div>
+      <div className="setup-bar" aria-hidden="true"><span style={{ width: `${(done / (list.length + 1)) * 100}%` }} /></div>
+      <ol className="setup">
+        {[...list, { id: "watch", title: t("첫 밤 감시 켜기", "Turn on your first night watch"), why: "", done: false }].map((s, i) => {
+          const state = s.done ? "done" : s === current ? "now" : "next";
+          return (
+            <li key={s.id} className={`setup-step is-${state}`} aria-current={state === "now" ? "step" : undefined}>
+              <span className="setup-num" aria-hidden="true">{s.done ? <IconCheck size={14} /> : i + 1}</span>
+              <div className="setup-body">
+                <span className="setup-title">
+                  {s.title}
+                  <span className="sr-only">{state === "done" ? t(" · 완료", " · done") : state === "now" ? t(" · 지금 할 일", " · now") : t(" · 대기", " · waiting")}</span>
+                </span>
+                {state === "now" && (
+                  <>
+                    <p className="setup-why">{s.why}</p>
+                    {form(s.id)}
+                    {error && <p className="acct-error" role="alert">{error}</p>}
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     </section>
   );
 }

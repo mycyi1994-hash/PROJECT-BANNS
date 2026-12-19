@@ -189,3 +189,14 @@
 @media (prefers-reduced-motion:reduce) {
   .nw * {animation:none!important;transition:none!important;}
 }
+/* Why we called and what happened, per incident */
+.nw-sum {text-align:left;}
+.nw-sum > * + * {margin-top:10px;}
+.nw-sum-why,.nw-sum-after {margin:0;font-size:14px;line-height:1.5;color:var(--ink);}
+.nw-sum-after {color:var(--muted);font-size:13px;}
+.nw-sum-why b,.nw-sum-after b {display:block;font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:2px;}
+.nw-sum-steps {list-style:none;margin:0;padding:0 0 0 2px;display:flex;flex-direction:column;}
+.nw-sum-steps li {display:flex;gap:10px;align-items:baseline;font-size:13.5px;padding:4px 0 4px 14px;position:relative;border-left:2px solid var(--line);}
+.nw-sum-steps li::before {content:"";position:absolute;left:-5px;top:10px;width:8px;height:8px;border-radius:999px;background:var(--muted);}
+.nw-sum-steps li:last-child {border-left-color:transparent;}
+.nw-sum-steps time {flex:none;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px;min-width:38px;}

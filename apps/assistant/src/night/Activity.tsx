@@ -13,6 +13,7 @@ import {
 import { kstTime, price } from "@banns/watch/voice";
 import { metrics, exportResults } from "@banns/watch/session";
 import type { Act } from "./client";
+import { callReason } from "./reason";
 
 export function eventName(kind: EventKind) {
   const names: Record<EventKind, [string, string]> = {
@@ -64,6 +65,66 @@ export function RatingRow({ r, act }: { r: Incident; act: Act }) {
     </div>
   );
 }
+const deliveryText = (d: NonNullable<Incident["delivery"]>) =>
+  ({
+    pending: t("전화 대기", "Call pending"),
+    ringing: t("전화 거는 중", "Ringing"),
+    connected: t("전화 받음", "Answered"),
+    verified: t("통화 확인됨", "Call verified"),
+    ended: t("통화 끝남", "Call ended"),
+    missed: t("받았는지 확인 못 함", "Not confirmed as answered"),
+    failed: t("전화 연결 실패", "Call failed"),
+    canceled: t("전화 취소", "Call canceled"),
+    limited: t("하루 발신 한도라 생략", "Skipped: daily call limit"),
+    shadow: t("관찰 모드라 실제로 걸지 않음", "Shadow mode: not actually placed"),
+  })[d];
+
+/** Why we called, what happened in order, and what was kept afterwards. */
+export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compact?: boolean }) {
+  const steps: [number, string][] = [[r.began, t(`기준 ${r.rule.threshold}% 안 · 알림`, `Inside ${r.rule.threshold}% · alert`)]];
+  if (r.urgent !== undefined) steps.push([r.urgent, t("1% 안까지 접근", "Within 1%")]);
+  if (r.called !== undefined) steps.push([r.called, t(`전화 걸음 · 그때 ${r.told?.toFixed(2) ?? distanceText(r.trigger)}%`, `Called · at ${r.told?.toFixed(2) ?? distanceText(r.trigger)}%`)]);
+  if (r.connected !== undefined) steps.push([r.connected, t("전화 받음", "Answered")]);
+  if (r.verified !== undefined) steps.push([r.verified, t("본인 확인", "Confirmed it was you")]);
+  if (r.acknowledged !== undefined)
+    steps.push([r.acknowledged, r.checkpoint ? t(`'확인' · 그때 ${distanceText(r.checkpoint)}`, `Acknowledged · at ${distanceText(r.checkpoint)}`) : t("'확인'", "Acknowledged")]);
+  if (r.finished !== undefined) steps.push([r.finished, t("통화 끝", "Call ended")]);
+  if (r.recalled !== undefined) steps.push([r.recalled, t("확인 뒤 1% 안 새로 진입 · 한 번 더 전화", "Newly within 1% after that · called once more")]);
+  if (r.reacknowledged !== undefined) steps.push([r.reacknowledged, t("다시 '확인'", "Acknowledged again")]);
+  if (r.recovered !== undefined) steps.push([r.recovered, t("기준 밖으로 회복", "Back outside the line")]);
+  if (r.closed !== undefined) steps.push([r.closed, t("기록 닫힘", "Record closed")]);
+  steps.sort((a, b) => a[0] - b[0]);
+  const after = [
+    r.delivery ? deliveryText(r.delivery) : r.called === undefined ? t("전화 없음", "No call") : "",
+    r.acknowledged !== undefined ? t("확인함", "Acknowledged") : r.called !== undefined ? t("확인 안 함", "Not acknowledged") : "",
+    r.rating ? t("평가: ", "Rated: ") + rateLabel(r.rating) : "",
+  ].filter(Boolean);
+  return (
+    <div className="nw-sum">
+      <p className="nw-sum-why">
+        <b>{r.called !== undefined ? t("왜 전화했나요", "Why we called") : t("왜 전화하지 않았나요", "Why no call")}</b>
+        {callReason(r)}
+      </p>
+      {!compact && (
+        <ol className="nw-sum-steps">
+          {steps.map(([at, text], i) => (
+            <li key={i}>
+              <time>{kstTime(at).slice(0, 5)}</time>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="nw-sum-after">
+        <b>{t("남은 기록", "What was kept")}</b>
+        {after.join(" · ")}
+        {t(" · 이 기록은 대기 시간 제안에 쓰여요.", " · This record feeds the wait-time suggestion.")}
+      </p>
+      {!r.rating && <RatingRow r={r} act={act} />}
+    </div>
+  );
+}
+
 export function History({ s, act }: { s: State; act: Act }) {
   const [detail, setDetail] = useState(false);
   return (
@@ -99,31 +160,7 @@ export function History({ s, act }: { s: State; act: Act }) {
               {t("예상 청산가", "Est. liquidation")} {r.before && price(r.before.liq) + " → "}
               {price(r.trigger.liq)}
             </p>
-            <small>
-              {r.delivery
-                ? t("통화", "Call") +
-                  " · " +
-                  {
-                    pending: t("대기", "Pending"),
-                    ringing: t("발신 중", "Ringing"),
-                    connected: t("연결됨", "Connected"),
-                    verified: t("확인됨", "Verified"),
-                    ended: t("종료", "Ended"),
-                    missed: t("미확인", "Unconfirmed"),
-                    failed: t("실패", "Failed"),
-                    canceled: t("취소", "Canceled"),
-                    limited: t("한도 도달", "Limited"),
-                    shadow: t("관찰", "Shadow"),
-                  }[r.delivery]
-                : r.recovered
-                  ? t("발신 전 회복", "Recovered before call")
-                  : t("전화 없음", "No call")}{" "}
-              ·{" "}
-              {r.acknowledged
-                ? t("확인", "Acknowledged") + " " + kstTime(r.acknowledged)
-                : t("미확인", "Unacknowledged")}
-            </small>
-            <RatingRow r={r} act={act} />
+            <CallSummary r={r} act={act} />
           </article>
         ))}
         {s.records.length > 5 && (

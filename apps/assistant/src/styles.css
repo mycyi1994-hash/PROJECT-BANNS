@@ -1362,3 +1362,44 @@ div.row:active { background: none; }
 .acct-error { color: var(--down-ink); font-size: 14px; margin: 0 4px; }
 .acct-ok { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin: 18px 4px 0; }
 .brief p { margin: 0 0 8px; line-height: 1.55; }
+
+/* Where the numbers come from: demo sample data or the signed-in user's own account. */
+.source { display: flex; align-items: center; gap: 7px; margin: 0 14px 6px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px; font-weight: 500; line-height: 1.3; width: fit-content; max-width: calc(100% - 28px); }
+.source-dot { width: 7px; height: 7px; border-radius: 999px; flex: none; background: currentColor; }
+.source.is-demo { background: var(--y-soft); color: var(--gold-text); }
+.source.is-mine { background: var(--up-soft); color: var(--up-ink); }
+.source.is-locked { background: var(--soft); color: var(--muted); }
+
+/* Server sign-up and setup: numbered steps, one open at a time */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.link-btn { background: none; border: 0; padding: 6px 4px; color: var(--muted); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; text-align: center; }
+.join-need { background: var(--soft); border-radius: 14px; padding: 12px 14px; font-size: 14px; color: var(--ink); }
+.join-need ul { margin: 6px 0 8px; padding-left: 20px; line-height: 1.6; list-style: disc; }
+.join-need small { color: var(--muted); font-size: 12.5px; line-height: 1.4; display: block; }
+.setup-head { display: flex; align-items: baseline; justify-content: space-between; }
+.setup-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.setup-bar { height: 4px; border-radius: 4px; background: var(--soft); overflow: hidden; margin: 0 2px 4px; }
+.setup-bar span { display: block; height: 100%; background: var(--up-ink); border-radius: 4px; transition: width .3s; }
+.setup { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.setup-step { display: flex; gap: 12px; padding: 10px 0; position: relative; }
+.setup-step:not(:last-child)::after { content: ""; position: absolute; left: 13px; top: 38px; bottom: -10px; width: 2px; background: var(--line); }
+.setup-step.is-done:not(:last-child)::after { background: var(--up-soft); }
+.setup-num { flex: none; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--soft); color: var(--muted); position: relative; z-index: 1; }
+.setup-step.is-done .setup-num { background: var(--up-soft); color: var(--up-ink); }
+.setup-step.is-now .setup-num { background: var(--ink); color: var(--bg, #fff); }
+.setup-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.setup-title { font-size: 15px; font-weight: 600; color: var(--ink); }
+.setup-step.is-done .setup-title { color: var(--muted); font-weight: 500; }
+.setup-step.is-next .setup-title { color: var(--muted); font-weight: 500; }
+.setup-why, .setup-note { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.setup-ready { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: start; }
+.setup-ready p { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
+.setup-ready .btn { grid-column: 1 / -1; }
+.setup-ready-mark { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; background: var(--up-soft); color: var(--up-ink); }
+.side-more { color: var(--muted); }
+.side-more span { flex: 1; }
+.side-sub { display: flex; flex-direction: column; gap: 2px; padding-left: 8px; border-left: 2px solid var(--line); margin-left: 19px; }
+.side-sub button { padding: 9px 10px; font-size: 14.5px; }
+.draft-hint { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; padding: 7px 8px 7px 12px; border-radius: 12px; background: var(--y-soft); color: var(--gold-text); font-size: 13px; line-height: 1.35; }
+.draft-hint span { flex: 1; }
+.draft-hint button { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 999px; color: inherit; }

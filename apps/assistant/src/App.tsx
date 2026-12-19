@@ -4,6 +4,7 @@ import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
 import { ask, describeEffect } from "./api";
 import { sessionToken } from "./server";
+import { DataSource } from "./source";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
 import { useBack, useBackDepth } from "./back";
 import { Activity } from "./Activity";
@@ -470,6 +471,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
               <span className="round-spacer" />
             )}
           </header>
+          <DataSource />
           {!view.startsWith("watch") && view !== "overview" && view !== "connect" && view !== "rules" && (
             <NightLink alertOnly />
           )}

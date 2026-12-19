@@ -23,6 +23,7 @@ import {
 import { t, tx } from "./i18n";
 import type { Conversation } from "./model";
 import { useInbox } from "./inbox";
+import { remote } from "./night/client";
 
 type Props = {
   name: string;
@@ -83,18 +84,36 @@ export function Sidebar(p: Props) {
     </li>
   );
 
-  const nav: [View, React.ReactNode, string, string?][] = [
-    ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
-    ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
+  type Nav = [View, React.ReactNode, string, string?];
+  // The core first: the night watch and what it raised. The rest sits under "More".
+  const nav: Nav[] = [
     ["watch", <IconMoon key="w" />, t("야간 감시", "Night watch")],
+    ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
     ["rules", <IconShield key="i" />, t("내 규칙", "My rules")],
-    ["checkup", <IconShieldCheck key="i" />, t("보안 점검", "Security checkup")],
-    ["lab", <IconBolt key="i" />, t("방어 테스트", "Attack lab")],
+    ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
+  ];
+  const more: Nav[] = [
     ["activity", <IconList key="i" />, t("활동 기록", "Activity")],
     ["journal", <IconCopy key="i" />, t("매매 일지", "Trade journal")],
     ["tasks", <IconAlarm key="i" />, t("예약 작업", "Scheduled")],
-    ["companions", <IconUsers key="i" />, t("컴패니언", "Companions")],
+    ["checkup", <IconShieldCheck key="i" />, t("보안 점검", "Security checkup")],
+    // Demo-only tools: they run on sample data, so a signed-in server user does not see them.
+    ...(remote
+      ? []
+      : ([
+          ["lab", <IconBolt key="i" />, t("방어 테스트 · 데모", "Attack lab · demo")],
+          ["companions", <IconUsers key="i" />, t("컴패니언 · 데모", "Companions · demo")],
+        ] as Nav[])),
   ];
+  const inMore = more.some(([v]) => v === p.view);
+  const [moreOpen, setMoreOpen] = useState(inMore);
+  const button = ([view, icon, label, badge]: Nav) => (
+    <button key={view} className={p.view === view ? "is-active" : ""} aria-current={p.view === view ? "page" : undefined} onClick={() => p.onGo(view)}>
+      {icon}
+      <span>{label}</span>
+      {badge && <em>{badge}</em>}
+    </button>
+  );
 
   return (
     <aside className={`sidebar${p.open ? " is-open" : ""}`} inert={!p.open}>
@@ -110,13 +129,13 @@ export function Sidebar(p: Props) {
 
       <div className="side-scroll">
         <nav className="side-nav">
-          {nav.map(([view, icon, label, badge]) => (
-            <button key={view} className={p.view === view ? "is-active" : ""} onClick={() => p.onGo(view)}>
-              {icon}
-              <span>{label}</span>
-              {badge && <em>{badge}</em>}
-            </button>
-          ))}
+          {nav.map(button)}
+          <button className="side-more" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen || inMore}>
+            <IconMore />
+            <span>{t("더 보기", "More")}</span>
+            <IconChevron size={16} className={moreOpen || inMore ? "" : "rot"} />
+          </button>
+          {(moreOpen || inMore) && <div className="side-sub">{more.map(button)}</div>}
         </nav>
 
         <div className="side-list">

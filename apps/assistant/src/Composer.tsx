@@ -4,6 +4,7 @@ import {
   IconBack15,
   IconBulb,
   IconFwd15,
+  IconInfo,
   IconMic,
   IconMicOff,
   IconPause,
@@ -55,12 +56,18 @@ type ComposerProps = {
 
 export function Composer(p: ComposerProps) {
   const [text, setText] = useState("");
+  // A suggestion was put in the box: say so, since nothing is sent until the user sends it.
+  const [hint, setHint] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!p.draft) return;
     setText(p.draft.text);
+    setHint(true);
     ref.current?.focus();
   }, [p.draft]);
+  useEffect(() => {
+    if (!text.trim()) setHint(false);
+  }, [text]);
 
   useEffect(() => {
     const el = ref.current;
@@ -73,11 +80,21 @@ export function Composer(p: ComposerProps) {
     if (!text.trim() || p.busy) return;
     p.onSend(text);
     setText("");
+    setHint(false);
   };
 
   return (
     <div className="composer-wrap">
       <Player speech={p.speech} />
+      {hint && (
+        <div className="draft-hint" role="status">
+          <IconInfo size={15} />
+          <span>{t("제안을 입력창에 넣었어요. 고칠 곳이 있으면 고치고 보내세요.", "Suggestion added below. Edit it if needed, then send.")}</span>
+          <button aria-label={t("안내 닫기", "Dismiss")} onClick={() => setHint(false)}>
+            <IconX size={14} />
+          </button>
+        </div>
+      )}
       <div className={`composer${p.dark ? " is-dark" : ""}`}>
         <textarea
           ref={ref}

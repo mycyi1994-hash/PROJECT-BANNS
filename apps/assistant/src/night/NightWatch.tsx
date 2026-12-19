@@ -21,7 +21,7 @@ import { Character } from "../Character";
 import { modeName } from "../NightLink";
 import { Sheet, SheetHead, TokenIcon, Toggle } from "../ui";
 import { VoiceInput } from "./Call";
-import { History, Insights, Quiz, RatingRow, eventName } from "./Activity";
+import { CallSummary, History, Insights, Quiz, RatingRow, eventName } from "./Activity";
 import { nano, type Act } from "./client";
 import { useWatch, type WatchDraft } from "./WatchContext";
 import {
@@ -716,9 +716,13 @@ export function NightWatch() {
                 </>
               ) : (
                 <>
-                  {s.records[0] && !s.records[0].rating && (
+                  {s.records[0] && (!s.records[0].rating || Date.now() - s.records[0].began < 86400000) && (
                     <section className="card nw-panel">
-                      <RatingRow r={s.records[0]} act={act} />
+                      <h2>{t("지난 알림", "Last alert")}</h2>
+                      <CallSummary r={s.records[0]} act={act} compact />
+                      <button className="btn is-ghost wide" onClick={() => go("watchHistory")}>
+                        {t("시간순으로 보기", "See what happened, in order")}
+                      </button>
                     </section>
                   )}
                   <Rules key={s.revision} v={v} />
