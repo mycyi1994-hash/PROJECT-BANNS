@@ -3,6 +3,7 @@ import { t } from "./i18n";
 import { IconAlert, IconChevronRight, IconMoon } from "./icons";
 import { distance, distanceText, latest, learn, type State } from "@banns/watch/engine";
 import { useWatch, type WatchDraft } from "./night/WatchContext";
+import { remote } from "./night/client";
 import { TokenIcon } from "./ui";
 
 export const label = () => t("야간 감시", "Night watch");
@@ -21,7 +22,7 @@ export function modeName(s: State) {
 
 export function NightLink({ alertOnly = false }: { alertOnly?: boolean }) {
   const { go } = useApp();
-  const { view, locked, stale } = useWatch();
+  const { view, locked, stale, setup } = useWatch();
   const s = view?.state;
   const gap = s?.active && s.health === "ok" && !stale ? s.current : undefined;
   const problem = stale || (s?.active && ["degraded", "unsupported"].includes(s.health));
@@ -30,8 +31,14 @@ export function NightLink({ alertOnly = false }: { alertOnly?: boolean }) {
   const alert = problem || (breached && !r?.acknowledged);
   const proposal = s && !s.active && learn(s).suggest;
   if (alertOnly && !alert) return null;
-  const status = locked
-    ? t("잠금 해제", "Unlock")
+  // Nothing is running yet: this is the main thing to do on the overview.
+  const primary = !alert && !s?.active;
+  const status = setup
+    ? t("남은 연결을 마치면 켤 수 있어요", "Finish connecting to turn it on")
+    : locked
+    ? remote
+      ? t("가입하고 시작하기", "Join to start")
+      : t("잠금 해제", "Unlock")
     : problem
       ? t("연결을 확인해 주세요", "Check connection")
       : !s
@@ -51,8 +58,8 @@ export function NightLink({ alertOnly = false }: { alertOnly?: boolean }) {
               : modeName(s);
   return (
     <button
-      className={"night-link" + (alert ? " has-alert" : "")}
-      onClick={() => go(proposal ? "watchInsights" : "watch")}
+      className={"night-link" + (alert ? " has-alert" : primary ? " is-primary" : "")}
+      onClick={() => go(setup ? "today" : proposal ? "watchInsights" : "watch")}
     >
       <span className="watch-glyph">{alert ? <IconAlert size={19} /> : <IconMoon size={19} />}</span>
       <span>

@@ -18,7 +18,7 @@ import {
   type Snapshot,
 } from "../src/engine";
 import { answer, band, classify, holding, opening, parseDraft, shift, watchPrompt } from "../src/voice";
-import { change, create, metrics, stepDemo, exportResults } from "../src/session";
+import { DEMO_MARK, change, create, demoLiq, metrics, stepDemo, exportResults } from "../src/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
 const rule = { threshold: 3, delay: 15, arm: "dialog", lang: "ko", until: base + 8 * 3600000 } as const;
@@ -357,7 +357,8 @@ test("unconfirmed calls do not score even when the participant reads both answer
   for (const confirmed of [false, true]) {
     const b = create("demo", base);
     change(b, { ...rule, type: "arm", end: "07:00", consent: true }, base);
-    change(b, { type: "simulate", side: "LONG", mark: 100000, liq: 99000, status: "ok" }, base + 1000);
+    // Only the liquidation price moves from the demo baseline, so "liq" is the right answer.
+    change(b, { type: "simulate", side: "LONG", mark: DEMO_MARK, liq: demoLiq(1), status: "ok" }, base + 1000);
     const id = b.call!.id;
     if (confirmed) {
       change(b, { type: "pickup", id }, base + 2000);
@@ -371,7 +372,7 @@ test("unconfirmed calls do not score even when the participant reads both answer
     assert.equal(report.observations[0].secondsToConnect, confirmed ? 1 : null);
     assert.equal(report.observations[0].secondsToVerify, confirmed ? 2 : null);
     assert.equal(report.observations[0].secondsToScore, 4);
-    assert.doesNotMatch(JSON.stringify(report), /99000|100000|94000|2026-/);
+    assert.doesNotMatch(JSON.stringify(report), new RegExp(`${DEMO_MARK}|${demoLiq(1)}|${demoLiq(6)}|2026-`));
   }
 });
 

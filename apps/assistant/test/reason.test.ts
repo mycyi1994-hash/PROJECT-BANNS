@@ -22,6 +22,9 @@ describe("why we called", () => {
   it("says it skipped the wait at 1%", () => {
     expect(callReason({ ...base, urgent: at + 5000, called: at + 5200 })).toMatch(/reached 1%, so we called right away/);
   });
+  it("says a walkthrough skipped the wait", () => {
+    expect(callReason({ ...base, example: true, called: at + 15000 })).toMatch(/walkthrough, so the 30s wait was skipped/);
+  });
   it("explains a call that did not happen", () => {
     expect(callReason({ ...base, recovered: at + 12000 })).toMatch(/recovered within 30s, so we didn't call/);
     expect(callReason({ ...base, acknowledged: at + 8000 })).toMatch(/acknowledged first/);

@@ -7,6 +7,8 @@ export function callReason(r: Incident) {
     `청산까지 거리가 ${distanceText(r.trigger)}로 기준 ${r.rule.threshold}% 안에 들어왔어요`,
     `Distance to liquidation fell to ${distanceText(r.trigger)}, inside your ${r.rule.threshold}% line`,
   );
+  if (r.called !== undefined && r.example)
+    return crossed + t(`. 체험이라 ${r.rule.delay}초 기다림을 건너뛰고 바로 전화했어요.`, `. This was a walkthrough, so the ${r.rule.delay}s wait was skipped.`);
   if (r.called !== undefined) {
     const fast = r.urgent !== undefined && r.urgent <= r.called && r.called - r.began < r.rule.delay * 1000;
     return fast

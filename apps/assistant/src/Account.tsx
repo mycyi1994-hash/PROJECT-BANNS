@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { getLang, t } from "./i18n";
 import { useApp } from "./app-context";
+import { useWatch } from "./night/WatchContext";
 import { IconCheck, IconSpeaker } from "./icons";
 import { myVault, walletMessage, type Hex } from "./wallet";
 import { call, logout, setSession, useMe, useSession, type Brief, type Me } from "./server";
@@ -82,7 +83,7 @@ export function Join() {
             <li>{t("테스트넷 금고 주소", "Your testnet vault address")}</li>
             <li>{t("그 금고를 만든 지갑 (서명만, 돈은 안 나가요)", "The wallet that created it (a signature only, nothing is spent)")}</li>
           </ul>
-          <small>{t("가입 다음: 전화번호 인증 → 금고에 비서 연결 → 밤 감시 켜기", "After joining: verify phone → link assistant to vault → turn on night watch")}</small>
+          <small>{t("가입 다음: 전화번호 인증 → 바이낸스 읽기 전용 키(필요할 때) → 금고에 비서 연결 → 밤 감시 켜기", "After joining: verify phone → Binance read-only key (if needed) → link assistant to vault → turn on night watch")}</small>
         </div>
       )}
       {!returning && <input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder={t("초대 코드", "Invite code")} autoComplete="off" required />}
@@ -136,6 +137,7 @@ const READY = "banns.setup.ready";
 /** What is left before the server can watch and act for this user, as numbered steps. */
 function Setup({ me, reload }: { me: Me; reload: () => void }) {
   const app = useApp();
+  const watch = useWatch();
   const [phone, setPhone] = useState("");
   // Set once a code was texted to the number: it is saved only when the code comes back.
   const [checking, setChecking] = useState(false);
@@ -182,6 +184,7 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
           <button className="btn is-yellow wide" onClick={() => {
             localStorage.setItem(READY, me.vault);
             setSeen(true);
+            void watch.refresh();
             app.go("watch");
           }}>{t("밤 감시 켜러 가기", "Set up the night watch")}</button>
         </div>

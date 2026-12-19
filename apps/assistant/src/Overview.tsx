@@ -1,4 +1,5 @@
 import { NightLink } from "./NightLink";
+import { remote } from "./night/client";
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useApp, type View } from "./app-context";
 import { Character } from "./Character";
@@ -356,7 +357,8 @@ function Amount({ scene, loops }: { scene: Scene; loops: number }) {
 export function Overview() {
   const { go, startTour } = useApp();
   const real = useRealScenes();
-  const demo = real.length === 0;
+  // On a server the overview has no account data of its own yet: show the tagged examples, never sample numbers as yours.
+  const demo = remote || real.length === 0;
   const scenes = demo ? exampleScenes() : real;
   const [i, setI] = useState(0);
   const [loops, setLoops] = useState(0);
@@ -421,12 +423,12 @@ export function Overview() {
       {(tour || demo) && (
         <div className="ov-actions">
           {tour && (
-            <button className="btn is-yellow" onClick={startTour}>
+            <button className="btn is-ghost" onClick={startTour}>
               {t("3분 둘러보기", "3-minute tour")}
             </button>
           )}
           {demo && (
-            <button className={tour ? "btn is-ghost" : "btn is-yellow"} onClick={() => go("connect")}>
+            <button className="btn is-ghost" onClick={() => go("connect")}>
               {t("연결하기", "Connect")}
             </button>
           )}

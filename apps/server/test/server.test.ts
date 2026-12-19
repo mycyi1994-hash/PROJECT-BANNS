@@ -13,7 +13,7 @@ import { classifier } from "../src/intent";
 import { twiml } from "../src/phone";
 import { subscription } from "../src/push";
 import type { Observation } from "@banns/watch/engine";
-import type { Action } from "@banns/watch/session";
+import { demoLiq, type Action } from "@banns/watch/session";
 
 const startTime = Date.parse("2026-12-14T14:40:00Z");
 const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" } as const;
@@ -498,7 +498,7 @@ test("a fresh drill never dials on the last rehearsal's urgent sample", async ()
     await settle();
     assert.equal(phone.calls.length, 1);
     assert.equal(service.view.call, undefined);
-    assert.equal(service.view.state.current?.liq, 94000);
+    assert.equal(service.view.state.current?.liq, demoLiq(6));
     assert.equal(service.view.state.open, undefined);
   } finally {
     service.close();

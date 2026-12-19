@@ -1,11 +1,15 @@
 import { Character } from "../Character";
 import { useBack } from "../back";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
+import { useLeave } from "../ui";
 import { IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
 import { t } from "../i18n";
 import { Quiz } from "./Activity";
 import { useSpeech } from "../speech";
-import { type View } from "@banns/watch/session";
+import { DEMO_MARK, demoLiq, type View } from "@banns/watch/session";
+
+// The sample mark moves 1% toward liquidation during a demo call.
+const moved = (side?: "LONG" | "SHORT") => Math.round(DEMO_MARK * (side === "SHORT" ? 1.01 : 0.99));
 import { answer } from "@banns/watch/voice";
 import { type Act } from "./client";
 
@@ -85,6 +89,8 @@ export function Call({ v, act, ask, error, stale }: Props) {
     [speaking, setSpeaking] = useState(false);
   const [audible, setAudible] = useState(true);
   const box = useRef<HTMLDialogElement>(null);
+  // Declared before the effect that closes the dialog, so the copy left behind is still open and can slide away.
+  useLeave(box, 220);
   const turn = useRef(0);
   const speech = useSpeech();
   // A modal dialog lives in the top layer, outside its CSS containing block.
@@ -313,20 +319,28 @@ export function Call({ v, act, ask, error, stale }: Props) {
             void act({
               type: "simulate",
               status: "ok",
-              mark: s.current?.side === "SHORT" ? 101000 : 99000,
-              liq: s.current?.liq ?? 98000,
+              mark: moved(s.current?.side),
+              liq: s.current?.liq ?? demoLiq(2),
               side: s.current?.side ?? "LONG",
             })
           }
         >
-          {s.current?.mark === (s.current?.side === "SHORT" ? 101000 : 99000)
+          {s.current?.mark === moved(s.current?.side)
             ? t("모의 표시가격 변경됨", "Sample mark updated")
             : t("모의 표시가격 변경", "Move sample mark")}{" "}
-          · {s.current?.side === "SHORT" ? "101,000" : "99,000"}
+          · {moved(s.current?.side).toLocaleString("en-US")}
         </button>
       )}
       {stage === "talk" && s.mode === "rehearsal" && incident?.before && s.current && !stale && (
         <Quiz s={s} act={act} r={incident} />
+      )}
+      {stage === "talk" && incident?.acknowledged && incident.recalled === undefined && (
+        <p className="nw-acked" role="status">
+          {t(
+            "확인했어요. 감시는 계속돼요. 1% 안으로 새로 들어오면 한 번 더 전화해요.",
+            "Acknowledged. The watch keeps going. If it newly gets within 1%, I'll call once more.",
+          )}
+        </p>
       )}
       {(error || stale) && <p role="alert">{stale ? t("서버 연결 끊김", "Connection lost") : error}</p>}
       {stage !== "ringing" && (

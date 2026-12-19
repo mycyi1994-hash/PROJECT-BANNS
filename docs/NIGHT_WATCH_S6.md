@@ -16,7 +16,7 @@ In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTC
 
 | Step | What the reviewer can verify |
 | --- | --- |
-| Try a simulated call | The BTC mark holds at 100,000. The liquidation estimate moves from 94,000 to 98,000. The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
+| Try a simulated call | The BTC mark holds at 87,400. The liquidation estimate moves from 82,156 to 85,652 (the same 0.2 BTC 15x long as the chat demo). The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
 | Answer and confirm this call | The explanation uses the stored change. It does not speculate about why the estimate moved. |
 | Move sample mark, then ask “How about now?” | The mark is now 99,000. The gap to 98,000 is 1,000 USDT or about 1.01%. |
 | Say “Close it” | The call cannot place orders. |

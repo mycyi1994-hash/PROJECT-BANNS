@@ -229,7 +229,8 @@ export const seedHoldings = (): Holding[] => [
 ];
 
 export const seedPositions = (): Position[] => [
-  { id: "p-eth", symbol: "ETH", side: "long", leverage: 10, size: 1.6, entry: 3180, margin: 508.8, venue: "binance", funding: 0.0003 },
+  // The same sample position the night watch demo uses (packages/watch/src/session.ts `sample`).
+  { id: "p-btc", symbol: "BTC", side: "long", leverage: 15, size: 0.2, entry: 88000, margin: 1173.3, venue: "binance", funding: 0.0001 },
 ];
 
 export const VAULT_ADDRESS = "0x8A2f61d0C3bE94a7F15b2e0D7c9A46E1b3F0C41d";
@@ -350,7 +351,7 @@ export const seedVenues = (now = Date.now()): Venue[] => [
 export const seedConversations = (now = Date.now()): Conversation[] => [
   { id: "c1", title: ["오늘 밤 CPI 쉽게 설명", "Tonight's CPI in plain words"], at: now - 1 * DAY, pinned: true, messages: [] },
   { id: "c2", title: ["내 매매 습관 분석", "My trading habits"], at: now - 70 * MIN, messages: [] },
-  { id: "c3", title: ["ETH 롱 포지션 점검", "Check my ETH long"], at: now - 74 * MIN, voice: true, messages: [] },
+  { id: "c3", title: ["BTC 롱 포지션 점검", "Check my BTC long"], at: now - 74 * MIN, voice: true, messages: [] },
   { id: "c4", title: ["BNB 조금 USDC로 바꾸기", "Swap some BNB to USDC"], at: now - 2 * DAY, messages: [] },
   { id: "c5", title: ["금리 인하가 코인에 미치는 영향", "How rate cuts move crypto"], at: now - 8 * DAY, messages: [] },
 ];
@@ -359,7 +360,7 @@ export const seedConversations = (now = Date.now()): Conversation[] => [
 export const seedPrompts: Record<string, Bi> = {
   c1: ["오늘 밤 중요한 경제 일정 알려줘", "What matters on the calendar tonight?"],
   c2: ["내 최근 매매 습관 분석해줘", "Analyze my recent trading habits"],
-  c3: ["ETH 롱 청산 위험 알려줘", "How close is my ETH long to liquidation?"],
+  c3: ["BTC 롱 청산 위험 알려줘", "How close is my BTC long to liquidation?"],
   c4: ["BNB 0.5개 USDC로 바꿔줘", "Swap 0.5 BNB to USDC"],
   c5: ["금리 인하가 뭔지 쉽게 설명해줘", "Explain rate cuts simply"],
 };

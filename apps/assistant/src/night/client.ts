@@ -237,6 +237,8 @@ export function useNight() {
     ask,
     inspect,
     subscribe,
+    /** Ask the server again now, e.g. right after the last setup step was finished. */
+    refresh: update,
     error,
     setError,
     lock,

@@ -66,14 +66,21 @@ export type Action =
   | { type: "verify"; id: number; code: string }
   | { type: "rate"; id: number; rating: Rating }
   | { type: "score"; id: number; inside: boolean; change: "mark" | "liq" | "both" | "none" };
+/**
+ * The demo's one sample position, shared with the app's chat demo (apps/assistant/src/model.ts):
+ * a 0.2 BTC isolated long at 15x, 6% from liquidation at the demo mark price.
+ */
+export const DEMO_MARK = 87400;
+/** The liquidation price that puts the demo mark `pct` percent away from it. */
+export const demoLiq = (pct: number) => Math.round(DEMO_MARK * (1 - pct / 100));
 export const sample = (now: number): Snapshot => ({
-  mark: 100000,
-  liq: 94000,
+  mark: DEMO_MARK,
+  liq: demoLiq(6),
   side: "LONG",
   at: now,
   size: 0.2,
-  entry: 97500,
-  leverage: 10,
+  entry: 88000,
+  leverage: 15,
 });
 export function create(mode: Mode, now: number, lang: Language = "ko"): Session {
   return { state: initial(mode, now, lang), sample: simulated(mode) ? sample(now) : undefined };
@@ -186,7 +193,7 @@ export function change(b: Session, a: Action, now: number) {
       start(s, { threshold: 3, arm: "dialog", delay: 15, lang: a.lang, until: now + 300000 }, now);
       b.sample = sample(now);
       stepDemo(b, now);
-      b.sample = { ...sample(now), liq: 98000 };
+      b.sample = { ...sample(now), liq: demoLiq(2) };
       for (let n = 0; n <= 15; n++) stepDemo(b, now + n * 1000);
       s.records[0].example = true;
       return;
@@ -259,7 +266,7 @@ export function change(b: Session, a: Action, now: number) {
         const recovered = i === 1 ? 44 : 22;
         for (let j = 1; j <= recovered; j++) {
           const at = t + j * 1000;
-          b.sample = { ...sample(at), liq: j === recovered ? 94000 : 98000 };
+          b.sample = { ...sample(at), liq: j === recovered ? demoLiq(6) : demoLiq(2) };
           stepDemo(b, at);
           if (b.call?.stage === "ringing") {
             b.call.stage = "verify";

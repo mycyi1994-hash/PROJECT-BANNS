@@ -383,7 +383,7 @@ export function HoldButton({
         }
       }}
     >
-      <span className="hold-fill" style={{ transitionDuration: holding ? `${ms}ms` : undefined }} />
+      <span className="hold-fill" style={{ transitionDuration: holding ? `${ms}ms` : undefined, ["--hold-ms" as string]: `${ms}ms` }} />
       {icon && <IconFinger size={18} />}
       <span>{label}</span>
     </button>

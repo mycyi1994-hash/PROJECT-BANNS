@@ -119,6 +119,8 @@ function withTransition(dir: Nav, change: () => void) {
   const root = document.documentElement;
   if (!doc.startViewTransition || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches || root.dataset.nav) return change();
   root.dataset.nav = dir;
+  // Kept after the transition: the pages' own enter animation must not replay once the screen is already in.
+  root.dataset.vt = "1";
   const done = () => delete root.dataset.nav;
   try {
     doc.startViewTransition(() => flushSync(change)).finished.then(done, done);

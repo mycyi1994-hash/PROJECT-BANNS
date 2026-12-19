@@ -36,7 +36,7 @@ import {
   type Snapshot,
 } from "@banns/watch/engine";
 import { kstTime, parseDraft, price } from "@banns/watch/voice";
-import type { View } from "@banns/watch/session";
+import { DEMO_MARK, demoLiq, type View } from "@banns/watch/session";
 import "./night.css";
 
 const ruleEnd = (s: State) => kstTime(s.rule.until).slice(0, 5);
@@ -125,7 +125,7 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
           <small>{t("예상 청산가까지 거리", "Gap to liquidation")}</small>
           <div className={"nw-big" + (danger ? " down" : "")}>{o ? distanceText(o) : "—"}</div>
         </div>
-        <Character color="#f3ba2f" size={84} listening={!!danger} />
+        <Character color="#f3ba2f" size={84} />
       </div>
       <div className="nw-values">
         <div>
@@ -296,6 +296,13 @@ function Rules({ v }: { v: View }) {
   const tel = pstn(s.mode);
   const check = v.config?.checked;
   const ready = simulated(s.mode) || (typeof check === "object" && Math.abs(Date.now() - check.at) < 60000);
+  // A real watch needs a fresh account check (one minute). Run it on arrival and keep it fresh.
+  useEffect(() => {
+    if (simulated(s.mode)) return;
+    if (!ready) void inspect();
+    const id = window.setInterval(() => void inspect(), 50000);
+    return () => window.clearInterval(id);
+  }, [s.mode]);
   const end = draft?.end ?? ruleEnd(s),
     continuous = draft?.continuous ?? false,
     threshold = draft?.threshold ?? s.rule.threshold,
@@ -417,6 +424,30 @@ function Rules({ v }: { v: View }) {
           </span>
         </label>
       )}
+      {!simulated(s.mode) && (
+        <ul className="nw-needs" aria-label={t("시작 전에 필요한 것", "Needed before starting")}>
+          <li className={ready ? "is-ok" : ""}>
+            {ready ? <IconCheck size={15} /> : <span className="nw-needs-dot" />}
+            {ready
+              ? t("바이낸스 포지션 확인됨 (1분마다 다시 확인)", "Binance position checked (rechecked every minute)")
+              : working
+                ? t("바이낸스 포지션 확인 중…", "Checking your Binance position…")
+                : t("바이낸스 포지션 확인 안 됨: 위 결과를 보세요", "Binance position not confirmed: see the result above")}
+          </li>
+          {s.mode === "live" && (
+            <li className={v.config?.push ? "is-ok" : ""}>
+              {v.config?.push ? <IconCheck size={15} /> : <span className="nw-needs-dot" />}
+              {t("이 기기 푸시 켜기", "Push on this device")}
+            </li>
+          )}
+          {tel && (
+            <li className={consent ? "is-ok" : ""}>
+              {consent ? <IconCheck size={15} /> : <span className="nw-needs-dot" />}
+              {t("자동 전화 동의 (위 체크)", "Consent to automated calls (above)")}
+            </li>
+          )}
+        </ul>
+      )}
       <button
         className="btn is-yellow wide"
         disabled={
@@ -459,8 +490,8 @@ function Rules({ v }: { v: View }) {
 function Lab({ v, act }: { v: View; act: Act }) {
   const s = v.state;
   const o = typeof v.sample === "object" ? v.sample : undefined;
-  const [mark, setMark] = useState(String(o?.mark ?? 100000)),
-    [liq, setLiq] = useState(String(o?.liq ?? 94000)),
+  const [mark, setMark] = useState(String(o?.mark ?? DEMO_MARK)),
+    [liq, setLiq] = useState(String(o?.liq ?? demoLiq(6))),
     [side, setSide] = useState<Snapshot["side"]>(o?.side ?? "LONG");
   useEffect(() => {
     if (o) {
@@ -485,21 +516,21 @@ function Lab({ v, act }: { v: View; act: Act }) {
       <div className="nw-scenes">
         {(
           [
-            [98000, t("위험 진입", "Breach"), "2%"],
-            [95500, t("위험 해소", "Recovery"), "4.5%"],
-            [99500, t("긴급 진입", "Urgent"), "0.5%"],
+            [demoLiq(2), t("위험 진입", "Breach"), "2%"],
+            [demoLiq(4.5), t("위험 해소", "Recovery"), "4.5%"],
+            [demoLiq(0.5), t("긴급 진입", "Urgent"), "0.5%"],
           ] as const
         ).map(([l, x, d]) => (
-          <button key={l} onClick={() => set(100000, l)} aria-pressed={o?.liq === l && o?.mark === 100000}>
+          <button key={l} onClick={() => set(DEMO_MARK, l)} aria-pressed={o?.liq === l && o?.mark === DEMO_MARK}>
             <strong>{d}</strong>
             {x}
           </button>
         ))}
       </div>
       <div className="nw-options">
-        <button onClick={() => set(100000, 94000)}>{t("초기값", "Baseline")}</button>
-        <button onClick={() => set(100000, 94000, "unavailable")}>{t("연결 끊김", "Feed lost")}</button>
-        <button onClick={() => set(100000, 94000, "closed")}>{t("포지션 종료", "Flat")}</button>
+        <button onClick={() => set(DEMO_MARK, demoLiq(6))}>{t("초기값", "Baseline")}</button>
+        <button onClick={() => set(DEMO_MARK, demoLiq(6), "unavailable")}>{t("연결 끊김", "Feed lost")}</button>
+        <button onClick={() => set(DEMO_MARK, demoLiq(6), "closed")}>{t("포지션 종료", "Flat")}</button>
         {s.mode === "demo" && s.active && (
           <button onClick={() => void act({ type: "advance" })}>+15{t("초", "s")}</button>
         )}
@@ -534,6 +565,9 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
     bad = stale || s.health === "degraded" || s.health === "unsupported";
   const due = s.pending !== undefined && r && !r.called && !r.acknowledged && s.rule.arm !== "push";
   const remain = due ? Math.max(0, Math.ceil((s.pending! + s.rule.delay * 1000 - s.now) / 1000)) : 0;
+  const open = !!r && !r.closed && !r.recovered && !r.acknowledged;
+  // The engine calls once more when the position newly gets within 1% after the owner heard about it.
+  const again = s.rule.arm !== "push" && r?.recalled === undefined;
   return (
     <section className={"card nw-panel " + (bad ? "nw-bad" : "")}>
       <h2>
@@ -541,12 +575,14 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
         {bad
           ? t("직접 계좌를 확인하세요", "Check your account")
           : due
-            ? t("발신 전 재확인", "Rechecking before call")
-            : t("감시 중", "Active watch")}
+            ? t("곧 전화해요", "Calling soon")
+            : open
+              ? t("위험 기준 안", "Inside your line")
+              : t("감시 중", "Active watch")}
       </h2>
       <p>
-        {s.rule.continuous ? "24/7" : ruleEnd(s) + " KST"} · {s.rule.threshold}% · {s.rule.delay}
-        {t("초 대기", "s delay")} · v{s.revision}
+        {s.rule.continuous ? t("직접 끌 때까지", "Until stopped") : ruleEnd(s) + t(" KST까지", " KST")} · {t("기준", "Line")}{" "}
+        {s.rule.threshold}% · {s.rule.arm === "push" ? t("알림만", "Alerts only") : s.rule.delay + t("초 기다린 뒤 전화", "s wait, then call")}
       </p>
       {bad ? (
         <p>
@@ -556,7 +592,20 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
           )}
         </p>
       ) : (
-        due && <div className="nw-count">{remain}s</div>
+        due && (
+          <>
+            <div className="nw-count" aria-hidden="true">{remain}s</div>
+            <p>
+              {t(
+                `${remain}초 뒤 전화해요. 그 사이 거리가 기준 밖으로 회복되거나 아래 '확인'을 누르면 걸지 않아요.`,
+                `Calling in ${remain}s. If the gap recovers past your line or you acknowledge below, I won't call.`,
+              )}
+            </p>
+            <p className="sr-only" role="status">
+              {t(`위험 기준 안이에요. ${s.rule.delay}초 안에 전화해요.`, `Inside your line. Calling within ${s.rule.delay} seconds.`)}
+            </p>
+          </>
+        )
       )}
       {s.logs[0] && (
         <p role="status">
@@ -571,8 +620,23 @@ function Active({ s, act, stale }: { s: State; act: Act; stale: boolean }) {
             : t("확인했어요 · 이번 전화 차단", "Acknowledge · silence this call")}
         </button>
       )}
+      {r && !r.acknowledged && r.finished && again && (
+        <p>
+          {t(
+            "전화는 끝났어요. '위험 확인'을 누르기 전까지 이 위험은 열려 있어요. 1% 안으로 새로 들어오면 한 번 더 전화해요.",
+            "The call ended. This alert stays open until you acknowledge it. If it newly gets within 1%, I'll call once more.",
+          )}
+        </p>
+      )}
       {r?.acknowledged && (
-        <p>{t("확인 처리했어요. 위험 해소와 별개예요.", "Acknowledged. The risk may still be present.")}</p>
+        <p>
+          {again
+            ? t(
+                "확인했어요. 위험이 사라진 건 아니에요. 감시는 계속되고, 1% 안으로 새로 들어오면 한 번 더 전화해요.",
+                "Acknowledged. The risk may still be there. The watch keeps going, and I'll call once more if it newly gets within 1%.",
+              )
+            : t("확인했어요. 위험이 사라진 건 아니에요. 감시는 계속돼요.", "Acknowledged. The risk may still be there. The watch keeps going.")}
+        </p>
       )}
       {r?.before && simulated(s.mode) && s.current && <Quiz key={r.id} s={s} act={act} r={r} />}
       {r?.finished && <RatingRow r={r} act={act} />}
@@ -608,31 +672,50 @@ function Welcome({ s }: { s: State }) {
 
 function Locked() {
   const [key, setKey] = useState("");
-  const { locked, login, stale, setup } = useWatch();
+  const { locked, login, stale, setup, refresh } = useWatch();
   const { go } = useApp();
+  // Arriving here right after the last setup step: ask now instead of waiting for the slow poll.
+  const [checking, setChecking] = useState(setup);
+  useEffect(() => {
+    if (!setup) return;
+    let live = true;
+    void refresh().finally(() => live && setChecking(false));
+    return () => {
+      live = false;
+    };
+  }, []);
   return (
     <section className="nw-gate">
       <Character color="#f3ba2f" size={128} />
-      {setup ? (
-        <button className="btn is-yellow wide" onClick={() => go("today")}>
-          {t("연결 마치기", "Finish connecting")}
-        </button>
+      {setup && checking ? (
+        <p role="status">{t("연결 상태를 확인하는 중이에요…", "Checking your connections…")}</p>
+      ) : setup ? (
+        <>
+          <p>{t("감시를 켜기 전에 남은 연결이 있어요.", "A few connections are left before the watch can run.")}</p>
+          <button className="btn is-yellow wide" onClick={() => go("today")}>
+            {t("남은 연결 마치러 가기", "Finish the remaining steps")}
+          </button>
+        </>
       ) : locked ? (
         <>
         <Join />
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void login(key);
-            setKey("");
-          }}
-        >
-          <label>
-            {t("서버 접속 코드", "Server access token")}
-            <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" required />
-          </label>
-          <button className="btn is-ghost wide">{t("잠금 해제", "Unlock")}</button>
-        </form>
+        {/* The single-user server's operator token: not for people who joined with an invite. */}
+        <details className="nw-admin">
+          <summary>{t("운영자 접속 코드로 열기", "Open with an operator token")}</summary>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void login(key);
+              setKey("");
+            }}
+          >
+            <label>
+              {t("서버 접속 코드", "Server access token")}
+              <input type="password" value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" required />
+            </label>
+            <button className="btn is-ghost wide">{t("잠금 해제", "Unlock")}</button>
+          </form>
+        </details>
         </>
       ) : (
         <p role="status">

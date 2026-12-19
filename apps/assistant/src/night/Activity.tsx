@@ -109,7 +109,7 @@ export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compac
         <ol className="nw-sum-steps">
           {steps.map(([at, text], i) => (
             <li key={i}>
-              <time>{kstTime(at).slice(0, 5)}</time>
+              <time>{kstTime(at)}</time>
               <span>{text}</span>
             </li>
           ))}

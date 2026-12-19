@@ -199,4 +199,31 @@
 .nw-sum-steps li {display:flex;gap:10px;align-items:baseline;font-size:13.5px;padding:4px 0 4px 14px;position:relative;border-left:2px solid var(--line);}
 .nw-sum-steps li::before {content:"";position:absolute;left:-5px;top:10px;width:8px;height:8px;border-radius:999px;background:var(--muted);}
 .nw-sum-steps li:last-child {border-left-color:transparent;}
-.nw-sum-steps time {flex:none;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px;min-width:38px;}
+.nw-sum-steps time {flex:none;font-variant-numeric:tabular-nums;color:var(--muted);font-size:12.5px;min-width:58px;}
+.nw-needs {list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--muted);}
+.nw-needs li {display:flex;align-items:center;gap:8px;}
+.nw-needs li.is-ok {color:var(--up-ink);}
+.nw-needs-dot {width:15px;height:15px;flex:none;border-radius:999px;border:2px solid var(--line);}
+/* With nothing running, the night watch is the overview's main action. */
+.night-link.is-primary {background:var(--y);color:var(--y-ink);box-shadow:none;}
+.night-link.is-primary small,.night-link.is-primary > svg {color:var(--y-ink);opacity:.72;}
+.night-link.is-primary .watch-glyph {background:rgba(255,255,255,.55);color:var(--y-ink);}
+.nw-admin {font-size:14px;color:var(--muted);margin-top:8px;}
+.nw-admin summary {cursor:pointer;padding:12px 4px;min-height:44px;}
+.nw-admin form {margin-top:8px;}
+.nw-acked {font-size:14px;color:var(--up-ink);background:var(--up-soft);border-radius:14px;padding:10px 12px;margin:0;}
+/* The call screen slides up on arrival, its stages fade in, and it slides away when it ends. */
+@keyframes nw-stage-a {from{opacity:0;transform:translateY(8px);}}
+@keyframes nw-stage-b {from{opacity:0;transform:translateY(8px);}}
+.nw-call[open] {animation:up var(--t-3) var(--out);}
+.nw-call.is-verify > * {animation:nw-stage-a var(--t-2) var(--out);}
+.nw-call.is-talk > * {animation:nw-stage-b var(--t-2) var(--out);}
+.nw-call.is-leaving {z-index:1000;pointer-events:none;animation:fade-out var(--t-2) var(--in) both;}
+.nw-call.is-leaving > * {animation:none;}
+/* Risk moments stay still: the mascot next to the number does not move, and nothing loops behind a call. */
+.nw-position .character * {animation-play-state:paused;}
+:root:has(.nw-call[open]) .main .character * {animation-play-state:paused;}
+/* Entering the risk state: the number changes colour and pulses twice, then stays still. */
+@keyframes nw-tick {50% {transform:scale(1.06);}}
+.nw-big {transition:color var(--t-2) var(--out);transform-origin:left center;}
+.nw-big.down {animation:nw-tick var(--t-3) var(--out) 2;}

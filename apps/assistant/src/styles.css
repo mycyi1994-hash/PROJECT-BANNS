@@ -617,7 +617,8 @@ button.card:active { transform: scale(0.987); }
 /* Changing screens: the old one slips away toward where it came from, the new one comes in from the other side. */
 :root[data-nav] .main > .scroll { view-transition-name: screen; }
 :root[data-nav] .main > .dock { view-transition-name: dock; }
-:root[data-nav] .page, :root[data-nav] .home, :root[data-nav] .thread { animation: none; }
+:root[data-nav] .page, :root[data-nav] .home, :root[data-nav] .thread,
+:root[data-vt] .page, :root[data-vt] .home, :root[data-vt] .thread { animation: none; }
 ::view-transition-old(root) { display: none; }
 ::view-transition-new(root) { animation: none; }
 ::view-transition-group(screen), ::view-transition-group(dock) { animation: none; }
@@ -1009,6 +1010,8 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; animation-iteration-count: 1 !important; transition: none !important; }
+  /* The hold fill is a timer, not decoration: it must show the real hold time. */
+  .hold.is-holding .hold-fill { transition: transform var(--hold-ms, 900ms) linear !important; }
 }
 
 /* ---------- notifications ---------- */

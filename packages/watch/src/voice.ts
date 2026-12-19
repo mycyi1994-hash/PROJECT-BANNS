@@ -43,8 +43,8 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
   const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
   if (intent === "trade")
     return t(
-      "저는 조회만 할 수 있어요. 주문은 거래소에서, 감시 설정은 반스 앱에서 직접 확인해 주세요.",
-      "I have read-only access. Open your exchange for orders or Banns for watch settings.",
+      "전화로는 조회만 할 수 있어요. 증거금 넣기 같은 금고 작업은 반스 앱에서 직접 승인해야 하고, 금고 한도 안에서만 돼요. 주문은 거래소에서 해 주세요.",
+      "On a call I am read-only. Vault actions like adding margin need your approval in the Banns app and stay inside the vault's limits. Place orders on your exchange.",
     );
   if (intent === "unknown")
     return t(

@@ -892,8 +892,8 @@ export function localBrain(input: string, { store: s, expert, name }: AskContext
   if (/안녕|hello|hi$|hey|누구|whoareyou|뭐할수|whatcanyou/.test(q)) {
     return out(
       t(
-        `안녕하세요, ${name}님.\n\n-> 오늘 밤 중요한 경제 일정 알려줘\n-> ETH 롱 청산 위험 알려줘\n-> 내 최근 매매 습관 분석해줘`,
-        `Hi ${name}.\n\n-> What matters on the calendar tonight?\n-> How close is my ETH long to liquidation?\n-> Analyze my recent trading habits`,
+        `안녕하세요, ${name}님.\n\n-> 오늘 밤 중요한 경제 일정 알려줘\n-> BTC 롱 청산 위험 알려줘\n-> 내 최근 매매 습관 분석해줘`,
+        `Hi ${name}.\n\n-> What matters on the calendar tonight?\n-> How close is my BTC long to liquidation?\n-> Analyze my recent trading habits`,
       ),
     );
   }

@@ -20,7 +20,7 @@ export const GLOSSARY: Term[] = [
     words: [["청산가", "청산"], ["liquidation price", "liquidation", "liquidates", "liquidated"]],
     term: ["청산", "Liquidation"],
     short: ["빌린 돈으로 한 거래가 너무 불리해져서, 거래소가 포지션을 강제로 닫는 일이에요.", "When a leveraged trade moves too far against you, the exchange closes the position by force."],
-    next: ["ETH 롱 청산 위험 알려줘", "How close is my ETH long to liquidation?"],
+    next: ["BTC 롱 청산 위험 알려줘", "How close is my BTC long to liquidation?"],
   },
   {
     id: "funding",
