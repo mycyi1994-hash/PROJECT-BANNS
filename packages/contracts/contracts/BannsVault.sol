@@ -402,7 +402,10 @@ contract BannsVault is EIP712, ReentrancyGuard {
         // On a spot market the vault holds the token: the venue may take exactly this order's amount to sell.
         if (o.held != 0) IERC20(s.base).forceApprove(o.venue, o.held);
 
+        // Re-entering close or open reverts (nonReentrant). A balance that shrinks during the call
+        // makes the subtraction below revert; one that grows means someone paid into the vault.
         uint256 before = token.balanceOf(address(this));
+        // slither-disable-next-line reentrancy-balance
         IBannsVenue(o.venue).close(id, bps);
         uint256 returned = token.balanceOf(address(this)) - before;
         if (o.held != 0) {
