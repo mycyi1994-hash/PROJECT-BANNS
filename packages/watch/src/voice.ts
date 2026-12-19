@@ -28,7 +28,8 @@ export function classify(text: string): Intent {
     )
   )
     return "compare";
-  if (/왜|이유|전화|달라|바뀌|변했|변화|why|changed|trigger/i.test(text)) return "why";
+  if (/왜|이유|전화|무슨 ?일|달라|바뀌|변했|변화|why|what happened|what's going on|changed|trigger/i.test(text))
+    return "why";
   if (/규칙|기준|시간|언제까지|rule|until|threshold/i.test(text)) return "rule";
   if (
     /포지션|진입|평단|수익|손익|손실|이익|벌었|잃었|레버리지|몇 ?배|수량|몇 ?개|얼마나 ?들어|pnl|profit|loss|entry|leverage|size|position|how much (?:am i|did i)/i.test(
@@ -36,7 +37,11 @@ export function classify(text: string): Intent {
     )
   )
     return "position";
-  if (/지금|현재|거리|가격|어때|상태|남았|청산|다시|now|current|left|status|check|price|distance|how close/i.test(text))
+  if (
+    /지금|현재|거리|가격|어때|상태|남았|청산|다시|위험|괜찮|now|current|left|status|check|price|distance|how close|safe|danger|am i ok/i.test(
+      text,
+    )
+  )
     return "now";
   return "unknown";
 }
@@ -108,12 +113,12 @@ export type TalkThrough = { step: number; said: string[]; reminded?: number };
 const TALK = {
   ko: [
     "이번에 들어가려는 이유를 한 문장으로 말해 볼래요?",
-    "좋아요. 이 판단이 틀렸다고 볼 지점은 어디예요?",
+    "알겠어요. 이 판단이 틀렸다고 볼 지점은 어디예요?",
     "마지막으로, 이번 매매에서 잃어도 괜찮은 금액은 얼마예요?",
   ],
   en: [
     "In one sentence, why this trade now?",
-    "Good. Where would you say you were wrong?",
+    "Got it. Where would you say you were wrong?",
     "Last one: how much are you ready to lose on it?",
   ],
 };
@@ -139,6 +144,41 @@ export function talkStart(text: string, lang: Language): { talk: TalkThrough; wo
       heated +
       TALK[lang][0],
   };
+}
+const TERMS: [RegExp, string, string][] = [
+  [
+    /청산|liquidat/i,
+    "청산은 빌린 돈으로 한 거래가 너무 불리해져서, 거래소가 포지션을 강제로 닫는 일이에요. 예상 청산가는 그 일이 생길 것으로 보이는 가격이에요.",
+    "Liquidation is when a leveraged trade goes so far against you that the exchange closes it by force. The estimated liquidation price is where that would happen.",
+  ],
+  [
+    /레버리지|배율|leverage/i,
+    "레버리지는 내 돈보다 크게 거래하는 배수예요. 10배면 가격이 10% 불리하게 움직일 때 원금을 거의 다 잃어요.",
+    "Leverage is how many times your own money you trade with. At 10x, a 10% move against you takes almost all of it.",
+  ],
+  [
+    /표시가격|마크|mark price/i,
+    "표시가격은 거래소가 청산을 판단할 때 쓰는 기준 가격이에요. 마지막 거래 가격과 조금 다를 수 있어요.",
+    "The mark price is the reference price the exchange uses to decide liquidation. It can differ a little from the last trade.",
+  ],
+  [
+    /증거금|margin/i,
+    "증거금은 포지션을 유지하려고 맡겨 둔 내 돈이에요.",
+    "Margin is your own money held to keep the position open.",
+  ],
+  [/롱|long/i, "롱은 가격이 오르면 이익이 나는 포지션이에요.", "A long gains when the price goes up."],
+  [/숏|short/i, "숏은 가격이 내리면 이익이 나는 포지션이에요.", "A short gains when the price goes down."],
+];
+/** "청산이 뭐예요?": the word explained in plain words, with no account numbers. */
+export function explains(text: string, lang: Language): string | undefined {
+  if (
+    !/뭐(?:예요|에요|야|지|죠|임)|무슨 ?뜻|뜻이|이란|란 게|what(?:'s| is| does)\b.*\b(?:mean|liquidation|leverage|mark|margin|long|short)\b/i.test(
+      text,
+    )
+  )
+    return undefined;
+  const hit = TERMS.find(([re]) => re.test(text));
+  return hit ? (lang === "ko" ? hit[1] : hit[2]) : undefined;
 }
 /** Words that only a question about the account uses. "왜냐면" is an answer, not a question. */
 const ASKS =
@@ -184,8 +224,8 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
   const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
   if (intent === "trade")
     return t(
-      "전화로는 조회만 할 수 있어서 제가 주문하거나 정리할 수는 없어요. 포지션을 줄이거나 증거금을 넣는 건 바이낸스 앱에서 직접 하실 수 있어요.",
-      "On a call I am read-only, so I can't place or close anything. Reducing the position or adding margin is done in your Binance app.",
+      "사라 팔라는 말씀은 못 드리고, 전화로는 조회만 할 수 있어서 제가 주문하거나 정리할 수도 없어요. 포지션을 줄이거나 증거금을 넣는 건 바이낸스 앱에서 직접 하실 수 있어요.",
+      "I can't tell you to buy or sell, and on a call I am read-only, so I can't place or close anything. Reducing the position or adding margin is done in your Binance app.",
     );
   if (intent === "unknown")
     return t(
@@ -370,6 +410,17 @@ export function opening(s: State, now: number, r?: Incident, lang: Language = s.
         ? "정하신 기준 " + r.rule.threshold + "% 안으로 들어와서 전화했어요."
         : "I'm calling because you're inside your " + r.rule.threshold + " percent limit."
       : answer(s, "why", now, r, lang);
+  // A first call stays short: one reason, one number, then what can be asked. Prices wait for a question.
+  if (!again && r && fresh)
+    return lang === "ko"
+      ? why +
+          " 지금 청산가까지 약 " +
+          distanceText(s.current!) +
+          " 남았어요. '지금은?', '내 포지션은?', '청산이 뭐야?'처럼 물어보시고, 다 들었으면 '알겠어'라고 말해 주세요."
+      : why +
+          " You are about " +
+          distanceText(s.current!) +
+          " from liquidation. Ask 'how about now', 'my position', or 'what is liquidation', and say 'got it' when you're done.";
   const c = s.current && s.health === "ok" && valid(s.current, now) ? holding(s.current, lang) : undefined;
   return [
     again

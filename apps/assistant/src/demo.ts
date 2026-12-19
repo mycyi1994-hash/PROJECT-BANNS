@@ -285,7 +285,7 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
         heated
           ? t("지금은 빨리 만회하고 싶은 마음이 커 보여요. 주문은 5분만 쉬었다가 봐요.", "Sounds like you want to win it back fast. Let's take five minutes before any order.")
           : t("들어가기 전에 같이 짚어 봐요. 저는 주문하지 않고, 하라 말라 하지도 않아요.", "Let's think it through first. I don't place orders, and I won't say yes or no."),
-        habit ? habit.text[ko ? "ko" : "en"] : "",
+        habit ? t("예시 기록을 보면, ", "In the sample records, ") + habit.text[ko ? "ko" : "en"] : "",
         TALK_QS()[0],
       ]
         .filter(Boolean)
@@ -406,7 +406,7 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
         talkNow.step = next;
         const filed =
           k === asked || k === 0
-            ? t("좋아요. ", "Good. ")
+            ? t("알겠어요. ", "Got it. ")
             : k === 1
               ? t("그건 틀렸다고 볼 지점으로 적어 둘게요. ", "Noted as the point where you'd be wrong. ")
               : t("그건 잃어도 되는 금액으로 적어 둘게요. ", "Noted as what you can lose. ");
@@ -430,7 +430,7 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
     }
   }
   const mood = talk(input);
-  if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) return startTalk(mood.heated);
+  if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|돼|되나|하나|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) return startTalk(mood.heated);
 
   /* --- "what if the market moves" --- */
   const fallWords = /떨어지|빠지면|빠진다면|내리면|내려가면|하락|폭락|급락|반토막|drop|fall|fell|crash|dip|dump|goesdown|isdown|down\d/.test(q);

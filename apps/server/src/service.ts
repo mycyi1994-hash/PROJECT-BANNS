@@ -22,6 +22,7 @@ import {
   answersTalk,
   band,
   closing,
+  explains,
   opening,
   shift,
   sinceAlert,
@@ -568,6 +569,9 @@ export class WatchService {
     const lang = s.rule.lang;
     // Mid talk-through: the owner's reply is the answer to the question asked, unless it is a question itself.
     const t = this.talking?.id === id && !this.talking.done ? this.talking : undefined;
+    // "청산이 뭐예요?": the word in plain words, no account read needed.
+    const term = explains(text, lang);
+    if (term) return t ? term + talkPending(t.talk, lang) : term;
     if (t && answersTalk(text)) {
       const step = talkNext(t.talk, text, lang);
       if (step.done) t.done = true;

@@ -896,7 +896,7 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .ob { height: 100%; overflow-y: auto; display: flex; flex-direction: column; background: var(--bg); }
 .ob-splash { align-items: center; justify-content: center; }
 .ob-top { display: grid; grid-template-columns: minmax(44px, auto) 1fr auto; align-items: center; gap: 12px; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 14px; min-height: 70px; }
-.ob-skip { padding: 10px 14px; border-radius: 999px; color: var(--muted); font-weight: 500; }
+.ob-skip { padding: 10px 14px; border-radius: 999px; color: var(--muted); font-weight: 500; white-space: nowrap; flex-shrink: 0; }
 .ob-skip:active { color: var(--ink); background: var(--soft); }
 @media (hover: hover) { .ob-skip:hover { color: var(--ink); background: var(--soft); } }
 .lang-btn { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px 0 10px; border-radius: 999px; background: var(--soft); font-size: 14px; font-weight: 600; color: var(--ink-2); }

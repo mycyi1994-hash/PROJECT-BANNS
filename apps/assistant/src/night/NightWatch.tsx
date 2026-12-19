@@ -179,8 +179,8 @@ function RuleEditor({
     if (!rule) {
       setHint(
         t(
-          `문장에서 시각과 %를 찾지 못했어요. 아래 값(${continuous ? "직접 끌 때까지" : end} · ${threshold}%)으로 저장돼요. 바꾸려면 숫자를 고치세요.`,
-          `I couldn't find a time and a percent in that. The values below (${continuous ? "until stopped" : end} · ${threshold}%) will be saved; edit them to change.`,
+          `지금은 '청산가까지 몇 % 남으면' 규칙만 돼요(예: 아침 7시까지 3% 남으면 깨워줘). 문장에서 시각과 %를 찾지 못해서 아래 값(${continuous ? "직접 끌 때까지" : end} · ${threshold}%)으로 저장돼요. 바꾸려면 숫자를 고치세요.`,
+          `Only "within N% of liquidation" rules work for now (e.g. wake me at 3% until 7 am). I couldn't find a time and a percent in that, so the values below (${continuous ? "until stopped" : end} · ${threshold}%) will be saved; edit them to change.`,
         ),
       );
       return undefined;

@@ -5,7 +5,7 @@
  */
 export function talk(text: string): { plan: boolean; heated: boolean } {
   const plan =
-    /들어가|들어갈|진입|살까|사볼까|팔까|매수|매도|추매|물타|불타|손절할|익절할|정리할까|청산할까|탈까|타볼까|잡을까|잡아볼까|풀시드|올인|몰빵|레버(리지)?.{0,6}(올|높|키우)|배율.{0,6}(올|높|키우)/.test(
+    /들어가|들어갈|진입|살까|사볼까|사도 ?(?:돼|될까|되나|괜찮)|사야 ?(?:돼|하나|할까)|팔아도 ?(?:돼|될까|되나)|팔아야 ?(?:돼|하나|할까)|팔까|매수|매도|추매|물타|불타|손절할|익절할|정리할까|청산할까|탈까|타볼까|잡을까|잡아볼까|풀시드|올인|몰빵|레버(리지)?.{0,6}(올|높|키우)|배율.{0,6}(올|높|키우)/.test(
       text,
     ) ||
     /\b(should i|thinking (of|about)|going to|gonna|i('ll| will| want to| wanna))\b.{0,40}\b(long|short|buy|sell|enter|add|average down|close|cut|lever|size up|trade|position)/i.test(

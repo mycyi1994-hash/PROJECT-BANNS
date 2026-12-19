@@ -34,6 +34,7 @@ import {
   talkStart,
   watchPrompt,
   weighs,
+  explains,
 } from "../src/voice";
 import { DEMO_MARK, change, create, demoLiq, metrics, stepDemo, exportResults } from "../src/session";
 
@@ -303,9 +304,10 @@ test("in-call answers: position, comparison with the acknowledged reading, openi
   at(5, rich(5, 98000, 99500));
   assert.match(answer(s, "compare", s.now, r), /확인하신 때보다 .*2.97%에서 1.51%로 가까워졌어요/);
   assert.match(answer(s, "compare", s.now, r, "en"), /you acknowledged at .*closer/);
+  // The first words carry one reason and one number; prices and the position wait for a question.
   const first = opening(s, s.now, r);
-  assert.match(first, /청산가는 98,000/);
-  assert.match(first, /진입가 97,500/);
+  assert.match(first, /^정하신 기준 3% 안으로 들어와서 전화했어요\. 지금 청산가까지 약 1\.51% 남았어요\./);
+  assert.doesNotMatch(first, /98,000|진입가/);
   assert.match(first, /물어보시고, 다 들었으면 '알겠어'라고/);
   // Crossings are said once per change; staying in the same band says nothing.
   const c = s.current!;
@@ -575,7 +577,7 @@ test("asking for an order gets one read-only line; weighing a trade gets the tal
   }
   for (const text of ["롱 더 탈까", "물타야 하나", "should I add here"]) assert.equal(weighs(text), true, text);
   const { s } = rig();
-  assert.match(answer(s, "trade", s.now), /제가 주문하거나 정리할 수는 없어요.*바이낸스 앱에서 직접/);
+  assert.match(answer(s, "trade", s.now), /제가 주문하거나 정리할 수도 없어요.*바이낸스 앱에서 직접/);
   // Mid talk-through, "어떻게 해야 돼" is a question, not the answer to "why now".
   assert.equal(answersTalk("어떻게 해야 돼"), false);
   // The waiting question comes back once per question, not after every answer.
@@ -592,7 +594,14 @@ test("the first words on a call give one reason; the details wait for why", () =
   at(2, sample(2, 98000, 100000));
   const r = latest(s)!;
   const first = opening(s, s.now, r);
-  assert.match(first, /^정하신 기준 3% 안으로 들어와서 전화했어요\. \d\d:\d\d 기준, 비트코인 롱/);
+  assert.match(first, /^정하신 기준 3% 안으로 들어와서 전화했어요\. 지금 청산가까지 약 2\.00% 남았어요/);
+  // Plain-words answers for the words on the screen, and polite questions placed.
+  assert.match(explains("청산이 뭐예요?", "ko")!, /강제로 닫는/);
+  assert.match(explains("레버리지가 뭐예요", "ko")!, /배수/);
+  assert.equal(explains("청산가까지 얼마나 남았어", "ko"), undefined);
+  assert.equal(classify("무슨 일이에요?"), "why");
+  assert.equal(classify("위험해요?"), "now");
+  assert.equal(classify("괜찮은 거예요?"), "now");
   assert.doesNotMatch(first, /에서 98,000로 바뀌었어요/);
   assert.match(answer(s, "why", s.now, r), /94,000에서 98,000로 바뀌었어요/);
   assert.match(closing(r, "ko"), /더 가까워져서 1% 안으로 들어오면 한 번 더 전화할게요/);

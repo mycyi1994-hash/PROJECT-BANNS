@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { prune } from "@banns/watch/engine";
-import { acknowledges, answer, answersTalk, classify, closing, sinceAlert, talkNext, talkPending, talkStart, weighs, type TalkThrough } from "@banns/watch/voice";
+import { acknowledges, answer, answersTalk, classify, closing, explains, sinceAlert, talkNext, talkPending, talkStart, weighs, type TalkThrough } from "@banns/watch/voice";
 import { sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
@@ -207,6 +207,8 @@ export function useNight() {
     // The same talk-through as on the phone.
     const lang = getLang();
     const t = talking.current?.id === id && !talking.current.done ? talking.current : undefined;
+    const term = explains(text, lang);
+    if (term) return t ? term + talkPending(t.talk, lang) : term;
     if (t && answersTalk(text)) {
       const step = talkNext(t.talk, text, lang);
       if (step.done) t.done = true;

@@ -17,7 +17,16 @@ import type { Observation } from "@banns/watch/engine";
 import { demoLiq, type Action } from "@banns/watch/session";
 
 const startTime = Date.parse("2026-12-14T14:40:00Z");
-const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, backup: true, lang: "en", arm: "dialog" } as const;
+const arm = {
+  type: "arm",
+  threshold: 3,
+  end: "07:00",
+  delay: 15,
+  consent: true,
+  backup: true,
+  lang: "en",
+  arm: "dialog",
+} as const;
 const breach: Action = { type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" };
 class FakePhone implements Phone {
   suffix = "0000";
@@ -77,7 +86,7 @@ test("phone greeting has no account data, consent bound to one call, fresh follo
     assert.equal(phone.words.length, 0);
     service.command({ type: "verify", id, code: phone.pin });
     await settle();
-    assert.match(phone.words[0], /99,500/);
+    assert.match(phone.words[0], /0.50% from liquidation/);
     service.command({ ...breach, mark: 99900 });
     await settle();
     await service.reply(id, "What about now?");
@@ -103,7 +112,8 @@ test("a verified call opens with the position, answers follow-ups and speaks fir
     service.command({ type: "verify", id, code: phone.pin });
     await settle();
     // (101500 − 98000) × 0.5 = 1,750 USDT, from the same verified reading as the prices.
-    assert.match(phone.words[0], /99,500.*0.5 BTC from 98,000 at 20x.*profit is 1,750 USDT.*Ask me/);
+    assert.match(phone.words[0], /inside your 3 percent limit\. You are about .* from liquidation\. Ask/);
+    assert.doesNotMatch(phone.words[0], /98,000/);
     await service.reply(id, "how much am I making");
     assert.match(phone.words.at(-1)!, /profit is 1,750 USDT/);
     // The band moves from "inside 3%" to "inside 1%": said once without a question.
@@ -145,7 +155,7 @@ test("on a call, a trade urge is talked through one question at a time, then a s
     assert.deepEqual(advises(summary), []);
     // A second order on the same call gets the short read-only answer, not the questions again.
     await service.reply(id, "just buy it");
-    assert.match(phone.words.at(-1)!, /^On a call I am read-only/);
+    assert.match(phone.words.at(-1)!, /^I can.t tell you to buy or sell, and on a call I am read-only/);
   } finally {
     service.close();
   }

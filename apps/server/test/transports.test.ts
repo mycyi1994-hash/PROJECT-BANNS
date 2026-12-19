@@ -133,7 +133,16 @@ test("local ConversationRelay setup, user verification, streaming Q&A and hangup
   carrier.bind(server, service);
   let socket: WebSocket | undefined;
   try {
-    service.command({ type: "arm", end: "07:00", threshold: 3, delay: 15, arm: "dialog", lang: "en", consent: true, backup: true });
+    service.command({
+      type: "arm",
+      end: "07:00",
+      threshold: 3,
+      delay: 15,
+      arm: "dialog",
+      lang: "en",
+      consent: true,
+      backup: true,
+    });
     await pause(5);
     service.command({ type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" });
     await eventually(() => !!xml);
@@ -151,7 +160,7 @@ test("local ConversationRelay setup, user verification, streaming Q&A and hangup
     assert.equal(words.length, 0);
     service.command({ type: "verify", id: service.view.call!.id, code });
     await eventually(() => words.length === 1);
-    assert.match(words[0], /99,500/);
+    assert.match(words[0], /0.50% from liquidation/);
     socket.send(JSON.stringify({ type: "interrupt" }));
     socket.send(JSON.stringify({ type: "prompt", last: false, voicePrompt: "What is..." }));
     socket.send(JSON.stringify({ type: "prompt", last: true, voicePrompt: "Close it for me" }));
