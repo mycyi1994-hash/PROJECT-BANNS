@@ -1,6 +1,7 @@
 import twilio from "twilio";
 import Anthropic from "@anthropic-ai/sdk";
 import { distanceText } from "@banns/watch/engine";
+import { MIN_TRADES } from "@banns/agent/habits";
 import { Binance } from "./exchange";
 import { CALL_MODEL } from "./intent";
 
@@ -55,7 +56,7 @@ async function binance() {
   else line("PASS", "BTCUSDT position read", `${o.side}, ${distanceText(o)} to liquidation`);
   const t = await b.trades(30);
   if (typeof t === "string") line("FAIL", "BTCUSDT fills, 30 days", t);
-  else line("PASS", "BTCUSDT fills, 30 days", `${t.length} closed trades (habits need about 10)`);
+  else line("PASS", "BTCUSDT fills, 30 days", `${t.length} closed trades (habits need ${MIN_TRADES})`);
 }
 
 async function phone() {

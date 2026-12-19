@@ -1,8 +1,20 @@
 # EASY Residency S6: application notes / 지원서 메모
 
-> **Earlier vault draft.** For the Night Watch branch, use [the current English demo and validation plan](NIGHT_WATCH_S6.md). The exchange key and vault scenarios below describe prior work. Night Watch accepts read-only access and cannot trade.
+> **As submitted, and what changed since / 제출본과 그 뒤 바뀐 것**
 >
-> 아래는 금고 중심의 기존 지원서 초안입니다. 새 파일럿의 구현 범위와 검증 상태는 [Night Watch 가이드](../apps/server/README.md)에서 확인하세요.
+> The answers below are kept as submitted. Facts that have moved since:
+>
+> | | In the submitted text | Now |
+> |---|---|---|
+> | Vault on BNB testnet | `0x6b2D7c1F…f360` (24 refused transactions) | Still there and still true. The current vault is the third deployment, [`0x6076a5B0…d592`](https://testnet.bscscan.com/address/0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592), after the fixes in [VAULT.md](VAULT.md) |
+> | Contract tests | 44 Hardhat, 19 fuzz | 60 Hardhat, 20 fuzz |
+> | Language model in the app | None | Server chat, call question classifier, morning brief |
+> | Exchange connection | None | Binance read-only (refuses keys with trading, transfer or withdrawal rights, and by default keys without an IP restriction). Not yet tried on a real account |
+> | Product focus | Rule vault for an AI assistant | Voice teammate: talks a trade through, keeps watch at night and calls. Read-only, cannot trade |
+>
+> **How the two fit, in one breath (for an interview).** Banns is a voice teammate for traders. The thing people use is the conversation: before a trade it asks why now, where you would be wrong and how much you can lose; at night it watches your position and calls you. That part only reads. The vault is the line we drew before letting any assistant move money: if Banns ever places an order or sends funds, it does so through a contract on BNB Chain whose rules the AI cannot change. Today that path exists only on testnet, and the night watch does not use it.
+>
+> **두 이야기를 한 번에 (인터뷰용).** Banns는 트레이더의 음성 팀원입니다. 쓰는 건 대화입니다. 매매 전에 왜 지금인지, 어디서 틀렸다고 볼지, 얼마까지 잃어도 되는지 묻고, 밤에는 포지션을 보다가 전화합니다. 이 부분은 읽기만 합니다. 금고는 비서에게 돈을 맡기기 전에 그어 둔 선입니다. Banns가 언젠가 주문을 넣거나 돈을 보낸다면, AI가 바꿀 수 없는 규칙을 가진 BNB 체인 컨트랙트를 거쳐야만 합니다. 지금 그 경로는 테스트넷에만 있고 야간 감시는 쓰지 않습니다.
 
 Draft answers for the company and product part of the application. English is the version to paste; Korean underneath explains it. Founder details belong in the founder profile, not here. Map these to the form's actual fields and edit freely.
 

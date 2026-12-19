@@ -23,7 +23,7 @@ In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTC
 | Stop the watch. Start a simulation, select Breach and then Recovery within 15 seconds | The gap recovers to 4.5%. The pending call is canceled. |
 | Open Insights in an empty demo and try three example nights | Two interruptions might have been avoided by waiting 30 seconds. The change requires approval. The urgent 1% rule is unchanged. |
 
-The demo is synthetic. An ordinary watch runs on server time. Phone drills use synthetic prices and a real, consenting test destination. Shadow mode reads a supported account without dialing. Live mode requires a push registration and a recent account check. Pilot scope is one owner per instance and an isolated, single-asset, one-way BTCUSDT position on Binance USDⓈ-M.
+The demo is synthetic. An ordinary watch runs on server time. Phone drills use synthetic prices and a real, consenting test destination. Shadow mode reads a supported account without dialing. Live mode requires a push registration and a recent account check. Pilot scope is invite-only accounts on one multi-user server (each user has their own sealed phone number, key, call budget and watch; without `WATCH_USERS=on` the server still runs one owner per instance) and an isolated, single-asset, one-way BTCUSDT position on Binance USDⓈ-M.
 
 ## What is implemented
 
@@ -37,7 +37,7 @@ The demo is synthetic. An ordinary watch runs on server time. Phone drills use s
 
 The hypothesis is that a two-way call helps a trader understand a changing account faster than a fixed recording. The primary outcome is answering both questions correctly within 60 seconds of first crossing the threshold. Ask what changed at detection and whether the position is inside the limit now.
 
-1. Recruit 12 consenting participants. Use synthetic account scenarios during waking hours. Run `npm run pilot:watch` for the schedule. A is push alone, B adds a fixed phone update and C allows follow-up questions. Each of the six orders is assigned twice. Use a separate owner instance and an empty rehearsal history for each participant.
+1. Recruit 12 consenting participants. Use synthetic account scenarios during waking hours. Run `npm run pilot:watch` for the schedule. A is push alone, B adds a fixed phone update and C allows follow-up questions. Each of the six orders is assigned twice. Give each participant their own invite and account on the server, with an empty rehearsal history.
 2. Confirm push receipt on the intended device before starting. Use a 3% threshold and 15-second delay throughout. Start each trial with a safe baseline. Use comparable scenarios with balanced assignment across conditions. Record the exact timing of any simulated change. Avoid using the shortcut in a study.
 3. Score the first answer in the app. Phone arms require confirmation of the call. Keep unanswered, failed and late trials in the denominator. Check spoken numbers against the underlying values independently and count any discrepancies. Do not move to live monitoring if a price is misread or disclosed before confirmation.
 4. Export once after the three trials. Supply the files in participant order, for example `npm run pilot:watch -- /private/P01.json /private/P02.json`. The tool reports denominators, paired outcomes, missing answers and deviations from the schedule or push setup. Retain the allocation log separately. Report absent or incomplete participants even if the tool cannot pair their files.
