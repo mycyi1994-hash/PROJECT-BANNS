@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up the Banns database
+
+[Service]
+Type=oneshot
+User=banns
+Group=banns
+UMask=0077
+ExecStart=/opt/banns/app/deploy/backup.sh /var/lib/banns

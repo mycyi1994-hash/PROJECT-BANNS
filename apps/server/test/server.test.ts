@@ -1,0 +1,588 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { Store } from "../src/store";
+import { WatchService, type Dial, type Phone } from "../src/service";
+import { Binance, readOnly, position, type Feed, fillsFrom } from "../src/exchange";
+import { app } from "../src/http";
+import Anthropic from "@anthropic-ai/sdk";
+import { classifier } from "../src/intent";
+import { twiml } from "../src/phone";
+import { subscription } from "../src/push";
+import type { Observation } from "@banns/watch/engine";
+import { demoLiq, type Action } from "@banns/watch/session";
+
+const startTime = Date.parse("2026-12-14T14:40:00Z");
+const arm = { type: "arm", threshold: 3, end: "07:00", delay: 15, consent: true, lang: "en", arm: "dialog" } as const;
+const breach: Action = { type: "simulate", side: "LONG", mark: 100000, liq: 99500, status: "ok" };
+class FakePhone implements Phone {
+  suffix = "0000";
+  calls: Dial[] = [];
+  words: string[] = [];
+  stopped: number[] = [];
+  closed: { id: number; ms: number }[] = [];
+  async dial(call: Dial) {
+    this.calls.push(call);
+  }
+  speak(_id: number, text: string) {
+    this.words.push(text);
+  }
+  hangup(id: number) {
+    this.stopped.push(id);
+  }
+  close(id: number, ms: number) {
+    this.closed.push({ id, ms });
+  }
+  get id() {
+    return this.calls.at(-1)!.id;
+  }
+  get pin() {
+    return this.calls.at(-1)!.prompt.replace(/\D/g, "").slice(0, 4);
+  }
+}
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
+async function rehearsal() {
+  let now = startTime;
+  const phone = new FakePhone();
+  const service = new WatchService(new Store(":memory:", "rehearsal", "A"), { phone, now: () => now });
+  service.command(arm);
+  await settle();
+  now += 1000;
+  service.command(breach);
+  await settle();
+  return {
+    phone,
+    service,
+    add: (sec: number) => {
+      now += sec * 1000;
+    },
+  };
+}
+test("phone greeting has no account data, consent bound to one call, fresh followups", async () => {
+  const { phone, service } = await rehearsal();
+  try {
+    assert.equal(phone.calls.length, 1);
+    assert(!phone.calls[0].prompt.includes("99500"));
+    assert(!JSON.stringify(service.view).includes('"pin"'));
+    const id = phone.id;
+    await service.reply(id, "Why?");
+    assert.equal(phone.words.length, 0);
+    assert(service.connected(id));
+    assert(!service.connected(id));
+    await service.reply(id, "Why?");
+    assert.equal(phone.words.length, 0);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    assert.match(phone.words[0], /99,500/);
+    service.command({ ...breach, mark: 99900 });
+    await settle();
+    await service.reply(id, "What about now?");
+    assert.match(phone.words.at(-1)!, /99,900/);
+    await service.reply(id, "please close this position");
+    assert.match(phone.words.at(-1)!, /read-only/);
+    await service.reply(id, "risk acknowledged");
+    assert(service.view.state.records[0].acknowledged);
+    service.command({ type: "stop" });
+    assert.equal(phone.stopped[0], id);
+    await assert.rejects(service.question("What about now?", id));
+  } finally {
+    service.close();
+  }
+});
+test("a verified call opens with the position, answers follow-ups and speaks first when the risk band changes", async () => {
+  const { phone, service, add } = await rehearsal();
+  try {
+    const id = phone.id;
+    service.connected(id);
+    service.command({ ...breach, mark: 101500, size: 0.5, entry: 98000, leverage: 20 });
+    await settle();
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    // (101500 − 98000) × 0.5 = 1,750 USDT, from the same verified reading as the prices.
+    assert.match(phone.words[0], /99,500.*0.5 BTC from 98,000 at 20x.*profit is 1,750 USDT.*Ask me/);
+    await service.reply(id, "how much am I making");
+    assert.match(phone.words.at(-1)!, /profit is 1,750 USDT/);
+    // The band moves from "inside 3%" to "inside 1%": said once without a question.
+    add(11);
+    service.command({ ...breach, mark: 99800, size: 0.5, entry: 98000, leverage: 20 });
+    await settle();
+    await settle();
+    const spoken = phone.words.length;
+    assert.match(phone.words.at(-1)!, /Update: .*inside one percent/);
+    add(1);
+    await service.tick();
+    await settle();
+    assert.equal(phone.words.length, spoken);
+    await service.reply(id, "is it better than before?");
+    assert.match(phone.words.at(-1)!, /Compared with detection .*0.50% to 0.30%, closer/);
+  } finally {
+    service.close();
+  }
+});
+test("three incorrect call numbers hang up without spoken prices", async () => {
+  const { phone, service } = await rehearsal();
+  service.connected(phone.id);
+  for (let i = 0; i < 3; i++) assert.throws(() => service.command({ type: "verify", id: phone.id, code: "0000" }));
+  assert.equal(service.view.call, undefined);
+  assert.equal(phone.words.length, 0);
+  assert.equal(service.view.state.records[0].delivery, "failed");
+  service.close();
+});
+test("timeout, repeated ticks and late carrier callbacks never create a second dial", async () => {
+  const { phone, service, add } = await rehearsal();
+  add(150);
+  await service.tick();
+  service.ended(phone.id);
+  assert.equal(service.view.call, undefined);
+  assert.equal(service.view.state.records[0].delivery, "missed");
+  assert.equal(phone.calls.length, 1);
+  service.close();
+});
+test("failed carrier dispatch produces missed-call fallback without retry", async () => {
+  const phone = new FakePhone();
+  phone.dial = async (c) => {
+    phone.calls.push(c);
+    throw Error("declined");
+  };
+  const service = new WatchService(new Store(":memory:", "rehearsal", "B"), { phone, now: () => startTime });
+  service.command(arm);
+  await settle();
+  service.command(breach);
+  await settle();
+  await service.tick();
+  assert.equal(service.view.state.records[0].delivery, "failed");
+  assert.equal(phone.calls.length, 1);
+  service.close();
+});
+test("a canceled in-flight read cannot call after withdrawal, acknowledgment, recovery or expiry", async (t) => {
+  for (const pick of ["stop", "ack", "recover", "expiry", "lost"])
+    await t.test(pick, async () => {
+      let now = startTime;
+      const phone = new FakePhone();
+      let pending!: (result: Observation) => void;
+      const mock = () => ({ mark: 100000, liq: 99500, side: "LONG" as const, at: now });
+      const feed: Feed = {
+        start() {},
+        stop() {},
+        inspect: async () => mock(),
+        read: async (force) => (force ? new Promise<Observation>((resolve) => (pending = resolve)) : mock()),
+      };
+      const store = new Store(":memory:", "live", "owner");
+      const data = store.read(now);
+      data.push = { endpoint: "https://web.push.apple.com/a", keys: { p256dh: "", auth: "" } };
+      store.commit(data);
+      const service = new WatchService(store, { feed, phone, now: () => now, push: async () => {} });
+      assert.throws(() => service.command(arm), /probe/);
+      await service.inspect();
+      service.command(arm);
+      await settle();
+      const id = service.view.state.open!;
+      assert(id);
+      if (pick === "stop") service.command({ type: "stop" });
+      if (pick === "ack") service.command({ type: "ack", id });
+      if (pick === "expiry") now = service.view.state.rule.until;
+      pending(pick === "lost" ? "unavailable" : { ...mock(), liq: pick === "recover" ? 94000 : 99500 });
+      await settle();
+      assert.equal(phone.calls.length, 0);
+      service.close();
+    });
+});
+test("shadow inspects a real shaped observation but cannot call or inject samples", async () => {
+  const data = async () => ({ mark: 100000, liq: 99900, side: "LONG" as const, at: startTime });
+  const feed: Feed = { start() {}, stop() {}, inspect: data, read: data };
+  const phone = new FakePhone();
+  const service = new WatchService(new Store(":memory:", "shadow", "A"), { feed, phone, now: () => startTime });
+  await service.inspect();
+  service.command(arm);
+  await settle();
+  assert.equal(service.view.state.records[0].delivery, "shadow");
+  assert.equal(phone.calls.length, 0);
+  assert.throws(() => service.command(breach));
+  service.close();
+});
+test("SQLite restart retains dial reservation and separates accounts and modes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "banns-db-"));
+  const file = join(dir, "state.db");
+  try {
+    const store = new Store(file, "live", "owner");
+    const now = startTime;
+    const data = store.read(now);
+    data.push = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "x", auth: "x" } };
+    store.commit(data);
+    const read = async () => ({ mark: 100000, liq: 99800, side: "LONG" as const, at: now });
+    const feed: Feed = { start() {}, stop() {}, inspect: read, read };
+    const phone = new FakePhone();
+    const options = { phone, feed, now: () => now };
+    const service = new WatchService(store, options);
+    await service.inspect();
+    service.command(arm);
+    await settle();
+    assert.equal(phone.calls.length, 1);
+    service.close();
+    const restarted = new WatchService(new Store(file, "live", "owner"), options);
+    await restarted.tick();
+    assert.equal(phone.calls.length, 1);
+    assert.equal(restarted.view.state.records[0].delivery, "failed");
+    restarted.close();
+    for (const [mode, account] of [
+      ["live", "different"],
+      ["demo", "owner"],
+    ] as const) {
+      const other = new Store(file, mode, account);
+      assert.equal(other.read(now).book.state.records.length, 0);
+      other.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+const permissions = {
+  enableReading: true,
+  enableWithdrawals: false,
+  enableInternalTransfer: false,
+  enableMargin: false,
+  enableFutures: false,
+  permitsUniversalTransfer: false,
+  enableSpotAndMarginTrading: false,
+  enableVanillaOptions: false,
+  enableFixReadOnly: true,
+};
+const account = { dualSidePosition: false, multiAssetsMargin: false };
+const symbols = [{ symbol: "BTCUSDT", marginType: "ISOLATED" }];
+const positionRow = {
+  symbol: "BTCUSDT",
+  positionSide: "BOTH",
+  positionAmt: "-0.200",
+  markPrice: "100000.0",
+  liquidationPrice: "102000.0",
+};
+test("Binance permission check rejects missing and write-enabled flags", () => {
+  assert(readOnly(permissions));
+  for (const k of Object.keys(permissions)) {
+    if (k === "enableReading" || k === "enableFixReadOnly") continue;
+    assert(!readOnly({ ...permissions, [k]: true }));
+    assert(!readOnly({ ...permissions, [k]: undefined }));
+  }
+  assert(!readOnly({ ...permissions, enablePortfolioMarginTrading: true }));
+  assert(!readOnly({ ...permissions, enableReading: false }));
+});
+test("position parsing distinguishes unsupported, closed and missing", () => {
+  const p = [positionRow];
+  assert.equal(position({ ...account, dualSidePosition: true }, symbols, p, 1), "unsupported");
+  assert.equal(position({ ...account, multiAssetsMargin: true }, symbols, p, 1), "unsupported");
+  assert.equal(position(account, [{ ...symbols[0], marginType: "CROSSED" }], p, 1), "unsupported");
+  assert.equal(position(account, symbols, [...p, ...p], 1), "unsupported");
+  assert.equal(position(account, symbols, [{ ...p[0], positionSide: "LONG" }], 1), "unsupported");
+  assert.equal(position(account, symbols, [{ ...p[0], liquidationPrice: "0" }], 1), "unavailable");
+  assert.equal(position(account, symbols, [{ ...p[0], positionAmt: null }], 1), "unavailable");
+  assert.equal(position(account, symbols, [], 1), "closed");
+  assert.equal(position(account, symbols, null, 1), "unavailable");
+  assert.deepEqual(position(account, symbols, p, 1), { side: "SHORT", mark: 100000, liq: 102000, at: 1, size: 0.2 });
+  // Entry and leverage are read when present and sane, and left out otherwise.
+  assert.deepEqual(position(account, [{ ...symbols[0], leverage: 10 }], [{ ...p[0], entryPrice: "99000.5" }], 1), {
+    side: "SHORT",
+    mark: 100000,
+    liq: 102000,
+    at: 1,
+    size: 0.2,
+    entry: 99000.5,
+    leverage: 10,
+  });
+  assert.deepEqual(position(account, [{ ...symbols[0], leverage: 900 }], [{ ...p[0], entryPrice: "0.0" }], 1), {
+    side: "SHORT",
+    mark: 100000,
+    liq: 102000,
+    at: 1,
+    size: 0.2,
+  });
+});
+test("account preflight issues only the four expected GETs and fails closed", async () => {
+  const paths: string[] = [];
+  const fake: typeof fetch = async (url, init) => {
+    const { pathname } = new URL(String(url));
+    assert.equal(init?.method, "GET");
+    paths.push(pathname);
+    return Response.json([permissions, account, symbols, [positionRow]][paths.length - 1] ?? {});
+  };
+  const client = new Binance({ key: "test", secret: "fixture" }, fake);
+  assert.equal(typeof (await client.inspect()), "object");
+  assert.deepEqual(paths, [
+    "/sapi/v1/account/apiRestrictions",
+    "/fapi/v1/accountConfig",
+    "/fapi/v1/symbolConfig",
+    "/fapi/v3/positionRisk",
+  ]);
+  assert.equal(await client.inspect(), "unsupported");
+  assert.equal(paths.length, 5);
+});
+test("trade history is read with signed GETs in 7-day windows and malformed rows fail closed", async () => {
+  const row = (time: number, side: string, qty: string, pnl: string) => ({
+    symbol: "BTCUSDT",
+    side,
+    price: "100000",
+    qty,
+    realizedPnl: pnl,
+    commission: "0.4",
+    commissionAsset: "USDT",
+    time,
+  });
+  const now = Date.now();
+  const urls: URL[] = [];
+  const fake: typeof fetch = async (url, init) => {
+    const u = new URL(String(url));
+    assert.equal(init?.method, "GET");
+    urls.push(u);
+    if (u.pathname === "/sapi/v1/account/apiRestrictions") return Response.json(permissions);
+    // The whole round trip in the first window; the other windows are empty.
+    return Response.json(
+      urls.length === 2
+        ? [row(now - 29 * 86400000, "BUY", "0.01", "0"), row(now - 29 * 86400000 + 60000, "SELL", "0.01", "5")]
+        : [],
+    );
+  };
+  const client = new Binance({ key: "test", secret: "fixture" }, fake);
+  const trades = await client.trades(30);
+  assert.ok(Array.isArray(trades));
+  assert.equal(trades.length, 1);
+  assert.equal(trades[0].pnl, 5 - 0.8);
+  const windows = urls.filter((u) => u.pathname === "/fapi/v1/userTrades");
+  assert.equal(windows.length, 5);
+  for (const w of windows) {
+    assert.equal(w.searchParams.get("symbol"), "BTCUSDT");
+    assert.ok(Number(w.searchParams.get("endTime")) - Number(w.searchParams.get("startTime")) < 7 * 86400000);
+    assert.ok(w.searchParams.get("signature"));
+  }
+  // Cached for a few minutes: a second ask does not hit the exchange again.
+  await client.trades(30);
+  assert.equal(urls.filter((u) => u.pathname === "/fapi/v1/userTrades").length, 5);
+
+  assert.equal(fillsFrom([{ ...row(1, "BUY", "x", "0") }]), undefined);
+  assert.equal(fillsFrom([{ ...row(1, "HOLD", "1", "0") }]), undefined);
+  assert.equal(fillsFrom({}), undefined);
+  // A fee paid in BNB is left out rather than priced.
+  assert.equal(fillsFrom([{ ...row(1, "BUY", "1", "0"), commissionAsset: "BNB" }])![0].commission, 0);
+});
+test("the call classifier is optional, cannot override local rules, and returns only known labels", async () => {
+  const sent: Record<string, unknown>[] = [];
+  let reply: unknown = { intent: "why" };
+  const fake = {
+    messages: {
+      async create(body: Record<string, unknown>, opts: { timeout: number; maxRetries: number }) {
+        sent.push(body);
+        assert.equal(opts.maxRetries, 0);
+        if (reply instanceof Error) throw reply;
+        return { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(reply) }] };
+      },
+    },
+  } as unknown as Anthropic;
+  const label = classifier(fake);
+  assert.equal(await label("sell now"), "trade");
+  assert.equal(await label("아까보다 나아졌어?"), "compare");
+  assert.equal(await label("내 포지션 손익 얼마야"), "position");
+  assert.equal(await label("레버리지 몇 배야"), "position");
+  assert.equal(await label("증거금 늘려줘"), "trade");
+  assert.equal(sent.length, 0);
+  assert.equal(await label("98765"), "why");
+  assert.equal(sent[0].model, "claude-haiku-5-5");
+  assert.doesNotMatch(JSON.stringify(sent[0].messages), /98765/);
+  reply = { intent: "arbitrary words" };
+  assert.equal(await label("explain"), "unknown");
+  reply = Error("timeout");
+  assert.equal(await label("explain"), "unknown");
+});
+test("Korean ConversationRelay is interruptible and has no recording verb", () => {
+  const xml = twiml("wss://example.org/relay", { id: 123, lang: "ko", prompt: "확인 & 통화", seconds: 120 });
+  assert.match(xml, /language="ko-KR"/);
+  assert.match(xml, /interruptible="speech"/);
+  assert.match(xml, /확인 &amp; 통화/);
+  assert.doesNotMatch(xml, /Record/);
+});
+test("unrecognized push destinations and missing keys are rejected", () => {
+  assert.throws(() => subscription({ endpoint: "https://other.example.org", keys: {} }));
+  assert.throws(() => subscription({ endpoint: "https://fcm.googleapis.com/test", keys: { auth: "", p256dh: "" } }));
+});
+test("HTTP API requires the owner, has no caching and does not expose credentials", async () => {
+  const s = new WatchService(new Store(":memory:", "demo", "http"), {});
+  const server = app(s, "/unused", "private-test-token", "http://localhost:80");
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const url = "http://127.0.0.1:" + a.port + "/api/night/state";
+  const headers = { Authorization: "Bearer private-test-token" };
+  try {
+    const blocked = await fetch(url);
+    assert.equal(blocked.status, 403);
+    const { request } = await import("node:http");
+    const get = (auth: boolean) =>
+      new Promise<{ status: number; data: string }>((resolve, reject) => {
+        request(url, { headers: { host: "localhost", ...(auth ? headers : {}) } }, (res) => {
+          let data = "";
+          assert.equal(res.headers["cache-control"], "no-store");
+          res
+            .setEncoding("utf8")
+            .on("data", (c) => (data += c))
+            .on("end", () => resolve({ data, status: res.statusCode! }));
+        })
+          .on("error", reject)
+          .end();
+      });
+    assert.equal((await get(false)).status, 401);
+    const response = await get(true);
+    assert.equal(response.status, 200);
+    assert(!response.data.includes("private-test-token"));
+  } finally {
+    server.close();
+    s.close();
+  }
+});
+
+test("no live dial when the call budget is spent, and no loss of the push fallback", async () => {
+  const phone = new FakePhone();
+  const messages: string[] = [];
+  const db = new Store(":memory:", "live", "quota");
+  const data = db.read(startTime);
+  data.push = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "fixture", auth: "fixture" } };
+  db.commit(data, startTime);
+  const read = async () => ({ mark: 100000, liq: 99800, side: "LONG" as const, at: startTime });
+  const feed: Feed = { start() {}, stop() {}, inspect: read, read };
+  const service = new WatchService(db, {
+    feed,
+    phone,
+    now: () => startTime,
+    maxCalls: 0,
+    push: async (_sub, _lang, kind) => {
+      messages.push(kind);
+    },
+  });
+  await service.inspect();
+  service.command(arm);
+  await settle();
+  assert.equal(phone.calls.length, 0);
+  assert.equal(service.view.config?.callsLeft, 0);
+  assert.equal(service.view.state.records[0].delivery, "limited");
+  assert.deepEqual(messages, ["risk", "missed"]);
+  service.close();
+});
+test("scheduled expiry requests feedback once, without sending any account data", async () => {
+  let clock = startTime;
+  const db = new Store(":memory:", "shadow", "push");
+  const data = db.read(clock);
+  data.push = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: "test", auth: "test" } };
+  db.commit(data, clock);
+  const messages: string[] = [];
+  const read = async () => ({ mark: 100000, liq: 99800, side: "LONG" as const, at: clock });
+  const service = new WatchService(db, {
+    feed: { start() {}, stop() {}, read, inspect: read },
+    now: () => clock,
+    push: async (_sub, _lang, kind) => {
+      messages.push(kind);
+    },
+  });
+  await service.inspect();
+  service.command(arm);
+  await settle();
+  clock = service.view.state.rule.until;
+  await service.tick();
+  await service.tick();
+  assert.deepEqual(messages, ["risk", "review"]);
+  assert(!service.view.state.active);
+  service.close();
+});
+
+test("a fresh drill never dials on the last rehearsal's urgent sample", async () => {
+  const { phone, service, add } = await rehearsal();
+  try {
+    service.command({ type: "stop" });
+    add(5);
+    service.command(arm);
+    await settle();
+    assert.equal(phone.calls.length, 1);
+    assert.equal(service.view.call, undefined);
+    assert.equal(service.view.state.current?.liq, demoLiq(6));
+    assert.equal(service.view.state.open, undefined);
+  } finally {
+    service.close();
+  }
+});
+test("after the owner acknowledged at 2%, entering 1% calls once more and both acknowledgments are kept", async () => {
+  let now = startTime;
+  const phone = new FakePhone();
+  const acks: { id: number; at: number; liq?: number }[] = [];
+  const service = new WatchService(new Store(":memory:", "rehearsal", "A"), {
+    phone,
+    now: () => now,
+    onAck: (id, at, seen) => acks.push({ id, at, liq: seen?.liq }),
+  });
+  const step = async (sec = 1) => {
+    now += sec * 1000;
+    await service.tick();
+    await settle();
+  };
+  try {
+    service.command(arm);
+    await settle();
+    service.command({ ...breach, liq: 98000 });
+    for (let i = 0; i < 17 && !phone.calls.length; i++) await step();
+    assert.equal(phone.calls.length, 1, "first call after the delay");
+    const id = phone.id;
+    service.connected(id);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    assert.match(phone.words[0], /^(?!Calling again)/);
+    service.command({ type: "ack", id });
+    assert.deepEqual(acks, [{ id, at: now, liq: 98000 }]);
+    service.command({ type: "hangup", id });
+    await step();
+    service.command({ ...breach, liq: 98500 });
+    await step();
+    assert.equal(phone.calls.length, 1, "1.5% is not a new 1% entry");
+    service.command({ ...breach, liq: 99200 });
+    await step();
+    await step();
+    assert.equal(phone.calls.length, 2, "newly inside 1%: one more call");
+    service.connected(id);
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    assert.match(
+      phone.words.at(-1)!,
+      /^Calling again: you are now inside one percent.*Compared with you acknowledged at .*2\.00% to 0\.80%, closer/,
+    );
+    service.command({ type: "ack", id });
+    assert.equal(acks.length, 2);
+    assert.equal(acks[1].liq, 99200);
+    service.command({ type: "hangup", id });
+    for (let i = 0; i < 5; i++) await step();
+    assert.equal(phone.calls.length, 2, "never a third call for the same incident");
+  } finally {
+    service.close();
+  }
+});
+
+test("got it on a call acknowledges, says goodbye and ends the call; a question with it does not", async () => {
+  const { phone, service } = await rehearsal();
+  try {
+    const id = phone.id;
+    assert(service.connected(id));
+    service.command({ type: "verify", id, code: phone.pin });
+    await settle();
+    await service.reply(id, "Got it, what about now?");
+    assert.equal(service.view.state.records[0].acknowledged, undefined);
+    assert.match(phone.words.at(-1)!, /first alert/);
+    assert.equal(phone.closed.length, 0);
+    await service.reply(id, "Got it.");
+    assert(service.view.state.records[0].acknowledged);
+    assert.match(phone.words.at(-1)!, /^Acknowledged\. I'll keep watching\. .*Goodbye\.$/);
+    assert.equal(phone.closed.length, 1);
+    assert.equal(phone.closed[0].id, id);
+    assert(phone.closed[0].ms > 1500 && phone.closed[0].ms < 15000);
+    // Typed in the app during the call: the goodbye ends the phone call at once.
+    await service.ask("ok", id);
+    assert.deepEqual(phone.closed.at(-1), { id, ms: 0 });
+  } finally {
+    service.close();
+  }
+});

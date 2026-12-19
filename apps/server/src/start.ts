@@ -1,0 +1,163 @@
+import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
+import { app, multi } from "./http";
+import { Db, Sealer } from "./db";
+import { Registry } from "./registry";
+import { Switchboard } from "./phone";
+import { chainOwner } from "./join";
+import { AgentKeys, assertTestnet } from "@banns/agent/keys";
+import { Binance } from "./exchange";
+import { WatchService } from "./service";
+import { Store } from "./store";
+import { CallBudget, Carrier, sms } from "./phone";
+import { notifier } from "./push";
+import Anthropic from "@anthropic-ai/sdk";
+import { classifier } from "./intent";
+import { chat } from "./chat";
+import { Scheduler } from "./scheduler";
+import { VaultClient } from "@banns/agent/chain";
+import { pstn, simulated, type Mode } from "@banns/watch/engine";
+
+process.umask(0o077);
+const env = process.env;
+const required = (k: string) => {
+  const v = env[k]?.trim();
+  if (!v) throw Error("Missing " + k);
+  return v;
+};
+const mode = (env.WATCH_MODE ?? "demo") as Mode;
+if (!["demo", "rehearsal", "shadow", "live"].includes(mode)) throw Error("Invalid watch mode");
+const port = Number(env.WATCH_PORT ?? 8787);
+const origin = env.WATCH_ORIGIN ?? "http://127.0.0.1:" + port;
+const host = env.WATCH_HOST ?? "127.0.0.1";
+const token = env.WATCH_TOKEN?.trim() ?? "";
+if (!Number.isInteger(port) || port < 1 || port > 65535 || new URL(origin).origin !== origin)
+  throw Error("Invalid watch origin or port");
+const users = env.WATCH_USERS === "on";
+if (!users && (mode !== "demo" || host !== "127.0.0.1" || origin !== "http://127.0.0.1:" + port) && token.length < 32)
+  throw Error("Set a private WATCH_TOKEN of at least 32 characters");
+if (
+  (host !== "127.0.0.1" || mode !== "demo") &&
+  !origin.startsWith("https://") &&
+  !["localhost", "127.0.0.1"].includes(new URL(origin).hostname)
+)
+  throw Error("HTTPS required");
+if (pstn(mode) && env.WATCH_ALLOW_CALLS !== "yes") throw Error("Outbound calls are disabled");
+const dir = env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
+const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
+if (mode === "live" && !vapid) throw Error("Configure push before live mode");
+// In-call questions the local rules cannot place go to a small Claude model, labels only.
+const anthropic = env.ANTHROPIC_API_KEY ? new Anthropic() : undefined;
+const classify = pstn(mode) && anthropic ? classifier(anthropic) : undefined;
+const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
+
+if (users) {
+  // Many users on one server: each brings their own vault, exchange key and phone number.
+  const db = new Db(dir + "/banns.sqlite", new Sealer(env.BANNS_DATA_KEY));
+  // Every multi-user server reads vault owners from the chain, so the RPC must be BSC testnet (97)
+  // whether or not an agent seed is set. The seed itself is also bound to testnet.
+  const rpc = env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
+  await assertTestnet(rpc);
+  const keys = env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
+  const twilioConfig = pstn(mode)
+    ? { sid: required("TWILIO_ACCOUNT_SID"), token: required("TWILIO_AUTH_TOKEN"), from: required("TWILIO_FROM") }
+    : undefined;
+  const board = twilioConfig ? new Switchboard() : undefined;
+  // One ceiling on calls a day for the whole server, whoever the calls are for.
+  const budget = twilioConfig && new CallBudget(Number(env.BANNS_CALLS_PER_DAY || 50));
+  const countries = (env.BANNS_PHONE_COUNTRIES || "+82").split(",").map((c) => c.trim());
+  if (!countries.every((c) => /^\+[1-9]\d{0,3}$/.test(c))) throw Error("BANNS_PHONE_COUNTRIES: e.g. +82 or +82,+1");
+  const registry = new Registry(
+    db,
+    {
+      mode,
+      feed: (u) => new Binance({ key: u.binance!.key, secret: u.binance!.secret }),
+      carrier: twilioConfig && ((u) => new Carrier({ ...twilioConfig, to: u.phone!, origin }, undefined, budget)),
+      push,
+      vapid,
+      classify,
+    },
+    board,
+  );
+  // Night watches, morning briefs and applying owner-signed changes. Vault reads use each user's own key.
+  const scheduler = new Scheduler({
+    db,
+    registry,
+    vault: keys && ((u) => new VaultClient(u.vault, keys.account(u.id, 97), rpc)),
+    client: anthropic,
+  });
+  const server = multi(
+    {
+      db,
+      registry,
+      scheduler,
+      vaultOwner: chainOwner(rpc),
+      agentAddress: keys && ((id) => keys.address(id)),
+      // A number is texted a code, and saved only when the code comes back, before it can be called.
+      sms: twilioConfig && sms(twilioConfig),
+      countries,
+      // A key with any trading, withdrawal or transfer right is refused when it is entered.
+      checkKey: async (key, secret) => {
+        if (!(await new Binance({ key, secret }).readOnlyKey())) throw Error("binance");
+      },
+      // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
+      chat:
+        anthropic &&
+        chat({
+          db,
+          registry,
+          client: anthropic,
+          keys,
+          rpc,
+          limits: { serverDay: Number(env.BANNS_CHAT_PER_DAY || 1000) },
+        }),
+    },
+    dist,
+    origin,
+    board,
+  );
+  server.listen(port, host, () => {
+    registry.resume();
+    scheduler.start();
+    console.log("Banns assistant server [" + mode + ", multi-user] " + origin);
+  });
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      scheduler.stop();
+      registry.close();
+      server.close();
+      db.close();
+    });
+} else {
+  const key = simulated(mode) ? "" : required("BINANCE_KEY");
+  const feed = key ? new Binance({ key, secret: required("BINANCE_SECRET") }) : undefined;
+  const phone = pstn(mode)
+    ? new Carrier({
+        sid: required("TWILIO_ACCOUNT_SID"),
+        token: required("TWILIO_AUTH_TOKEN"),
+        to: required("WATCH_OWNER_PHONE"),
+        from: required("TWILIO_FROM"),
+        origin,
+      })
+    : undefined;
+  const store = new Store(dir + "/watch.sqlite", mode, [key, phone ? env.WATCH_OWNER_PHONE : "", vapid].join("|"));
+  const service = new WatchService(store, {
+    feed,
+    phone,
+    vapid,
+    push,
+    classify,
+  });
+  const server = app(service, dist, token, origin, phone);
+  server.listen(port, host, () => {
+    service.start();
+    console.log("Banns Night Watch [" + mode + "] " + origin + "/?view=watch&server=1");
+  });
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      service.close();
+      server.close();
+    });
+}

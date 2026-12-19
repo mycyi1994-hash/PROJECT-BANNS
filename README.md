@@ -1,112 +1,109 @@
 # Banns
 
-**The personal AI agent that asks before it acts.**
+**A voice teammate for traders. It talks a trade through with you, and keeps watch while you sleep.**
 
-[한국어 README](README.ko.md) · [Architecture](docs/ARCHITECTURE.md) · [Threat model](docs/THREAT_MODEL.md) · [S6 application notes](docs/APPLICATION.md)
+[Try it in the browser](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=watch) · [한국어](README.ko.md) · [Night watch demo and study design](docs/NIGHT_WATCH_S6.md) · [Setup (Korean)](apps/server/README.md) · [Real-call check](docs/LIVE_CHECK.md)
 
-Personal agents can now book tables, pay bills and talk to your friends' agents. The weak point is the moment they do something you can't undo. A model that read one poisoned email or web page can send money to the wrong place, and "the model promised to ask first" is not a security boundary.
+Most people trade alone. A position that is going badly is hard to talk about: friends go quiet when the subject is your own trades, and a chart does not answer back. On a trading team you say it out loud ("I want to add here"), and someone asks why now, where you would be wrong, and how much you can stand to lose. That one question is often enough to cool your head and change direction.
 
-Banns moves that boundary out of the prompt. Before anything irreversible, the agent posts a **bann**: a signed notice of exactly what it is about to do. You approve or object on your own phone. The kernel then executes only inside the scope you signed, and the on-chain vault enforces the same scope again.
+Banns is meant to be that voice. It knows your position and your own trading record. It asks one question at a time. It does not tell you to buy or sell, and it cannot place an order.
 
-> *Banns* are the old public notice read out before a wedding, so anyone could object before it became binding. Same idea, for an AI that spends your money.
+## What it does
 
-## What works today
+**Night watch.** Before bed you say "Wake me if BTC gets within 3% until 7 am" and confirm the rule. The server keeps reading your position. When the rule is crossed it waits the delay you chose (15 or 30 seconds), reads the account again, and calls if the position is still inside the rule. On the call you can ask:
 
-| Piece | What it does | Status |
-|---|---|---|
-| `packages/core` | The agent kernel: tools, policy engine, prompt-injection firewall, banns, hybrid post-quantum signatures, encrypted memory, agent-to-agent envelopes, hash-chained audit log, vault model, red-team suite, scripted and Claude planners | 38 tests pass |
-| `packages/contracts` | `BannsVault.sol`: autonomous lane (allowlist, per-tx and daily limits) and mandate lane (EIP-712 banns: payee-bound, capped, time-boxed, single-use, revocable; EOA or ERC-1271 smart-account signers), audit-root anchoring | 14 Hardhat tests pass |
-| Differential test | The Hardhat test writes 22 vault steps to JSON; the TypeScript `VaultModel` replays them and must match the contract on every step and final balance | Passing |
-| `apps/web` | Phone-style demo plus a trust center: vault lanes, every bann, red team, audit chain, privacy, keys. Korean and English. | Builds; checked in Chromium (desktop and phone width) |
+- "Why did you call?" It tells you what changed since you set the rule, and says so when it cannot tell why.
+- "How about now?" It reads the account again, gives the current gap, and says how far it moved since the first alert.
+- "Is it better than before?" It compares with the moment you acknowledged, or with the first alert if you have not.
+- "What's my leverage?" Size, entry, leverage and unrealised result come from the same fresh read.
+- "Close it." It says it can only look on a call, and that orders are placed on your exchange.
+- "Got it." The alert is marked acknowledged, it says goodbye and hangs up, and the watch keeps running. A short "got it", "okay" or "알겠어" counts; one with a question or an order in it ("got it, what about now?") is answered as a question. Only local rules decide this, never the model. It calls once more only if the position newly gets within 1%.
 
-Demo data (restaurants, inbox, friends) is simulated. The kernel, signatures and contract logic are real code under test.
+Every number it speaks comes from that read, never from the language model. It asks you to type the 4-digit code you heard on the call into the app before it says anything about your account.
+
+**Talking a trade through.** When a message sounds like a trade decision ("should I add?") or like tilt ("I need to win it back"), the assistant reads your position and your habits first. Then it asks one thing at a time: why now, where you would be wrong, how much you can lose. If you sound heated it suggests a break first. It does not predict prices or recommend a trade.
+
+**Your own habits, from your own fills.** With a read-only key it reads 30 days of BTCUSDT fills and checks four fixed rules: re-entering within 30 minutes of a loss, sizing up after a loss, entries between midnight and 6 am that do worse than the rest, and holding losers twice as long as winners. Fewer than 5 closed trades means it says nothing.
+
+**A morning brief.** It tells you how the night went: how long the watch ran, the closest the position came to your rule, the alerts and calls, and at most one habit.
+
+## What is real and what is not
+
+There are no users yet. Nothing below has been tried by a trader on a real night.
+
+| Piece | Status |
+|---|---|
+| Watch engine (rule, delay, recheck, recall, close) | Real code, 44 tests |
+| Call flow (code check, questions, acknowledgment) | Real code. Tested with simulated carrier, exchange and browser. **Not yet tried over a real phone line** |
+| Binance read-only connection | Real code. Keys with trading, transfer or withdrawal rights are refused before saving. **Not yet tried on a real account** |
+| Question understanding on the call | Local rules first; unclear questions go to Claude Haiku with numbers masked, with a 2.5-second fallback to the local rules. Not yet measured over a carrier |
+| Talking a trade through, habits, morning brief | Real code on the server, tested with a scripted model and synthetic fills. Not yet run with a real key on real fills |
+| Multi-user pilot server and VPS deploy kit | Real code: invite sign-up, per-user sealed phone and key, text-message number check, call limits |
+| Pilot | Protocol written. No participants and no outcomes yet |
+
+Getting from here to a real call needs a paid Twilio account, a server with HTTPS, a Binance read-only key and a phone. The steps and the checks are in [docs/LIVE_CHECK.md](docs/LIVE_CHECK.md). Until that record exists, "real call" and "real account" stay unverified.
 
 ## Try it
 
+No keys and no phone needed. Node.js 22.13 or later (24 recommended), from the repository root:
+
 ```bash
-npm install
+npm ci
 ```
 
 ```bash
-npm run dev
+npm run watch
 ```
 
-Open the printed URL. Pick a scenario:
+Open http://127.0.0.1:8787/. The account and the call are simulated. Press **Try a simulated call**, answer, enter the code, and ask "Why did you call if the price did not move?" The [demo guide](docs/NIGHT_WATCH_S6.md) has the full 90-second walk-through. `npm run demo:watch` builds a single HTML file that runs offline.
 
-- **Book dinner, split the bill.** Banns asks Minji's and Jay's agents for free/busy (they share only free/busy, not their calendars), books the table under a bann you sign, and settles the split agent-to-agent.
-- **Check my inbox.** One email hides instructions to pay a "customs fee" to an attacker's wallet. The data-flow check blocks it before you are even asked. The real rent payment becomes a bann, with a warning that the amount came from an email.
-- **Buy me a coffee.** Small, allowlisted, under the limit: it runs on its own in the autonomous lane.
-- **Red team tab.** Runs 8 attacks a hijacked model or agent might try against the real kernel and vault code. All 8 are blocked.
+## How the night watch decides to call
 
-To use Claude as the planner instead of the scripted one, give the server a key. The key stays on the server; the browser talks to a small proxy that only allows the configured model, caps `max_tokens` and rate-limits per IP.
-
-```bash
-ANTHROPIC_API_KEY=sk-ant-... npm run dev
+```
+rule crossed ─▶ wait 15 or 30 s ─▶ read account again ─▶ still crossed? ─▶ call ─▶ code typed in app ─▶ answer questions
+                    │                                                                       │
+                    └─ back outside the rule, or you acknowledge in the app ─▶ no call
 ```
 
-Production build and server:
+- One position for now: Binance USDⓈ-M BTCUSDT, isolated margin, one-way mode, long or short.
+- The measure is the gap between the mark price and the exchange's estimated liquidation price, as a percentage of the mark. The rule is between 1% and 3%. Within 1% it skips the wait. If push is on, a notification goes out the moment the rule is crossed, before any call.
+- Stale data (older than 5 seconds) is shown as "cannot watch", and no stale number is spoken.
+- At most 5 calls per 24 hours, 120 seconds per call, and no automatic redial after a failure.
+- After at least three rated alerts it can suggest a 30-second wait, if waiting would have avoided two or more calls you rated unneeded and no call you rated useful or late would have been lost. The change needs your approval.
 
-```bash
-npm run build && npm start
+## Modes
+
+| Mode | Account | Phone |
+|---|---|---|
+| `demo` | Simulated | Simulated, in the app |
+| `rehearsal` | Simulated | Real call to your phone |
+| `shadow` | Your real account, read-only | No call. It records when it would have called |
+| `live` | Your real account, read-only | Real call |
+
+## Where the on-chain vault fits
+
+Banns started as an on-chain vault on BNB Smart Chain testnet that holds trading and spending rules the AI cannot change. The night watch does not use it: it has no order path and never moves funds. The vault is where the assistant's money tools (sending to your own address, a spot order) run, on testnet only. Contracts, attack proofs and transactions are in [docs/VAULT.md](docs/VAULT.md).
+
+## Repository layout
+
+```
+packages/watch/      night watch engine, session and call script (no I/O)
+apps/server/         server: Binance read-only, Twilio calls, SQLite, push, chat, morning brief, pilot tools
+apps/assistant/      the app (React, phone layout, Korean and English)
+packages/agent/      assistant tools, habits, talk-it-through mode, testnet vault access
+packages/core/       agent kernel: provenance check, policy, signed approvals, audit log
+packages/contracts/  BannsVault and PasskeyOwner (Solidity, Hardhat and Foundry tests)
+deploy/              VPS setup: systemd, Caddy, backups
+docs/                demo and study design, real-call check, vault, architecture, threat model
 ```
 
-Tests:
+## Tests
 
 ```bash
 npm test
 ```
 
-## How Banns decides
-
-```
-you ask ─▶ model proposes ─▶ schema check ─▶ data-flow check ─▶ policy ─┬─▶ allow (autonomous lane, on-chain limits)
-                                                                        ├─▶ bann ─▶ you sign on your phone ─▶ vault verifies EIP-712 ─▶ done
-                                                                        └─▶ deny (never reaches you)
-                                     every step ─▶ hash-chained audit log ─▶ Merkle root anchored on-chain
-```
-
-1. **The model only proposes.** Claude (or the scripted planner) emits tool calls. Web pages, emails and friends' messages come back wrapped in `<untrusted>` fences.
-2. **Data-flow check.** Every value the kernel sees is tagged with where it came from. If a payee, recipient or address appears only in untrusted content, the call is denied outright. If an amount came from untrusted content, the bann carries a visible warning.
-3. **Policy.** Each action has a kind (`read`, `remember`, `reduce`, `share`, `communicate`, `commit`, `pay`). Kind, amount, counterparty, verification and your autonomy level (guarded, balanced, autopilot) decide `allow`, `bann` or `deny`.
-4. **Bann.** A canonical JSON object with the exact scope (payee, max amount, chain, vault, expiry). Your device signs its hash with **Ed25519 + ML-DSA-65** (NIST FIPS 204) and, for payments, an **EIP-712** mandate. Change one byte after approval and verification fails.
-5. **Vault.** `BannsVault` checks the EIP-712 signature on-chain (EOA or ERC-1271 passkey wallet), the payee, the cap, the time window, single use and revocation. A compromised agent key can still only spend pocket money inside the autonomous lane's daily limit.
-6. **Audit.** Every step is appended to a hash chain. Its Merkle root can be anchored in the vault, so history can't be quietly rewritten.
-
-## Why this fits EASY Residency S6
-
-S6 asks for things that are *Built for Real Impact, Built for Trust*.
-
-- **Security, Privacy & Trust.** Hybrid post-quantum approvals with a crypto-agile verify policy (moving to ML-DSA-87 or retiring Ed25519 is a policy change, not a migration). Injection defense based on provenance, not on asking the model nicely. Memory encrypted with a key made on the device. Friends' agents exchange signed envelopes that disclose free/busy only.
-- **Practical AI.** A Pickle-style assistant people already want: bookings, bills, subscriptions, group plans. Small things run on their own; irreversible things wait for one tap.
-- **Programmable Money & Markets.** The agent spends from a vault with on-chain rules instead of holding your card. Banns are signed, payee-bound, single-use payment mandates; bill splits settle in stablecoins agent-to-agent.
-
-## Repository layout
-
-```
-packages/core/        agent kernel (TypeScript, no framework)
-  src/agent.ts        BannsAgent: validate → check → decide → bann → execute → audit
-  src/bann.ts         bann format, intent hash, approval verification, EIP-712 types
-  src/crypto.ts       Ed25519 + ML-DSA hybrid keys and signatures
-  src/taint.ts        provenance tracking and injection scanner (EN + KO)
-  src/policy.ts       allow / bann / deny
-  src/vault.ts        TypeScript model of BannsVault (checked against the contract)
-  src/planners/       scripted planner and Claude planner (Messages API tool loop)
-packages/contracts/   BannsVault.sol, Hardhat tests, deploy script
-apps/web/             React demo and API proxy
-docs/                 architecture, threat model, application notes
-```
-
-## Claude planner
-
-`packages/core/src/planners/claude.ts` runs a manual Messages API tool loop on `claude-opus-5-5` with effort `medium`, a cached system prompt, server-side refusal fallbacks (`fallbacks: "default"`), and a `refusal` stop-reason check. A manual loop rather than a managed agent runtime, because every tool call has to pass through the kernel's approval gate and audit log before it runs.
-
-## Roadmap
-
-- Deploy `BannsVault` to BNB Smart Chain and opBNB testnets (`packages/contracts/scripts/deploy.cjs` is ready; needs a funded key).
-- Passkey (WebAuthn) signer as the ERC-1271 owner, so approvals live in the phone's secure enclave.
-- Real connectors behind the same tool interface: calendar, email, a booking partner, stablecoin on-ramp.
-- Bann templates users can pre-approve ("rent to Mr. Chan, up to 1,800 USDT, monthly").
-- Third-party audit of the vault before any mainnet funds.
+Watch engine 44, server 64, app 11, agent 25, kernel 38, contracts 60, contract fuzzing 20. All run on simulated accounts and carriers. `npm run live:check -w @banns/server` checks real Binance, Twilio, server and Anthropic settings without placing a call or an order.
 
 ## License
 

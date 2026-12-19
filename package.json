@@ -2,22 +2,32 @@
   "name": "banns",
   "private": true,
   "version": "0.1.0",
-  "description": "Banns — a personal AI agent that asks before it acts. Signed intent mandates, programmable stablecoin spending, injection-proof by design.",
+  "description": "Banns — a personal AI assistant for traders. You set trading rules in plain words and an on-chain vault keeps them, even if the AI is hijacked.",
   "license": "MIT",
   "type": "module",
   "workspaces": [
     "packages/core",
     "packages/contracts",
-    "apps/web"
+    "apps/web",
+    "apps/assistant",
+    "apps/server",
+    "packages/watch",
+    "packages/agent"
   ],
   "scripts": {
-    "test": "npm run test -w @banns/core && npm run test -w @banns/contracts",
-    "typecheck": "npm run typecheck -w @banns/core && npm run typecheck -w @banns/web",
+    "test": "npm run test -w @banns/core && npm run test -w @banns/contracts && npm run fuzz -w @banns/contracts && npm run test -w @banns/watch && npm run test -w @banns/agent && npm run test -w @banns/assistant && npm run test:watch",
+    "typecheck": "npm run typecheck -w @banns/core && npm run typecheck -w @banns/web && npm run typecheck -w @banns/assistant && npm run typecheck -w @banns/watch && npm run typecheck -w @banns/agent && npm run typecheck -w @banns/server",
     "dev": "npm run dev -w @banns/web",
-    "build": "npm run build -w @banns/web",
-    "start": "npm run start -w @banns/web"
+    "build": "npm run build -w @banns/web && npm run build -w @banns/assistant",
+    "start": "npm run start -w @banns/web",
+    "dev:assistant": "npm run dev -w @banns/assistant",
+    "watch": "npm run build -w @banns/assistant && npm start -w @banns/server",
+    "start:watch": "npm start -w @banns/server",
+    "test:watch": "npm test -w @banns/server",
+    "pilot:watch": "node --import tsx apps/server/src/pilot.ts",
+    "demo:watch": "npm run demo:watch -w @banns/assistant"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   }
 }

@@ -13,6 +13,7 @@ export type AuditType =
   | "tool.exec"
   | "policy.allow"
   | "policy.deny"
+  | "policy.skipped"
   | "bann.created"
   | "bann.approved"
   | "bann.objected"

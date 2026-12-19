@@ -1,0 +1,413 @@
+import { useState } from "react";
+import { t } from "../i18n";
+import { IconBulb, IconCheck, IconMoon } from "../icons";
+import {
+  type EventKind,
+  type Incident,
+  type Rating,
+  type State,
+  distanceText,
+  summarize,
+  simulated,
+} from "@banns/watch/engine";
+import { kstTime, price } from "@banns/watch/voice";
+import { metrics, exportResults } from "@banns/watch/session";
+import type { Act } from "./client";
+import { callReason } from "./reason";
+
+export function eventName(kind: EventKind) {
+  const names: Record<EventKind, [string, string]> = {
+    armed: ["감시 시작", "Watch started"],
+    stopped: ["감시 해제", "Stopped"],
+    expired: ["예약 종료", "Window ended"],
+    degraded: ["감시 불가", "Feed unavailable"],
+    restored: ["연결 복구", "Feed restored"],
+    unsupported: ["지원하지 않는 계좌 설정", "Unsupported account mode"],
+    closed: ["포지션 종료 확인", "Position closed"],
+    rearm: ["회복 확인 · 다시 준비", "Rearmed after recovery"],
+    push: ["위험 기준 도달", "Threshold reached"],
+    urgent: ["긴급 기준 도달", "Urgent threshold"],
+    canceled: ["거리 회복 · 전화 취소", "Recovered · call canceled"],
+    ack: ["위험 확인 · 감시 유지", "Acknowledged · watching"],
+    dial: ["발신 결정", "Call requested"],
+    linked: ["상대방 응답", "Call answered"],
+    verified: ["통화 확인", "Call verified"],
+    end: ["통화 종료", "Call ended"],
+    missed: ["미확인 전화", "Unconfirmed call"],
+    failed: ["전화 연결 실패", "Call failed"],
+    pushFailed: ["푸시 전달 실패", "Push failed"],
+    limited: ["발신 제한", "Call limited"],
+    rated: ["평가 기록", "Feedback saved"],
+    applied: ["새 대기 시간 적용", "New delay applied"],
+    shadow: ["관찰 모드 · 발신 생략", "Shadow · no call"],
+    gap: ["관측 공백 · 타이머 초기화", "Data gap · timer reset"],
+  };
+  return t(...names[kind]);
+}
+const date = (n: number) => new Date(n + 9 * 3600000).toISOString().slice(5, 10);
+const rateLabel = (r: Rating) =>
+  r === "useful" ? t("필요했어", "Worth it") : r === "late" ? t("늦었어", "Too late") : t("불필요했어", "Unnecessary");
+export function RatingRow({ r, act }: { r: Incident; act: Act }) {
+  return (
+    <div className="nw-rating">
+      <b>{t("이 알림은 어땠나요?", "Was this alert worth it?")}</b>
+      <div className="nw-options">
+        {(["useful", "noise", "late"] as const).map((rating) => (
+          <button
+            key={rating}
+            aria-pressed={r.rating === rating}
+            onClick={() => void act({ type: "rate", id: r.id, rating })}
+          >
+            {rateLabel(rating)}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+const deliveryText = (d: NonNullable<Incident["delivery"]>) =>
+  ({
+    pending: t("전화 대기", "Call pending"),
+    ringing: t("전화 거는 중", "Ringing"),
+    connected: t("전화 받음", "Answered"),
+    verified: t("통화 확인됨", "Call verified"),
+    ended: t("통화 끝남", "Call ended"),
+    missed: t("받았는지 확인 못 함", "Not confirmed as answered"),
+    failed: t("전화 연결 실패", "Call failed"),
+    canceled: t("전화 취소", "Call canceled"),
+    limited: t("하루 발신 한도라 생략", "Skipped: daily call limit"),
+    shadow: t("관찰 모드라 실제로 걸지 않음", "Shadow mode: not actually placed"),
+  })[d];
+
+/** Why we called, what happened in order, and what was kept afterwards. */
+export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compact?: boolean }) {
+  const steps: [number, string][] = [[r.began, t(`기준 ${r.rule.threshold}% 안 · 알림`, `Inside ${r.rule.threshold}% · alert`)]];
+  if (r.urgent !== undefined) steps.push([r.urgent, t("1% 안까지 접근", "Within 1%")]);
+  if (r.called !== undefined) steps.push([r.called, t(`전화 걸음 · 그때 ${r.told?.toFixed(2) ?? distanceText(r.trigger)}%`, `Called · at ${r.told?.toFixed(2) ?? distanceText(r.trigger)}%`)]);
+  if (r.connected !== undefined) steps.push([r.connected, t("전화 받음", "Answered")]);
+  if (r.verified !== undefined) steps.push([r.verified, t("본인 확인", "Confirmed it was you")]);
+  if (r.acknowledged !== undefined)
+    steps.push([r.acknowledged, r.checkpoint ? t(`'확인' · 그때 ${distanceText(r.checkpoint)}`, `Acknowledged · at ${distanceText(r.checkpoint)}`) : t("'확인'", "Acknowledged")]);
+  if (r.finished !== undefined) steps.push([r.finished, t("통화 끝", "Call ended")]);
+  if (r.recalled !== undefined) steps.push([r.recalled, t("확인 뒤 1% 안 새로 진입 · 한 번 더 전화", "Newly within 1% after that · called once more")]);
+  if (r.reacknowledged !== undefined) steps.push([r.reacknowledged, t("다시 '확인'", "Acknowledged again")]);
+  if (r.recovered !== undefined) steps.push([r.recovered, t("기준 밖으로 회복", "Back outside the line")]);
+  if (r.closed !== undefined) steps.push([r.closed, t("기록 닫힘", "Record closed")]);
+  steps.sort((a, b) => a[0] - b[0]);
+  const after = [
+    r.delivery ? deliveryText(r.delivery) : r.called === undefined ? t("전화 없음", "No call") : "",
+    r.acknowledged !== undefined ? t("확인함", "Acknowledged") : r.called !== undefined ? t("확인 안 함", "Not acknowledged") : "",
+    r.rating ? t("평가: ", "Rated: ") + rateLabel(r.rating) : "",
+  ].filter(Boolean);
+  return (
+    <div className="nw-sum">
+      <p className="nw-sum-why">
+        <b>{r.called !== undefined ? t("왜 전화했나요", "Why we called") : t("왜 전화하지 않았나요", "Why no call")}</b>
+        {callReason(r)}
+      </p>
+      {!compact && (
+        <ol className="nw-sum-steps">
+          {steps.map(([at, text], i) => (
+            <li key={i}>
+              <time>{kstTime(at)}</time>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="nw-sum-after">
+        <b>{t("남은 기록", "What was kept")}</b>
+        {after.join(" · ")}
+        {t(" · 이 기록은 대기 시간 제안에 쓰여요.", " · This record feeds the wait-time suggestion.")}
+      </p>
+      {!r.rating && <RatingRow r={r} act={act} />}
+    </div>
+  );
+}
+
+export function History({ s, act }: { s: State; act: Act }) {
+  const [detail, setDetail] = useState(false);
+  return (
+    <div className="nw-grid">
+      <section className="card nw-panel">
+        <h2>{t("위험 기록", "Incident history")}</h2>
+        {!s.records.length && (
+          <p>
+            {t(
+              "기준에 도달하면 여기서 변화와 발신 결과를 볼 수 있어요.",
+              "Threshold events and call outcomes will appear here.",
+            )}
+          </p>
+        )}
+        {s.records.slice(0, detail ? 200 : 5).map((r) => (
+          <article className="nw-incident" key={r.id}>
+            <div className="nw-row">
+              <b>
+                {date(r.began)} · {kstTime(r.began)}
+              </b>
+              <span className="nw-tag">
+                v{r.revision} · {r.rule.threshold}%
+              </span>
+            </div>
+            <h3>
+              {r.before ? distanceText(r.before) + " → " : ""}
+              {distanceText(r.trigger)} · {r.trigger.side}
+            </h3>
+            <p>
+              {t("표시가격", "Mark")} {r.before && price(r.before.mark) + " → "}
+              {price(r.trigger.mark)}
+              <br />
+              {t("예상 청산가", "Est. liquidation")} {r.before && price(r.before.liq) + " → "}
+              {price(r.trigger.liq)}
+            </p>
+            <CallSummary r={r} act={act} />
+          </article>
+        ))}
+        {s.records.length > 5 && (
+          <button className="btn wide is-ghost" onClick={() => setDetail(!detail)}>
+            {detail ? t("접기", "Less") : t("전체 기록", "All incidents")}
+          </button>
+        )}
+      </section>
+      <section className="card nw-panel">
+        <h2>
+          {t("감시 일지", "Watch log")} <small>KST</small>
+        </h2>
+        {!s.logs.length && <p>{t("아직 시작하지 않았어요.", "No watches yet.")}</p>}
+        {s.logs.slice(0, 80).map((e) => (
+          <div className="nw-log" key={e.seq}>
+            <span>
+              {date(e.at)}
+              <br />
+              {kstTime(e.at)}
+            </span>
+            <b>{eventName(e.kind)}</b>
+            <em>{e.distance !== undefined ? e.distance.toFixed(2) + "%" : "—"}</em>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+function download(s: State) {
+  const file = new Blob([JSON.stringify(exportResults(s), null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = "banns-" + s.mode + "-metrics.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+export function Insights({ s, act }: { s: State; act: Act }) {
+  const m = summarize(s),
+    p = m.learn;
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="nw-grid">
+      <div className="nw-stack">
+        <section className="card nw-panel">
+          <h2>
+            <IconMoon size={20} />
+            {t("나의 야간 패턴", "Your nights")}
+          </h2>
+          <p>{t("최근 30일 · 최대 200건", "Last 30 days · up to 200 incidents")}</p>
+          {s.records.some((r) => r.example) && (
+            <p>
+              {t(
+                "예시 포함 · 비교 실험에는 집계하지 않아요.",
+                "Examples included here are excluded from drill scores.",
+              )}
+            </p>
+          )}
+          <div className="nw-stats">
+            {[
+              [m.nights, t("감시일", "Days")],
+              [s.records.length, t("위험 감지", "Incidents")],
+              [m.acknowledged, t("직접 확인", "Confirmed")],
+              [m.seconds === null ? "—" : m.seconds + "s", t("평균 응답", "Avg. reply")],
+            ].map(([n, label]) => (
+              <div key={label}>
+                <b>{n}</b>
+                <small>{label}</small>
+              </div>
+            ))}
+          </div>
+          <div className="nw-hours" role="img" aria-label={t("시간별 위험 감지", "Breaches by hour")}>
+            {m.hours.map((n, i) => (
+              <i
+                key={i}
+                title={i + "h · " + n}
+                style={{ height: (n ? 8 + (92 * n) / Math.max(...m.hours) : 4) + "%", opacity: n ? 1 : 0.3 }}
+              />
+            ))}
+          </div>
+          <div className="nw-row">
+            {["00", "06", "12", "18", "24 KST"].map((h) => (
+              <small key={h}>{h}</small>
+            ))}
+          </div>
+          <p>
+            {t("필요", "Useful")} {m.useful} · {t("불필요", "Unnecessary")} {m.noise} · {t("늦음", "Late")} {m.late}
+          </p>
+        </section>
+        <section className="card nw-panel nw-insight">
+          <h2>
+            <IconBulb size={19} />
+            {t("반스의 제안", "Banns suggests")}
+          </h2>
+          {s.rule.delay === 30 ? (
+            <p>
+              {t(
+                "일반 기준 대기 시간은 30초예요. 긴급 기준은 그대로예요.",
+                "The standard delay is 30 seconds. The urgent rule is unchanged.",
+              )}
+            </p>
+          ) : (
+            <>
+              <p>
+                {t("평가와 회복 시점이 모두 있는 일반 통화", "Rated calls with a known recovery")} · {p.compared}
+              </p>
+              {p.compared > 0 && (
+                <p>
+                  {t(
+                    "30초를 기다렸다면 불필요한 전화 " +
+                      p.avoided +
+                      "건을 줄이고 " +
+                      p.delayed +
+                      "건은 늦게 걸었을 거예요.",
+                    "With a 30s delay, " +
+                      p.avoided +
+                      " unnecessary calls could have been avoided and " +
+                      p.delayed +
+                      " calls delayed.",
+                  )}
+                </p>
+              )}
+              {p.suggest ? (
+                <>
+                  <h3>{t("15초에서 30초로 바꿀까요?", "Wait 30s instead of 15s?")}</h3>
+                  <p>
+                    {t(
+                      "위험이 계속되면 최대 15초 더 늦게 전화해요. 긴급 기준 1%는 그대로예요.",
+                      "Persistent risk can take up to 15s longer. The 1% urgent rule stays immediate.",
+                    )}
+                  </p>
+                  <button
+                    className="btn wide is-yellow"
+                    disabled={s.active}
+                    onClick={() => void act({ type: "suggestion" })}
+                  >
+                    {s.active
+                      ? t("감시를 마친 뒤 적용 가능", "Finish the watch first")
+                      : t("다음 감시에 30초 적용", "Apply 30s to next watch")}
+                  </button>
+                </>
+              ) : (
+                <p>
+                  {t(
+                    "현재 기준을 유지할게요. 관측 공백이나 긴급 상황은 비교에서 제외해요.",
+                    "Keep your current rule. Gaps and urgent events are excluded.",
+                  )}
+                </p>
+              )}
+            </>
+          )}
+          {s.mode === "demo" && !s.active && !s.records.length && (
+            <button className="btn wide is-ghost" onClick={() => void act({ type: "example" })}>
+              {t("가상 기록 3개로 제안 보기", "Try 3 example nights")}
+            </button>
+          )}
+        </section>
+      </div>
+      <section className="card nw-panel">
+        <h2>{t("검증 데이터", "Validation data")}</h2>
+        {simulated(s.mode) && (
+          <>
+            <p>
+              {t(
+                "60초 이내에 변한 값과 현재 기준 도달 여부를 모두 맞힌 횟수예요. 미응답도 분모에 포함해요.",
+                "Correct answers about the change and current status within 60s. All incidents count.",
+              )}
+            </p>
+            {metrics(s).map((m) => (
+              <div key={m.arm} className="nw-pair">
+                <b>
+                  {m.arm === "push"
+                    ? t("푸시", "Push")
+                    : m.arm === "fixed"
+                      ? t("고정 안내", "Fixed")
+                      : t("대화 전화", "Dialog")}
+                </b>
+                <strong>
+                  {m.correct} / {m.total}
+                </strong>
+              </div>
+            ))}
+          </>
+        )}
+        <p>
+          {t(
+            "개별 가격과 계좌 번호를 제외한 집계 및 사건별 결과를 내보내요.",
+            "Export outcomes without account IDs or prices.",
+          )}
+        </p>
+        <button className="btn wide is-ghost" onClick={() => download(s)}>
+          {t("결과 내려받기", "Export results")} · JSON
+        </button>
+        <div className="nw-divider" />
+        <p>
+          {t(
+            "감시가 꺼져 있을 때 기록과 푸시 등록을 지울 수 있어요. 발신 한도는 유지돼요.",
+            "When stopped, clear history and push registration. Call limits remain.",
+          )}
+        </p>
+        <button
+          disabled={s.active}
+          className="nw-delete"
+          onClick={() => {
+            if (confirm) void act({ type: "erase" });
+            setConfirm(!confirm);
+          }}
+        >
+          {confirm ? t("기록 영구 삭제 확인", "Confirm permanent deletion") : t("기록 삭제", "Delete history")}
+        </button>
+        {confirm && (
+          <button className="nw-delete" onClick={() => setConfirm(false)}>
+            {t("취소", "Cancel")}
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
+  const [which, setWhich] = useState<"mark" | "liq" | "both" | "none">("mark");
+  if (r.score)
+    return (
+      <p>
+        <IconCheck size={14} />
+        {r.score.correct
+          ? t("60초 내 정답", "Correct within 60s")
+          : t("오답, 시간 초과 또는 통화 미확인", "Incorrect, late or unverified")}
+      </p>
+    );
+  return (
+    <details>
+      <summary>{t("60초 이해도 확인", "60-second drill")}</summary>
+      <p>{t("처음에 변한 값은?", "What changed at detection?")}</p>
+      <select value={which} onChange={(e) => setWhich(e.target.value as typeof which)}>
+        <option value="mark">{t("표시가격", "Mark")}</option>
+        <option value="liq">{t("예상 청산가", "Liquidation estimate")}</option>
+        <option value="both">{t("둘 다", "Both")}</option>
+        <option value="none">{t("없음", "Neither")}</option>
+      </select>
+      <p>{t("지금도 기준 이내인가요?", "Still within the limit?")}</p>
+      <div className="nw-options">
+        {[true, false].map((inside) => (
+          <button key={String(inside)} onClick={() => void act({ type: "score", inside, change: which, id: r.id })}>
+            {inside ? t("예", "Yes") : t("아니요", "No")}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+}

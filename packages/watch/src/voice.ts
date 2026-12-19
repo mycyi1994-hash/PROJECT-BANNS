@@ -1,0 +1,387 @@
+import {
+  expired,
+  distance,
+  distanceText,
+  valid,
+  type State,
+  type Incident,
+  type Language,
+  type Snapshot,
+} from "./engine";
+
+export const intents = ["why", "now", "rule", "trade", "compare", "position", "unknown"] as const;
+export type Intent = (typeof intents)[number];
+export function classify(text: string): Intent {
+  if (
+    /정리|주문|매[수도]|닫아|팔아|사줘|사 줘|빼줘|출금|송금|바꿔|해지|취소|청산해|(?:올려|내려|줄여|늘려|넣어|추가해) ?(?:줘|주세요|줄래)|sell|buy|trade|close (?:it|that|out|the|my|this)|order|transfer|withdraw|change (?:the|my|this)|cancel|add margin|reduce (?:it|my|the)|increase (?:it|my|the)/i.test(
+      text,
+    )
+  )
+    return "trade";
+  if (
+    /아까|방금보다|나아졌|좋아졌|나빠졌|위험해졌|더 위험|괜찮아|안전해|멀어졌|가까워졌|better|worse|safer|since (?:then|before|earlier)|compared|than before|improv/i.test(
+      text,
+    )
+  )
+    return "compare";
+  if (/왜|이유|전화|달라|바뀌|변했|변화|why|changed|trigger/i.test(text)) return "why";
+  if (/규칙|기준|시간|언제까지|rule|until|threshold/i.test(text)) return "rule";
+  if (
+    /포지션|진입|평단|수익|손익|손실|이익|벌었|잃었|레버리지|몇 ?배|수량|몇 ?개|얼마나 ?들어|pnl|profit|loss|entry|leverage|size|position|how much (?:am i|did i)/i.test(
+      text,
+    )
+  )
+    return "position";
+  if (/지금|현재|거리|가격|어때|상태|남았|청산|다시|now|current|left|status|check|price|distance|how close/i.test(text))
+    return "now";
+  return "unknown";
+}
+const ACK =
+  "(?:알겠어(?:요)?|알았어(?:요)?|알겠습니다|알았습니다|확인했어(?:요)?|확인했습니다|확인 완료|확인|위험 ?확인(?:했어(?:요)?|했습니다| 완료)?|오케이|ok|okay|got it|understood|acknowledged|acknowledge(?: risk)?|risk acknowledged|i see|roger)";
+const ACK_RE = new RegExp(
+  "^(?:(?:응|어|네|넵|예|그래|yes|yeah|yep|alright|all right) )?" +
+    ACK +
+    "(?: " +
+    ACK +
+    ")?(?: (?:고마워(?:요)?|감사합니다|thanks|thank you))?$",
+);
+/**
+ * A short "got it" on a call: the owner has heard the alert. Local rules only, so the language model
+ * can never acknowledge for the owner. Anything with a question or an order in it is not an
+ * acknowledgment ("알겠어, 근데 지금은?", "확인해 줘", "ok close it").
+ */
+export function acknowledges(text: string): boolean {
+  if (typeof text !== "string" || /[?？]/.test(text) || classify(text) === "trade") return false;
+  const s = text
+    .toLowerCase()
+    .replace(/[.,!~…·]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.length > 0 && s.length <= 30 && ACK_RE.test(s);
+}
+/**
+ * One line on how the gap moved since the first alert, for "how about now?". Only from verified
+ * readings; nothing when there is no fresh reading or no incident.
+ */
+export function sinceAlert(s: State, now: number, r?: Incident, lang: Language = s.rule.lang) {
+  const c = s.current;
+  if (!r || !c || s.health !== "ok" || !valid(c, now) || distance(c) <= 0) return undefined;
+  const d0 = distance(r.trigger),
+    d1 = distance(c),
+    step = Math.abs(d1 - d0).toFixed(2);
+  const at = kstTime(r.trigger.at).slice(0, 5);
+  if (Math.abs(d1 - d0) < 0.05)
+    return lang === "ko" ? `처음 알린 ${at}과 거의 같아요.` : `About the same as at the first alert, ${at}.`;
+  return lang === "ko"
+    ? `처음 알린 ${at}보다 ${step}%p ${d1 > d0 ? "멀어졌어요" : "가까워졌어요"}.`
+    : `${step} points ${d1 > d0 ? "further away" : "closer"} than at the first alert, ${at}.`;
+}
+/** What the call says after an acknowledgment, just before it hangs up. */
+export function closing(r: Incident | undefined, lang: Language) {
+  const again = r?.recalled === undefined;
+  return lang === "ko"
+    ? "확인했어요. 감시는 계속할게요." + (again ? " 1% 안으로 새로 들어오면 한 번 더 전화할게요." : "") + " 끊을게요."
+    : "Acknowledged. I'll keep watching." +
+        (again ? " I'll call once more only if you newly get within one percent." : "") +
+        " Goodbye.";
+}
+export const kstTime = (at: number) => new Date(at + 9 * 3600000).toISOString().slice(11, 19);
+export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+/** Only these templates can emit prices. The model has no write or acknowledgment channel. */
+export function answer(s: State, intent: Intent, now: number, r?: Incident, lang: Language = s.rule.lang): string {
+  const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
+  if (intent === "trade")
+    return t(
+      "전화로는 조회만 할 수 있어요. 주문은 거래소에서 직접 해 주세요.",
+      "On a call I am read-only. Place orders on your exchange.",
+    );
+  if (intent === "unknown")
+    return t(
+      "전화한 이유, 지금 청산가까지의 거리, 포지션 손익, 아까보다 나아졌는지 물어보세요. 다 들었으면 '알겠어'라고 말해 주세요.",
+      "Ask why I called, how close you are now, your profit or loss, or whether it got better. Say 'got it' when you're done.",
+    );
+  if (!s.active || expired(s, now))
+    return t("감시 시간이 끝났어요. 거래소를 직접 확인해 주세요.", "Monitoring has ended. Check your exchange.");
+  if (intent === "rule")
+    return t(
+      (s.rule.continuous ? "직접 중지할 때까지 " : "한국 시간 " + kstTime(s.rule.until).slice(0, 5) + "까지 ") +
+        s.rule.threshold +
+        "% 이하에서 " +
+        s.rule.delay +
+        "초간 지켜봐요. 1% 이하면 기다리지 않고 다시 확인해요.",
+      (s.rule.continuous
+        ? "Until you stop the watch, "
+        : "Until " + kstTime(s.rule.until).slice(0, 5) + " Korea time, ") +
+        "the limit is " +
+        s.rule.threshold +
+        " percent for " +
+        s.rule.delay +
+        " seconds. At one percent I recheck immediately.",
+    );
+  if (s.health === "closed")
+    return t(
+      "감시하던 포지션이 더 이상 조회되지 않아요. 거래소에서 직접 확인해 주세요.",
+      "The position is no longer open. Verify this on the exchange.",
+    );
+  const c = s.current;
+  if (!c || s.health !== "ok" || !valid(c, now))
+    return t(
+      "최신 계좌 값을 확인하지 못했어요. 거래소에서 직접 확인해 주세요.",
+      "I cannot verify a current reading. Check your exchange directly.",
+    );
+  if (distance(c) <= 0)
+    return t(
+      "표시가격이 예상 청산가에 도달했거나 지났어요. 실제 청산 여부는 거래소에서 확인해 주세요.",
+      "The mark has reached or passed the estimate. Check the exchange to confirm the outcome.",
+    );
+  if (intent === "why" && r) {
+    const b = r.before,
+      x = r.trigger;
+    const mark = b && b.mark !== x.mark ? price(b.mark) + " → " + price(x.mark) : price(x.mark);
+    const liq = b && b.liq !== x.liq ? price(b.liq) + " → " + price(x.liq) : price(x.liq);
+    const ko =
+      b && b.liq !== x.liq
+        ? "예상 청산가가 " + price(b.liq) + "에서 " + price(x.liq) + "로 바뀌었어요. 원인은 확인되지 않았어요."
+        : "당시 예상 청산가는 " + price(x.liq) + "였어요.";
+    const crossing = distance(x) <= 0;
+    return t(
+      "감지 당시 " +
+        (b && b.mark === x.mark
+          ? "표시가격은 " + mark + " 그대로였어요."
+          : b
+            ? "표시가격이 " + price(b.mark) + "에서 " + price(x.mark) + "로 바뀌었어요."
+            : "표시가격은 " + mark + "였어요.") +
+        " " +
+        ko +
+        " " +
+        (crossing
+          ? "당시 예상 청산가에 도달했어요."
+          : "거리가 " + distanceText(x) + "라서 " + r.rule.threshold + "% 기준에 걸렸어요."),
+      "At detection the mark was " +
+        mark.replace(" → ", " moving to ") +
+        ". Estimated liquidation was " +
+        liq.replace(" → ", " moving to ") +
+        ". " +
+        (crossing
+          ? "The estimate was reached."
+          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit.") +
+        " I cannot verify the cause.",
+    );
+  }
+  if (intent === "position") return holding(c, lang) ?? answer(s, "now", now, r, lang);
+  if (intent === "compare") {
+    const base = r?.checkpoint ?? r?.trigger;
+    if (!base) return answer(s, "now", now, r, lang);
+    const d0 = distance(base),
+      d1 = distance(c),
+      seen = r?.checkpoint ? t("확인하신 ", "you acknowledged at ") : t("감지한 ", "detection at ");
+    const moved = Math.abs(d1 - d0) < 0.05 ? "same" : d1 > d0 ? "away" : "toward";
+    return t(
+      kstTime(base.at) +
+        " " +
+        seen +
+        "때보다 청산가까지 거리가 " +
+        distanceText(base) +
+        "에서 " +
+        distanceText(c) +
+        (moved === "same" ? "로 거의 같아요." : moved === "away" ? "로 멀어졌어요." : "로 가까워졌어요.") +
+        (base.mark === c.mark
+          ? " 표시가격은 " + price(c.mark) + " 그대로"
+          : " 표시가격은 " + price(base.mark) + "에서 " + price(c.mark)) +
+        (base.liq !== c.liq ? ", 예상 청산가는 " + price(base.liq) + "에서 " + price(c.liq) : "") +
+        "예요.",
+      "Compared with " +
+        seen +
+        kstTime(base.at) +
+        ", the distance to liquidation went from " +
+        distanceText(base) +
+        " to " +
+        distanceText(c) +
+        (moved === "same" ? ", about the same." : moved === "away" ? ", further away." : ", closer.") +
+        (base.mark === c.mark
+          ? " The mark is unchanged at " + price(c.mark)
+          : " The mark went from " + price(base.mark) + " to " + price(c.mark)) +
+        (base.liq !== c.liq ? ", estimated liquidation from " + price(base.liq) + " to " + price(c.liq) : "") +
+        ".",
+    );
+  }
+  return t(
+    kstTime(c.at) +
+      " 기준, 비트코인 " +
+      (c.side === "LONG" ? "롱" : "숏") +
+      " 표시가격은 " +
+      price(c.mark) +
+      ", 예상 청산가는 " +
+      price(c.liq) +
+      "예요. 차이는 " +
+      price(Math.abs(c.mark - c.liq)) +
+      " USDT, 약 " +
+      distanceText(c) +
+      "예요.",
+    "As of " +
+      kstTime(c.at) +
+      " Korea time, the BTC " +
+      c.side.toLowerCase() +
+      " mark is " +
+      price(c.mark) +
+      ", estimated liquidation " +
+      price(c.liq) +
+      ". The gap is " +
+      price(Math.abs(c.mark - c.liq)) +
+      " USDT, about " +
+      distanceText(c) +
+      ".",
+  );
+}
+
+const usdt = (n: number) => price(Math.round(Math.abs(n) * 100) / 100);
+/** Size, entry, leverage and unrealized profit or loss, all computed from the verified reading. */
+export function holding(c: Snapshot, lang: Language): string | undefined {
+  if (c.size === undefined || c.entry === undefined) return undefined;
+  const pnl = (c.side === "LONG" ? 1 : -1) * (c.mark - c.entry) * c.size;
+  const flat = Math.abs(pnl) < 0.005;
+  return lang === "ko"
+    ? "비트코인 " +
+        (c.side === "LONG" ? "롱 " : "숏 ") +
+        price(c.size) +
+        "개, 진입가 " +
+        price(c.entry) +
+        (c.leverage ? ", 레버리지 " + c.leverage + "배" : "") +
+        "예요. 표시가격 " +
+        price(c.mark) +
+        " 기준 미실현 " +
+        (flat ? "손익은 거의 0이에요." : (pnl > 0 ? "이익 " : "손실 ") + usdt(pnl) + " USDT예요.")
+    : "BTC " +
+        c.side.toLowerCase() +
+        ", " +
+        price(c.size) +
+        " BTC from " +
+        price(c.entry) +
+        (c.leverage ? " at " + c.leverage + "x" : "") +
+        ". At a mark of " +
+        price(c.mark) +
+        ", unrealized " +
+        (flat ? "profit or loss is about zero." : (pnl > 0 ? "profit is " : "loss is ") + usdt(pnl) + " USDT.");
+}
+
+/** The first thing said once the call is verified: why, where it stands now, the position, then an invitation. */
+export function opening(s: State, now: number, r?: Incident, lang: Language = s.rule.lang): string {
+  const current = answer(s, "now", now, r, lang);
+  // A second call leads with what changed since the owner last heard, not with the original trigger.
+  const again =
+    r?.recalled !== undefined && (r.finished === undefined ? r.acknowledged !== undefined : r.finished < r.recalled);
+  const why = again ? answer(s, "compare", now, r, lang) : answer(s, "why", now, r, lang);
+  const c = s.current && s.health === "ok" && valid(s.current, now) ? holding(s.current, lang) : undefined;
+  return [
+    again
+      ? lang === "ko"
+        ? "다시 전화드렸어요. 청산가 1% 안으로 들어왔어요."
+        : "Calling again: you are now inside one percent of liquidation."
+      : undefined,
+    why === current ? current : why + " " + current,
+    c,
+    lang === "ko"
+      ? "궁금한 걸 물어보시고, 다 들었으면 '알겠어'라고 말해 주세요."
+      : "Ask me anything about it, or say 'got it' when you're done.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export type Band = "urgent" | "inside" | "outside";
+export const band = (c: Snapshot, threshold: number): Band =>
+  distance(c) <= 1 ? "urgent" : distance(c) <= threshold ? "inside" : "outside";
+/** Said without being asked when, during a verified call, the position crosses a band. */
+export function shift(c: Snapshot, from: Band, to: Band, threshold: number, lang: Language): string | undefined {
+  if (from === to) return undefined;
+  const d = distanceText(c);
+  if (lang === "ko")
+    return to === "urgent"
+      ? "방금 청산가까지 " +
+          d +
+          "로 1% 안에 들어왔어요. 표시가격 " +
+          price(c.mark) +
+          ", 예상 청산가 " +
+          price(c.liq) +
+          "예요."
+      : to === "inside"
+        ? "방금 거리가 " +
+          d +
+          "로 " +
+          threshold +
+          "% 기준 안" +
+          (from === "urgent" ? "이지만 1% 밖으로 나왔어요." : "으로 들어왔어요.")
+        : "방금 거리가 " + d + "로 " + threshold + "% 기준 밖으로 나갔어요.";
+  return to === "urgent"
+    ? "Update: the distance is now " +
+        d +
+        ", inside one percent. Mark " +
+        price(c.mark) +
+        ", estimated liquidation " +
+        price(c.liq) +
+        "."
+    : to === "inside"
+      ? "Update: the distance is now " +
+        d +
+        (from === "urgent" ? ", back outside one percent but inside " : ", back inside ") +
+        threshold +
+        " percent."
+      : "Update: the distance is now " + d + ", outside your " + threshold + " percent limit.";
+}
+
+/** A draft only. Require one unambiguous percentage and KST clock time. */
+export function parseDraft(text: string) {
+  const hours = ["한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉", "열", "열한", "열두"];
+  const raw = text
+    .trim()
+    .toLowerCase()
+    .replace(/퍼센트|프로|percent/g, "%")
+    .replace(/(열한|열두|아홉|여덟|일곱|여섯|다섯|한|두|세|네|열)(?=\s*시)/g, (h) => String(hours.indexOf(h) + 1))
+    .replace(/(?<![가-힣])([일이삼])(?=\s*%)/g, (n) => String("일이삼".indexOf(n) + 1))
+    .replace(/(\d+)\s*시\s*반/g, "$1시 30분");
+  if (
+    /취소|변경하지|하지 ?마|말고|아니|don't|not |cancel|내일모레|이더|솔라나|리플|도지|바이낸스코인|\b(?:eth|ethereum|sol|solana|xrp|bnb|doge|ada|sui|avax)(?:usdt)?\b|utc|gmt|[-+]\s*\d|\d{3,}\s*시/i.test(
+      raw,
+    )
+  )
+    return null;
+  const pct = [...raw.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*%/g)];
+  const clocks = [
+    ...raw.matchAll(
+      /(아침|오전|오후|저녁|새벽|밤)?\s*(?<!\d)(\d{1,2})(?::(\d{2})|\s*시(?:\s*(\d+)\s*분)?|(?=\s*(?:am|pm)))\s*(am|pm)?/g,
+    ),
+  ];
+  if (pct.length !== 1 || clocks.length !== 1) return null;
+  const [, part, hour, colon, min, en] = clocks[0];
+  let h = Number(hour);
+  const threshold = Number(pct[0][1]),
+    minutes = Number(colon ?? min ?? 0);
+  if (threshold < 1 || threshold > 3 || h > 23 || minutes > 59 || (en && part) || ((part || en) && (h > 12 || !h)))
+    return null;
+  if (part || en) h = (h % 12) + (["오후", "저녁", "밤"].includes(part) || en === "pm" ? 12 : 0);
+  return { threshold, end: String(h).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") };
+}
+
+/** Recognize watch requests before general chat or vault rules. No device action occurs here. */
+export function watchPrompt(input: string) {
+  const q = input.toLowerCase();
+  const request =
+    /깨워|야간\s*감시|지켜봐|지켜보|감시해|wake me|night\s*watch|watch (?:my |the )?(?:btc|bitcoin|position)/.test(q);
+  const alert =
+    /(?:청산|liquidation|btc|비트코인).*(?:알림|전화|call|alert|notify)|(?:call|alert|notify) me.*(?:%|btc|liquidation)|(?:청산|btc|비트코인).*(?:%|퍼센트|남으면|가까워지면).*알려/.test(
+      q,
+    );
+  if (!request && !alert) return null;
+  // A generic assistant must never turn a monitoring request into a trade.
+  if (
+    /주문|손절|팔아|매[수도]|출금|송금|청산해|정리해|sell|buy|withdraw|transfer|place an order|close (my|it|the)/.test(
+      q,
+    )
+  )
+    return { kind: "readOnly" } as const;
+  if (/취소|그만|중지|종료해|감시\s*종료|꺼\s*줘|해제|하지\s*마|cancel|stop|disable|don't/.test(q))
+    return { kind: "manage" } as const;
+  const rule = parseDraft(input);
+  if (rule) return { kind: "draft", rule } as const;
+  return { kind: /상태|현황|지금|status|active|now/.test(q) ? "manage" : "clarify" } as const;
+}
