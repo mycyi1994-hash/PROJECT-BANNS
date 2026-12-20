@@ -100,7 +100,6 @@ export function proposals(s: Store): Proposal[] {
     const n = revenge.evidence.entries;
     list.push({ id: "habit", title: t(`손실 직후 재진입 ${n}번`, `${n} revenge entries`), prompt: t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss") });
   }
-  if (s.allowances) list.push({ id: "allow", title: t("무제한 토큰 권한 1건", "1 unlimited token permission"), prompt: t("열려 있는 무제한 토큰 권한 회수해줘", "Revoke the open unlimited token permission") });
   const night = found.find((h) => h.id === "late_night");
   if (night && !s.hasRule("night")) {
     const r = night.evidence.winRatePct;

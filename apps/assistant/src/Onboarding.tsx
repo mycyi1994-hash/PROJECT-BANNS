@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Character } from "./Character";
 import { useBackDepth } from "./back";
 import { IconArrowUp, IconCheck, IconChevronLeft, IconGlobe } from "./icons";
-import { getLang, num, setLang, t, useLang } from "./i18n";
+import { getLang, setLang, t, useLang } from "./i18n";
 
 export type Profile = {
   name: string;
@@ -36,7 +36,8 @@ export const ASSET_OPTIONS: [string, string, string][] = [
 ];
 
 type Step = "splash" | "welcome" | "email" | "code" | "name" | "experience" | "assets" | "risk" | "briefing" | "limit" | "creating" | "done";
-const SETUP: Step[] = ["name", "experience", "assets", "risk", "briefing", "limit"];
+// Two questions: a name, and how much to explain. No vault, limit or risk quiz before the product shows itself.
+const SETUP: Step[] = ["name", "experience"];
 
 export function Onboarding({ onDone, onWatch }: { onDone: (p: Profile) => void; onWatch: () => void }) {
   useLang();
@@ -140,123 +141,30 @@ export function Onboarding({ onDone, onWatch }: { onDone: (p: Profile) => void; 
               ]}
               value={p.experience}
               onPick={(v) => {
-                set("experience", v as Profile["experience"]);
-                window.setTimeout(() => go("assets"), 180);
+                setP((x) => ({ ...x, experience: v as Profile["experience"], assets: x.assets.length ? x.assets : ["BTC"], risk: x.risk || "hold" }));
+                window.setTimeout(() => go("done"), 180);
               }}
             />
           </Ask>
         )}
-        {step === "assets" && (
-          <Ask title={t("주로 무엇에 투자하세요?", "What do you mostly invest in?")}>
-            <div className="ob-chips">
-              {ASSET_OPTIONS.map(([id, ko, en]) => {
-                const on = p.assets.includes(id);
-                return (
-                  <button key={id} className={`ob-chip${on ? " is-on" : ""}`} aria-pressed={on} onClick={() => set("assets", on ? p.assets.filter((x) => x !== id) : [...p.assets, id])}>
-                    {on && <IconCheck size={16} />}
-                    {t(ko, en)}
-                  </button>
-                );
-              })}
-            </div>
-            <button className="btn-dark wide" disabled={!p.assets.length} onClick={() => go("risk")}>
-              {t("다음", "Next")}
-            </button>
-          </Ask>
-        )}
-        {step === "risk" && (
-          <Ask title={t("한 달에 10%가 빠지면 어떻게 하세요?", "What do you do when you're down 10% in a month?")}>
-            <Choices
-              options={[
-                ["sell", t("바로 팔아요", "I sell")],
-                ["hold", t("지켜봐요", "I wait")],
-                ["buy", t("더 사요", "I buy more")],
-              ]}
-              value={p.risk}
-              onPick={(v) => {
-                set("risk", v as Profile["risk"]);
-                window.setTimeout(() => go("briefing"), 180);
-              }}
-            />
-          </Ask>
-        )}
-        {step === "briefing" && (
-          <Ask title={t("브리핑은 몇 시에 받을까요?", "When do you want your briefing?")}>
-            <div className="ob-times">
-              {["07:00", "08:00", "09:00", "12:00", "21:00"].map((x) => (
-                <button
-                  key={x}
-                  className={`ob-chip${p.briefing === x ? " is-on" : ""}`}
-                  onClick={() => {
-                    set("briefing", x);
-                    window.setTimeout(() => go("limit"), 180);
-                  }}
-                >
-                  {t(`${Number(x.slice(0, 2))}시`, timeLabel(x).replace(":00", ""))}
-                </button>
-              ))}
-            </div>
-          </Ask>
-        )}
-        {step === "limit" && (
-          <Ask title={t("하루 송금 한도", "Daily transfer limit")}>
-            <div className="ob-limits" role="radiogroup" aria-label={t("하루 한도", "Daily limit")}>
-              {[100, 500, 1000, 3000].map((n) => (
-                <button key={n} role="radio" aria-checked={p.dailyLimit === n} className={`ob-limit${p.dailyLimit === n ? " is-on" : ""}`} onClick={() => set("dailyLimit", n)}>
-                  <b>
-                    {num(n)} <span>USDC</span>
-                  </b>
-                </button>
-              ))}
-            </div>
-            <button className="btn-dark wide" onClick={() => go("creating")}>
-              {t("내 금고 만들기", "Create my vault")}
-            </button>
-          </Ask>
-        )}
-        {step === "creating" && <Creating limit={p.dailyLimit} onDone={() => setStep("done")} />}
         {step === "done" && (
           <div className="ob-done">
             <div className="ob-check">
               <IconCheck size={30} />
             </div>
             <h1>{t(`준비됐어요, ${p.name || "회원"}님`, `All set, ${p.name || "friend"}`)}</h1>
+            <p className="ob-tagline">
+              {t(
+                "주문하기 전엔 '주문 전에 얘기하기'를, 자기 전엔 '감시' 탭을 열어 보세요.",
+                "Before a trade, open 'Talk before you trade'. Before bed, open the Watch tab.",
+              )}
+            </p>
             <button className="btn-dark wide" autoFocus onClick={() => onDone({ ...p, name: p.name || guest })}>
               {t("시작하기", "Get started")}
             </button>
           </div>
         )}
       </main>
-    </div>
-  );
-}
-
-function Creating({ limit, onDone }: { limit: number; onDone: () => void }) {
-  const [at, setAt] = useState(0);
-  const steps = [
-    t("이 기기에 서명 키 만들기", "Creating a signing key on this device"),
-    t("BNB Chain에 내 금고 만들기", "Creating your vault on BNB Chain"),
-    t(`하루 한도 ${num(limit)} USDC 기록하기`, `Writing the ${num(limit)} USDC daily limit`),
-  ];
-  useEffect(() => {
-    const id = window.setTimeout(() => (at >= steps.length ? onDone() : setAt((x) => x + 1)), at >= steps.length ? 350 : 800);
-    return () => window.clearTimeout(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [at]);
-  return (
-    <div className="ob-done">
-      <div className="vault-build" aria-hidden="true">
-        <span className="vault-gem big" />
-      </div>
-      <h1>{t("금고를 만들고 있어요", "Building your vault")}</h1>
-      <ol className="run-steps" aria-live="polite">
-        {steps.map((s, i) => (
-          <li key={s} className={i < at ? "is-done" : i === at ? "is-now" : ""}>
-            <span className="run-dot">{i < at ? <IconCheck size={13} /> : null}</span>
-            {s}
-          </li>
-        ))}
-      </ol>
     </div>
   );
 }

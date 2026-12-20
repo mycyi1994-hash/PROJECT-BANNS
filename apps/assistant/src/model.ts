@@ -352,7 +352,7 @@ export const seedConversations = (now = Date.now()): Conversation[] => [
   { id: "c1", title: ["오늘 밤 CPI 쉽게 설명", "Tonight's CPI in plain words"], at: now - 1 * DAY, pinned: true, messages: [] },
   { id: "c2", title: ["내 매매 습관 분석", "My trading habits"], at: now - 70 * MIN, messages: [] },
   { id: "c3", title: ["BTC 롱 포지션 점검", "Check my BTC long"], at: now - 74 * MIN, voice: true, messages: [] },
-  { id: "c4", title: ["BNB 조금 USDC로 바꾸기", "Swap some BNB to USDC"], at: now - 2 * DAY, messages: [] },
+  { id: "c4", title: ["손절 후 바로 다시 들어간 날 복기", "Review: re-entered right after a stop"], at: now - 2 * DAY, messages: [] },
   { id: "c5", title: ["금리 인하가 코인에 미치는 영향", "How rate cuts move crypto"], at: now - 8 * DAY, messages: [] },
 ];
 

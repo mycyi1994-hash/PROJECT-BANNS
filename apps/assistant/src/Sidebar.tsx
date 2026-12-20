@@ -2,7 +2,8 @@ import { useState } from "react";
 import type { View } from "./app-context";
 import {
   IconAlarm,
-  IconMoon,
+  IconLink,
+  IconSun,
   IconBell,
   IconCopy,
   IconBolt,
@@ -85,14 +86,16 @@ export function Sidebar(p: Props) {
   );
 
   type Nav = [View, React.ReactNode, string, string?];
-  // The core first: the night watch and what it raised. The rest sits under "More".
+  // Home, talk and watch are the tabs. Here: what they raised, the morning, the exchange key.
+  // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
-    ["watch", <IconMoon key="w" />, t("야간 감시", "Night watch")],
     ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
-    ["rules", <IconShield key="i" />, t("내 규칙", "My rules")],
-    ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
+    ["today", <IconSun key="i" />, t("오늘 일정", "Today")],
+    ["connect", <IconLink key="i" />, t("거래소 연결", "Exchange")],
   ];
   const more: Nav[] = [
+    ["rules", <IconShield key="i" />, t("금고 규칙", "Vault rules")],
+    ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
     ["activity", <IconList key="i" />, t("활동 기록", "Activity")],
     ["journal", <IconCopy key="i" />, t("매매 일지", "Trade journal")],
     ["tasks", <IconAlarm key="i" />, t("예약 작업", "Scheduled")],
@@ -132,7 +135,7 @@ export function Sidebar(p: Props) {
           {nav.map(button)}
           <button className="side-more" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen || inMore}>
             <IconMore />
-            <span>{t("더 보기", "More")}</span>
+            <span>{t("금고 · 실험 기능", "Vault · labs")}</span>
             <IconChevron size={16} className={moreOpen || inMore ? "" : "rot"} />
           </button>
           {(moreOpen || inMore) && <div className="side-sub">{more.map(button)}</div>}

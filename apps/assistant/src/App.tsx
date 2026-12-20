@@ -106,7 +106,7 @@ export default function App() {
   );
 }
 
-const TABS: Tab[] = ["overview", "chat", "today", "connect"];
+const TABS: Tab[] = ["overview", "chat", "watch"];
 const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
 const VIEWS: View[] = ["watch", "watchHistory", "watchInsights", "overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
@@ -137,9 +137,8 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
 
   // Home-screen shortcuts open a screen directly (?view=today).
   const [stack, setStack] = useState<View[]>(() => {
-    if (openWatch) return ["overview", "watch"];
+    if (openWatch) return ["watch"];
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
-    if (v === "watch") return ["overview"];
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
   });
   const [tour, setTour] = useState<number | null>(null);
@@ -171,7 +170,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
       if (e.data?.type !== "banns-open-watch") return;
       setSidebarOpen(false);
       setTour(null);
-      setStack(["overview", "watch"]);
+      setStack(["watch"]);
     };
     navigator.serviceWorker?.addEventListener("message", onPush);
     return () => navigator.serviceWorker?.removeEventListener("message", onPush);
@@ -375,7 +374,8 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
   const empty = view === "chat" && messages.length === 0;
 
   const pageTitle: Record<Page, string> = {
-    watch: t("야간 감시", "Night watch"),
+    today: t("오늘 일정", "Today"),
+    connect: t("거래소 연결", "Exchange"),
     watchHistory: t("감시 기록", "Watch history"),
     watchInsights: t("개인화", "Insights"),
     portfolio: t("자산", "Assets"),
@@ -436,23 +436,24 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
             )}
             {tab ? (
               <nav className="seg" aria-label={t("화면", "Screens")}>
-                <button className={view === "overview" ? "on" : ""} aria-current={view === "overview" ? "page" : undefined} onClick={() => go("overview")}>
-                  {t("개요", "Home")}
-                </button>
-                <button className={view === "chat" ? "on" : ""} aria-current={view === "chat" ? "page" : undefined} onClick={() => go("chat")}>
-                  {t("질문", "Ask")}
-                </button>
-                <button className={view === "today" ? "on" : ""} aria-current={view === "today" ? "page" : undefined} onClick={() => go("today")}>
-                  {t("브리핑", "Today")}
-                </button>
-                <button className={view === "connect" ? "on" : ""} aria-current={view === "connect" ? "page" : undefined} onClick={() => go("connect")}>
-                  {t("연결", "Connect")}
-                </button>
+                {(
+                  [
+                    ["overview", t("홈", "Home")],
+                    ["chat", t("대화", "Talk")],
+                    ["watch", t("감시", "Watch")],
+                  ] as [Tab, string][]
+                ).map(([v, label]) => (
+                  <button key={v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>
+                    {label}
+                  </button>
+                ))}
               </nav>
             ) : (
               <div className="topbar-title">{pageTitle[view as Page]}</div>
             )}
-            {view === "chat" && (empty || isPrivate) ? (
+            {view.startsWith("watch") ? (
+              <WatchTools />
+            ) : view === "chat" && (empty || isPrivate) ? (
               <button
                 className={`round-btn${isPrivate ? " is-on" : ""}`}
                 aria-label={isPrivate ? t("비공개 채팅 끄기", "Leave private chat") : t("비공개 채팅", "Private chat")}
@@ -467,8 +468,6 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
                 <IconCompose />
               </button>
-            ) : view.startsWith("watch") ? (
-              <WatchTools />
             ) : (
               <span className="round-spacer" />
             )}

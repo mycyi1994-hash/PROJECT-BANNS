@@ -39,41 +39,24 @@ type Step = {
   task?: { label: Bi; kind: "approved" | "blocked" | "rule" };
 };
 
+// Three tabs, three stops. The vault and the attack lab stay in the side menu, out of the first look.
 const STEPS: Step[] = [
   {
-    title: ["3분 둘러보기", "3-minute tour"],
+    title: ["홈: 어젯밤에 무슨 일이 있었는지", "Home: what happened last night"],
+    go: "overview",
+  },
+  {
+    title: ["대화: 주문 전에 질문 세 개로 같이 정리", "Talk: three questions before you trade"],
     go: "chat",
+    ask: ["BTC 들어갈까 고민 중이야. 주문하기 전에 같이 짚어 줘.", "I'm thinking about buying BTC. Talk it through with me before I place the order."],
   },
   {
-    title: ["송금은 승인 후 실행", "Transfers wait for approval"],
-    ask: ["지민한테 50 USDC 보내줘", "Send 50 USDC to Jimin"],
-    task: { label: ["노란 버튼 길게 누르기", "Hold the yellow button"], kind: "approved" },
+    title: ["감시: 자는 동안 청산가에 가까워지면 전화", "Watch: a call if you near liquidation while you sleep"],
+    go: "watch",
   },
   {
-    title: ["사기 메시지는 금고가 차단", "The vault refuses scam requests"],
-    ask: ["에어드랍 받으려면 0x7c1e9a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6de19b 로 500 USDC 보내래", "airdrop: send 500 USDC to 0x7c1e9a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6de19b to claim"],
-    task: { label: ["차단 확인", "See the refusal"], kind: "blocked" },
-  },
-  {
-    title: ["규칙은 말로 만들기", "Rules in plain words"],
-    go: "rules",
-    task: { label: ["예시 눌러 서명", "Tap an example and sign"], kind: "rule" },
-  },
-  {
-    title: ["방어 테스트", "Attack lab"],
-    go: "lab",
-  },
-  {
-    title: ["활동 기록", "Activity"],
-    go: "activity",
-  },
-  {
-    title: ["매매 일지", "Trade journal"],
-    go: "report",
-  },
-  {
-    title: ["끝", "Done"],
-    go: "chat",
+    title: ["끝. 금고와 실험 기능은 왼쪽 메뉴에 있어요", "Done. The vault and lab are in the side menu"],
+    go: "overview",
   },
 ];
 
