@@ -21,6 +21,7 @@ import { Character } from "../Character";
 import { modeName } from "../NightLink";
 import { Sheet, SheetHead, TokenIcon, Toggle } from "../ui";
 import { VoiceInput } from "./Call";
+import { TALK_FIRST } from "../Home";
 import { CallSummary, History, Insights, Quiz, RatingRow, eventName } from "./Activity";
 import { nano, type Act } from "./client";
 import { useWatch, type WatchDraft } from "./WatchContext";
@@ -753,7 +754,27 @@ function Welcome({ s }: { s: State }) {
             ? t("실계좌를 읽고 전화할 시점만 기록해요.", "I’ll log when I would call, without dialing.")
             : t("등록한 번호로 실제 전화가 걸려요.", "I’ll call your registered phone.")}
       </p>
+      <SpotNote />
     </div>
+  );
+}
+
+/**
+ * The watch is for leveraged (futures) positions: a spot holding has no liquidation price to watch.
+ * Spot holders are sent to the talk-through, which helps them before a buy.
+ */
+function SpotNote() {
+  const { ask } = useApp();
+  return (
+    <p className="nw-spot">
+      {t(
+        "선물(레버리지) 포지션용이에요. 현물만 있으면 청산될 일이 없어서 지켜볼 게 없어요. ",
+        "This is for leveraged (futures) positions. Spot holdings can't be liquidated, so there is nothing to watch. ",
+      )}
+      <button className="link" onClick={() => ask(TALK_FIRST())}>
+        {t("사기 전에 같이 짚어 보기", "Talk a buy through first")}
+      </button>
+    </p>
   );
 }
 

@@ -269,8 +269,8 @@ function Welcome({ onEmail, onSocial, onWatch }: { onEmail: () => void; onSocial
         <h1>Banns</h1>
         <p className="ob-tagline">
           {t(
-            "주문 전엔 같이 따져 보고, 잠든 사이엔 대신 지켜봐요. 청산이 가까워지면 전화로 깨워요.",
-            "Talks a trade through before you place it, and watches while you sleep. Calls you when liquidation gets close.",
+            "주문 전엔 같이 따져 보고, 잠든 사이엔 선물 포지션을 대신 지켜봐요. 청산이 가까워지면 전화로 깨워요.",
+            "Talks a trade through before you place it, and watches your futures positions while you sleep. Calls you when liquidation gets close.",
           )}
         </p>
       </div>

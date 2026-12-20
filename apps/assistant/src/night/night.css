@@ -233,3 +233,4 @@
 .nw-confirm .nw-actions > .btn {flex:1;}
 /* The call buttons stay reachable on short and landscape screens. */
 .nw-call .nw-actions {position:sticky;bottom:0;background:inherit;padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}
+.nw-spot {margin-top:10px;font-size:14px;line-height:1.5;color:var(--ink-2);}
