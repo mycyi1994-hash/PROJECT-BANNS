@@ -97,3 +97,15 @@ test("spot tickers reject old, missing, unexpected or non-finite quotes", async 
   for(const row of [{...good,closeTime: at-120001}, {...good,symbol:"BNBUSDT"}, {...good,lastPrice:"nan"}, null])
     await assert.rejects(quote(row),/prices/);
 });
+
+test("local replies retry excessive questions and skip a generic greeting", async () => {
+  let calls = 0;
+  const answer = await localReply("급해서 판단이 흐려져",[],[],true,model,fetch,Date.now,async (_, messages) => {
+    if (!calls++) return "어때요? 왜 그렇죠?";
+    assert.match(messages[0].content,/질문도 생략/);
+    return "안녕하세요, 가격이 움직였다고 해서 내 기준까지 달라지진 않아요.";
+  });
+  assert.equal(calls,2);
+  assert.ok(answer.verified);
+  assert.equal(answer.text, "가격이 움직였다고 해서 내 기준까지 달라지진 않아요.");
+});

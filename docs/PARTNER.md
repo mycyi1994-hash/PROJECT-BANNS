@@ -49,6 +49,14 @@ npm run partner:local
 
 [공개 현물 조회 결과](evidence/partner-spot.json)는 검사 당시의 스냅샷입니다. 저장소 루트에서 `node --import tsx apps/server/scripts/spot-sample.ts`로 다시 조회할 수 있습니다. 마감 봉이 오래됐거나 누락되면 해당 마켓은 결과에서 제외하고 실패 코드를 반환합니다. 로그인, 개인 포지션, 실제 매매 내역은 검증하지 않습니다.
 
+## 음성 대화 실행 기록
+
+[실행 결과](evidence/partner-voice.json) · [대화 화면](evidence/partner-voice.png) · [합성한 답변 음성](evidence/partner-reply.wav)
+
+한국어 합성 질문 한 문장을 Chromium의 가상 마이크로 입력했습니다. 로컬 Whisper가 인식하고 Qwen3 1.7B가 답변한 뒤 한국어로 재생했습니다. 재생을 끊고 마이크를 다시 열고, 페이지를 새로고침해 대화를 이어가는 단계까지 확인했습니다. 이 질문의 가격 움직임은 테스트용 발화에 들어 있던 표현입니다. 이 대화에서 시세를 별도로 조회하지 않았습니다.
+
+이 실행에서는 음성 입력 시작부터 인식 결과까지 17.7초, 모델 응답까지 추가로 15.4초, 답변 음성 수신까지 7.5초가 걸렸습니다. 한 번의 CPU 측정 결과이며 평균이나 보장 속도가 아닙니다. 초기 실행에서 응답 시간 초과와 종목명 오인식도 있었습니다. 4B 모델과 실제 마이크를 사용하는 환경은 별도 검증이 필요합니다.
+
 ## 외부 구성 요소
 
 [Qwen3 1.7B](https://huggingface.co/unsloth/Qwen3-1.7B-GGUF)와 [4B Instruct](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF), [llama.cpp](https://github.com/ggml-org/llama.cpp), [Whisper small](https://huggingface.co/ggerganov/whisper.cpp), [pywhispercpp](https://github.com/absadiki/pywhispercpp), [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Mimic3 한국어 KSS](https://github.com/MycroftAI/mimic3-voices/tree/master/voices/ko_KO/kss_low)를 별도로 받습니다. 각 구성 요소의 라이선스와 재배포 조건이 적용됩니다.

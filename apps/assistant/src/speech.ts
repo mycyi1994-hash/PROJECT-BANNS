@@ -27,6 +27,7 @@ export function useSpeech(local = false, koreanTts = false) {
   const useLocalTts = koreanTts && getLang() === "ko";
   const cancelLocal = useRef<(() => void) | undefined>(undefined);
   const [processing, setProcessing] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [speakerError, setSpeakerError] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -41,6 +42,7 @@ export function useSpeech(local = false, koreanTts = false) {
 
   const clearTick = () => {
     ++turn.current;
+    setPreparing(false);
     cancelLocal.current?.();
     cancelLocal.current = undefined;
     if (tick.current !== null) window.clearInterval(tick.current);
@@ -79,7 +81,12 @@ export function useSpeech(local = false, koreanTts = false) {
         if (!useLocalTts && secondsPlayed > 5 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) finish();
       }, 250);
       if (useLocalTts) {
-        cancelLocal.current = speakLocal(rest, r, () => { began = performance.now(); }, finish);
+        setPreparing(true);
+        cancelLocal.current = speakLocal(rest, r, () => {
+          if (turn.current !== sequence) return;
+          began = performance.now();
+          setPreparing(false);
+        }, finish);
         return;
       }
       const u = new SpeechSynthesisUtterance(rest);
@@ -191,7 +198,7 @@ export function useSpeech(local = false, koreanTts = false) {
   }, [local]);
 
   return {
-    local, processing, speakerError,
+    local, processing, preparing, speakerError,
     currentId,
     playing,
     elapsed,

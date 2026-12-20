@@ -187,11 +187,19 @@ export function VoiceDock(p: VoiceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening, round]);
 
-  const status = text ? t("확인하고 보내세요", "Review and send") : micError ? t("마이크를 사용할 수 없어요. 직접 입력해 주세요.", "Mic unavailable. Type instead.") : muted ? t("마이크 꺼짐", "Mic off") : p.busy ? t("생각하는 중", "Thinking") : speaking ? t("말하는 중", "Speaking") : p.speech.processing ? t("음성을 글로 옮기는 중", "Transcribing") : heard || (p.speech.local ? t("말씀하세요 · 기기에서 인식", "Go ahead · Local voice") : t("말씀하세요", "Go ahead"));
+  const speakingNow = speaking && !p.speech.preparing;
+  const status = text ? t("확인하고 보내세요", "Review and send")
+    : micError ? t("마이크를 사용할 수 없어요. 직접 입력해 주세요.", "Mic unavailable. Type instead.")
+    : p.busy ? t("생각하는 중", "Thinking")
+    : p.speech.preparing ? t("답변을 음성으로 바꾸는 중", "Preparing audio")
+    : speakingNow ? t("말하는 중", "Speaking")
+    : muted ? t("마이크 꺼짐", "Mic off")
+    : p.speech.processing ? t("음성을 글로 옮기는 중", "Transcribing")
+    : heard || (p.speech.local ? t("말씀하세요 · 기기에서 인식", "Go ahead · Local voice") : t("말씀하세요", "Go ahead"));
 
   return (
     <div className="composer-wrap">
-      <div className={`voice-status${listening ? " is-listening" : ""}${speaking ? " is-speaking" : ""}`}>
+      <div className={`voice-status${listening && !p.speech.processing ? " is-listening" : ""}${speakingNow ? " is-speaking" : ""}`}>
         <span className="bars" aria-hidden="true">
           <i />
           <i />
@@ -203,9 +211,9 @@ export function VoiceDock(p: VoiceProps) {
       </div>
       {p.speech.speakerError && <div role="alert" className="voice-status">{t("음성 재생에 실패했어요. 답변은 대화창에서 볼 수 있어요.", "Audio unavailable. Read the answer in chat.")}</div>}
       <div className="voice-controls">
-        <Character color="#fcd535" size={54} listening={listening} talking={speaking}/>
+        <Character color="#fcd535" size={54} listening={listening && !p.speech.processing} talking={speakingNow}/>
         {speaking && <button className="pill-btn" aria-label={t("말 끊기", "Interrupt")} onClick={p.speech.stop}><IconStop size={17}/></button>}
-                <button
+        <button
           className={`pill-btn${muted ? " is-alert" : ""}`}
           aria-label={micError ? t("마이크 다시 시도", "Retry mic") : muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
           aria-pressed={muted}

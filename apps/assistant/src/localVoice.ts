@@ -82,8 +82,8 @@ export function speakLocal(text: string, rate: number, started: () => void, fini
     source.playbackRate.value = rate;
     source.connect(ctx.destination);
     source.onended = () => { if (!controller.signal.aborted) finish(); };
-    started();
     source.start();
+    started();
   })().catch(() => { if (!controller.signal.aborted) finish(true); });
   return () => { controller.abort(); void ctx.close().catch(() => {}); };
 }
