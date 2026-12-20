@@ -2,7 +2,7 @@
   "name": "banns",
   "private": true,
   "version": "0.1.0",
-  "description": "Banns — a personal AI assistant for traders. You set trading rules in plain words and an on-chain vault keeps them, even if the AI is hijacked.",
+  "description": "Banns — a personal trading partner for thinking through decisions, challenging assumptions and reviewing trades.",
   "license": "MIT",
   "type": "module",
   "workspaces": [
@@ -21,6 +21,8 @@
     "dev:kernel": "npm run dev -w @banns/web",
     "build": "npm run build -w @banns/web && npm run build -w @banns/assistant",
     "start": "npm run start -w @banns/web",
+    "partner:invite": "npm run invite -w @banns/server -- --partner",
+    "partner": "npm run build -w @banns/assistant && npm start -w @banns/server -- --partner",
     "dev:assistant": "npm run dev -w @banns/assistant",
     "watch": "npm run build -w @banns/assistant && npm start -w @banns/server",
     "start:watch": "npm start -w @banns/server",

@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import "../styles.css";
 import "../product.css";
 import "../viewport";
+import "../theme";
 import App from "../App";
 import { Boundary } from "../Boundary";
 

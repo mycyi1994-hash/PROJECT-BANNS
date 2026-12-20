@@ -130,7 +130,7 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
           <small>{t("예상 청산가까지 거리", "Gap to liquidation")}</small>
           <div className={"nw-big" + (danger ? " down" : "")}>{o ? distanceText(o) : "—"}</div>
         </div>
-        <Character color="#8f86ff" size={84} />
+        <Character color="#fcd535" size={84} />
       </div>
       {o && incident && (s.mode !== "rehearsal" || incident.score) && <RiskTrace r={incident} current={o} />}
       <div className="nw-values">
@@ -415,8 +415,8 @@ function Rules({ v }: { v: View }) {
                     " KST" +
                     (distance(check) <= threshold && tel
                       ? t(
-                          " · 이미 위험 기준 안이에요. 시작하면 전화가 올 수 있어요.",
-                          " · Already inside the limit. A call may follow.",
+                          " · 청산 위험 경고 기준에 도달했어요. 시작하면 전화가 올 수 있어요.",
+                          " · Liquidation alert threshold reached. Starting the watch may trigger a call.",
                         )
                       : "")
                   : t("조회가 만료됐어요.", "Check expired.")
@@ -646,9 +646,9 @@ function Active({ s, act, stale, from, callsLeft }: { callsLeft?: number; s: Sta
         {bad
           ? t("직접 계좌를 확인하세요", "Check your account")
           : due
-            ? t("발신 전 다시 확인해요", "Rechecking before a call")
+            ? t("청산 위험 경고 · 발신 전 재확인", "Liquidation risk alert · rechecking")
             : open
-              ? t("위험 기준 안", "Inside your line")
+              ? t("청산 위험 경고", "Liquidation risk alert")
               : t("감시 중", "Active watch")}
       </h2>
       <p>
@@ -671,12 +671,12 @@ function Active({ s, act, stale, from, callsLeft }: { callsLeft?: number; s: Sta
             <div className="nw-count" aria-hidden="true">{remain}{t("초", "s")}</div>
             <p>
               {t(
-                `${remain}초 뒤에도 기준 안이면 발신을 시도해요. 그 사이 거리가 기준 밖으로 회복되거나 아래 '확인'을 누르면 걸지 않아요.`,
-                `Rechecking in ${remain}s. If the gap recovers past your line or you acknowledge below, I won't call.`,
+                `${remain}초 뒤에도 청산가까지 거리가 ${s.rule.threshold}% 이하면 발신을 시도해요. 그 전에 거리가 이보다 커지거나 아래에서 확인하면 걸지 않아요.`,
+                `In ${remain}s, I’ll try to call if the gap is still ${s.rule.threshold}% or less and you haven’t acknowledged the alert.`,
               )}
             </p>
             <p className="sr-only" role="status">
-              {t(`위험 기준 안이에요. ${s.rule.delay}초 안에 전화해요.`, `Inside your line. Calling within ${s.rule.delay} seconds.`)}
+              {t("청산 위험 경고입니다. 발신 전에 거리를 다시 확인해요.", "Liquidation risk alert. I’ll check the gap again before calling.")}
             </p>
           </>
         )
@@ -756,7 +756,7 @@ function Welcome({ s, scenario }: { s: State; scenario: "mark" | "liq" }) {
         <span />
         <span />
         <span />
-        <Character color="#8f86ff" size={128} listening />
+        <Character color="#fcd535" size={128} listening />
       </div>
       <h1>{t("오늘 밤, 제가 지켜볼까요?", "Shall I keep watch tonight?")}</h1>
       <p>
@@ -807,7 +807,7 @@ function Locked() {
   }, []);
   return (
     <section className="nw-gate">
-      <Character color="#8f86ff" size={128} />
+      <Character color="#fcd535" size={128} />
       {setup && checking ? (
         <p role="status">{t("연결 상태를 확인하는 중이에요…", "Checking your connections…")}</p>
       ) : setup ? (

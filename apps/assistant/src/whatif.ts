@@ -1,6 +1,12 @@
 import { TOKENS, liqPrice, pnl, type Position, type TokenId } from "./model";
 import type { Store } from "./store";
 
+export const positionQuestions = {
+  margin: ["증거금 200 USDC를 더 넣으면 예상 청산가는?", "If I add 200 USDC of margin, how does my liquidation price change?"],
+  half: ["절반을 정리한다고 가정하면 예상 손익은?", "How much would I gain or lose if I close half?"],
+  full: ["전부 정리한다고 가정하면 예상 손익은?", "How much would I gain or lose if I close my position?"],
+} as const;
+
 /** Which prices move in a scenario: every coin together, or just one. */
 export type Scope = "all" | TokenId;
 

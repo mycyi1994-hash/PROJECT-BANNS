@@ -1,14 +1,22 @@
 # Banns
 
-**A voice teammate for traders. It talks a trade through with you, and keeps watch while you sleep.**
+**An AI trading partner for thinking through decisions when you trade alone.**
 
-[Try it in the browser](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=watch) · [한국어](README.ko.md) · [Night watch demo and study design](docs/NIGHT_WATCH_S6.md) · [Setup (Korean)](apps/server/README.md) · [Real-call check](docs/LIVE_CHECK.md) · [Field protocol (Korean)](docs/FIELD_CHECK.ko.md)
+[한국어](README.ko.md) · [Run the conversation server](docs/PARTNER.md) · [Application draft](docs/APPLICATION.md)
 
-Most people trade alone. A position that is going badly is hard to talk about: friends go quiet when the subject is your own trades, and a chart does not answer back. On a trading team you say it out loud ("I want to add here"), and someone asks why now, where you would be wrong, and how much you can stand to lose. That one question is often enough to cool your head and change direction.
+“Did resistance really break, or am I just afraid I'll miss the move?”
 
-Banns is meant to be that voice. It knows your position and your own trading record. It asks one question at a time. It does not tell you to buy or sell, and it cannot place an order.
+Bring a thesis to Banns. Separate your observations from your interpretation, look for a competing explanation, and keep a principle in your own words. You can start without an exchange account or wallet.
 
-## What it does
+## Start with a conversation
+
+1. **Talk** by voice or text. Ask for the strongest counterargument or revisit a trade using only the information available at the time.
+2. **Agent** compares the last closed Binance spot candle and its volume with the previous 20 bars. Spot and futures readings are distinct.
+3. **Records** lets you resume a conversation and add, edit or remove personal principles. A saved principle provides context and grants no trading authority.
+
+The static app and the offline file use limited practice responses. Open-ended AI conversation requires the [personal server](docs/PARTNER.md). Long conversations with real users and a live model still need validation.
+
+## Optional tools
 
 **Night watch.** Before bed you say "Wake me if BTC gets within 3% until 7 am" and confirm the rule. The server keeps reading your position. When the rule is crossed it waits the delay you chose (15 or 30 seconds), reads the account again, and calls if the position is still inside the rule. On the call you can ask:
 
@@ -16,12 +24,11 @@ Banns is meant to be that voice. It knows your position and your own trading rec
 - "How about now?" It reads the account again, gives the current gap, and says how far it moved since the first alert.
 - "Is it better than before?" It compares with the moment you acknowledged, or with the first alert if you have not.
 - "What's my leverage?" Size, entry, leverage and unrealised result come from the same fresh read.
-- "Close it." It says it can only look on a call, and that orders are placed on your exchange.
+- "My position?" It describes the position from a single reading. Calls are read-only. Banns cannot recommend or execute trades.
 - "Got it." The alert is marked acknowledged, it says goodbye and hangs up, and the watch keeps running. A short "got it", "okay" or "알겠어" counts; one with a question or an order in it ("got it, what about now?") is answered as a question. Only local rules decide this, never the model. It calls once more only if the position newly gets within 1%.
 
 Every number it speaks comes from that read, never from the language model. It asks you to type the 4-digit code you heard on the call into the app before it says anything about your account. You can also end the call and read the alert in the authenticated app. That keeps the watch active and leaves the alert unacknowledged.
 
-**Talking a trade through.** When a message sounds like a trade decision ("should I add?") or like tilt ("I need to win it back"), the assistant reads your position and your habits first. Then it asks one thing at a time: why now, where you would be wrong, how much you can lose. If you sound heated it suggests a break first. It does not predict prices or recommend a trade.
 
 **Your own habits, from your own fills.** With a read-only key it reads 30 days of BTCUSDT fills and checks four fixed rules: re-entering within 30 minutes of a loss, sizing up after a loss, entries between midnight and 6 am that do worse than the rest, and holding losers twice as long as winners. Fewer than 5 closed trades means it says nothing.
 
@@ -45,20 +52,9 @@ Getting from here to a real call needs a paid Twilio account, a server with HTTP
 
 ## Try it
 
-`npm run dev` opens the trader assistant in development. `npm run dev:kernel` runs the separate policy research demo. Its optional model proxy caps requests per IP, enforces a 45-second timeout and defaults to 500 requests per UTC day per process (`BANNS_KERNEL_DAILY_REQUESTS`). Restarting resets the in-memory budget. Use `TRUST_PROXY=1` only behind a proxy that overwrites forwarded addresses. The multi-user pilot offers a wallet-free watch account with an invite and a private sign-in key. Wallet sign-in remains available for testnet vault accounts. Chat drafts a watch rule. Start each real watch explicitly in the app.
+Use Node.js 24. Run `npm ci` and `npm run dev` from the repository root for browser practice. For AI chat, [configure the personal server](docs/PARTNER.md) and run `npm run partner`.
 
-
-No keys and no phone needed. Node.js 22.13 or later (24 recommended), from the repository root:
-
-```bash
-npm ci
-```
-
-```bash
-npm run watch
-```
-
-Open http://127.0.0.1:8787/. The account and the call are simulated. Press **Try a simulated call**, answer, press **Yes, go ahead**, and ask "Why did you call if the price did not move?" The [demo guide](docs/NIGHT_WATCH_S6.md) has the full 90-second walk-through. `npm run demo:watch` builds a single HTML file that runs offline.
+Open **Agent → Night watch** or `?view=watch` for the [optional call exercise](docs/NIGHT_WATCH_S6.md). `npm run watch` starts the original watch server. `npm run dev:kernel` opens the separate policy lab.
 
 ## How the night watch decides to call
 

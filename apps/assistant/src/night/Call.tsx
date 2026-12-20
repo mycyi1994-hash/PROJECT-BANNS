@@ -209,7 +209,7 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
       <div className="nw-caller">
         <Character
           size={stage === "talk" ? 62 : stage === "verify" ? 92 : 176}
-          color="#8f86ff"
+          color="#fcd535"
           talking={speech.playing}
           listening={stage === "ringing"}
         />
@@ -334,7 +334,7 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
                   {[
                     t("왜 전화했어?", "Why call?"),
                     t("지금은?", "How about now?"),
-                    t("정리해 줘", "Close it"),
+                    t("내 포지션은?", "My position?"),
                   ].map((x) => (
                     <button key={x} onClick={() => void send(x)}>
                       {x}

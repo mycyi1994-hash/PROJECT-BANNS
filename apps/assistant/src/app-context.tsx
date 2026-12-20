@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 
-export type Tab = "overview" | "chat" | "watch";
-export type Page = "today" | "connect" | "watchHistory" | "watchInsights" | "portfolio" | "rules" | "lab" | "activity" | "tasks" | "companions" | "settings" | "inbox" | "journal" | "report" | "checkup";
+export type Tab = "overview" | "chat" | "records";
+export type Page = "watch" | "today" | "connect" | "watchHistory" | "watchInsights" | "portfolio" | "rules" | "lab" | "activity" | "tasks" | "companions" | "settings" | "inbox" | "journal" | "report" | "checkup";
 export type View = Tab | Page | "companion";
 
 export type AppApi = {

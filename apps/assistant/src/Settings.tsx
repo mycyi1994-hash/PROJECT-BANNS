@@ -182,7 +182,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
 
       {sheet === "clear" && (
         <Confirm
-          title={remote ? t("서버 대화를 지울까요? 저장한 기억과 전달한 글은 남아요.", "Delete server chats? Memories and forwarded messages will remain.") : t("모든 대화를 지울까요?", "Delete all chats?")}
+          title={remote ? t("서버 대화를 지울까요? 저장한 기억과 전달한 글은 남아요.", "Delete server chats? Memories and forwarded messages will remain.") : t("대화를 지워도 별도로 저장한 투자 기준은 남아요. 계속할까요?", "Delete chats and keep your saved principles?")}
           cta={t("지우기", "Delete")}
           onClose={() => setSheet(null)}
           onYes={() => {

@@ -4,8 +4,8 @@ import { type Incident, distanceText } from "@banns/watch/engine";
 /** One sentence on why we called, or why we did not. */
 export function callReason(r: Incident) {
   const crossed = t(
-    `청산까지 거리가 ${distanceText(r.trigger)}로 기준 ${r.rule.threshold}% 안에 들어왔어요`,
-    `Distance to liquidation fell to ${distanceText(r.trigger)}, inside your ${r.rule.threshold}% line`,
+    `청산가까지 거리가 ${distanceText(r.trigger)}로 감지돼 ${r.rule.threshold}% 경고 기준에 도달했어요`,
+    `The gap to liquidation was ${distanceText(r.trigger)}, triggering your ${r.rule.threshold}% alert`,
   );
   if (r.delivery === "shadow") return crossed + t(". 관찰 전용으로 기록했어요.", ". Observation only, no call.");
   if (r.delivery === "limited" && !r.attempts?.length) return crossed + t(". 발신 조건을 충족하지 못했어요.", ". Calling was restricted.");

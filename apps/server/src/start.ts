@@ -28,15 +28,21 @@ const required = (k: string) => {
   if (!v) throw Error("Missing " + k);
   return v;
 };
-const mode = (env.WATCH_MODE ?? "demo") as Mode;
+// Dedicated chat launch does not need exchange, call or wallet credentials.
+const partner = process.argv.includes("--partner");
+if (partner) {
+  required("ANTHROPIC_API_KEY");
+  required("BANNS_DATA_KEY");
+}
+const mode = (partner ? "demo" : env.WATCH_MODE ?? "demo") as Mode;
 if (!["demo", "rehearsal", "shadow", "live"].includes(mode)) throw Error("Invalid watch mode");
-const port = Number(env.WATCH_PORT ?? 8787);
-const origin = env.WATCH_ORIGIN ?? "http://127.0.0.1:" + port;
-const host = env.WATCH_HOST ?? "127.0.0.1";
+const port = Number(partner ? env.BANNS_PARTNER_PORT || 8788 : env.WATCH_PORT ?? 8787);
+const origin = (partner ? undefined : env.WATCH_ORIGIN) ?? "http://127.0.0.1:" + port;
+const host = (partner ? undefined : env.WATCH_HOST) ?? "127.0.0.1";
 const token = env.WATCH_TOKEN?.trim() ?? "";
 if (!Number.isInteger(port) || port < 1 || port > 65535 || new URL(origin).origin !== origin)
   throw Error("Invalid watch origin or port");
-const users = env.WATCH_USERS === "on";
+const users = partner || env.WATCH_USERS === "on";
 if (!users && (mode !== "demo" || host !== "127.0.0.1" || origin !== "http://127.0.0.1:" + port) && token.length < 32)
   throw Error("Set a private WATCH_TOKEN of at least 32 characters");
 if (
@@ -46,7 +52,7 @@ if (
 )
   throw Error("HTTPS required");
 if (pstn(mode) && env.WATCH_ALLOW_CALLS !== "yes") throw Error("Outbound calls are disabled");
-const dir = env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
+const dir = partner ? (process.env.BANNS_PARTNER_DIR || fileURLToPath(new URL("../data/partner/", import.meta.url))) : env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
 const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
@@ -68,8 +74,8 @@ if (users) {
   // Watch accounts have no chain dependency. Wallet login checks chain 97 in chainOwner,
   // and a server holding an agent key must also check it before startup.
   const rpc = env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
-  if (env.BANNS_AGENT_SEED) await assertTestnet(rpc);
-  const keys = env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
+  if (!partner && env.BANNS_AGENT_SEED) await assertTestnet(rpc);
+  const keys = !partner && env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
   const twilioConfig = pstn(mode)
     ? {
         sid: required("TWILIO_ACCOUNT_SID"),
@@ -122,13 +128,15 @@ if (users) {
       // key usable from any IP (BANNS_REQUIRE_KEY_IP=no turns that off for a server with no fixed IP).
       checkKey: (key, secret) => new Binance({ key, secret }).vet(env.BANNS_REQUIRE_KEY_IP === "no"),
       serverIp: env.BANNS_SERVER_IP?.trim() || undefined,
-      // The chat assistant (Opus 5.5) needs the API key; each user's vault calls use their own derived key.
+      // The chat assistant needs the API key; each user's vault calls use their own derived key.
       chat:
         anthropic &&
         chat({
           db,
           registry,
           client: anthropic,
+          model: env.BANNS_CHAT_MODEL || (partner ? "claude-sonnet-4-6" : undefined),
+          discussionOnly: partner,
           keys,
           rpc,
           limits: { serverDay: Number(env.BANNS_CHAT_PER_DAY || 1000) },
@@ -180,7 +188,7 @@ if (users) {
   server.listen(port, host, () => {
     service.start();
     pulse();
-    console.log("Banns Night Watch [" + mode + "] " + origin + "/?view=watch&server=1");
+    console.log("Banns [" + mode + "] " + origin);
   });
   for (const signal of ["SIGINT", "SIGTERM"])
     process.once(signal, () => {

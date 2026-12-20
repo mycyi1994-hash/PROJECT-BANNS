@@ -23,9 +23,9 @@ export function Character({ color, talking, listening, size = 260, turned }: Pro
       <svg viewBox="0 0 200 200" width="100%" height="100%" aria-hidden="true">
         <defs>
           <linearGradient id={`g${id}`} x1="0.15" y1="0" x2="0.85" y2="1">
-            <stop offset="0%" stopColor="#f4f2ff" />
+            <stop offset="0%" stopColor="#fff6cf" />
             <stop offset="38%" stopColor={color} />
-            <stop offset="100%" stopColor="#4b40cc" />
+            <stop offset="100%" stopColor="#c98f00" />
           </linearGradient>
         </defs>
         <ellipse className="character-shadow" cx="100" cy="190" rx="46" ry="6" fill="#181a20" opacity="0.1" />

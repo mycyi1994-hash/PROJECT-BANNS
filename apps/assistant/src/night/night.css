@@ -30,7 +30,7 @@
   content:""; position:absolute; inset:0; z-index:-1;
   background:radial-gradient(ellipse 46% 64% at 50% 54%, var(--y-soft) 10%,transparent 98%);
 }
-.nw-stage > svg { position:absolute; top:14%; left:calc(50% + 68px); color:var(--y-deep); fill:var(--y); transform:rotate(-14deg); }
+.nw-stage > svg { position:absolute; top:14%; left:calc(50% + 68px); color:var(--gold-text); fill:var(--y); transform:rotate(-14deg); }
 .nw-stage > span { position:absolute; height:14px; width:14px; background:var(--y-deep);
   clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%); }
 .nw-stage > span:nth-of-type(1) {left:calc(50% - 92px); top:35%;}
@@ -103,7 +103,7 @@
 .nw-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
 .nw label {display:block;min-width:0;font-size:0.875rem;color:var(--ink-2);}
 .nw label.nw-check {display:flex;align-items:flex-start;gap:8px;line-height:1.5;}
-.nw-check input {flex:none;width:18px;height:18px;accent-color:var(--y-deep);margin:1px 0 0;}
+.nw-check input {flex:none;width:18px;height:18px;accent-color:var(--gold-text);margin:1px 0 0;}
 .nw input:not([type=checkbox]),.nw select {width:100%;min-width:0;max-width:100%;padding:10px 12px;border:0;border-radius:14px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--control);color:var(--ink);font-size:1rem;height:44px;}
 .nw label input:not([type=checkbox]) {margin-top:6px;}
 .nw select {width:auto;max-width:65%;font-size:0.9375rem;}
@@ -139,9 +139,9 @@
   padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px));
   overflow-y:auto; overscroll-behavior:contain;scrollbar-width:none;outline:none !important;
   /* A call is always dark, light or dark theme: it rings at night, often in a dark room. */
-  --bg:#12132a; --ink:#f2f2f6; --ink-2:#c9cad3; --muted:#9a9cab; --soft:#1f2140; --soft-2:#2a2c4d; --line:#34365a;
+  --bg:#191916; --ink:#f2f2f6; --ink-2:#c9cad3; --muted:#9a9cab; --soft:#282824; --soft-2:#34342e; --line:#45453b;
   --glass:rgba(255,255,255,.08); --control:#8a8db0; color-scheme:dark;
-  color:var(--ink);background:radial-gradient(120% 70% at 50% 16%, #2c2678 0%, #14153a 52%, #0b0c18 100%);border:none;
+  color:var(--ink);background:radial-gradient(120% 70% at 50% 16%, #514019 0%, #1d1c18 52%, #10100f 100%);border:none;
   text-align:center;
 }
 .nw-dist {display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:-8px;}
@@ -254,7 +254,7 @@
 .nw-confirm p {margin:0 0 10px;font-size:0.875rem;}
 .nw-confirm .nw-actions > .btn {flex:1;}
 /* The call buttons stay reachable on short and landscape screens. */
-.nw-call .nw-actions {position:sticky;bottom:0;background:linear-gradient(180deg,rgba(11,12,24,0),#0b0c18 28%);padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}
+.nw-call .nw-actions {position:sticky;bottom:0;background:linear-gradient(180deg,rgba(11,12,24,0),#10100f 28%);padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}
 .nw-spot {margin-top:10px;font-size:0.875rem;line-height:1.5;color:var(--ink-2);}
 
 /* The three readings are discrete observations. Don't interpolate a price chart between them. */
@@ -266,24 +266,24 @@
 .nw-trace-points span {font-size:.8rem;color:var(--muted);}
 .nw-trace-points .inside:last-child b {color:var(--down-ink);}
 .nw-trace-caption {border-top:1px solid var(--line);padding-top:9px;margin-top:10px;color:var(--ink-2);font-size:.8rem;}
-.nw-call .nw-trace {margin:3px 0 0;background:#ffffff0c;border:1px solid #ffffff21;--down-ink:#ffb6a8;--muted:#c0bfdf;}
+.nw-call .nw-trace {margin:3px 0 0;background:#ffffff0c;border:1px solid #ffffff21;--down-ink:#ffb6a8;--muted:#cccac3;}
 .nw-call .nw-trace-points b {font-size:clamp(1rem,5.1vw,1.4rem);}
-.nw-call .nw-trace-caption {color:#d5d4f9;border-color:#ffffff21;}
-.nw-call .nw-private {display:flex;align-items:center;gap:6px;color:#dbdaf9;font-size:.86rem;}
+.nw-call .nw-trace-caption {color:#ece9de;border-color:#ffffff21;}
+.nw-call .nw-private {display:flex;align-items:center;gap:6px;color:#ece9de;font-size:.86rem;}
 .nw-call.is-verify .nw-caller {gap:10px;}
 .nw-call .nw-verify h3 {font-size:1.2rem;}
 .nw-verify p {font-size:.92rem;line-height:1.6;color:var(--ink-2);text-wrap:pretty;}
 .nw-verify p[role=alert] {color:#ffb6a8;}
-.nw-call .nw-verify input:not([type=checkbox]) {font-size:1.55rem;letter-spacing:16px;padding-left:28px;font-variant-numeric:tabular-nums;background:#0d0e20;border:1px solid #9899ca;min-height:58px;}
-.nw-call .nw-verify input:focus {outline:2px solid #c7c2ff;outline-offset:2px;}
-.nw-verify .btn.is-yellow {background:#f2f0ff;color:#292068;min-height:52px;}
-.nw-verify .btn:disabled {background:#343651;color:#b3b3cc;opacity:1;}
+.nw-call .nw-verify input:not([type=checkbox]) {font-size:1.55rem;letter-spacing:16px;padding-left:28px;font-variant-numeric:tabular-nums;background:#121210;border:1px solid #aaa69a;min-height:58px;}
+.nw-call .nw-verify input:focus {outline:2px solid #ffe89d;outline-offset:2px;}
+.nw-verify .btn.is-yellow {background:#fcd535;color:#181a20;min-height:52px;}
+.nw-verify .btn:disabled {background:#383835;color:#b3b3cc;opacity:1;}
 .nw-screen,.nw-practice {min-height:46px;border-radius:30px;font-size:.93rem;}
-.nw-screen {border:1px solid #8180ac;font-weight:600;color:white;}
-.nw-practice {font-size:.84rem;text-decoration:underline;text-underline-offset:4px;color:#cfcee7;}
-.nw-scenarios {display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#0b0c2673;border:1px solid #ffffff26;border-radius:16px;margin-bottom:12px;}
-.nw-scenarios button {border-radius:12px;min-height:44px;color:#d3d1eb;font-size:.88rem;}
-.nw-scenarios button[aria-pressed=true] {color:white;background:#6659c0;box-shadow:inset 0 0 0 1px #c7c2ff73;font-weight:600;}
+.nw-screen {border:1px solid #979289;font-weight:600;color:white;}
+.nw-practice {font-size:.84rem;text-decoration:underline;text-underline-offset:4px;color:#eee9dc;}
+.nw-scenarios {display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#09090973;border:1px solid #ffffff26;border-radius:16px;margin-bottom:12px;}
+.nw-scenarios button {border-radius:12px;min-height:44px;color:#eee9dc;font-size:.88rem;}
+.nw-scenarios button[aria-pressed=true] {color:white;background:#665119;box-shadow:inset 0 0 0 1px #ffe89d73;font-weight:600;}
 .nw-changes {display:grid;gap:10px;font-size:.86rem;background:var(--soft);padding:15px;border-radius:18px;}
 .nw-changes div {display:grid;grid-template-columns:1.4fr 1fr 2em;align-items:center;gap:8px;}
 .nw-changes div b {text-align:right;font-variant-numeric:tabular-nums;}
@@ -295,5 +295,5 @@
   .nw-call.is-verify .nw-verify {gap:8px;}
   .nw-call.is-talk[open] {gap:7px;}
 }
-.nw-call .nw-verify .btn.is-yellow:is(:active,:hover):not(:disabled) {background:#ded9ff;color:#292068;}
+.nw-call .nw-verify .btn.is-yellow:is(:active,:hover):not(:disabled) {background:#f0b90b;color:#181a20;}
 .nw-call .nw-move:disabled {text-decoration:none;color:#b4b6cd;}

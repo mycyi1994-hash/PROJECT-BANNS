@@ -1,9 +1,8 @@
-import { remote } from "./night/client";
+import { Character } from "./Character";
 import { useEffect, useRef, useState } from "react";
 import {
   IconArrowUp,
   IconBack15,
-  IconBulb,
   IconFwd15,
   IconInfo,
   IconMic,
@@ -44,10 +43,8 @@ export function Player({ speech }: { speech: Speech }) {
 
 type ComposerProps = {
   dark: boolean;
-  expert: boolean;
   busy: boolean;
   speech: Speech;
-  onToggleExpert: () => void;
   onSend: (text: string) => void;
   onStop: () => void;
   onVoice: () => void;
@@ -101,7 +98,8 @@ export function Composer(p: ComposerProps) {
           ref={ref}
           rows={1}
           value={text}
-          placeholder={t("무엇이든 물어보세요", "Ask anything")}
+          maxLength={2000}
+          placeholder={t("반스에게 편하게 이야기해 보세요", "Share what you’re thinking…")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -112,9 +110,7 @@ export function Composer(p: ComposerProps) {
           aria-label={t("메시지", "Message")}
         />
         <div className="composer-row">
-          {!remote && <button className={`chip${p.expert ? " is-on" : ""}`} onClick={p.onToggleExpert} aria-pressed={p.expert}>
-            <IconBulb size={17} /> {t("전문가", "Expert")}
-          </button>}
+          <span className="brand-sign"><i/> Banns</span>
           <span className="grow" />
           {p.busy ? (
             <button className="send-btn" aria-label={t("중지", "Stop")} onClick={p.onStop}>
@@ -157,20 +153,21 @@ export function VoiceDock(p: VoiceProps) {
     if (!listening) return;
     let cancelled = false;
     const fail = () => { if (!cancelled) setMicError(true); };
-    let gotSpeech = false;
+    let committed = false;
     const stopFn = p.speech.listen(
       (said, final) => {
         if (cancelled) return;
-        gotSpeech = true;
+        if (committed) return;
         setHeard(said);
         if (final && said.trim()) {
+          committed = true;
           setHeard("");
           p.onUtterance(said);
         }
       },
       () => {
         // Silence ended the session: listen again.
-        if (!cancelled && !gotSpeech) setRound((r) => r + 1);
+        if (!cancelled && !committed) { setHeard(""); setRound((r) => r + 1); }
       },
       fail,
     );
@@ -197,6 +194,8 @@ export function VoiceDock(p: VoiceProps) {
         <span>{status}</span>
       </div>
       <div className="voice-controls">
+        <Character color="#fcd535" size={54} listening={listening} talking={speaking}/>
+        {speaking && <button className="pill-btn" aria-label={t("말 끊기", "Interrupt")} onClick={p.speech.stop}><IconStop size={17}/></button>}
                 <button
           className={`pill-btn${muted ? " is-alert" : ""}`}
           aria-label={muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
@@ -221,14 +220,16 @@ export function VoiceDock(p: VoiceProps) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) {
+            if (!p.busy && e.key === "Enter" && text.trim() && !e.nativeEvent.isComposing) {
               p.onSend(text);
               setText("");
             }
           }}
+          maxLength={2000}
           placeholder={t("메시지", "Message")}
           aria-label={t("메시지", "Message")}
         />
+        {text.trim() && <button className="send-btn" disabled={p.busy} aria-label={t("보내기", "Send")} onClick={() => { p.onSend(text); setText(""); }}><IconArrowUp size={18}/></button>}
         <button className="speak-btn" onClick={p.onExit}>
           <IconStop size={14} /> {t("종료", "End")}
         </button>

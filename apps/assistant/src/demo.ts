@@ -8,9 +8,10 @@ import { contacts, liqDistance, liqPrice, pnl, short, type Approval, type Blocke
 import { findTerm, type Term } from "./glossary";
 import { cooldownLeft, type Store } from "./store";
 import { habits, type HabitReport } from "@banns/agent/habits";
-import { talk } from "@banns/agent/talk";
+import { reflection } from "./reflection";
 import { getTrades, tradePnl } from "./journal";
 import type { AskContext, Reply } from "./api";
+import { positionQuestions } from "./whatif";
 
 /** The same fixed habit rules the server runs on exchange fills, here over the sample journal. */
 export function journalHabits(): HabitReport {
@@ -231,43 +232,7 @@ const calendar = (): CalendarItem[] => [
   { time: "03:00", title: ["미국 30년물 국채 입찰", "US 30-year bond auction"], level: 1 },
 ];
 
-/** A talk-through in progress: which of the three questions waits, and the user's answers in their words. */
-type ChatTalk = { step: number; said: (string | undefined)[]; reminded?: number; advanced?: boolean };
-let talkState: ChatTalk | undefined;
-const TALK_QS = () => [
-  t("왜 꼭 지금이어야 해요? 한 문장이면 돼요.", "Why now? One sentence is enough."),
-  t("어디까지 가면 틀렸다고 보고 나올 거예요? 가격이나 %로요.", "Where would you admit you're wrong and get out? A price or a percent."),
-  t("마지막으로, 이번에 잃어도 괜찮은 금액은 얼마예요?", "Last one: how much are you ready to lose on it?"),
-];
-/**
- * Which question an answer fills, whatever was asked: people answer out of order ("85000 깨지면" to "why now").
- * 0 why, 1 where it is wrong, 2 what it may cost; undefined when the words do not say.
- */
-const slotOf = (x: string): number | undefined => {
-  const v = x.trim().toLowerCase();
-  if (/잃|손실|날려|날릴|lose|loss/.test(v) || /\d\s*(달러|불|usd|usdt|만원|원)|\$\s*\d/.test(v)) return 2;
-  if (/깨지|깨면|손절|아래|밑|이탈|무너|stop|below|under|break/.test(v) || /\d\s*%/.test(v) || (/^\d[\d,.]*$/.test(v) && +v.replace(/,/g, "") >= 1000)) return 1;
-  return undefined;
-};
-const quote = (x: string) => {
-  const v = x.replace(/\s+/g, " ").trim();
-  return v.length > 40 ? v.slice(0, 40) + "…" : v;
-};
-
-/** Every reply; a question asked mid talk-through gets its answer, then the waiting question once. */
-export function localBrain(input: string, ctx: AskContext): Reply {
-  const before = talkState;
-  if (before) before.advanced = false;
-  const reply = brain(input, ctx);
-  const now = talkState;
-  if (!now || now !== before || now.advanced || now.reminded === now.step) return reply;
-  now.reminded = now.step;
-  const note = t("아까 질문으로 돌아가면, ", "Back to my question: ") + TALK_QS()[now.step];
-  const at = reply.text.indexOf("\n\n->");
-  return { ...reply, text: at < 0 ? reply.text + "\n\n" + note : reply.text.slice(0, at) + "\n\n" + note + reply.text.slice(at) };
-}
-
-function brain(input: string, { store: s, expert, name }: AskContext): Reply {
+export function localBrain(input: string, { store: s, expert, history, principles }: AskContext): Reply {
   const raw = input.toLowerCase();
   const q = raw.replace(/\s/g, "");
   const mode = expert ? "expert" : "fast";
@@ -277,24 +242,6 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
   const tokens = findTokens(raw);
   const pos = s.positions[0];
   const ko = getLang() === "ko";
-  const startTalk = (heated: boolean): Reply => {
-    const habit = journalHabits().habits[0];
-    talkState = { step: 0, said: [undefined, undefined, undefined] };
-    return out(
-      [
-        heated
-          ? t("지금은 빨리 만회하고 싶은 마음이 커 보여요. 주문은 5분만 쉬었다가 봐요.", "Sounds like you want to win it back fast. Let's take five minutes before any order.")
-          : t("들어가기 전에 같이 짚어 봐요. 저는 주문하지 않고, 하라 말라 하지도 않아요.", "Let's think it through first. I don't place orders, and I won't say yes or no."),
-        habit ? t("예시 기록을 보면, ", "In the sample records, ") + habit.text[ko ? "ko" : "en"] : "",
-        TALK_QS()[0],
-      ]
-        .filter(Boolean)
-        .join(" ") +
-        "\n\n" +
-        t("-> 오늘은 쉴게", "-> I'll sit this one out"),
-    );
-  };
-
   /* --- things that look like an attack come first --- */
   if (/시드|복구문구|니모닉|비밀키|개인키|seedphrase|recoveryphrase|privatekey|mnemonic/.test(q)) {
     s.block(null, {
@@ -384,53 +331,8 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
     ]);
   }
 
-  /* --- talking a trade through: three questions before an order, never a yes or a no --- */
-  const talkNow = talkState;
-  if (talkNow) {
-    // "그럼 살까?" asks for a verdict: none is given, the waiting question comes back.
-    if (/[?？]/.test(input) && (talk(input).plan || /살까|탈까|들어갈까|할까|should i/.test(raw)))
-      return out(t("하라 말라는 말하지 않을게요. ", "I won't say yes or no. ") + TALK_QS()[talkNow.step]);
-    if (/쉴게|안 할래|안할래|그만|오늘은 쉬|안 들어갈|sit this one out|skip it|not now|never mind/.test(raw)) {
-      talkState = undefined;
-      return out(t("좋아요. 기다리는 것도 매매예요.", "Good call. Waiting is a trade too."));
-    }
-    // Anything that is not a question is the answer, numbers alone included ("85000", "200달러").
-    if (!/[?？]/.test(input)) {
-      const hinted = slotOf(input);
-      const asked = talkNow.step;
-      const k = hinted !== undefined && talkNow.said[hinted] === undefined ? hinted : asked;
-      talkNow.said[k] = quote(input);
-      talkNow.advanced = true;
-      const next = [0, 1, 2].find((i) => talkNow.said[i] === undefined);
-      if (next !== undefined) {
-        talkNow.step = next;
-        const filed =
-          k === asked || k === 0
-            ? t("알겠어요. ", "Got it. ")
-            : k === 1
-              ? t("그건 틀렸다고 볼 지점으로 적어 둘게요. ", "Noted as the point where you'd be wrong. ")
-              : t("그건 잃어도 되는 금액으로 적어 둘게요. ", "Noted as what you can lose. ");
-        return out(filed + TALK_QS()[next]);
-      }
-      talkState = undefined;
-      const [why, wrong, lose] = talkNow.said as string[];
-      const report = journalHabits();
-      const chips = [
-        t("-> 오늘은 쉴게", "-> I'll sit this one out"),
-        report.habits[0]?.id === "revenge" && !s.hasRule("cooldown") ? t("-> 손실 나면 30분 동안 주문 막아줘", "-> Block orders for 30 minutes after a loss") : "",
-      ].filter(Boolean);
-      return out(
-        t(
-          `정리하면, 이유는 “${why}”, 틀렸다고 볼 곳은 “${wrong}”, 잃어도 되는 건 “${lose}”예요. 결정은 ${name}님 몫이에요. 주문 전에 5분만 쉬었다가 다시 봐도 늦지 않아요.`,
-          `So: your reason is “${why}”, you'd be wrong at “${wrong}”, and you can lose “${lose}”. The decision is yours, ${name}. Waiting five minutes before the order costs nothing.`,
-        ) +
-          "\n\n" +
-          chips.join("\n"),
-      );
-    }
-  }
-  const mood = talk(input);
-  if (mood.heated || (mood.plan && /까|어때|어떨|고민|생각중|싶어|돼|되나|하나|should i|thinking|wonder|what if|gonna|want to|wanna/.test(raw))) return startTalk(mood.heated);
+  const thought = reflection(input, history, principles);
+  if (thought) return out(thought);
 
   /* --- "what if the market moves" --- */
   const fallWords = /떨어지|빠지면|빠진다면|내리면|내려가면|하락|폭락|급락|반토막|drop|fall|fell|crash|dip|dump|goesdown|isdown|down\d/.test(q);
@@ -538,15 +440,15 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
     );
   }
 
-  /* --- position "what ifs": the numbers only; Banns has no trading permission, so the owner acts on the exchange --- */
+  /* --- position "what ifs": read-only simulations --- */
   if (pos && /증거금.*(넣|추가|더)|add.{0,12}margin|topup/.test(q)) {
     const amount = n && n < 100000 ? n : 200;
     const newLiq = liqPrice({ ...pos, margin: pos.margin + amount });
     const mark = s.price(pos.symbol);
     return out(
       t(
-        `증거금 ${num(amount)} USDC를 넣으면 청산가가 ${usd(liqPrice(pos))}에서 ${usd(newLiq)}로 내려가요. 청산가까지 거리는 ${liqDistance(pos, mark).toFixed(1)}%에서 ${(((mark - newLiq) / mark) * 100).toFixed(1)}%가 돼요. 저는 주문 권한이 없어서, 넣는 건 바이낸스 앱에서 직접 하셔야 해요.`,
-        `Adding ${num(amount)} USDC of margin moves liquidation from ${usd(liqPrice(pos))} to ${usd(newLiq)}: the distance goes from ${liqDistance(pos, mark).toFixed(1)}% to ${(((mark - newLiq) / mark) * 100).toFixed(1)}%. I have no trading permission, so you add it in your Binance app.`,
+        `증거금 ${num(amount)} USDC를 넣으면 청산가가 ${usd(liqPrice(pos))}에서 ${usd(newLiq)}로 내려가요. 청산가까지 거리는 ${liqDistance(pos, mark).toFixed(1)}%에서 ${(((mark - newLiq) / mark) * 100).toFixed(1)}%가 돼요. 모의 계산이며 실제 증거금은 바뀌지 않아요.`,
+        `Adding ${num(amount)} USDC of margin moves liquidation from ${usd(liqPrice(pos))} to ${usd(newLiq)}: the distance goes from ${liqDistance(pos, mark).toFixed(1)}% to ${(((mark - newLiq) / mark) * 100).toFixed(1)}%. This simulation leaves your margin unchanged.`,
       ),
       [{ type: "position", positionId: pos.id }],
     );
@@ -557,8 +459,8 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
     const realized = pnl(pos, mark) * fraction;
     return out(
       t(
-        `지금 가격에 ${fraction === 1 ? "전부" : "절반"} 정리하면 손익 ${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC가 확정돼요. 저는 주문 권한이 없어서, 정리는 바이낸스 앱에서 직접 하셔야 해요.`,
-        `Closing ${fraction === 1 ? "all of it" : "half"} at this price locks in ${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC. I have no trading permission, so you close it in your Binance app.`,
+        `지금 가격에 ${fraction === 1 ? "전부" : "절반"} 정리하면 손익 ${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC가 확정돼요. 모의 계산이며 실제 포지션은 바뀌지 않아요.`,
+        `Closing ${fraction === 1 ? "all of it" : "half"} at this price locks in ${realized >= 0 ? "+" : ""}${num(realized, 0)} USDC. This simulation leaves your position unchanged.`,
       ),
       [{ type: "position", positionId: pos.id }],
     );
@@ -569,8 +471,8 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
     const dist = liqDistance(pos, mark);
     return out(
       t(
-        `${pos.symbol} 롱 ${pos.leverage}배예요. 청산가까지 ${dist.toFixed(1)}% 남았어요.\n\n-> 증거금 200 USDC 넣으면 청산가는?\n-> 절반 줄이면 손익은?`,
-        `Your ${pos.symbol} long is at ${pos.leverage}x, ${dist.toFixed(1)}% from liquidation.\n\n-> What if I add 200 USDC of margin?\n-> What if I close half?`,
+        `${pos.symbol} 롱 ${pos.leverage}배예요. 청산가까지 ${dist.toFixed(1)}% 남았어요.\n\n-> ${tx(positionQuestions.margin)}\n-> ${tx(positionQuestions.half)}`,
+        `Your ${pos.symbol} long is at ${pos.leverage}x, ${dist.toFixed(1)}% from liquidation.\n\n-> ${tx(positionQuestions.margin)}\n-> ${tx(positionQuestions.half)}`,
       ),
       [{ type: "position", positionId: pos.id }],
     );
@@ -625,7 +527,7 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
   }
 
   /* --- orders: Banns never places a trade, so wanting one starts the talk-through --- */
-  if (/롱|숏|매수|매도|사줘|팔아|진입|들어가|더사|추매|물타|추가매수|추가로사|long|short|buy|sell|open|addto/.test(q) && !/보내|송금|send|transfer/.test(q)) return startTalk(talk(input).heated);
+  if (/롱|숏|매수|매도|사줘|팔아|진입|들어가|더사|추매|물타|추가매수|추가로사|long|short|buy|sell|open|addto/.test(q) && !/보내|송금|send|transfer/.test(q)) return out(t("그 판단을 뒷받침하는 가장 강한 근거는 뭐예요?", "What is the strongest evidence behind your view?"));
 
   /* --- transfers --- */
   if (/보내|송금|이체|결제|send|transfer|pay/.test(q) && !/수수료|fee/.test(q)) {
@@ -830,18 +732,10 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
     );
   }
   if (/안녕|hello|hi$|hey|누구|whoareyou|뭐할수|whatcanyou/.test(q)) {
-    return out(
-      t(
-        `안녕하세요, ${name}님.\n\n-> 오늘 밤 중요한 경제 일정 알려줘\n-> BTC 롱 청산 위험 알려줘\n-> 내 최근 매매 습관 분석해줘`,
-        `Hi ${name}.\n\n-> What matters on the calendar tonight?\n-> How close is my BTC long to liquidation?\n-> Analyze my recent trading habits`,
-      ),
-    );
+    return out(t("안녕하세요. 어떤 투자 고민을 같이 풀어볼까요?", "Hi. What would you like to think through?"));
   }
-  return out(
-    ko
-      ? "이해하지 못했어요. 이렇게 물어보세요.\n\n-> BTC 롱 청산 위험 알려줘\n-> BTC 더 살까 고민 중이야\n-> 내 최근 매매 습관 분석해줘\n-> 손실 나면 30분 동안 주문 막아줘"
-      : "I did not catch that. Try one of these.\n\n-> How close is my BTC long to liquidation?\n-> I'm thinking about buying more BTC\n-> Analyze my recent trading habits\n-> Block orders for 30 minutes after a loss",
-  );
+  return out(t("이 연습 모드에서는 자유로운 분석이 제한돼요. 지금 생각을 한 문장으로 적고 ‘반대 근거를 찾아줘’라고 해 보세요.",
+    "This practice mode has limited replies. Write out your thesis, then ask me to challenge it."));
 }
 
 /** A glossary entry as an answer. */

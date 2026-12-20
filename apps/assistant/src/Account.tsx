@@ -54,9 +54,9 @@ export function Join() {
   }
   return <div className="join-panel">
     <form className="acct" onSubmit={e => { e.preventDefault(); void submit(); }}>
-      <h2>{login ? t("다시 로그인", "Sign back in") : t("감시 전용 계정", "Watch account")}</h2>
+      <h2>{login ? t("다시 로그인", "Sign back in") : t("반스 계정", "Banns account")}</h2>
       {login ? <input required type="password" autoComplete="current-password" placeholder={t("로그인 키", "Sign-in key")} value={secret} onChange={e => setSecret(e.target.value)} /> : <>
-        <p>{t("초대 코드로 시작해요. 지갑과 금고는 필요 없어요.", "Join with an invite. No wallet or vault required.")}</p>
+        <p>{t("초대 코드로 대화를 시작해요. 거래소 키와 지갑은 필요 없어요.", "Join with an invite. No exchange key or wallet required.")}</p>
         <input required placeholder={t("초대 코드", "Invite code")} autoComplete="off" value={invite} onChange={e => setInvite(e.target.value)} />
         <label>{t("나만의 로그인 키", "Your private sign-in key")}
           <input type={reveal ? "text" : "password"} autoComplete="off" className="login-key" readOnly value={key} onFocus={e => e.target.select()} />
@@ -133,7 +133,7 @@ function WalletJoin() {
             <li>{t("테스트넷 금고 주소", "Your testnet vault address")}</li>
             <li>{t("그 금고를 만든 지갑 (서명만, 돈은 안 나가요)", "The wallet that created it (a signature only, nothing is spent)")}</li>
           </ul>
-          <small>{t("가입 다음: 전화번호 인증 → 바이낸스 읽기 전용 키(필요할 때) → 금고에 비서 연결 → 밤 감시 켜기", "After joining: verify phone → Binance read-only key (if needed) → link assistant to vault → turn on night watch")}</small>
+          <small>{t("가입 후 바로 반스와 대화할 수 있어요.", "You can start a conversation as soon as you join.")}</small>
         </div>
       )}
       {!returning && <input value={invite} onChange={(e) => setInvite(e.target.value)} placeholder={t("초대 코드", "Invite code")} autoComplete="off" required />}
@@ -375,7 +375,7 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
         <h2>{t("계정 및 연결", "Account & connections")}</h2>
         {me && <Setup me={me} reload={reload} />}
         {me && !me.missing.length && <div className="card acct">
-          <b>{me.vault ? t("테스트넷 금고 계정", "Testnet vault account") : t("감시 전용 계정", "Watch account")}</b>
+          <b>{me.vault ? t("테스트넷 금고 계정", "Testnet vault account") : t("반스 계정", "Banns account")}</b>
           {me.phone && <p>{t("인증된 전화", "Verified phone")} · •••• {me.phone}</p>}
           {me.binance && <p>Binance · {t("읽기 전용", "Read only")}</p>}
           <p>{t("기기 푸시", "Device push")} · {watch.view?.config?.push ? t("등록됨", "Registered") : t("미등록", "Off")}</p>

@@ -24,12 +24,12 @@
   --on-night: #ffffff;
   --on-night-2: rgba(255, 255, 255, 0.62);
 
-  --y: #5b4fe0;
-  --y-deep: #4b40cc;
-  --y-press: #3f35b8;
-  --y-soft: #eeecfd;
-  --y-ink: #ffffff;
-  --gold-text: #4338ca;
+  --y: #fcd535;
+  --y-deep: #f0b90b;
+  --y-press: #e6a800;
+  --y-soft: #fff8db;
+  --y-ink: #181a20;
+  --gold-text: #805900;
 
   /* --up / --down / --warn fill shapes and set large figures; the -ink shades are for small text. */
   --up: #0e9f4f;
@@ -81,8 +81,8 @@
   --on-ink: #121317;
   --night: #262932;
 
-  --y-soft: #1f1d3a;
-  --gold-text: #b4adff;
+  --y-soft: #30290f;
+  --gold-text: #ffda50;
 
   --up: #2ebd73;
   --up-ink: #2ebd73;
@@ -316,7 +316,7 @@ button:active:not(:disabled), a:active { transition-duration: 50ms; }
 .side-short { background: var(--down-soft); color: var(--down-ink); }
 .pill { font-size: 0.75rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; flex: none; }
 .pill-objected { background: var(--soft); color: var(--muted); }
-.stars { font-size: 0.75rem; color: var(--y-deep); letter-spacing: 1px; }
+.stars { font-size: 0.75rem; color: var(--gold-text); letter-spacing: 1px; }
 .stars-off { color: var(--faint); }
 .fine { font-size: 0.75rem; color: var(--muted); display: flex; align-items: center; gap: 6px; line-height: 1.45; }
 .page > .fine { margin-top: 20px; }
@@ -516,7 +516,7 @@ button.card:active { transform: scale(0.987); }
 .approval { box-shadow: var(--shadow-lg); animation: rise var(--t-3) var(--out); }
 .approval.is-approved, .approval.is-objected { box-shadow: inset 0 0 0 1px var(--line); }
 .approval-title { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.approval-title svg { color: var(--y-deep); flex: none; }
+.approval-title svg { color: var(--gold-text); flex: none; }
 .approval-line { display: block; font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.3; overflow-wrap: anywhere; }
 .more { margin-top: 8px; }
 .more summary { display: inline-flex; align-items: center; gap: 4px; padding: 4px 0; cursor: pointer; list-style: none; color: var(--muted); font-size: 0.875rem; font-weight: 500; }
@@ -538,7 +538,7 @@ button.card:active { transform: scale(0.987); }
 .approval-steps li, .run-steps li { display: flex; align-items: center; gap: 10px; transition: var(--ui); }
 .approval-steps i, .run-dot { width: 20px; height: 20px; border-radius: 999px; border: 2px solid var(--soft-2); display: grid; place-items: center; flex: none; color: #fff; }
 .approval-steps .is-now, .run-steps .is-now { color: var(--ink); font-weight: 600; }
-.approval-steps .is-now i, .run-steps .is-now .run-dot { border-color: var(--y-soft); border-top-color: var(--y-deep); animation: spin 0.7s linear infinite; }
+.approval-steps .is-now i, .run-steps .is-now .run-dot { border-color: var(--y-soft); border-top-color: var(--gold-text); animation: spin 0.7s linear infinite; }
 .approval-steps .is-done, .run-steps .is-done { color: var(--ink-2); }
 .approval-steps .is-done i, .run-steps .is-done .run-dot { background: var(--up); border-color: var(--up); animation: pop var(--t-3) var(--spring); }
 .run-steps { align-self: stretch; text-align: left; padding: 4px 8px; font-size: 1rem; gap: 14px; }
@@ -893,7 +893,7 @@ dd .mono-link + .mono-link { margin-left: 10px; }
 .lock { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 700; color: var(--down-ink); background: var(--down-soft); border-radius: 999px; padding: 3px 10px; flex: none; }
 .key-steps { list-style: decimal; margin: 0 0 6px; padding-left: 20px; color: var(--ink-2); font-size: 0.875rem; display: flex; flex-direction: column; gap: 4px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.875rem; color: var(--ink-2); padding: 4px 0 6px; cursor: pointer; }
-.check input { width: 20px; height: 20px; accent-color: var(--y-deep); flex: none; margin-top: 1px; }
+.check input { width: 20px; height: 20px; accent-color: var(--gold-text); flex: none; margin-top: 1px; }
 
 /* ---------- Onboarding ---------- */
 .ob { height: 100%; overflow-y: auto; display: flex; flex-direction: column; background: var(--bg); }

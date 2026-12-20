@@ -216,8 +216,8 @@ export function talkNext(talk: TalkThrough, text: string, lang: Language): { wor
     done: true,
     words:
       lang === "ko"
-        ? `정리하면 이유는 "${said[0]}", 틀렸다고 볼 곳은 "${said[1]}", 잃어도 되는 건 "${said[2]}"라고 하셨어요. 결정은 거래소에서 직접 해 주세요. 주문 전에 5분만 쉬어 보는 것도 방법이에요. 더 물어보시거나 '알겠어'라고 해 주세요.`
-        : `So: the reason is "${said[0]}", you'd be wrong at "${said[1]}", and you're ready to lose "${said[2]}". The decision is yours, on your exchange. Taking five minutes before the order is an option. Ask me more, or say 'got it'.`,
+        ? `정리하면 이유는 "${said[0]}", 틀렸다고 볼 곳은 "${said[1]}", 잃어도 되는 건 "${said[2]}"라고 하셨어요. 잠시 쉬고 결정하셔도 돼요. 더 물어보시거나 '알겠어'라고 해 주세요.`
+        : `You said the reason is "${said[0]}", you'd be wrong at "${said[1]}", and you're ready to lose "${said[2]}". You can take a moment before deciding. Ask me more, or say 'got it'.`,
   };
 }
 /** Only these templates can emit prices. The model has no write or acknowledgment channel. */
@@ -225,8 +225,8 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
   const t = (ko: string, en: string) => (lang === "ko" ? ko : en);
   if (intent === "trade")
     return t(
-      "사라 팔라는 말씀은 못 드리고, 전화로는 조회만 할 수 있어서 제가 주문하거나 정리할 수도 없어요. 포지션을 줄이거나 증거금을 넣는 건 바이낸스 앱에서 직접 하실 수 있어요.",
-      "I can't tell you to buy or sell, and on a call I am read-only, so I can't place or close anything. Reducing the position or adding margin is done in your Binance app.",
+      "통화에서는 조회만 할 수 있어요. 매매를 권하거나 주문을 실행할 수는 없어요.",
+      "This call is read-only. I can’t recommend a trade or place an order.",
     );
   if (intent === "unknown")
     return t(
@@ -299,7 +299,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         ". " +
         (crossing
           ? "The estimate was reached."
-          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit.") +
+          : "The distance was " + distanceText(x) + ", triggering your " + r.rule.threshold + "% alert.") +
         (estimateChanged ? " This reading does not tell us why the estimate changed." : ""),
     );
   }
@@ -415,8 +415,8 @@ export function opening(s: State, now: number, r?: Incident, lang: Language = s.
     ? answer(s, "compare", now, r, lang)
     : r && fresh
       ? lang === "ko"
-        ? "정하신 기준 " + r.rule.threshold + "% 안으로 들어와서 전화했어요."
-        : "I'm calling because you're inside your " + r.rule.threshold + " percent limit."
+        ? "청산가까지 거리가 " + r.rule.threshold + "% 이하여서 전화했어요."
+        : "I called because the gap to liquidation was " + r.rule.threshold + " percent or less."
       : answer(s, "why", now, r, lang);
   // A first call stays short: one reason, one number, then what can be asked. Prices wait for a question.
   if (!again && r && fresh)
@@ -467,8 +467,8 @@ export function shift(c: Snapshot, from: Band, to: Band, threshold: number, lang
           d +
           "로 " +
           threshold +
-          "% 기준 안" +
-          (from === "urgent" ? "이지만 1% 밖으로 나왔어요." : "으로 들어왔어요.")
+          "% 이하예요." +
+          (from === "urgent" ? " 1%는 넘었지만 청산 위험 경고는 계속돼요." : " 청산 위험 경고가 다시 켜졌어요.")
         : "방금 거리가 " + d + "로 " + threshold + "% 기준 밖으로 나갔어요.";
   return to === "urgent"
     ? "Update: the distance is now " +
@@ -481,9 +481,9 @@ export function shift(c: Snapshot, from: Band, to: Band, threshold: number, lang
     : to === "inside"
       ? "Update: the distance is now " +
         d +
-        (from === "urgent" ? ", back outside one percent but inside " : ", back inside ") +
+        (from === "urgent" ? ", above one percent but still at or below " : ", back at or below ") +
         threshold +
-        " percent."
+        " percent. The liquidation alert is active."
       : "Update: the distance is now " + d + ", outside your " + threshold + " percent limit.";
 }
 

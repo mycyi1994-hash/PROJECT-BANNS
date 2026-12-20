@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { useApp } from "./app-context";
 import { PositionCard, TOKEN_COLOR } from "./cards";
-import { num, pct, t, usd } from "./i18n";
+import { num, pct, t, tx, usd } from "./i18n";
 import { TOKENS, liqPrice, pnl, type Position } from "./model";
 import { useStore } from "./store";
+import { positionQuestions } from "./whatif";
 import { AreaChart, Chips, Empty, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
 
 type Range = "1D" | "1W" | "1M";
@@ -144,15 +145,15 @@ function PositionSheet({ position: p, onClose }: { position: Position; onClose: 
         </div>
       </dl>
       <div className="sheet-actions stack">
-        <button className="btn is-yellow" onClick={() => act(t("증거금 200 USDC 넣어서 청산가 낮춰줘", "Add 200 USDC margin to lower my liquidation price"))}>
-          {t("증거금 추가", "Add margin")}
+        <button className="btn is-yellow" onClick={() => act(tx(positionQuestions.margin))}>
+          {t("증거금 모의 계산", "Simulate margin")}
         </button>
         <div className="sheet-actions">
-          <button className="btn is-ghost" onClick={() => act(t("절반만 정리해줘", "Close half of it"))}>
-            {t("절반 정리", "Close half")}
+          <button className="btn is-ghost" onClick={() => act(tx(positionQuestions.half))}>
+            {t("절반 정리 시 손익", "P&L if half closed")}
           </button>
-          <button className="btn is-ghost" onClick={() => act(t("포지션 전부 정리해줘", "Close my position"))}>
-            {t("전부 정리", "Close all")}
+          <button className="btn is-ghost" onClick={() => act(tx(positionQuestions.full))}>
+            {t("전부 정리 시 손익", "P&L if all closed")}
           </button>
         </div>
       </div>

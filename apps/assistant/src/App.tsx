@@ -26,9 +26,10 @@ import { Lab } from "./Lab";
 import { APPROVAL_WINDOW, companions, seedPrompts, uid, type Conversation, type Msg } from "./model";
 import { NightLink } from "./NightLink";
 import { WatchProvider, useWatch } from "./night/WatchContext";
-import { multiUser, remote, standalone } from "./night/client";
+import { multiUser, remote } from "./night/client";
 import { NightWatch, WatchTools } from "./night/NightWatch";
-import { DEFAULT, Onboarding, type Profile } from "./Onboarding";
+import { NOTE_KEY, Records, NoteEditor, conversationsFrom, type HistoryRow, type Principle } from "./Records";
+import { DEFAULT, type Profile } from "./Onboarding";
 import { ServerHome } from "./Account";
 import { myVault } from "./wallet";
 import { DesktopRail } from "./DesktopRail";
@@ -70,23 +71,11 @@ const guest = (): Profile => ({ ...DEFAULT, name: t("게스트", "Guest") });
 export default function App() {
   useLang();
   const session = useSession();
-  useEffect(() => { if (remote) write(CHATS_KEY, null); }, []);
-  // Direct and embedded demos open the same phone as the rest of the app.
-  // A guest profile only skips the product tour. The watch server has its own lock, and on an
-  // assistant server sign-up is the invite and the vault owner's signature, not the demo log-in.
-  const [entry, setEntry] = useState<"call" | "chat" | "watch" | undefined>(watchEntry ? "watch" : undefined);
-  const [profile, setProfile] = useState<Profile | null>(() => remote ? guest() : read<Profile>(PROFILE_KEY) ?? (watchEntry || standalone || new URLSearchParams(location.search).has("view") ? guest() : null));
-  function enter(next: "call" | "chat") {
-    setEntry(next);
-    write(PROFILE_KEY, guest());
-    setProfile(guest());
-  }
-  if (!profile) return <Onboarding onWatch={() => enter("call")} onTalk={() => enter("chat")} />;
+  const [profile, setProfile] = useState<Profile>(() => remote ? guest() : read<Profile>(PROFILE_KEY) ?? guest());
   return (
     <StoreProvider key={remote ? session ?? "guest" : "demo"} dailyLimit={profile.dailyLimit}>
       <WatchProvider>
         <Main
-          entry={entry}
           profile={profile}
           onProfile={(p) => {
             if (!remote) write(PROFILE_KEY, p);
@@ -95,8 +84,8 @@ export default function App() {
           onRestart={() => {
             write(PROFILE_KEY, null);
             write(CHATS_KEY, null);
-            setEntry(undefined);
-            setProfile(null);
+            write(NOTE_KEY, null);
+            setProfile(guest());
           }}
         />
       </WatchProvider>
@@ -104,9 +93,9 @@ export default function App() {
   );
 }
 
-const TABS: Tab[] = ["overview", "chat", "watch"];
+const TABS: Tab[] = ["chat", "overview", "records"];
 const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
-const VIEWS: View[] = ["watch", "watchHistory", "watchInsights", "overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
+const VIEWS: View[] = ["records", "watch", "watchHistory", "watchInsights", "overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
 type Nav = "fwd" | "back";
@@ -128,44 +117,84 @@ function withTransition(dir: Nav, change: () => void) {
   }
 }
 
-function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat" | "watch"; profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
+function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
   const store = useStore();
   const storeRef = useRef(store);
   storeRef.current = store;
 
   // Home-screen shortcuts open a screen directly (?view=today).
   const [stack, setStack] = useState<View[]>(() => {
-    if (entry) return [entry === "chat" ? "chat" : "watch"];
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
-    return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
+    return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : [watchEntry ? "overview" : "chat", v]) : ["chat"];
   });
   const [tour, setTour] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ text: string; n: number }>();
   const view = stack[stack.length - 1];
+  const signedIn = multiUser && !!sessionToken();
+  const [ready, setReady] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);
+  const [notes, setNotes] = useState<Principle[]>(() => remote ? [] : read<Principle[]>(NOTE_KEY) ?? []);
+  const [editor, setEditor] = useState<Partial<Principle> | null>(null);
+  const recent = useMemo(() => [...conversations].sort((a,b) => b.at - a.at), [conversations]);
+  const canSave = !remote || signedIn;
+  const noteRequest = useRef(0);
+  async function refreshNotes() {
+    if (!signedIn) return;
+    const current = ++noteRequest.current;
+    try {
+      const data = await call<{ memories: Principle[] }>("me/memories");
+      if (current === noteRequest.current) setNotes(data.memories);
+    } catch { setToast(t("저장한 기준을 읽지 못했어요.", "Could not load principles.")); }
+  }
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    call<{ messages: HistoryRow[]; ready: boolean }>("chat").then(data => {
+      if (!live) return;
+      setConversations(conversationsFrom(data.messages));
+      setReady(data.ready);
+    }).catch(() => { if (live) setReady(false); });
+    return () => { live = false; };
+  }, [signedIn]);
+  useEffect(() => { if (signedIn && (view === "records" || view === "chat")) void refreshNotes(); }, [view, signedIn]);
+
+  function persistNotes(next: Principle[]) {
+    if (!remote) localStorage.setItem(NOTE_KEY, JSON.stringify(next));
+    setNotes(next);
+  }
+  async function saveNote(body: string, id?: number) {
+    if (!canSave) throw Error("unavailable");
+    ++noteRequest.current;
+    if (signedIn) persistNotes((await call<{ memories: Principle[] }>("me/memories/save", { body, id })).memories);
+    else persistNotes(id === undefined ? [...notes, { id: Date.now(), created: Date.now(), body }] :
+      notes.map(n => n.id === id ? { ...n, body } : n));
+    setToast(t("내 기록에 저장했어요.", "Saved to Records."));
+  }
+  async function removeNote(id: number) {
+    ++noteRequest.current;
+    try {
+      if (signedIn) await call("me/memories/delete", { id });
+      persistNotes(notes.filter(n => n.id !== id));
+    } catch { setToast(t("삭제하지 못했어요.", "Could not delete.")); }
+  }
   const [activeId, setActiveId] = useState<string | null>(null);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
   const [companionId, setCompanionId] = useState(companions[0].id);
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [expert, setExpert] = useState(false);
   const [voice, setVoice] = useState(false);
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const run = useRef(0);
   const speech = useSpeech();
+  useEffect(() => { speech.setSpeakerOn(profile.voiceReply ?? true); }, [profile.voiceReply]);
+  const speakReplies = useRef(false);
+  speakReplies.current = voice && speech.speakerOn;
   const watch = useWatch();
-  const walkthrough = useRef(false);
-  useEffect(() => {
-    if (entry === "call" && !walkthrough.current && watch.view && !watch.view.state.active) {
-      walkthrough.current = true;
-      void watch.act({ type: "walkthrough", lang: getLang(), origin: "direct" });
-    }
-  }, [entry, watch.view]);
   useEffect(() => {
     if (!watch.showScreen) return;
     setSidebarOpen(false);
     setTour(null);
-    setStack(["watch"]);
+    setStack(["overview", "watch"]);
     watch.setShowScreen(false);
   }, [watch.showScreen, watch.setShowScreen]);
   const callId = watch.view?.call?.id;
@@ -182,7 +211,7 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
       if (e.data?.type !== "banns-open-watch") return;
       setSidebarOpen(false);
       setTour(null);
-      setStack(["watch"]);
+      setStack(["overview", "watch"]);
     };
     navigator.serviceWorker?.addEventListener("message", onPush);
     return () => navigator.serviceWorker?.removeEventListener("message", onPush);
@@ -192,7 +221,9 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = isPrivate ? privateMsgs : active?.messages ?? [];
 
-  useEffect(() => { if (!remote) write(CHATS_KEY, conversations); }, [conversations]);
+  useEffect(() => {
+    if (!remote && !streamingId) write(CHATS_KEY, conversations);
+  }, [conversations, streamingId]);
   useEffect(() => () => { run.current++; }, []);
 
   useEffect(() => {
@@ -229,10 +260,10 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
       setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
     });
   };
-  const back = () => withTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["overview"])));
+  const back = () => withTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["chat"])));
 
   // The phone's back button: pages first, then a tab returns to the first one, then it leaves the app.
-  useBackDepth(stack.length - 1 + (stack[0] === "overview" ? 0 : 1), back);
+  useBackDepth(stack.length - 1 + (stack[0] === "chat" ? 0 : 1), back);
   useBack(sidebarOpen, () => setSidebarOpen(false));
   useBack(voice, () => {
     setVoice(false);
@@ -260,11 +291,17 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
   async function send(text: string, opts: { voice?: boolean; into?: string; fresh?: boolean } = {}) {
     const trimmed = text.trim();
     if (!trimmed || streamingId) return;
+    if (signedIn && !ready) {
+      setToast(t("AI 대화 연결을 확인해 주세요.", "Check the AI connection."));
+      return;
+    }
+    if (trimmed.length > 2000) { setToast(t("2,000자 이내로 입력해 주세요.", "Limit messages to 2,000 characters.")); return; }
     if (remote && !sessionToken() && (multiUser || watch.view?.state.mode !== "demo")) {
       go(multiUser ? "connect" : "watch");
       return;
     }
     const mine = ++run.current;
+    setDraft(undefined);
     // "fresh" starts a new conversation no matter which one was open when the caller was created.
     let convId = opts.fresh ? null : (opts.into ?? activeId);
     const priv = isPrivate && !opts.into && !opts.fresh;
@@ -274,10 +311,11 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
       setConversations((list) => [{ id: convId!, title, at: Date.now(), voice: opts.voice, messages: [] }, ...list]);
       setActiveId(convId);
     }
+    if (!priv) setConversations(list => list.map(c => c.id === convId ? { ...c, at: Date.now() } : c));
     setStack(["chat"]);
     setSidebarOpen(false);
     const replyId = uid();
-    const mode = expert ? "expert" : "fast";
+    const mode = "fast";
     writeMessages(
       (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode }],
       convId,
@@ -286,7 +324,10 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
     setStreamingId(replyId);
     let reply: Awaited<ReturnType<typeof ask>>;
     try {
-      [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name, thread: convId ?? undefined, private: priv }), sleep(expert ? 1100 : 450)]);
+      [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
+        history: opts.fresh ? [] : priv ? privateMsgs ?? [] : conversations.find(c => c.id === convId)?.messages,
+        principles: priv ? [] : notes.map(n => n.body),
+      }), sleep(150)]);
     } catch (e) {
       console.error(e);
       if (run.current !== mine) return;
@@ -297,7 +338,7 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
     if (run.current !== mine) return;
     const full = reply.text;
     for (let i = 0; i < full.length; ) {
-      i = Math.min(full.length, i + 4);
+      i = Math.min(full.length, i + Math.max(4, Math.ceil(full.length / 45)));
       const part = full.slice(0, i);
       writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: part, seconds: reply.seconds } : x)), convId, priv);
       await sleep(16);
@@ -307,7 +348,8 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
     const cards = reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
     writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
     setStreamingId(null);
-    if (opts.voice && speech.speakerOn && !inCall.current) speech.say(replyId, full);
+    if (reply.actions?.some(a => a.startsWith("remember "))) void refreshNotes();
+    if (opts.voice && speakReplies.current && !inCall.current) speech.say(replyId, full);
   }
 
   function setCard(msgId: string, index: number, fn: (a: Extract<NonNullable<Msg["cards"]>[number], { type: "approval" }>["approval"]) => typeof a) {
@@ -346,6 +388,7 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
 
   function openConversation(id: string) {
     stop();
+    setDraft(undefined);
     speech.stop();
     setPrivateMsgs(null);
     setVoice(false);
@@ -359,6 +402,7 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
 
   function newChat() {
     stop();
+    setDraft(undefined);
     speech.stop();
     setPrivateMsgs(null);
     setActiveId(null);
@@ -369,6 +413,9 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
 
   function togglePrivate() {
     stop();
+    setDraft(undefined);
+    setVoice(false);
+    speech.stop();
     setActiveId(null);
     setPrivateMsgs((p) => (p === null ? [] : null));
   }
@@ -389,13 +436,14 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
       startTour: () => setTour(0),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [view, profile.name, profile.experience, streamingId, activeId, isPrivate, expert, voice],
+    [view, profile.name, profile.experience, streamingId, activeId, isPrivate, voice, ready, notes],
   );
 
   const companion = companions.find((c) => c.id === companionId)!;
   const empty = view === "chat" && messages.length === 0;
 
   const pageTitle: Record<Page, string> = {
+    watch: t("야간 감시", "Night watch"),
     today: remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today"),
     connect: remote ? t("계정 및 연결", "Account") : t("거래소 연결", "Exchange"),
     watchHistory: t("감시 기록", "Watch history"),
@@ -450,8 +498,9 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
         />
         {sidebarOpen && <Scrim onClick={() => setSidebarOpen(false)} />}
 
-        <DesktopRail menu={() => setSidebarOpen(true)} />
-        <main className="main">
+        <DesktopRail menu={() => setSidebarOpen(true)} recent={isPrivate ? [] : recent} active={activeId} resume={openConversation} start={newChat}/>
+        {editor && <NoteEditor seed={editor} close={() => setEditor(null)} save={saveNote}/>}
+        <main className={"main" + (empty ? " partner-start" : "")}>
           <header className="topbar">
             {tab ? (
               <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
@@ -464,13 +513,13 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
             )}
             {tab ? (
               <>
-              <h1 className="desk-title">{view === "watch" ? t("야간 감시", "Night watch") : view === "chat" ? t("대화", "Talk") : t("홈", "Home")}</h1>
+              <h1 className="desk-title">{view === "records" ? t("내 기록", "Records") : view === "chat" ? t("트레이딩 파트너", "Trading partner") : t("에이전트", "Agent")}</h1>
               <nav className="seg" aria-label={t("화면", "Screens")}>
                 {(
                   [
-                    ["overview", t("홈", "Home")],
                     ["chat", t("대화", "Talk")],
-                    ["watch", t("감시", "Watch")],
+                    ["overview", t("에이전트", "Agent")],
+                    ["records", t("내 기록", "Records")],
                   ] as [Tab, string][]
                 ).map(([v, label]) => (
                   <button key={v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>
@@ -503,7 +552,11 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
               <span className="round-spacer" />
             )}
           </header>
-          <DataSource />
+          {view === "chat" ? <div className="chat-mode" role="status">
+            {multiUser ? signedIn ? ready ? t("AI 대화 · 서버에 최대 30일 보관", "AI chat · Stored up to 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
+              : isPrivate ? t("비공개 · 연습 모드", "Private · Practice")
+              : t("연습 모드 · 예시 응답과 모의 계좌", "Practice · Scripted replies and sample account")}
+          </div> : view !== "records" && view !== "overview" && <DataSource />}
           {!view.startsWith("watch") && view !== "overview" && view !== "connect" && view !== "rules" && (
             <NightLink alertOnly />
           )}
@@ -523,10 +576,13 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
             <>
               <div className="scroll">
                 {empty ? (
-                  <Home isPrivate={isPrivate} />
+                  <Home isPrivate={isPrivate} recent={recent[0]} resume={openConversation} voice={voice}
+                    startVoice={() => setVoice(true)} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
                     messages={messages}
+                    onReflect={voice || (signedIn && !ready) ? undefined : prompt => void send(prompt)}
+                    onSave={isPrivate || !canSave ? undefined : body => setEditor({ body })}
                     streamingId={streamingId}
                     speakingId={speech.currentId}
                     onSpeak={(m) => speech.say(m.id, m.text)}
@@ -549,7 +605,7 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
                   />
                 )}
               </div>
-              <div className="dock">
+              {(!multiUser || (signedIn && ready)) && <div className="dock">
                 {empty && !isPrivate && !voice && <Proposals onPick={(q) => void send(q)} />}
                 {voice ? (
                   <VoiceDock
@@ -564,19 +620,17 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
                     onSend={(x) => void send(x, { voice: true })}
                   />
                 ) : (
-                  <Composer
+                  <Composer key={isPrivate ? "private" : activeId ?? "fresh"}
                     dark={isPrivate}
-                    expert={expert}
                     busy={!!streamingId}
                     speech={speech}
-                    onToggleExpert={() => setExpert((e) => !e)}
                     onSend={(x) => void send(x)}
                     onStop={stop}
                     onVoice={() => setVoice(true)}
                     draft={draft}
                   />
                 )}
-              </div>
+              </div>}
             </>
           )}
 
@@ -584,6 +638,7 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view.startsWith("watch") && <NightWatch />}
               {view === "overview" && <Overview />}
+              {view === "records" && <Records notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} start={newChat} canSave={canSave}/>}
               {view === "today" && <Today />}
               {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}
               {view === "portfolio" && <Portfolio />}
@@ -612,6 +667,9 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
                       setToast(t("먼저 야간 감시를 종료해 주세요.", "Stop your watch first."));
                       return;
                     }
+                    setNotes([]);
+                    setConversations([]);
+                    newChat();
                     store.reset();
                     resetJournal();
                     resetInbox();

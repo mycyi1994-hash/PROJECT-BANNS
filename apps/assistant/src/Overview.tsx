@@ -6,29 +6,26 @@ import { t } from "./i18n";
 import { callStatus, distanceText, latest } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
 import { useWatch } from "./night/WatchContext";
-import { greeting, TALK_FIRST } from "./Home";
+import { MarketCheck } from "./MarketCheck";
 
 import { nightLine } from "./night/summary";
 export { nightLine } from "./night/summary";
 
-/** Live conditions take precedence over the historical summary. */
 export function Overview() {
-  const { go, name, ask } = useApp();
+  const { go } = useApp();
+  const { view } = useWatch();
   return (
-    <div className="page overview">
-      <p className="home-hi">{greeting(name)}</p>
-      <CurrentWatch />
+    <div className="page overview partner-agent">
+      {view?.state.active && <CurrentWatch />}
+      <MarketCheck />
+      <section className="agent-rows">
+        <h2>{t("내 도구", "My tools")}</h2>
+        <button onClick={() => go("today")}>{multiUser ? t("아침 브리핑", "Morning briefing") : t("시장 일정 예시", "Sample calendar")}<IconChevronRight size={18}/></button>
+        {!view?.state.active && <button onClick={() => go("watch")}>{t("야간 감시", "Night watch")}<IconChevronRight size={18}/></button>}
+        <button onClick={() => go("watchHistory")}>{t("감시 기록", "Watch history")}<IconChevronRight size={18}/></button>
+        <button onClick={() => go("connect")}>{multiUser ? t("계정 및 연결", "Account") : t("거래소 연결 체험", "Connection demo")}<IconChevronRight size={18}/></button>
+      </section>
       <LastNight />
-      <button className="talk-first" onClick={() => ask(TALK_FIRST())}>
-        <b>{t("주문 전에 얘기하기", "Talk before you trade")}</b>
-        <span>{t("하라 말라 안 해요. 질문 세 개로 같이 정리해요.", "No yes or no. Three questions, one at a time.")}</span>
-        <IconChevronRight size={16} />
-      </button>
-      {multiUser ? <button className="btn is-ghost wide" onClick={() => go("connect")}>{t("계정 및 연결 관리", "Manage connections")}</button> : (
-        <button className="btn is-ghost wide" onClick={() => go("connect")}>
-          {t("거래소 연결 체험 · 모의 계좌", "Try connecting a sample exchange")}
-        </button>
-      )}
     </div>
   );
 }
@@ -43,21 +40,21 @@ function CurrentWatch() {
   const reading = !stale && s.health === "ok" ? s.current : undefined;
   const problem = stale || ["degraded", "unsupported"].includes(s.health);
   const title = problem ? t("거래소에서 직접 확인하세요", "Check the exchange directly")
-    : inside ? t("위험 기준 안에 있어요", "Inside your risk limit")
+    : inside ? t("청산 위험 경고", "Liquidation risk alert")
     : s.health === "closed" ? t("열린 포지션 없음", "No open position")
-    : reading ? t("기준 밖에서 감시 중", "Monitoring outside the limit") : t("조회 중", "Checking");
+    : reading ? t("감시 중 · 경고 기준 미도달", "Monitoring · no active alert") : t("조회 중", "Checking");
   const detail = problem ? t("최신 값을 확인할 수 없어요", "Fresh data unavailable")
     : reason === "shadow" ? t("관찰 전용 · 전화 없음", "Observe only · no calls")
     : reason === "push" ? t("알림만 받기", "Alerts only")
     : reason === "quota" ? t("24시간 발신 한도 소진", "Call limit reached")
     : reason === "ending" ? t("종료 임박 · 발신 불가", "Ending soon · no call")
-    : due ? remain + t("초 뒤에도 기준 안이면 발신 시도", "s to recheck before calling")
+    : due ? remain + t("초 뒤에도 경고가 계속되면 발신 시도", "s until recheck before calling")
     : r?.acknowledged ? t("확인함 · 감시 계속", "Acknowledged · still monitoring") : modeName(s);
   return <section className={"current-watch" + (inside || problem ? " caution" : "")}>
     <button className="watch-overview" onClick={() => go("watch")}>
       <span className="row-title">BTCUSDT {reading?.side} · {modeName(s)} <IconChevronRight size={18} /></span>
       <strong>{title}</strong>
-      {reading && <span>{t("청산가까지", "Gap")} <b>{distanceText(reading)}</b> · {t("기준", "Limit")} {s.rule.threshold}%</span>}
+      {reading && <span>{t("청산가까지", "Gap to liquidation")} <b>{distanceText(reading)}</b> · {t("경고 기준", "Alert at")} {s.rule.threshold}% {t("이하", "or less")}</span>}
       <span>{detail}</span>
       <small>{t("최근 갱신", "Last update")} {kstTime(reading?.at ?? s.now)} KST</small>
     </button>

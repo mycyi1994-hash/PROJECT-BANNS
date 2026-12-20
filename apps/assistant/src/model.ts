@@ -139,6 +139,7 @@ export type Msg = {
   text: string;
   mode?: "fast" | "expert";
   seconds?: number;
+  actions?: string[];
   voice?: boolean;
   cards?: Card[];
   /** The answer never arrived. */
@@ -372,7 +373,7 @@ export const companions: Companion[] = [
     id: "bibi",
     name: ["비비", "Bibi"],
     role: ["투자 선생님", "Teacher"],
-    color: "#8f86ff",
+    color: "#fcd535",
     bg: ["#fff1c2", "#fffdf6"],
     greeting: ["안녕! 오늘은 뭐가 궁금해?", "Hi! What are you curious about today?"],
   },

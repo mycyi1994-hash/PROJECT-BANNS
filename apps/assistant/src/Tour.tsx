@@ -41,23 +41,9 @@ type Step = {
 
 // Three tabs, three stops. The vault and the attack lab stay in the side menu, out of the first look.
 const STEPS: Step[] = [
-  {
-    title: ["홈: 어젯밤에 무슨 일이 있었는지", "Home: what happened last night"],
-    go: "overview",
-  },
-  {
-    title: ["대화: 주문 전에 질문 세 개로 같이 정리", "Talk: three questions before you trade"],
-    go: "chat",
-    ask: ["BTC 들어갈까 고민 중이야. 주문하기 전에 같이 짚어 줘.", "I'm thinking about buying BTC. Talk it through with me before I place the order."],
-  },
-  {
-    title: ["감시: 자는 동안 청산가에 가까워지면 전화", "Watch: a call if you near liquidation while you sleep"],
-    go: "watch",
-  },
-  {
-    title: ["끝. 금고와 실험 기능은 왼쪽 메뉴에 있어요", "Done. The vault and lab are in the side menu"],
-    go: "overview",
-  },
+  { title: ["대화에서 내 가설과 반대 근거를 함께 검토해요", "Talk through your thesis and its strongest counterargument"], go: "chat" },
+  { title: ["에이전트에서 공개 시세를 확인하거나 감시를 맡겨요", "Check market evidence or set up a watch in Agent"], go: "overview" },
+  { title: ["내 기록에서 투자 기준을 남기고 대화를 이어가요", "Save principles and resume conversations in Records"], go: "records" },
 ];
 
 export const TOUR_STEPS = STEPS.length;

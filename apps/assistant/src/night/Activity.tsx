@@ -29,7 +29,7 @@ export function eventName(kind: EventKind) {
     unsupported: ["지원하지 않는 계좌 설정", "Unsupported account mode"],
     closed: ["포지션이 닫힘", "Position closed"],
     rearm: ["기준 밖으로 나감 · 다시 지켜봄", "Back outside · watching again"],
-    push: ["기준 안으로 들어옴", "Came inside your limit"],
+    push: ["청산 위험 경고", "Liquidation risk alert"],
     urgent: ["1% 안으로 들어옴", "Came within 1%"],
     screen: ["전화 종료 · 화면으로 전환", "Switched to app"],
     canceled: ["전화 전에 다시 멀어짐 · 전화 안 함", "Moved away before the call · no call"],
@@ -89,7 +89,7 @@ const deliveryText = (d: NonNullable<Incident["delivery"]>) =>
 
 /** Why we called, what happened in order, and what was kept afterwards. */
 export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compact?: boolean }) {
-  const steps: [number, string][] = [[r.began, t(`기준 ${r.rule.threshold}% 안 · 알림`, `Inside ${r.rule.threshold}% · alert`)]];
+  const steps: [number, string][] = [[r.began, t(`청산가까지 ${r.rule.threshold}% 이하 · 경고`, `Gap at or below ${r.rule.threshold}% · alert`)]];
   if (r.urgent !== undefined) steps.push([r.urgent, t("1% 안까지 접근", "Within 1%")]);
   const calls = attempts(r);
   calls.forEach(({ at, pct }, i) => {
@@ -450,7 +450,7 @@ export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
         <option value="both">{t("둘 다", "Both")}</option>
         <option value="none">{t("없음", "Neither")}</option>
       </select>
-      <p>{t("지금도 기준 이내인가요?", "Still within the limit?")}</p>
+      <p>{t(`지금도 청산가까지 거리가 ${r.rule.threshold}% 이하인가요?`, `Is the gap to liquidation still ${r.rule.threshold}% or less?`)}</p>
       <div className="nw-options">
         {[true, false].map((inside) => (
           <button disabled={!which} key={String(inside)} onClick={() => which && void act({ type: "score", inside, change: which, id: r.id })}>

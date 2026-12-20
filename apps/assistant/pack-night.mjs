@@ -26,7 +26,7 @@ const page = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'">
-<title>Banns · Night Watch</title>
+<title>Banns · Trading Partner</title>
 <style>${css}</style></head><body>
 <div id="root"><noscript>브라우저에서 JavaScript를 켜면 모의 통화를 체험할 수 있어요. Open in a browser with JavaScript enabled.</noscript></div>
 <script>${js.replaceAll("</script", "<\\/script")}</script></body></html>`;

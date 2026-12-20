@@ -14,6 +14,7 @@
     "./advice": "./src/advice.ts",
     "./brief": "./src/brief.ts",
     "./habits": "./src/habits.ts",
+    "./market": "./src/market.ts",
     "./talk": "./src/talk.ts"
   },
   "scripts": {

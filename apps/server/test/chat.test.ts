@@ -171,6 +171,20 @@ test("over HTTP: chat needs a session, answers only for that user, and says so w
   assert.equal((await on("POST", "/api/inbox", a.token, { text: "forwarded notice" })).status, 200);
   const hist = (await on("GET", "/api/chat", b.token)).json;
   assert.equal(hist.ready, true);
+  const save = "/api/me/memories/save";
+  assert.equal((await on("POST", save, undefined, { body: "my rule" })).status, 401);
+  assert.equal((await on("POST", save, a.token, { body: " " })).status, 400);
+  const saved = (await on("POST", save, a.token, { body: "Wait for the close" })).json.memories;
+  assert.equal(saved[0].body, "Wait for the close");
+  const edit = { id: saved[0].id, body: "Check the retest" };
+  assert.equal((await on("POST", save, b.token, edit)).status, 404);
+  assert.equal(db.scope(a.user.id).memories()[0].body, "Wait for the close");
+  assert.equal((await on("POST", save, a.token, edit)).json.memories[0].body, "Check the retest");
+  assert.equal((await on("POST", "/api/me/memories/delete", a.token, edit)).json.deleted, true);
+  assert.equal((await on("POST", save, a.token, edit)).status, 404);
+  db.scope(a.user.id).say("user", "A private thesis", startTime, "my-thread");
+  const restored = (await on("GET", "/api/chat", a.token)).json.messages;
+  assert.deepEqual(restored.map((m: {thread:string}) => m.thread), ["my-thread"]);
   assert.deepEqual(
     hist.messages.map((m: { body: string }) => m.body),
     ["hi"],

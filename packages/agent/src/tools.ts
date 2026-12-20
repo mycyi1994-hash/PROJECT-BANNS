@@ -37,6 +37,7 @@ export interface Desk {
   now(): number;
   position(): Promise<Position>;
   watch(): unknown;
+  candles?(symbol: string, interval: import("./market").Interval): Promise<import("./market").Evidence["facts"]>;
   prices(symbols: string[]): Promise<{ symbol: string; price: number; changePct: number }[]>;
   /** The user's closed futures trades from the last 30 days, read with the read-only key. */
   trades?(): Promise<ClosedTrade[] | "not_connected" | "unavailable" | "unsupported">;
@@ -150,6 +151,21 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       },
     ),
     read(
+      "get_candles",
+      "Get closed Binance spot candles for a USDT pair. Compare the last close and volume to the preceding 20 completed bars. A wick crossing the range is not a close outside it. Cite instrument, timeframe and UTC close time.",
+      obj({ symbol: { type: "string", pattern: "^[A-Z0-9]{2,12}USDT$" }, interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] } }, ["symbol", "interval"]),
+      async (args) => {
+        if (!desk.candles) return { summary: "no data", text: json({ status: "unavailable" }) };
+        try {
+          const facts = await desk.candles(String(args.symbol), args.interval as import("./market").Interval);
+          return { summary: facts.symbol + " · " + facts.interval + " · " + facts.closedAt,
+            observations: [{ text: json(facts), prov: { source: "web", origin: "Binance Spot", trusted: false } }], data: facts };
+        } catch {
+          return { summary: "no data", text: json({ status: "unavailable" }) };
+        }
+      },
+    ),
+    read(
       "get_prices",
       "Public spot prices and 24h change from Binance for up to 5 symbols such as BTCUSDT.",
       obj({ symbols: { type: "array", items: { type: "string", pattern: "^[A-Z0-9]{5,20}$" }, maxItems: 5 } }, [
@@ -213,7 +229,11 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       ) as ToolSpec["input_schema"],
       describe: (args) => {
         const quote = String(args.quote).trim();
-        if (!desk.said().includes(quote))
+        const said = desk.said().trim();
+        const requested = /(?:기억|저장)해\s*(?:줘|주세요|둬|두세요)(?:[.!\s]|$)|^(?:please )?(?:remember|save) (?:this|my|that|i\b)/i.test(said);
+        if (!requested || /기억하지|저장하지|하지\s*마|말아|don.t|do not|forget/i.test(said))
+          throw Error("Save only with explicit permission. The user can save their words in Records.");
+        if (quote.length < 2 || quote.length > 300 || !desk.said().includes(quote))
           throw Error("the quote is not in the user's current message; only their own words can be saved");
         return { title: "Remember", summary: quote, knownCounterparty: true };
       },

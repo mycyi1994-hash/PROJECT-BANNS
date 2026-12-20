@@ -255,7 +255,7 @@ test("a trade urge on a call is talked through: three questions, the owner's wor
   assert.match(talkNext(start.talk, "93000 깨지면", "ko").words, /잃어도 괜찮은 금액/);
   const end = talkNext(start.talk, "100달러", "ko");
   assert.equal(end.done, true);
-  assert.match(end.words, /"아까 떨어진 거 만회하려고".*"93000 깨지면".*"100달러".*결정은 거래소에서 직접/);
+  assert.match(end.words, /"아까 떨어진 거 만회하려고".*"93000 깨지면".*"100달러".*잠시 쉬고 결정하셔도 돼요/);
   const en = talkStart("should I go all in", "en");
   assert.match(en.words, /read-only.*urgent.*why this trade now/);
   // Speech-to-text drops "?": an account question mid-talk still reaches the account answer.
@@ -307,7 +307,7 @@ test("in-call answers: position, comparison with the acknowledged reading, openi
   assert.match(answer(s, "compare", s.now, r, "en"), /you acknowledged at .*closer/);
   // The first words carry one reason and one number; prices and the position wait for a question.
   const first = opening(s, s.now, r);
-  assert.match(first, /^정하신 기준 3% 안으로 들어와서 전화했어요\. 지금 청산가까지 약 1\.51% 남았어요\./);
+  assert.match(first, /^청산가까지 거리가 3% 이하여서 전화했어요\. 지금 청산가까지 약 1\.51% 남았어요\./);
   assert.doesNotMatch(first, /98,000|진입가/);
   assert.match(first, /물어보시고, 다 들었으면 '알겠어'라고/);
   // Crossings are said once per change; staying in the same band says nothing.
@@ -584,7 +584,12 @@ test("asking for an order gets one read-only line; weighing a trade gets the tal
   }
   for (const text of ["롱 더 탈까", "물타야 하나", "should I add here"]) assert.equal(weighs(text), true, text);
   const { s } = rig();
-  assert.match(answer(s, "trade", s.now), /제가 주문하거나 정리할 수도 없어요.*바이낸스 앱에서 직접/);
+  const ko = answer(s, "trade", s.now);
+  const en = answer(s, "trade", s.now, undefined, "en");
+  assert.match(ko, /조회만.*주문을 실행할 수는 없어요/);
+  assert.match(en, /read-only.*can.t recommend a trade or place an order/);
+  assert.doesNotMatch(ko, /바이낸스|거래소에서|증거금|포지션을 줄/);
+  assert.doesNotMatch(en, /binance|on your exchange|margin|reduc.*position/i);
   // Mid talk-through, "어떻게 해야 돼" is a question, not the answer to "why now".
   assert.equal(answersTalk("어떻게 해야 돼"), false);
   // The waiting question comes back once per question, not after every answer.
@@ -601,7 +606,7 @@ test("the first words on a call give one reason; the details wait for why", () =
   at(2, sample(2, 98000, 100000));
   const r = latest(s)!;
   const first = opening(s, s.now, r);
-  assert.match(first, /^정하신 기준 3% 안으로 들어와서 전화했어요\. 지금 청산가까지 약 2\.00% 남았어요/);
+  assert.match(first, /^청산가까지 거리가 3% 이하여서 전화했어요\. 지금 청산가까지 약 2\.00% 남았어요/);
   // Plain-words answers for the words on the screen, and polite questions placed.
   assert.match(explains("청산이 뭐예요?", "ko")!, /강제로 닫는/);
   assert.match(explains("레버리지가 뭐예요", "ko")!, /배수/);

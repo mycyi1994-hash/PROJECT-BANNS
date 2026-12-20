@@ -30,6 +30,8 @@ type Props = {
   streamingId: string | null;
   speakingId: string | null;
   onSpeak: (m: Msg) => void;
+  onReflect?: (prompt: string) => void;
+  onSave?: (body: string) => void;
   onCopy: (m: Msg) => void;
   onRetry: (m: Msg) => void;
   onApprove: (msgId: string, card: number) => void;
@@ -66,6 +68,9 @@ export function Thread(p: Props) {
               {m.voice && <IconWave size={14} />}
               <span>{shortAddresses(m.text)}</span>
             </div>
+            {p.onSave && m.text.trim().length >= 2 && <button className="save-thought" onClick={() => p.onSave?.(m.text)}>
+              {t("내 기준으로 저장", "Save as principle")}
+            </button>}
           </div>
         ) : (
           <Assistant key={m.id} m={m} isLast={m.id === last?.id} {...p} />
@@ -76,7 +81,7 @@ export function Thread(p: Props) {
   );
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, isLast }: Props & { m: Msg; isLast: boolean }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, onReflect, isLast }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
   // Nothing to show and nothing on the way: the answer failed, or was stopped before its first word.
@@ -104,6 +109,10 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
       {m.cards?.map((c, i) => (
         <CardView key={i} card={c} onApprove={() => onApprove(m.id, i)} onObject={() => onObject(m.id, i)} />
       ))}
+      {!!m.actions?.length && <details className="reply-tools">
+        <summary>{t("사용한 도구", "Tools used")}</summary>
+        {m.actions.map((a,i) => <div key={i}>{a}</div>)}
+      </details>}
       {!streaming && m.text && isLast && (
         <div className="msg-actions">
           <button aria-label={t("복사", "Copy")} onClick={() => onCopy(m)}>
@@ -117,6 +126,14 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
           </button>
         </div>
       )}
+      {isLast && !streaming && m.text && onReflect && !m.cards?.length && <div className="reflect">
+        <button onClick={() => onReflect(t("지금 내 생각에 대한 가장 강한 반론은 뭐야?", "Give me the strongest counterargument to my thesis."))}>
+          {t("반론 듣기", "Other side")}
+        </button>
+        <button onClick={() => onReflect(t("지금까지의 근거와 아직 불확실한 점을 요약해 줘.", "Summarize my evidence and remaining uncertainties."))}>
+          {t("논점 정리", "Recap")}
+        </button>
+      </div>}
     </article>
   );
 }

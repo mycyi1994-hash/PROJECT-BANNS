@@ -86,7 +86,7 @@ export function Sidebar(p: Props) {
   );
 
   type Nav = [View, React.ReactNode, string, string?];
-  // Home, talk and watch are the tabs. Here: what they raised, the morning, the exchange key.
+  // The conversation, evidence and records are the main tabs.
   // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
     ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
@@ -120,7 +120,7 @@ export function Sidebar(p: Props) {
   );
 
   return (
-    <aside className={`sidebar${p.open ? " is-open" : ""}`} inert={!p.open}>
+    <aside className={`sidebar${p.open ? " is-open" : ""}`} inert={!p.open} aria-hidden={!p.open}>
       <div className="side-head">
         <button className="profile" onClick={() => p.onGo("settings")}>
           <div className="avatar">{p.name.slice(0, 1).toUpperCase() || "B"}</div>

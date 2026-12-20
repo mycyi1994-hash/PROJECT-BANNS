@@ -30,11 +30,13 @@ export function useSpeech() {
   const [rate, setRateState] = useState(1);
   const [speakerOn, setSpeakerOn] = useState(true);
   const text = useRef("");
+  const turn = useRef(0);
   const tick = useRef<number | null>(null);
   const canSpeak = typeof window !== "undefined" && !!window.speechSynthesis && "SpeechSynthesisUtterance" in window;
 
   const clearTick = () => {
-    if (tick.current) window.clearInterval(tick.current);
+    ++turn.current;
+    if (tick.current !== null) window.clearInterval(tick.current);
     tick.current = null;
   };
 
@@ -45,25 +47,33 @@ export function useSpeech() {
       const from = Math.max(0, Math.floor(seconds * CHARS_PER_SEC));
       const rest = text.current.slice(from);
       setElapsed(seconds);
-      setPlaying(true);
-      if (canSpeak && rest) {
-        const u = new SpeechSynthesisUtterance(rest);
-        u.lang = locale();
-        u.rate = r;
-        window.speechSynthesis.speak(u);
+      if (!canSpeak || !rest) {
+        setPlaying(false);
+        return;
       }
+      const sequence = turn.current;
+      const u = new SpeechSynthesisUtterance(rest);
+      u.lang = locale();
+      u.rate = r;
+      const total = text.current.length / CHARS_PER_SEC;
+      const finish = () => {
+        if (sequence !== turn.current) return;
+        clearTick();
+        setElapsed(total);
+        setPlaying(false);
+      };
+      // Let the actual voice finish before reopening the mic. A cancelled previous
+      // utterance may dispatch its end event after the next one has started.
+      u.onend = finish;
+      u.onerror = finish;
+      setPlaying(true);
+      const began = performance.now();
       tick.current = window.setInterval(() => {
-        setElapsed((e) => {
-          const next = e + 0.25 * r;
-          const total = text.current.length / CHARS_PER_SEC;
-          if (next >= total) {
-            clearTick();
-            setPlaying(false);
-            return total;
-          }
-          return next;
-        });
+        const secondsPlayed = (performance.now() - began) / 1000;
+        setElapsed(Math.min(total, seconds + secondsPlayed * r));
+        if (secondsPlayed > 5 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) finish();
       }, 250);
+      window.speechSynthesis.speak(u);
     },
     [canSpeak],
   );

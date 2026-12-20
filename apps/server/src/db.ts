@@ -469,6 +469,10 @@ export class Scope {
       .prepare("INSERT INTO memories(user_id, kind, body, source, created) VALUES(?,?,?,?,?)")
       .run(this.user, kind, this.seal(body), source, now);
   }
+  editMemory(id: number, body: string) {
+    return this.sql.prepare("UPDATE memories SET body=? WHERE user_id=? AND id=? AND deleted IS NULL")
+      .run(this.seal(body), this.user, id).changes === 1;
+  }
   memories() {
     return this.open(
       this.sql
@@ -512,10 +516,10 @@ export class Scope {
     return this.open(
       this.sql
         .prepare(
-          "SELECT role, body, at FROM messages WHERE user_id=? AND role IN ('user','assistant') AND (? IS NULL OR thread=?) ORDER BY id DESC LIMIT ?",
+          "SELECT role, body, at, thread FROM messages WHERE user_id=? AND role IN ('user','assistant') AND (? IS NULL OR thread=?) ORDER BY id DESC LIMIT ?",
         )
         .all(this.user, thread ?? null, thread ?? null, limit),
-    ).reverse() as unknown as { role: "user" | "assistant"; body: string; at: number }[];
+    ).reverse() as unknown as { role: "user" | "assistant"; body: string; at: number; thread: string }[];
   }
   inbox(limit = 10) {
     return this.open(

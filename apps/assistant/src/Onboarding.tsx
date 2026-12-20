@@ -1,6 +1,4 @@
-import { Character } from "./Character";
-import { IconWave, IconMoon, IconGlobe } from "./icons";
-import { getLang, setLang, t } from "./i18n";
+import { getLang } from "./i18n";
 
 export type Profile = {
   name: string;
@@ -32,22 +30,3 @@ export const ASSET_OPTIONS: [string, string, string][] = [
   ["etf", "ETF", "ETFs"],
   ["bond", "예금·채권", "Savings & bonds"],
 ];
-
-
-export function Onboarding({ onTalk, onWatch }: { onTalk: () => void; onWatch: () => void }) {
-  return <main className="intro-page">
-    <section className="intro-art">
-      <div className="night-art"><IconMoon size={44}/><Character color="#9188ff" size={190} listening /></div>
-      <strong>Banns</strong>
-    </section>
-    <section className="intro-copy">
-      <button className="intro-lang" onClick={() => setLang(getLang() === "ko" ? "en" : "ko")}><IconGlobe size={18}/>{t("English", "한국어")}</button>
-      <span className="eyebrow">{t("선물 트레이더를 위한 AI 비서", "AI for futures traders")}</span>
-      <h1>{t("가격이 그대로여도", "Same price.")}<br/>{t("위험은 달라져요.", "Different risk.")}</h1>
-      <p>{t("청산가가 가까워지면 반스가 전화로 알려드려요. 무엇이 달라졌는지 묻고 지금 거리를 다시 확인해 보세요.", "Banns calls when liquidation gets close. Ask what changed and check the gap again while you talk.")}</p>
-      <button className="btn wide is-yellow" onClick={onWatch}><IconWave />{t("가입 없이 모의 전화 받기", "Try a call without signing up")}</button>
-      <button className="btn wide is-soft" onClick={onTalk}>{t("매매 고민 얘기하기", "Talk through a trade")}</button>
-      <small>{t("가상 계좌 체험 · 실제 전화와 주문은 없어요", "Simulated account · No real calls or orders")}</small>
-    </section>
-  </main>;
-}

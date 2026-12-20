@@ -254,6 +254,13 @@ function serve(r: Router) {
             scope.clearChat(input.thread);
             return json(200, { cleared: true });
           }
+          if (path === "/api/me/memories/save") {
+            const note = typeof input.body === "string" ? input.body.trim() : "";
+            if (note.length < 2 || note.length > 300 || (input.id !== undefined && !Number.isSafeInteger(input.id))) throw Error("chat");
+            if (input.id === undefined) scope.remember("decision", note, "user", now());
+            else if (!scope.editMemory(input.id, note)) return json(404, { error: "memory" });
+            return json(200, { memories: scope.memories() });
+          }
           if (path === "/api/me/memories/delete") return json(200, { deleted: scope.forgetMemory(Number(input.id), now()) });
           if (path === "/api/me/briefing") {
             if (input.at === null) scope.cancelKind("morning_brief");
@@ -302,7 +309,7 @@ function serve(r: Router) {
         }
         if (a && who.user && path === "/api/chat") {
           if (req.method === "GET")
-            return json(200, { messages: a.db.scope(who.user.id).history(50), ready: !!a.chat });
+            return json(200, { messages: a.db.scope(who.user.id).history(200), ready: !!a.chat });
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
           if (!a.chat) return json(503, { error: "chat" });
@@ -369,7 +376,7 @@ function serve(r: Router) {
       if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "method" });
       if (path === "/" && !url.searchParams.has("view")) {
         res.writeHead(302, {
-          Location: "/?view=watch&server=1" + (url.searchParams.get("ref") === "nano" ? "&ref=nano" : ""),
+          Location: "/?view=chat&server=1" + (url.searchParams.get("ref") === "nano" ? "&ref=nano" : ""),
         });
         return res.end();
       }

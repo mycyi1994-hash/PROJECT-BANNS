@@ -113,7 +113,7 @@ test("a verified call opens with the position, answers follow-ups and speaks fir
     service.command({ type: "verify", id, code: phone.pin });
     await settle();
     // (101500 − 98000) × 0.5 = 1,750 USDT, from the same verified reading as the prices.
-    assert.match(phone.words[0], /inside your 3 percent limit\. You are about .* from liquidation\. Ask/);
+    assert.match(phone.words[0], /the gap to liquidation was 3 percent or less\. You are about .* from liquidation\. Ask/);
     assert.doesNotMatch(phone.words[0], /98,000/);
     await service.reply(id, "how much am I making");
     assert.match(phone.words.at(-1)!, /profit is 1,750 USDT/);
@@ -156,7 +156,7 @@ test("on a call, a trade urge is talked through one question at a time, then a s
     assert.deepEqual(advises(summary), []);
     // A second order on the same call gets the short read-only answer, not the questions again.
     await service.reply(id, "just buy it");
-    assert.match(phone.words.at(-1)!, /^I can.t tell you to buy or sell, and on a call I am read-only/);
+    assert.match(phone.words.at(-1)!, /^This call is read-only.*can.t recommend a trade or place an order/);
   } finally {
     service.close();
   }

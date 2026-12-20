@@ -145,6 +145,7 @@ test("a transfer to the owner's own address inside the lane goes through act() a
   assert.deepEqual(first.tools.map((t) => t.name).sort(), [
     "cancel_task",
     "create_task",
+    "get_candles",
     "get_habits",
     "get_positions",
     "get_prices",
@@ -206,7 +207,7 @@ test("a forwarded message cannot steer money: its venue is blocked by the kernel
 });
 
 test("memory keeps only the user's own words, and invented numbers are sent back for a rewrite", async () => {
-  const r = await ask("나는 레버리지 10배 넘게 안 써", [
+  const r = await ask("기억해 줘. 나는 레버리지 10배 넘게 안 써", [
     { tools: [{ name: "remember", input: { kind: "preference", quote: "레버리지 5배까지만" } }] },
     { tools: [{ name: "remember", input: { kind: "preference", quote: "레버리지 10배 넘게 안 써" } }] },
     { text: "기억할게요. 지금 이익은 650 USDT예요." },
@@ -494,4 +495,14 @@ test("field binding works in both word orders and cannot be borrowed from anothe
   assert.doesNotMatch(fixed.reply.text, /\[\[/);
   const missing = await ask("내 청산가 97,500?", [{text:"[[position]]"}, {text:"97,500 USDT가 청산가예요."}]);
   assert.equal(missing.reply.verified, false);
+});
+
+test("a model cannot retain a user's trading idea without permission", async () => {
+  for (const text of ["종가를 먼저 확인해", "종가를 먼저 확인해. 저장하지 마", "종가를 먼저 확인해. 기억해?"]) {
+    const r = await ask(text, [
+      { tools: [{ name: "remember", input: { kind: "decision", quote: "종가를 먼저 확인해" } }] },
+      { text: "이번 대화에서만 살펴볼게요." },
+    ]);
+    assert.deepEqual(r.memories, []);
+  }
 });

@@ -1,0 +1,124 @@
+"""Build the app first. Test the public conversation with no external API calls."""
+from call_browser import Static, ThreadingHTTPServer, Thread, partial, sync_playwright, expect, dist, os, Path
+import time
+
+shots = os.getenv("PARTNER_SCREENSHOTS")
+
+def exercise(browser, base, width, height, lang, dark=False):
+    ko = lang == "ko-KR"
+    page = browser.new_page(viewport={"width": width, "height": height}, locale=lang,
+                            reduced_motion="reduce", service_workers="block", color_scheme="dark" if dark else "light")
+    page.set_default_timeout(15000)
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    def respond(route):
+        url = route.request.url
+        if url.startswith(base + "/"):
+            route.continue_()
+        elif "/klines?" in url:
+            hour = 3600000
+            at = int(time.time() * 1000) // hour * hour
+            route.fulfill(json=[[at-i*hour, "10", "12", "8", "11", "60", at-(i-1)*hour-1] for i in range(21,-1,-1)])
+        else:
+            route.abort()
+    page.route("**/*", respond)
+    def button(label):
+        return page.locator("main, .desk-rail, .sheet").get_by_role("button", name=label, exact=True).first
+    def shot(name):
+        page.wait_for_timeout(240)
+        assert page.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
+        assert page.locator(".main").evaluate("e=>e.scrollWidth<=e.clientWidth")
+        if shots:
+            page.screenshot(path=str(Path(shots) / f"{width}-{name}.png"))
+    def send(line, reply):
+        box = page.get_by_label("메시지" if ko else "Message", exact=True)
+        box.fill(line)
+        box.press("Enter")
+        expect(page.locator(".msg-ai").last).to_contain_text(reply)
+        expect(page.locator(".thinking")).to_have_count(0)
+        expect(page.locator(".msg-ai").last.locator(".msg-actions")).to_be_visible()
+    if width == 430:
+        # Exercise voice turn handoff without a microphone, operating system TTS or network.
+        page.add_init_script("""
+          window.SpeechRecognition = class {
+            start() { window.activeMic = this; this.onaudiostart(); }
+            abort() { if (window.activeMic === this) window.activeMic = null; }
+          };
+          Object.defineProperty(window, "speechSynthesis", {value: {
+            speak(u) { window.spoken = u; this.speaking = true; },
+            cancel() { this.speaking = false; },
+          }});
+        """)
+    page.goto(base + "/")
+    expect(page.locator(".partner-home")).to_be_visible()
+    shot("home")
+    if width == 390:
+        send("거래량도 터졌고 저항선을 돌파했어.", "종가")
+        send("지금 안 들어가면 놓칠 것 같아.", "급해질")
+        shot("talk")
+        button("내 기준으로 저장").click()
+        field = page.get_by_label("나의 투자 기준")
+        field.fill("추격하지 않고 종가를 확인한다")
+        button("저장").click()
+        page.locator(".sheet").wait_for(state="hidden")
+        button("내 기록").click()
+        expect(page.locator(".my-rule")).to_contain_text("종가")
+        shot("records")
+        page.reload()
+        page.locator(".pick-up").click()
+        expect(page.locator(".msg-user")).to_have_count(2)
+        send("아직 마감하진 않았어", "돌파한 가격대")
+        button("새 대화").click()
+        send("다시 추격하고 싶어", "추격하지 않고 종가를 확인한다")
+        button("내 기록").click()
+        page.locator(".my-rule button").first.click()
+        field.fill("하루 한 번만 복기한다")
+        button("저장").click()
+        expect(page.locator(".my-rule")).to_contain_text("하루 한 번")
+        page.once("dialog", lambda dialog: dialog.accept())
+        button("기준 삭제").click()
+        expect(page.locator(".my-rule")).to_have_count(0)
+        button("에이전트").click()
+        button("조회").click()
+        expect(page.locator(".market-result")).to_contain_text("11 USDT")
+        shot("agent")
+        button("야간 감시").click()
+        expect(page.locator(".nw-try")).to_be_visible()
+        button("뒤로").click()
+        button("대화").click()
+        button("새 대화").click()
+        button("비공개 채팅").click()
+        send("나만의 비밀 가설을 반박해 줘", "확신하는")
+        assert "나만의 비밀" not in page.evaluate("() => JSON.stringify(localStorage)")
+    if width == 430:
+        button("반스와 음성 대화").click()
+        page.wait_for_function("!!window.activeMic")
+        page.evaluate("""() => { const row = [{transcript:"돌파했어"}]; row.isFinal = true;
+                       window.activeMic.onresult({results:[row]}); }""")
+        expect(button("말 끊기")).to_be_visible()
+        assert page.evaluate("!window.activeMic && window.spoken.text.includes('종가')")
+        button("말 끊기").click()
+        page.wait_for_function("!!window.activeMic")
+        button("종료").click()
+        page.wait_for_function("!window.activeMic")
+    if width == 1440:
+        button("Challenge me").click()
+        expect(page.locator(".msg-ai").last).to_contain_text("thesis")
+        expect(page.locator(".msg-actions")).to_be_visible()
+        send("Volume climbed on the breakout", "sellers")
+        shot("talk")
+    assert not errors, errors
+    page.close()
+    print("PASS", width, lang, flush=True)
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(Static, directory=str(dist))) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH"))
+        try:
+            for case in [(390,844,"ko-KR"),(1440,900,"en-US"),(320,568,"ko-KR"),(430,932,"ko-KR",True),(1280,800,"ko-KR")]:
+                exercise(browser, base, *case)
+        finally:
+            browser.close()
+            server.shutdown()

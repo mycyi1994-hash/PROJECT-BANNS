@@ -17,12 +17,14 @@ export { journalHabits, parseRule, ruleTemplates, type RuleDraft } from "./demo"
  * ------------------------------------------------------------------ */
 
 export type Reply = Omit<Msg, "id" | "role">;
-export type AskContext = { store: Store; expert: boolean; name: string; thread?: string; private?: boolean };
+export type AskContext = { store: Store; expert: boolean; name: string; thread?: string; private?: boolean; useServer?: boolean; history?: Msg[]; principles?: string[] };
 
 const API_URL = (import.meta.env.VITE_BANNS_API_URL as string | undefined)?.replace(/\/$/, "");
 
 export async function ask(input: string, ctx: AskContext): Promise<Reply> {
-  const watch = watchPrompt(input);
+  // Waiting to see how a thesis plays out is not a request to arm an alarm.
+  const watch = /청산|깨워|감시|알림|전화|liquidation|wake me|alert|watch my|night watch/i.test(input)
+    ? watchPrompt(input) : null;
   if (watch) {
     const rule = watch.kind === "draft" ? watch.rule : undefined;
     const text = watch.kind === "readOnly"
@@ -36,11 +38,14 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
   }
   // On an assistant server, signed up: the real assistant answers, with the user's own data and vault.
   if (ctx.private) return localBrain(input, ctx);
-  if (sessionToken()) {
+  if (ctx.useServer !== false && sessionToken()) {
     try {
       const r = await call<ChatReply>("chat", { text: input, thread: ctx.thread });
       const actions = r.actions?.filter(a => a.state !== "running").map(a => a.tool + " · " + a.state);
-      return { text: [r.text, ...(r.verified ? [] : [t("수치를 확인할 수 없어요.", "Numbers could not be verified.")]), ...(actions ?? [])].join("\n") };
+      return {
+        text: r.text + (r.verified ? "" : "\n" + t("수치를 확인할 수 없어요.", "Numbers could not be verified.")),
+        actions,
+      };
     } catch (e) {
       const code = (e as Error).message;
       return {

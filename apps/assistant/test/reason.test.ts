@@ -16,7 +16,7 @@ describe("why we called", () => {
   setLang("en");
   it("names the wait when the position stayed inside the line", () => {
     expect(callReason({ ...base, called: at + 31000 })).toBe(
-      "Distance to liquidation fell to 2.50%, inside your 3% line. It stayed there over 30s, so we called.",
+      "The gap to liquidation was 2.50%, triggering your 3% alert. It stayed there over 30s, so we called.",
     );
   });
   it("says it skipped the wait at 1%", () => {

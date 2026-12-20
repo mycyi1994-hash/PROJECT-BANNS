@@ -1,42 +1,36 @@
 import { useApp, type View } from "./app-context";
-import { t } from "./i18n";
-import { IconMoon, IconWave, IconGear, IconList, IconCompose, IconSun, IconLink, IconBulb, IconMenu, IconShieldCheck } from "./icons";
-import { useWatch } from "./night/WatchContext";
+import { t, tx } from "./i18n";
+import { IconMoon, IconGear, IconCompose, IconList, IconLink, IconMenu, IconGrid, IconPlus, IconWave } from "./icons";
 import { remote } from "./night/client";
-import { callStatus, distanceText } from "@banns/watch/engine";
-import { kstTime } from "@banns/watch/voice";
-import { modeName } from "./NightLink";
+import type { Conversation } from "./model";
 
-export function DesktopRail({ menu }: { menu: () => void }) {
+export function DesktopRail({ menu, recent, resume, start, active }: {
+  menu: () => void; recent: Conversation[]; resume: (id: string) => void; start: () => void; active: string | null;
+}) {
   const { go, view } = useApp();
-  const { view: watch, stale } = useWatch();
-  const s = watch?.state;
-  const status = s && callStatus(s, watch?.config?.callsLeft);
-  const items: [View, string, typeof IconSun][] = [
-    ["overview", t("홈", "Home"), IconSun],
-    ["chat", t("대화", "Talk"), IconCompose],
-    ["watch", t("야간 감시", "Night watch"), IconMoon],
-    ["watchHistory", t("감시 기록", "Watch history"), IconList],
-    ["watchInsights", t("개인화", "Insights"), IconBulb],
-    ["today", remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today"), IconShieldCheck],
-    ["connect", remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections"), IconLink],
-    ["settings", t("설정", "Settings"), IconGear],
+  const items: [View, string, typeof IconList][] = [
+    ["chat", t("대화", "Talk"), IconWave],
+    ["overview", t("에이전트", "Agent"), IconGrid],
+    ["records", t("내 기록", "Records"), IconList],
   ];
   return <aside className="desk-rail">
-    <button className="brand" onClick={() => go("overview")}><span><IconWave size={25}/></span>Banns</button>
+    <button className="brand" onClick={start}><span><i/></span>Banns</button>
+    <button className="new-talk" onClick={start}><IconPlus size={19}/>{t("새 대화", "New chat")}</button>
     <nav>{items.map(([id, label, Icon]) =>
       <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={20}/>{label}</button>
     )}</nav>
-    <button onClick={menu}><IconMenu size={20}/>{t("대화 기록 및 더보기", "Chat history & more")}</button>
-    <section><b>{s ? modeName(s) : t("감시 연결", "Watch connection")}</b>
-      <small>{stale || (s?.active && ["degraded","unsupported"].includes(s.health)) ? t("연결 확인 필요", "Check connection") :
-        s?.active ? t("감시 켜짐", "Watch on") : s ? t("감시 꺼짐", "Watch off") : t("상태 확인 필요", "Check status")}</small>
-      {s?.active && <>
-        {s.current && <b>BTC · {distanceText(s.current)}</b>}
-        <small>{kstTime(s.current?.at ?? s.now)} KST</small>
-        <small>{stale || status?.reason ? t("발신 대기 없음", "No pending call") : status?.due ? t("재확인 중", "Rechecking") :
-          s.mode === "demo" ? t("모의 전화", "Simulated calls") : t("실제 전화 설정", "Real calls enabled")}</small>
-      </>}
-    </section>
+    <div className="rail-history">
+      <h2>{t("최근 대화", "Recent chats")}</h2>
+      {recent.slice(0,5).map(c => <button key={c.id} aria-current={active === c.id && view === "chat" || undefined} onClick={() => resume(c.id)}>
+        <IconCompose size={16}/><span>{tx(c.title)}</span>
+      </button>)}
+      {!recent.length && <p>{t("시작한 대화가 여기에 남아요.", "Your chats will appear here.")}</p>}
+    </div>
+    <div className="rail-foot">
+      <button onClick={() => go("watch")}><IconMoon size={18}/>{t("야간 감시", "Night watch")}</button>
+      <button onClick={() => go("connect")}><IconLink size={18}/>{remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections")}</button>
+      <button onClick={() => go("settings")}><IconGear size={18}/>{t("설정", "Settings")}</button>
+      <button onClick={menu}><IconMenu size={18}/>{t("전체 메뉴", "All tools")}</button>
+    </div>
   </aside>;
 }

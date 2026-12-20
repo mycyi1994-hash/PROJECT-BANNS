@@ -233,8 +233,8 @@ test("a message weighing a trade gets the talking-through note, and the habit's 
   const reply = await new Assistant({ client: m.client, desk: deskWith(text, async () => tradesForDesk) }).reply(text);
   assert.equal(reply.verified, true);
   const first = m.seen[0].messages;
-  assert.equal(first.at(-2)?.role, "system");
-  assert.match(String(first.at(-2)?.content), /weighing a trade/);
+  assert.equal(first.at(-1)?.role, "user");
+  assert.match(JSON.stringify(m.seen[0].system), /weighing a trade/);
   assert.match(String(m.seen[0].system && JSON.stringify(m.seen[0].system)), /Talking a trade through/);
   const result = JSON.stringify(m.seen[1].messages.at(-1)?.content);
   assert.match(result, /revenge/);

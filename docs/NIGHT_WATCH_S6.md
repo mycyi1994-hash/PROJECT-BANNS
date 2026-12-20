@@ -25,7 +25,7 @@ Choose **Estimate moves** or **Mark falls** before the shortcut. The table uses 
 | Try a simulated call | The BTC mark holds at 87,400. The liquidation estimate moves from 82,156 to 85,652 (the same 0.2 BTC 15x long as the chat demo). The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
 | Answer and tap **Yes, go ahead** (a real phone drill instead uses the four digits heard on the phone) | The explanation uses the stored change. It does not speculate about why the estimate moved. |
 | Move sample mark, then ask “How about now?” | The mark is now 86,526. The gap to 85,652 is 874 USDT or about 1.01%. |
-| Say “Close it” | The call cannot place orders. |
+| Ask “My position?” | The call reads the position details from the same snapshot. It cannot recommend or execute trades. |
 | Stop the watch. Start a simulation, select Breach and then Recovery within 15 seconds | The gap recovers to 4.5%. The pending call is canceled. |
 | Open Insights in an empty demo and try three example nights | Two interruptions might have been avoided by waiting 30 seconds. The change requires approval. The urgent 1% rule is unchanged. |
 
@@ -41,7 +41,7 @@ The demo is synthetic. An ordinary watch runs on server time. Phone drills use s
 
 ## Pilot protocol
 
-The hypothesis is that a two-way call helps a trader understand a changing account faster than a fixed recording. The primary outcome is answering both questions correctly within 60 seconds of first crossing the threshold. Ask what changed at detection and whether the position is inside the limit now.
+The hypothesis is that a two-way call helps a trader understand a changing account faster than a fixed recording. The primary outcome is answering both questions correctly within 60 seconds of first crossing the threshold. Ask what changed at detection and whether the current gap to liquidation is at or below the alert threshold.
 
 1. Recruit 12 consenting participants. Use synthetic account scenarios during waking hours. Run `npm run pilot:watch` for the schedule. A is push alone, B adds a fixed phone update and C allows follow-up questions. Each of the six orders is assigned twice. Give each participant their own invite and account on the server, with an empty rehearsal history.
 2. Confirm push receipt on the intended device before starting. Use a 3% threshold and 15-second delay throughout. Start each trial with a safe baseline. Use comparable scenarios with balanced assignment across conditions. Record the exact timing of any simulated change. Avoid using the shortcut in a study.

@@ -1,6 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { distance, valid } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
+import { fetchEvidence } from "@banns/agent/market";
 import { Assistant } from "@banns/agent/brain";
 import { VaultClient } from "@banns/agent/chain";
 import type { Desk, Memory, Position, Task } from "@banns/agent/tools";
@@ -42,6 +43,8 @@ export function chat(o: {
   keys?: AgentKeys;
   rpc?: string;
   model?: string;
+  /** Never pass simulated positions or habits into a real discussion. */
+  discussionOnly?: boolean;
   fetcher?: typeof fetch;
   now?: () => number;
   /** Overrides CHAT_LIMITS (the server-wide daily cap comes from BANNS_CHAT_PER_DAY). */
@@ -57,7 +60,7 @@ export function chat(o: {
     o.db.spend("chat", u.id, at, limits);
 
     const scope = o.db.scope(u.id);
-    const service = o.registry.missing(u).length ? undefined : o.registry.get(u.id);
+    const service = o.discussionOnly || o.registry.missing(u).length ? undefined : o.registry.get(u.id);
     const desk: Desk = {
       lang: u.lang === "en" ? "en" : "ko",
       now,
@@ -104,6 +107,7 @@ export function chat(o: {
           calls: scope.calls().slice(-3),
         };
       },
+      candles: async (symbol, interval) => (await fetchEvidence(symbol, interval, fetcher, now)).facts,
       prices: (symbols) => tickers(symbols, fetcher),
       trades: service ? () => service.trades() : undefined,
       vault: o.keys && !u.vault.startsWith("watch:") ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher) : undefined,
@@ -135,7 +139,7 @@ export function chat(o: {
       record: (tool, args, verdict, tx, result) => scope.act(tool, args, verdict, now(), tx, result),
     };
     const epoch = scope.epochs.chat;
-    const history = scope.history(12, thread).map((m) => ({ role: m.role, text: m.body }));
+    const history = scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }));
     const reply = await new Assistant({ client: o.client, desk, model: o.model }).reply(text, history);
     if (scope.epochs.chat !== epoch || !o.db.user(u.id)) throw Error("chat");
     scope.say("user", text, at, thread);

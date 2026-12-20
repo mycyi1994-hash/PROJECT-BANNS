@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { num, t } from "./i18n";
+import { num, t, tx } from "./i18n";
 import { useStore } from "./store";
-import { simulate, type Scope } from "./whatif";
+import { positionQuestions, simulate, type Scope } from "./whatif";
 
 const RANGE = 50;
 const signed = (n: number) => `${n >= 0 ? "+" : "-"}$${num(Math.abs(n), Math.abs(n) >= 1000 ? 0 : 2)}`;
@@ -58,11 +58,11 @@ export function WhatIf({ move: startMove = -10, scope: startScope = "all" }: { m
 
       {hit && (
         <div className="whatif-acts">
-          <button className="btn is-soft small" onClick={() => ask(t("증거금 200 USDC 넣어 청산가 낮춰줘", "Add 200 USDC margin to lower my liquidation price"))}>
-            {t("증거금 넣기", "Add margin")}
+          <button className="btn is-soft small" onClick={() => ask(tx(positionQuestions.margin))}>
+            {t("증거금 모의 계산", "Simulate margin")}
           </button>
-          <button className="btn is-soft small" onClick={() => ask(t("절반만 정리해줘", "Close half of it"))}>
-            {t("절반 정리", "Close half")}
+          <button className="btn is-soft small" onClick={() => ask(tx(positionQuestions.half))}>
+            {t("절반 정리 시 손익", "P&L if half closed")}
           </button>
         </div>
       )}
