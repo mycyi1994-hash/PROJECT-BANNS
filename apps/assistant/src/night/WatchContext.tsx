@@ -6,6 +6,8 @@ import { useNight } from "./client";
 
 export type WatchDraft = { end: string; threshold: number; continuous?: boolean; arm?: Arm; delay?: 15 | 30 };
 type Watch = ReturnType<typeof useNight> & {
+  showScreen: boolean;
+  setShowScreen: (open: boolean) => void;
   draft?: WatchDraft;
   setDraft: (draft?: WatchDraft) => void;
 };
@@ -22,12 +24,13 @@ export function useWatch() {
 export function WatchProvider({ children }: { children: ReactNode }) {
   useLang();
   const client = useNight();
+  const [showScreen, setShowScreen] = useState(false);
   const [draft, setDraft] = useState<WatchDraft>();
   const { view, act, ask, error, stale } = client;
   return (
-    <Context.Provider value={{ ...client, draft, setDraft }}>
+    <Context.Provider value={{ ...client, draft, setDraft, showScreen, setShowScreen }}>
       {children}
-      {view?.call && <Call key={view.call.id} v={view} act={act} ask={ask} error={error} stale={stale} />}
+      {view?.call && <Call key={view.call.id} openScreen={() => setShowScreen(true)} v={view} act={act} ask={ask} error={error} stale={stale} />}
     </Context.Provider>
   );
 }

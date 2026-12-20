@@ -1,5 +1,6 @@
 import {
   expired,
+  changeSource,
   distance,
   distanceText,
   valid,
@@ -267,7 +268,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
       "The mark has reached or passed the estimate. Check the exchange to confirm the outcome.",
     );
   if (intent === "why" && r) {
-    const b = r.before,
+    const b = changeSource(r) === "unknown" ? undefined : r.before,
       x = r.trigger;
     const mark = b && b.mark !== x.mark ? price(b.mark) + " → " + price(x.mark) : price(x.mark);
     const liq = b && b.liq !== x.liq ? price(b.liq) + " → " + price(x.liq) : price(x.liq);
@@ -276,6 +277,7 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         ? "예상 청산가가 " + price(b.liq) + "에서 " + price(x.liq) + "로 바뀌었어요."
         : "당시 예상 청산가는 " + price(x.liq) + "였어요.";
     const crossing = distance(x) <= 0;
+    const estimateChanged = b && b.liq !== x.liq;
     return t(
       "감지 당시 " +
         (b && b.mark === x.mark
@@ -288,7 +290,8 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         " " +
         (crossing
           ? "당시 예상 청산가에 도달했어요."
-          : "거리가 " + distanceText(x) + "라서 " + r.rule.threshold + "% 기준에 걸렸어요."),
+          : "거리가 " + distanceText(x) + "라서 " + r.rule.threshold + "% 기준에 걸렸어요.") +
+        (estimateChanged ? " 청산가가 바뀐 원인은 이 조회로 알 수 없어요." : ""),
       "At detection the mark was " +
         mark.replace(" → ", " moving to ") +
         ". Estimated liquidation was " +
@@ -296,7 +299,8 @@ export function answer(s: State, intent: Intent, now: number, r?: Incident, lang
         ". " +
         (crossing
           ? "The estimate was reached."
-          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit."),
+          : "The distance was " + distanceText(x) + ", inside your " + r.rule.threshold + "% limit.") +
+        (estimateChanged ? " This reading does not tell us why the estimate changed." : ""),
     );
   }
   if (intent === "position") return holding(c, lang) ?? answer(s, "now", now, r, lang);

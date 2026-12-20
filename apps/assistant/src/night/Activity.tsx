@@ -3,6 +3,8 @@ import { t } from "../i18n";
 import { IconBulb, IconCheck, IconMoon } from "../icons";
 import {
   attempts,
+  changeCounts,
+  changeSource,
   type EventKind,
   type Incident,
   type Rating,
@@ -14,6 +16,7 @@ import {
 import { kstTime, price } from "@banns/watch/voice";
 import { metrics, exportResults } from "@banns/watch/session";
 import type { Act } from "./client";
+import { changeLabel } from "./RiskTrace";
 import { callReason } from "./reason";
 
 export function eventName(kind: EventKind) {
@@ -28,6 +31,7 @@ export function eventName(kind: EventKind) {
     rearm: ["기준 밖으로 나감 · 다시 지켜봄", "Back outside · watching again"],
     push: ["기준 안으로 들어옴", "Came inside your limit"],
     urgent: ["1% 안으로 들어옴", "Came within 1%"],
+    screen: ["전화 종료 · 화면으로 전환", "Switched to app"],
     canceled: ["전화 전에 다시 멀어짐 · 전화 안 함", "Moved away before the call · no call"],
     ack: ["'알겠어요' · 계속 지켜봄", "\"Got it\" · still watching"],
     dial: ["발신 조건 확인", "Checking call eligibility"],
@@ -77,6 +81,7 @@ const deliveryText = (d: NonNullable<Incident["delivery"]>) =>
     ended: t("통화 끝남", "Call ended"),
     missed: t("받았는지 확인 못 함", "Not confirmed as answered"),
     failed: t("전화 연결 실패", "Call failed"),
+    screen: t("화면으로 전환", "Switched to app"),
     canceled: t("전화 취소", "Call canceled"),
     limited: t("한도 또는 발신 조건으로 생략", "Skipped due to calling limits"),
     shadow: t("관찰 모드라 실제로 걸지 않음", "Shadow mode: not actually placed"),
@@ -92,6 +97,7 @@ export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compac
     steps.push([at, label + (pct === undefined ? "" : " · " + pct.toFixed(2) + "%")]);
   });
   if (r.connected !== undefined) steps.push([r.connected, t("전화 받음", "Answered")]);
+  if (r.screenAt !== undefined) steps.push([r.screenAt, t("전화 종료 · 화면으로 전환", "Switched to app")]);
   if (r.verified !== undefined) steps.push([r.verified, t("본인 확인", "Confirmed it was you")]);
   const first = r.firstCheckpoint ?? (r.reacknowledged === undefined ? r.checkpoint : undefined);
   if (r.acknowledged !== undefined)
@@ -158,14 +164,15 @@ export function History({ s, act }: { s: State; act: Act }) {
               </span>
             </div>
             <h3>
-              {r.before ? distanceText(r.before) + " → " : ""}
+              {r.before && changeSource(r) !== "unknown" ? distanceText(r.before) + " → " : ""}
               {distanceText(r.trigger)} · {r.trigger.side}
             </h3>
+            {s.mode !== "rehearsal" || r.score ? <strong>{changeLabel(r)}</strong> : null}
             <p>
-              {t("표시가격", "Mark")} {r.before && price(r.before.mark) + " → "}
+              {t("표시가격", "Mark")} {r.before && changeSource(r) !== "unknown" && price(r.before.mark) + " → "}
               {price(r.trigger.mark)}
               <br />
-              {t("예상 청산가", "Est. liquidation")} {r.before && price(r.before.liq) + " → "}
+              {t("예상 청산가", "Est. liquidation")} {r.before && changeSource(r) !== "unknown" && price(r.before.liq) + " → "}
               {price(r.trigger.liq)}
             </p>
             <CallSummary r={r} act={act} />
@@ -205,6 +212,27 @@ function download(s: State) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+function Changes({ s }: { s: State }) {
+  const counts = changeCounts(s.records);
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+  if (!total || s.mode === "rehearsal") return null;
+  return (
+    <div className="nw-changes">
+      <b>{t("처음 위험해졌을 때", "At first crossing")} · {total}{t("건", " events")}</b>
+      {([
+        ["liq", t("예상 청산가만 변동", "Estimate only")],
+        ["mark", t("표시가격만 변동", "Mark only")],
+        ["both", t("두 가격 모두 변동", "Both moved")],
+        ["none", t("변동 없음", "Neither moved")],
+        ["unknown", t("비교 불가", "Unknown")],
+      ] as const).map(([key, label]) => (
+        <div key={key}><span>{label}</span><meter min="0" max={total} value={counts[key]} aria-label={label} /><b>{counts[key]}</b></div>
+      ))}
+      <small>{t("예시는 제외해요. 감지 전 5초 안의 조회값과 비교하며 변동 원인은 알 수 없어요.", "Excludes examples. Compared with a reading within 5 seconds. The cause is unknown.")}</small>
+    </div>
+  );
+}
+
 export function Insights({ s, act }: { s: State; act: Act }) {
   const m = summarize(s),
     p = m.learn;
@@ -239,6 +267,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
               </div>
             ))}
           </div>
+          <Changes s={s} />
           <div className="nw-hours" role="img" aria-label={t("시간별 위험 감지", "Breaches by hour")}>
             {m.hours.map((n, i) => (
               <i
@@ -339,7 +368,8 @@ export function Insights({ s, act }: { s: State; act: Act }) {
               )}
             </p>
             {metrics(s).map((m) => (
-              <div key={m.arm} className="nw-pair">
+              <div key={m.arm}>
+                <div className="nw-pair">
                 <b>
                   {m.arm === "push"
                     ? t("푸시", "Push")
@@ -350,6 +380,13 @@ export function Insights({ s, act }: { s: State; act: Act }) {
                 <strong>
                   {m.correct} / {m.total}
                 </strong>
+                </div>
+                {s.mode === "rehearsal" && m.arm !== "push" && m.total > 0 && (
+                  <p className="nw-drill-stats">
+                    {t("연결", "Connected")} {m.connected} · {t("인증", "Verified")} {m.verified} · {t("화면 전환", "In app")} {m.switched}
+                    {m.arm === "dialog" && " · " + t("분류한 질문이 있는 통화", "Calls with classified questions") + " " + m.withQuestions}
+                  </p>
+                )}
               </div>
             ))}
           </>
@@ -391,6 +428,8 @@ export function Insights({ s, act }: { s: State; act: Act }) {
 }
 export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
   const [which, setWhich] = useState<"mark" | "liq" | "both" | "none" | "">("");
+  if (changeSource(r) === "unknown")
+    return <p>{t("감지 직전 값이 없어 비교할 수 없어요. 이 건은 미응답으로 남아요.", "Prior reading unavailable. This trial stays in the unanswered count.")}</p>;
   if (r.score)
     return (
       <p>
@@ -401,8 +440,8 @@ export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
       </p>
     );
   return (
-    <details>
-      <summary>{t("60초 이해도 확인", "60-second drill")}</summary>
+    <details open={s.mode === "rehearsal"}>
+      <summary>{t("60초 이해도 확인", "60-second drill")} · {Math.max(0, Math.ceil(60 - (s.now - r.began) / 1000))}{t("초 남음", "s left")}</summary>
       <p>{t("처음에 변한 값은?", "What changed at detection?")}</p>
       <select value={which} onChange={(e) => setWhich(e.target.value as typeof which)}>
         <option disabled value="">{t("하나를 선택하세요", "Select one")}</option>

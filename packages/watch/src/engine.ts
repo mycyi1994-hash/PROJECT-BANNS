@@ -32,6 +32,7 @@ export type Delivery =
   | "ended"
   | "missed"
   | "failed"
+  | "screen"
   | "canceled"
   | "limited"
   | "shadow";
@@ -63,6 +64,10 @@ export type Incident = {
   reacknowledged?: number;
   delivery?: Delivery;
   pushConfigured?: boolean;
+  /** Only aggregated labels and counts. No voice transcripts or verification digits. */
+  questions?: { total: number; ambiguous: number; resolved: number };
+  screenAt?: number;
+  wrongCodes?: number;
   connected?: number;
   verified?: number;
   finished?: number;
@@ -82,6 +87,7 @@ export type EventKind =
   | "rearm"
   | "push"
   | "urgent"
+  | "screen"
   | "canceled"
   | "ack"
   | "dial"
@@ -129,6 +135,20 @@ export function prune(s: State, now: number) {
 export const simulated = (mode: Mode) => mode === "demo" || mode === "rehearsal";
 export const pstn = (mode: Mode) => mode === "live" || mode === "rehearsal";
 export const distance = (s: Snapshot) => ((s.side === "LONG" ? 1 : -1) * (s.mark - s.liq) * 100) / s.mark;
+/** A comparison of two observations, never a claim about the cause of an exchange update. */
+export function changeSource(r: Incident) {
+  const a = r.before, b = r.trigger;
+  if (!a || a.side !== b.side || b.at < a.at || b.at - a.at > FRESH) return "unknown";
+  if (a.mark !== b.mark) return a.liq === b.liq ? "mark" : "both";
+  return a.liq === b.liq ? "none" : "liq";
+}
+
+export function changeCounts(records: Incident[]) {
+  const counts = { mark: 0, liq: 0, both: 0, none: 0, unknown: 0 };
+  for (const r of records) if (!r.example) counts[changeSource(r)]++;
+  return counts;
+}
+
 export function distanceText(s: Snapshot) {
   const d = distance(s);
   return d > 0 && d < 0.01 ? "<0.01%" : d <= 0 ? "≤0%" : d.toFixed(2) + "%";

@@ -25,6 +25,7 @@ import {
   answersTalk,
   band,
   closing,
+  classify,
   explains,
   opening,
   shift,
@@ -112,7 +113,9 @@ export class WatchService {
     if (pstn(s.mode) && !opts.phone) throw Error("Missing voice connection");
     if (this.data.book.call) {
       // Never replay a potentially submitted dial after a process crash.
+      const id = this.data.book.call.id;
       finishCall(this.data.book, this.clock(), "failed");
+      this.opts.onCall?.("ended", id, this.clock(), "interrupted");
       this.save();
       this.notify("missed");
     }
@@ -271,9 +274,12 @@ export class WatchService {
       const pair = this.pairing;
       if (!pair || !call || call.stage !== "verify" || pair.id !== a.id) throw Error("call");
       if (pair.pin !== a.code) {
+        const incident = latest(s);
+        if (incident?.id === a.id) incident.wrongCodes = (incident.wrongCodes ?? 0) + 1;
         if (++pair.attempts >= 3) {
           finishCall(b, now, "failed");
           this.unlink(pair.id);
+          this.opts.onCall?.("ended", pair.id, now, "verification_failed");
           this.save();
           this.notify("missed");
         }
@@ -300,6 +306,8 @@ export class WatchService {
     this.save();
     if (call && !b.call) {
       this.unlink(call.id);
+      this.opts.onCall?.("ended", call.id, now, a.type === "screen" ? "screen" :
+        call.stage === "talk" ? "completed" : a.type === "hangup" ? "unverified" : "canceled");
       if (a.type === "hangup" && call.stage !== "talk") this.notify("missed");
     }
     if (a.type === "stop") this.opts.feed?.stop();
@@ -324,6 +332,7 @@ export class WatchService {
     if (effects.includes("disconnect") && old) {
       finishCall(b, now, "canceled");
       this.unlink(old.id);
+      this.opts.onCall?.("ended", old.id, now, "canceled");
     }
     if (!s.active) {
       this.opts.feed?.stop();
@@ -605,6 +614,14 @@ export class WatchService {
     }
     const [kind, next] = await Promise.all([(this.opts.classify ?? localOnly)(text), this.read(true)]);
     if (!this.inCall(id)) throw Error("call");
+    if (r) {
+      const counts = r.questions ??= { total: 0, ambiguous: 0, resolved: 0 };
+      counts.total++;
+      if (classify(text) === "unknown") {
+        counts.ambiguous++;
+        if (kind !== "unknown") counts.resolved++;
+      }
+    }
     // The first trade urge or order on a call is talked through; after that, a short read-only answer.
     if (kind === "trade" && weighs(text) && this.talking?.id !== id) {
       const start = talkStart(text, lang);

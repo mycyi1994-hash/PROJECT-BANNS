@@ -56,3 +56,20 @@ test("quota, push, urgent and ending watches share the same display rule", () =>
   s.rule.until = now + 9000;
   assert.equal(callStatus(s).due, false);
 });
+
+test("mark and estimate scenarios have distinct readings, stale comparisons remain unknown, examples stay out of counts", async () => {
+  const { changeSource, changeCounts } = await import("../src/engine");
+  for (const scenario of ["liq", "mark"] as const) {
+    const b = create("demo", now);
+    change(b, { type: "walkthrough", lang: "ko", scenario }, now);
+    const r = b.state.records[0];
+    assert.equal(changeSource(r), scenario);
+    assert.equal(changeCounts([r])[scenario], 0);
+    const real = { ...r, example: false };
+    assert.equal(changeCounts([real])[scenario], 1);
+    assert.equal(changeSource({ ...real, before: undefined }), "unknown");
+    assert.equal(changeSource({ ...real, before: { ...r.before!, at: now - 6000 } }), "unknown");
+    assert.equal(changeSource({ ...real, before: { ...r.before!, side: "SHORT" } }), "unknown");
+    assert.equal(changeSource({ ...real, before: { ...r.before!, mark: 97500, liq: 93000 } }), "both");
+  }
+});

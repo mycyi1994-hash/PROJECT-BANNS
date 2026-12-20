@@ -14,18 +14,55 @@ export const plan = Array.from({ length: 12 }, (_, i) => ({
 function success(t: Trial) {
   return (
     t.score === true &&
+    t.change !== "unknown" &&
     t.secondsToScore !== null &&
     Number.isFinite(t.secondsToScore) &&
     t.secondsToScore >= 0 &&
     t.secondsToScore <= 60 &&
     (t.arm === "push" ||
-      (t.verified &&
-        t.secondsToVerify !== null &&
-        t.secondsToVerify >= 0 &&
+      (t.verified === true &&
+        !t.screenOnly &&
+        t.secondsToConnect !== null && Number.isFinite(t.secondsToConnect) &&
+        t.secondsToConnect >= 0 &&
+        t.secondsToVerify !== null && Number.isFinite(t.secondsToVerify) &&
+        t.secondsToVerify >= t.secondsToConnect &&
         t.secondsToVerify <= t.secondsToScore &&
-        t.delivery !== "missed" &&
-        t.delivery !== "failed"))
+        (t.delivery === "verified" || t.delivery === "ended")))
   );
+}
+
+function phoneStats(trials: Trial[]) {
+  const waits: number[] = [];
+  let connected = 0, switched = 0, wrongCodes = 0, verified = 0, withQuestions = 0;
+  let questions = 0, ambiguous = 0, resolved = 0, missingTelemetry = 0;
+  for (const t of trials) {
+    if (t.secondsToConnect !== null && Number.isFinite(t.secondsToConnect) && t.secondsToConnect >= 0) {
+      connected++;
+      if (t.verified && t.secondsToVerify !== null && Number.isFinite(t.secondsToVerify) && t.secondsToVerify >= t.secondsToConnect) {
+        verified++;
+        waits.push(t.secondsToVerify - t.secondsToConnect);
+      }
+    }
+    if (t.screenOnly === true) switched++;
+    if (t.questions === undefined) {
+      missingTelemetry++;
+      continue;
+    }
+    if (![t.questions, t.ambiguous, t.resolved, t.wrongCodes].every(n => Number.isSafeInteger(n) && n >= 0)
+      || t.resolved > t.ambiguous || t.ambiguous > t.questions || typeof t.screenOnly !== "boolean")
+      throw Error("Invalid call counters");
+    wrongCodes += t.wrongCodes;
+    if (t.questions) withQuestions++;
+    questions += t.questions;
+    ambiguous += t.ambiguous;
+    resolved += t.resolved;
+  }
+  return {
+    assigned: trials.length, connected, verified, unverifiedAfterPickup: connected - verified,
+    switched, wrongCodes, missingTelemetry,
+    meanVerifySeconds: waits.length ? Number((waits.reduce((sum, v) => sum + v, 0) / waits.length).toFixed(2)) : null,
+    withQuestions, questions, localUnknown: ambiguous, modelLabeled: resolved,
+  };
 }
 
 /** One exported rehearsal per participant. Keep misses in the denominator. No price, name or phone fields. */
@@ -39,6 +76,7 @@ export function compare(files: Report[]) {
   const invalidOrder: string[] = [];
   const incompleteSetup: string[] = [];
   const seen = new Set<string>();
+  const phones: { fixed: Trial[]; dialog: Trial[] } = { fixed: [], dialog: [] };
   for (const [i, report] of files.entries()) {
     const { participant, order } = plan[i];
     if (
@@ -62,9 +100,10 @@ export function compare(files: Report[]) {
       seen.add(key);
     }
     if (trials.map((t) => codes[t.arm]).join("") !== order) invalidOrder.push(participant);
-    if (trials.some((t) => !t.pushConfigured || t.delay !== 15 || t.limit !== 3)) incompleteSetup.push(participant);
+    if (trials.some((t) => t.change === "unknown" || !t.pushConfigured || t.delay !== 15 || t.limit !== 3)) incompleteSetup.push(participant);
     const ok = { push: false, fixed: false, dialog: false };
     for (const t of trials) {
+      if (t.arm !== "push") phones[t.arm].push(t);
       if (t.delivery === "missed" || t.delivery === "failed" || t.delivery === "limited") delivery[t.delivery]++;
       if (t.arm !== "push" && !t.verified) delivery.unverified++;
       if (t.interrupted) delivery.interrupted++;
@@ -77,6 +116,7 @@ export function compare(files: Report[]) {
     pairs[ok.fixed ? (ok.dialog ? "both" : "fixedOnly") : ok.dialog ? "dialogOnly" : "neither"]++;
   }
   return {
+    phones: { fixed: phoneStats(phones.fixed), dialog: phoneStats(phones.dialog) },
     participants: files.length,
     missingParticipants: plan.length - files.length,
     delivery,
@@ -92,7 +132,12 @@ export function compare(files: Report[]) {
 }
 
 /** Optional independent audit. Unknown speech quality never counts as zero errors. */
-export function evaluate(result: ReturnType<typeof compare>, audit?: { reviewedCalls: number; wrongNumbers: number; disclosedBeforeVerification: number }) {
+type Audit = {
+  reviewedCalls: number; wrongNumbers: number; disclosedBeforeVerification: number;
+  // Optional human adjudication of this same set of classified questions.
+  intent?: { bothCorrect: number; localOnly: number; assistedOnly: number; bothWrong: number };
+};
+export function evaluate(result: ReturnType<typeof compare>, audit?: Audit) {
   const complete = result.participants === plan.length && !result.orderDeviations.length && !result.setupDeviations.length;
   if (!audit) return { complete, decision: "awaiting audit" };
   const expected = result.participants * 2;
@@ -100,7 +145,22 @@ export function evaluate(result: ReturnType<typeof compare>, audit?: { reviewedC
     || audit.reviewedCalls > expected) throw Error("Invalid call audit");
   const safe = audit.wrongNumbers === 0 && audit.disclosedBeforeVerification === 0;
   const ready = complete && safe && audit.reviewedCalls === expected && result.dialogMinusFixed >= 3;
-  return { complete, decision: ready ? "consider follow-up study" : "hold", audit };
+  const { reviewedCalls, wrongNumbers, disclosedBeforeVerification, intent } = audit;
+  let classification;
+  if (intent) {
+    const { bothCorrect, localOnly, assistedOnly, bothWrong } = intent;
+    const reviewed = bothCorrect + localOnly + assistedOnly + bothWrong;
+    if (![bothCorrect, localOnly, assistedOnly, bothWrong].every(n => Number.isSafeInteger(n) && n >= 0)
+      || reviewed > result.phones.dialog.questions || localOnly + assistedOnly > result.phones.dialog.modelLabeled)
+      throw Error("Invalid intent audit");
+    classification = {
+      reviewed, unreviewed: result.phones.dialog.questions - reviewed,
+      localCorrect: bothCorrect + localOnly, assistedCorrect: bothCorrect + assistedOnly,
+      corrections: assistedOnly, regressions: localOnly,
+    };
+  }
+  return { complete, decision: ready ? "consider follow-up study" : "hold",
+    audit: { reviewedCalls, wrongNumbers, disclosedBeforeVerification }, classification };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

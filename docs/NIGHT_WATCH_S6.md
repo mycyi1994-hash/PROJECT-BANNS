@@ -16,6 +16,10 @@ In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTC
 
 ### What to show
 
+Choose **Estimate moves** or **Mark falls** before the shortcut. The table uses the estimate scenario and the offline demo price. Both scenarios are synthetic. Neither establishes frequency or a cause. The optional four-digit practice is available only in the demo. **End call and read in app** closes the voice channel and shows the watch without confirming the alert. Real speech remains gated by a fresh call code.
+
+
+
 | Step | What the reviewer can verify |
 | --- | --- |
 | Try a simulated call | The BTC mark holds at 87,400. The liquidation estimate moves from 82,156 to 85,652 (the same 0.2 BTC 15x long as the chat demo). The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
@@ -56,3 +60,9 @@ Run `npm run pilot:watch -- --audit /private/audit.json /private/P01.json … /p
 Recruit opt-in BTC perpetual traders through communities where the team has moderator permission. Record the actual channel, invitations, refusals and starts. Before an interview, document the founders’ relevant experience and access to those channels with evidence. Neither a distribution agreement nor participant outcomes are assumed.
 
 Keep an aggregate follow-up sheet by cohort. Report eligible users, consented users, second voluntary night within seven days, missed calls, false alerts, paid continuations and incomplete follow-up. Record carrier minutes, speech fees, model usage and total cost per completed call alongside the total spend on failed calls. Separate stated willingness to pay from paid continuation. Keep participant identifiers and account details out of the repository.
+
+### Measurement tools
+
+See [the field protocol](FIELD_CHECK.ko.md) for data definitions and the optional paired intent audit. The comparison separates missed calls, switches to the app, code errors and question counts. A model label is not evidence of a correct answer. Use `npm run live:report -w @banns/server -- --hours 168 --aggregate` on the monitoring server for separate shadow and live counts, including watches with no crossings. Keep the resulting small-cohort data private. Use `npm run pilot:field -- /private/cohorts.json` for consented follow-up and reconciled billing data. Unknown costs leave contribution unreported.
+
+The browser regression test uses only local assets and a simulated carrier. After `npm run build` and `npm run demo:watch`, run `python3 apps/server/test/call_browser.py` with Python Playwright installed. Set `CHROME_PATH` to use an existing Chromium executable.

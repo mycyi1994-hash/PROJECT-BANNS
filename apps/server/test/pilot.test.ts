@@ -14,6 +14,12 @@ function rehearsal() {
     delay: 15,
     origin: "direct",
     arm,
+    change: "liq",
+    screenOnly: false,
+    wrongCodes: 0,
+    questions: 0,
+    ambiguous: 0,
+    resolved: 0,
     verified: i === 2,
     delivery: i === 0 ? undefined : i === 1 ? "missed" : "ended",
     interrupted: false,
@@ -55,4 +61,29 @@ test("paired report refuses repeated, incomplete and demo records and flags unco
   r.observations[2].secondsToScore = 61;
   assert.deepEqual(compare([r]).setupDeviations, ["P01"]);
   assert.equal(compare([r]).pairs.neither, 1);
+});
+
+test("screen switches, failed verification, question use and independently scored labels stay distinct", () => {
+  const r = rehearsal();
+  Object.assign(r.observations[1], { delivery: "screen", screenOnly: true, secondsToConnect: 19, wrongCodes: 1 });
+  Object.assign(r.observations[2], { questions: 4, ambiguous: 3, resolved: 2 });
+  const stats = compare([r]);
+  assert.equal(stats.phones.fixed.switched, 1);
+  assert.equal(stats.phones.fixed.unverifiedAfterPickup, 1);
+  assert.equal(stats.phones.fixed.wrongCodes, 1);
+  assert.equal(stats.phones.fixed.meanVerifySeconds, null);
+  assert.equal(stats.phones.dialog.meanVerifySeconds, 4);
+  assert.equal(stats.phones.dialog.withQuestions, 1);
+  const audit = { reviewedCalls: 2, wrongNumbers: 0, disclosedBeforeVerification: 0 };
+  assert.equal(evaluate(stats, audit).classification, undefined);
+  const intent = { bothCorrect: 1, assistedOnly: 1, localOnly: 1, bothWrong: 0 };
+  assert.deepEqual(evaluate(stats, { ...audit, intent }).classification,
+    { reviewed: 3, unreviewed: 1, localCorrect: 2, assistedCorrect: 2, corrections: 1, regressions: 1 });
+  assert.throws(() => evaluate(stats, { ...audit, intent: { ...intent, assistedOnly: 2 } }));
+  r.observations[2].change = "unknown";
+  assert.equal(compare([r]).correct.dialog, 0);
+  assert.deepEqual(compare([r]).setupDeviations, ["P01"]);
+  r.observations[2].change = "liq";
+  r.observations[2].secondsToVerify = 5;
+  assert.equal(compare([r]).correct.dialog, 0);
 });

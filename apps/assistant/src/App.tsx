@@ -161,6 +161,13 @@ function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat
       void watch.act({ type: "walkthrough", lang: getLang(), origin: "direct" });
     }
   }, [entry, watch.view]);
+  useEffect(() => {
+    if (!watch.showScreen) return;
+    setSidebarOpen(false);
+    setTour(null);
+    setStack(["watch"]);
+    watch.setShowScreen(false);
+  }, [watch.showScreen, watch.setShowScreen]);
   const callId = watch.view?.call?.id;
   const inCall = useRef(false);
   inCall.current = callId !== undefined;

@@ -472,3 +472,26 @@ test("small risk figures, signs and identical numbers in the wrong field are rej
   assert.ok(result.reply.verified);
   assert.match(result.reply.text, /6%/);
 });
+
+test("field binding works in both word orders and cannot be borrowed from another account value", async () => {
+  const read = { tools: [{ name: "get_positions", input: {} }] };
+  for (const text of [
+    "97,500 USDT가 현재 청산가예요.", "현재 청산가는 97,500 USDT예요.", "청산가는 94,000 USDT, 진입가는 94,000 USDT.",
+    "97,500 USDT is the liquidation price.", "The entry price is 94,000 USDT.", "청산가 94,000이 아니라 97,500.",
+    "500 USDT가 미실현 손실이에요.", "94,000 USDT가 표시가격입니다.", "현재 청산가\n97,500 USDT", "청산가 [[position]]",
+  ]) {
+    const result = await ask("청산가?", [read, { text }, { text }]);
+    assert.equal(result.reply.verified, false, text);
+    assert.ok(!result.reply.text.includes("97,500"));
+  }
+  for (const text of ["94,000 USDT가 현재 청산가예요.", "현재 청산가는 94,000 USDT예요.", "94,000 USDT is the liquidation price."]) {
+    const result = await ask("청산가?", [read, { text }]);
+    assert.equal(result.reply.text, text);
+  }
+  const fixed = await ask("청산가?", [read, {text:"97,500 USDT가 현재 청산가예요."}, {text:"[[position]]\n지금 조회한 값이에요."}]);
+  assert.match(fixed.reply.text, /예상 청산가 94,000 USDT\n청산까지 거리 6%/);
+  assert.match(fixed.reply.text, /진입가 97,500 USDT/);
+  assert.doesNotMatch(fixed.reply.text, /\[\[/);
+  const missing = await ask("내 청산가 97,500?", [{text:"[[position]]"}, {text:"97,500 USDT가 청산가예요."}]);
+  assert.equal(missing.reply.verified, false);
+});

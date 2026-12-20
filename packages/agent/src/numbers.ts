@@ -35,33 +35,67 @@ export function unsupported(reply: string, sources: string[]): number[] {
   return [...new Set(numbers(claims))].filter(n => !known.some(k => states(n, k)));
 }
 
+type Reading = Extract<Position, { status: "ok" }>;
+export const POSITION = "[[position]]";
 
-/** Account values must match the corresponding field of this turn's read.
- * A value in an old message, an alert policy or the leverage field is not a liquidation distance. */
+/** Only the server supplies the labels, units and ordering of the position block. */
+export function positionBlock(p: Reading, lang: "ko" | "en") {
+  const ko = lang === "ko";
+  const fmt = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 12 });
+  const price = (n: number) => fmt(n) + " USDT";
+  return [
+    [p.symbol, p.side, p.time].filter(Boolean).join(" · "),
+    (ko ? "예상 청산가 " : "Est. liquidation ") + price(p.liquidation),
+    (ko ? "청산까지 거리 " : "Gap to liquidation ") + fmt(p.distancePct) + "%",
+    (ko ? "표시가격 " : "Mark price ") + price(p.mark),
+    p.entry !== undefined && (ko ? "진입가 " : "Entry price ") + price(p.entry),
+    p.size !== undefined && (ko ? "수량 " : "Size ") + fmt(p.size) + " BTC",
+    p.leverage !== undefined && (ko ? "레버리지 " : "Leverage ") + fmt(p.leverage) + (ko ? "배" : "×"),
+    p.unrealizedPnl !== undefined && (ko ? "미실현 손익 " : "Unrealized PnL ") + price(p.unrealizedPnl),
+  ].filter(Boolean).join("\n");
+}
+
+// Accept only an unambiguous, complete single-field clause in free text. In particular,
+// never search backwards from a price or let a second label inherit the first one's value.
+function exactClaim(line: string, p: Reading) {
+  const token = line.match(/[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?/g);
+  if (token?.length !== 1 || line.includes("@")) return false;
+  const n = Number(token[0].replace(/,/g, ""));
+  const claim = line.replace(token[0], "@").replace(/\s+/g, "").toLowerCase()
+    .replace(/^(지금|현재)/, "").replace(/(예요|이에요|입니다|남았어요)$/, "");
+  if (/^(청산까지|청산가까지|거리|청산거리|청산까지거리|distancetoliquidation|gap)(는|은|가|이|is|:)?@(%|퍼센트)$/.test(claim))
+    return n === p.distancePct;
+  if (/^(레버리지|leverage)(는|은|is|:)?@(배|x|×)$/.test(claim)) return n === p.leverage;
+  if (/^(수량|포지션크기|size)(은|는|is|:)?@btc$/.test(claim)) return n === p.size;
+  const money = claim.replace(/@usdt/g, "@");
+  const label = money.match(/^(?:the)?([^@]+?)(?:은|는|이|is|:)?@$/)?.[1]
+    ?? money.match(/^@(?:가|이|is)?(?:현재|지금|thecurrent|the)?([^@]+)$/)?.[1];
+  if (!label) return false;
+  if (/^(예상)?청산가{1,2}$|^(estimated)?liquidationprice$/.test(label)) return n === p.liquidation;
+  if (/^진입가{1,2}$|^entryprice$/.test(label)) return n === p.entry;
+  if (/^표시가{1,2}$|^표시가격$|^markprice$/.test(label)) return n === p.mark;
+  if (/^(미실현)?손익$|^(unrealized)?p[&]?nl$/.test(label)) return n === p.unrealizedPnl;
+  if (/^(미실현)?이익$|^(unrealized)?profit$/.test(label)) return n >= 0 && n === p.unrealizedPnl;
+  if (/^(미실현)?손실$|^(unrealized)?loss$/.test(label))
+    return p.unrealizedPnl !== undefined && p.unrealizedPnl < 0 && !token[0].startsWith("+") && Math.abs(n) === -p.unrealizedPnl;
+  return false;
+}
+
 export function positionErrors(reply: string, position?: Position) {
   const p = position?.status === "ok" ? position : undefined;
   const bad: number[] = [];
-  for (const sentence of strip(reply).split(/[\n!?]|[.](?!\d)/)) {
-    for (const match of sentence.matchAll(/([+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(%|퍼센트|프로|배|x\b|usd[tc]?|btc)?/gi)) {
-      const before = sentence.slice(0, match.index).trim().split(/[,·]/).pop()!.slice(-32);
-      const unit = match[2]?.toLowerCase();
-      const n = Number(match[1].replace(/,/g, ""));
-      let value: number | undefined;
-      if (unit === "배" || unit === "x") value = p?.leverage;
-      else if (unit === "%" || unit === "퍼센트" || unit === "프로") {
-        if (/기준|규칙|threshold|limit/i.test(before) && !/거리|남|distance|gap/i.test(before)) continue;
-        if (!/청산|남|거리|위험|liquidat|distance|gap|risk/i.test(sentence) && !p) continue;
-        value = p?.distancePct;
-      } else if (/손익|미실현|이익|손실|p[&n]l|unrealized|profit|loss/i.test(before)) {
-        value = p?.unrealizedPnl;
-        if (/손실|loss/i.test(before) && value !== undefined && value < 0 && !match[1].startsWith("+")) value = Math.abs(value);
-      } else if (/진입가|entry price/i.test(before)) value = p?.entry;
-      else if (/표시가|mark price/i.test(before)) value = p?.mark;
-      else if (/청산가|liquidation price/i.test(before)) value = p?.liquidation;
-      else if (unit === "btc" && /포지션|position|size|수량/i.test(sentence)) value = p?.size;
-      else continue;
-      if (value === undefined || n !== value) bad.push(n);
-    }
+  const risk = /청산|진입가|표시가|마크가|평단|미실현|손익|수량|레버리지|포지션|liquidat|entry|mark price|unrealized|p&?nl|leverage|position|distance|gap|위험|거리|남았/i;
+  const normalized = strip(reply.normalize("NFKC"));
+  for (const raw of normalized.split(/[\n!?]|[.](?!\d)/)) {
+    const line = raw.trim();
+    const values = numbers(line);
+    if (!values.length) continue;
+    const money = /\d\s*(?:usdt?|usdc|btc|달러|배|x\b|×)|\$/i.test(line);
+    const quotesPrice = p && values.some(n => [p.mark, p.liquidation, p.entry].includes(n));
+    const accountAmount = money && (p || risk.test(normalized) || /이익|손실|profit|loss/i.test(line));
+    const percentage = (p || risk.test(normalized)) && /%|퍼센트|프로/.test(line);
+    if (!risk.test(line) && !quotesPrice && !accountAmount && !percentage) continue;
+    if (!p || !exactClaim(line, p)) bad.push(...values);
   }
   return bad;
 }

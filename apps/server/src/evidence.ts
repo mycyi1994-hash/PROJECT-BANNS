@@ -1,4 +1,5 @@
-import { distance, type Incident, type State } from "@banns/watch/engine";
+import { watchedMinutes } from "./scheduler";
+import { changeCounts, changeSource, attempts, distance, type Incident, type State } from "@banns/watch/engine";
 
 /** One watch as the evidence report sees it: the saved state and its rows in the `calls` table. */
 export type Watched = {
@@ -33,6 +34,8 @@ function incident(r: Incident, w: Watched) {
     "|---|---|",
     `| 기준 | ${r.rule.threshold}% 안, ${r.rule.delay}초 유지, ${r.rule.arm} |`,
     `| 조건 충족 | ${kst(r.began)} (청산가까지 ${pct(distance(r.trigger))}) |`,
+    `| 감지 직전 대비 | ${changeSource(r)} |`,
+    `| 전화에서 화면으로 전환 | ${r.screenAt !== undefined ? "예" : "—"} |`,
     `| 조건 충족 → 전화 결정 | ${secs(r.began, r.called)} |`,
   ];
   rows.forEach((c, i) => {
@@ -45,7 +48,7 @@ function incident(r: Incident, w: Watched) {
   });
   if (!rows.length) out.push("| 발신 기록 | 없음 |");
   out.push(
-    `| 받음 → 본인 확인 | ${secs(r.connected, r.verified)} |`,
+    `| 받음 → 본인 확인 | ${r.connected !== undefined && r.verified !== undefined && r.connected <= r.verified ? secs(r.connected, r.verified) : "—"} |`,
     `| 조건 충족 → 확인 | ${secs(r.began, r.acknowledged)} |`,
     `| 마지막 전달 상태 | ${r.delivery ?? "—"} |`,
     `| 다시 걸기 | ${r.recalled ? kst(r.recalled) + (r.reacknowledged ? ", 확인됨" : ", 확인 없음") : "없음"} |`,
@@ -54,6 +57,30 @@ function incident(r: Incident, w: Watched) {
     "",
   );
   return out;
+}
+
+/** Results for a whole window. No account identifiers, timestamps, prices, question text or credentials. */
+export function aggregate(watches: Watched[], since: number, now: number) {
+  return (["shadow", "live"] as const).map(mode => {
+    const states = watches.map(w => w.state).filter(s => s.mode === mode);
+    const events = states.flatMap(s => s.records.filter(r => !r.example && r.began >= since && r.began < now));
+    const changes = changeCounts(events);
+    const minutes = states.reduce((sum, s) => sum + watchedMinutes(s, since, now), 0);
+    const partial = states.some(s => (s.logs.length >= 400 && s.logs.at(-1)!.at >= since) ||
+      (s.records.length >= 200 && s.records.at(-1)!.began >= since));
+    return {
+      mode, watchedMinutes: minutes, limitedHistory: partial, crossings: events.length, changes,
+      estimateOnlyPer100WatchHours: minutes > 0 && !partial ? Number((changes.liq * 6000 / minutes).toFixed(2)) : null,
+      dialAttempts: events.reduce((sum, r) => sum + attempts(r).length, 0),
+      incidentsConnected: events.filter(r => r.connected !== undefined).length,
+      incidentsVerified: events.filter(r => r.verified !== undefined).length,
+      switchedToApp: events.filter(r => r.screenAt !== undefined).length,
+      withQuestions: events.filter(r => r.questions?.total).length,
+      markedNoise: events.filter(r => r.rating === "noise").length,
+      unrated: events.filter(r => !r.rating).length,
+      acknowledged: events.filter(r => r.acknowledged !== undefined).length,
+    };
+  });
 }
 
 /**

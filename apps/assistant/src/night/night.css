@@ -256,3 +256,44 @@
 /* The call buttons stay reachable on short and landscape screens. */
 .nw-call .nw-actions {position:sticky;bottom:0;background:linear-gradient(180deg,rgba(11,12,24,0),#0b0c18 28%);padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}
 .nw-spot {margin-top:10px;font-size:0.875rem;line-height:1.5;color:var(--ink-2);}
+
+/* The three readings are discrete observations. Don't interpolate a price chart between them. */
+.nw-trace {width:100%; border-radius:18px; padding:14px 10px 12px; background:var(--bg); margin-top:12px; text-align:center;}
+.nw-trace-points {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-variant-numeric:tabular-nums;}
+.nw-trace-points > div {position:relative;display:grid;gap:4px;}
+.nw-trace-points > div + div::before {content:"›";font-size:1.25rem;color:var(--muted);position:absolute;left:-3px;bottom:.09em;}
+.nw-trace-points b {font-size:clamp(.92rem,4.5vw,1.25rem);letter-spacing:-.03em;line-height:1.3;}
+.nw-trace-points span {font-size:.8rem;color:var(--muted);}
+.nw-trace-points .inside:last-child b {color:var(--down-ink);}
+.nw-trace-caption {border-top:1px solid var(--line);padding-top:9px;margin-top:10px;color:var(--ink-2);font-size:.8rem;}
+.nw-call .nw-trace {margin:3px 0 0;background:#ffffff0c;border:1px solid #ffffff21;--down-ink:#ffb6a8;--muted:#c0bfdf;}
+.nw-call .nw-trace-points b {font-size:clamp(1rem,5.1vw,1.4rem);}
+.nw-call .nw-trace-caption {color:#d5d4f9;border-color:#ffffff21;}
+.nw-call .nw-private {display:flex;align-items:center;gap:6px;color:#dbdaf9;font-size:.86rem;}
+.nw-call.is-verify .nw-caller {gap:10px;}
+.nw-call .nw-verify h3 {font-size:1.2rem;}
+.nw-verify p {font-size:.92rem;line-height:1.6;color:var(--ink-2);text-wrap:pretty;}
+.nw-verify p[role=alert] {color:#ffb6a8;}
+.nw-call .nw-verify input:not([type=checkbox]) {font-size:1.55rem;letter-spacing:16px;padding-left:28px;font-variant-numeric:tabular-nums;background:#0d0e20;border:1px solid #9899ca;min-height:58px;}
+.nw-call .nw-verify input:focus {outline:2px solid #c7c2ff;outline-offset:2px;}
+.nw-verify .btn.is-yellow {background:#f2f0ff;color:#292068;min-height:52px;}
+.nw-verify .btn:disabled {background:#343651;color:#b3b3cc;opacity:1;}
+.nw-screen,.nw-practice {min-height:46px;border-radius:30px;font-size:.93rem;}
+.nw-screen {border:1px solid #8180ac;font-weight:600;color:white;}
+.nw-practice {font-size:.84rem;text-decoration:underline;text-underline-offset:4px;color:#cfcee7;}
+.nw-scenarios {display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#0b0c2673;border:1px solid #ffffff26;border-radius:16px;margin-bottom:12px;}
+.nw-scenarios button {border-radius:12px;min-height:44px;color:#d3d1eb;font-size:.88rem;}
+.nw-scenarios button[aria-pressed=true] {color:white;background:#6659c0;box-shadow:inset 0 0 0 1px #c7c2ff73;font-weight:600;}
+.nw-changes {display:grid;gap:10px;font-size:.86rem;background:var(--soft);padding:15px;border-radius:18px;}
+.nw-changes div {display:grid;grid-template-columns:1.4fr 1fr 2em;align-items:center;gap:8px;}
+.nw-changes div b {text-align:right;font-variant-numeric:tabular-nums;}
+.nw-changes meter {width:100%;accent-color:var(--y);}
+.nw-changes small {font-size:.78rem;color:var(--muted);line-height:1.5;}
+@media (max-height:720px) {
+  .nw-call.is-verify .nw-caller .character,.nw-call.is-verify .nw-caller h2 {display:none;}
+  .nw-call.is-verify[open] {gap:8px;padding-block:10px;}
+  .nw-call.is-verify .nw-verify {gap:8px;}
+  .nw-call.is-talk[open] {gap:7px;}
+}
+.nw-call .nw-verify .btn.is-yellow:is(:active,:hover):not(:disabled) {background:#ded9ff;color:#292068;}
+.nw-call .nw-move:disabled {text-decoration:none;color:#b4b6cd;}

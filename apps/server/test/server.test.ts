@@ -745,3 +745,55 @@ test("a demo shown to several people gives each browser its own watch", async ()
     s.close();
   }
 });
+
+test("switching to the authenticated app stops voice without verifying, acknowledging or leaking a price", async () => {
+  const { phone, service } = await rehearsal();
+  try {
+    const id = phone.id;
+    assert.throws(() => service.command({ type: "screen", id }));
+    assert.ok(service.connected(id));
+    assert.throws(() => service.command({ type: "screen", id: id + 1 }));
+    service.command({ type: "screen", id });
+    const r = service.view.state.records[0];
+    assert.equal(r.delivery, "screen");
+    assert.ok(r.screenAt);
+    assert.equal(r.verified, undefined);
+    assert.equal(r.acknowledged, undefined);
+    assert.equal(service.view.state.open, id);
+    assert.equal(service.view.call, undefined);
+    assert.equal(service.view.state.active, true);
+    assert.throws(() => service.command({ type: "verify", id, code: phone.pin }));
+    await service.reply(id, "What is my position?");
+    assert.deepEqual(phone.words, []);
+    assert.deepEqual(phone.stopped, [id]);
+  } finally {
+    service.close();
+  }
+});
+
+test("rehearsal counts classification attempts without keeping the question or calling a label correct", async () => {
+  const phone = new FakePhone();
+  let now = startTime;
+  const service = new WatchService(new Store(":memory:", "rehearsal", "A"), {
+    phone, now: () => now, classify: async () => "now",
+  });
+  try {
+    service.command(arm);
+    await settle();
+    now += 1000;
+    service.command(breach);
+    await settle();
+    service.connected(phone.id);
+    assert.throws(() => service.command({ type: "verify", id: phone.id, code: "0000" }));
+    service.command({ type: "verify", id: phone.id, code: phone.pin });
+    await settle();
+    await service.reply(phone.id, "private phrase for testing");
+    await service.reply(phone.id, "What about now?");
+    const r = service.view.state.records[0];
+    assert.equal(r.wrongCodes, 1);
+    assert.deepEqual(r.questions, { total: 2, ambiguous: 1, resolved: 1 });
+    assert.doesNotMatch(JSON.stringify(service.view), /private phrase|0000"\s*,\s*"code"/);
+  } finally {
+    service.close();
+  }
+});

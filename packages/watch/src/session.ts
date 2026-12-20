@@ -1,6 +1,7 @@
 import {
   acknowledge,
   applySuggestion,
+  changeSource,
   distance,
   expired,
   initial,
@@ -57,7 +58,7 @@ export type Action =
       backup?: boolean;
       origin?: string;
     }
-  | { type: "walkthrough"; lang: Language; origin?: string }
+  | { type: "walkthrough"; lang: Language; origin?: string; scenario?: "mark" | "liq" }
   | { type: "stop" | "advance" | "suggestion" | "erase" | "example" }
   | {
       type: "simulate";
@@ -69,7 +70,7 @@ export type Action =
       entry?: number;
       leverage?: number;
     }
-  | { type: "ack" | "pickup" | "hangup"; id: number }
+  | { type: "ack" | "pickup" | "hangup" | "screen"; id: number }
   | { type: "verify"; id: number; code: string }
   | { type: "rate"; id: number; rating: Rating }
   | { type: "score"; id: number; inside: boolean; change: "mark" | "liq" | "both" | "none" };
@@ -104,7 +105,7 @@ export function readSample(b: Session, now: number): Observation {
   if (!simulated(b.state.mode) || !b.sample) throw Error("mode");
   return typeof b.sample === "string" ? b.sample : { ...b.sample, at: now };
 }
-export function finishCall(b: Session, now: number, result?: "failed" | "canceled" | "missed") {
+export function finishCall(b: Session, now: number, result?: "failed" | "canceled" | "missed" | "screen") {
   const call = b.call;
   if (!call) return;
   const r = b.state.records.find((x) => x.id === call.id);
@@ -209,7 +210,9 @@ export function change(b: Session, a: Action, now: number) {
       start(s, { threshold: 3, arm: "dialog", delay: 15, lang: a.lang, until: now + 300000 }, now);
       b.sample = sample(now, b.base);
       stepDemo(b, now);
-      b.sample = { ...sample(now, b.base), liq: demoLiq(2, b.base) };
+      b.sample = a.scenario === "mark"
+        ? { ...b.sample, mark: Math.round(b.sample.liq / 0.98) }
+        : { ...b.sample, liq: demoLiq(2, b.base) };
       for (let n = 0; n <= 15; n++) stepDemo(b, now + n * 1000);
       s.records[0].example = true;
       return;
@@ -231,6 +234,15 @@ export function change(b: Session, a: Action, now: number) {
       if (s.mode !== "demo") throw Error("mode");
       accept(b, now, a.id);
       break;
+    case "screen": {
+      // End the voice channel first. This never authorizes speech or acknowledges the risk.
+      const r = latest(s);
+      if (!r || r.id !== a.id || b.call?.id !== a.id || b.call.stage !== "verify" ||
+          now >= b.call.expires || !s.active || expired(s, now)) throw Error("call");
+      r.screenAt = now;
+      finishCall(b, now, "screen");
+      break;
+    }
     case "hangup":
       if (!b.call || b.call.id !== a.id) throw Error("call");
       finishCall(b, now);
@@ -258,13 +270,11 @@ export function change(b: Session, a: Action, now: number) {
         !simulated(s.mode)
       )
         throw Error("score");
-      const m = r.before.mark !== r.trigger.mark,
-        l = r.before.liq !== r.trigger.liq;
-      const source = m ? (l ? "both" : "mark") : l ? "liq" : "none";
+      const source = changeSource(r);
       r.score = {
         at: now,
         correct:
-          (r.rule.arm === "push" || (r.verified !== undefined && r.verified <= now && r.delivery !== "failed")) &&
+          (r.rule.arm === "push" || (r.verified !== undefined && r.verified <= now && r.delivery !== "failed" && r.screenAt === undefined)) &&
           a.inside === distance(s.current) <= r.rule.threshold &&
           a.change === source &&
           now >= r.began &&
@@ -312,7 +322,10 @@ export function metrics(s: State) {
       total: runs.length,
       correct: runs.filter((r) => r.score?.correct).length,
       timeout: runs.filter((r) => !r.score && s.now - r.began > 60000).length,
-      verified: runs.filter((r) => r.verified).length,
+      verified: runs.filter((r) => r.verified !== undefined).length,
+      connected: runs.filter((r) => r.connected !== undefined).length,
+      switched: runs.filter((r) => r.screenAt !== undefined).length,
+      withQuestions: runs.filter((r) => r.questions?.total).length,
       missed: runs.filter((r) => r.delivery === "missed" || r.delivery === "failed").length,
     };
   });
@@ -332,6 +345,12 @@ export function exportResults(s: State) {
         delay: r.rule.delay,
         origin: r.origin,
         arm: r.rule.arm,
+        change: changeSource(r),
+        screenOnly: r.screenAt !== undefined,
+        wrongCodes: r.wrongCodes ?? 0,
+        questions: r.questions?.total ?? 0,
+        ambiguous: r.questions?.ambiguous ?? 0,
+        resolved: r.questions?.resolved ?? 0,
         verified: r.verified !== undefined,
         delivery: r.delivery,
         interrupted: !!r.interrupted,

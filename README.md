@@ -2,7 +2,7 @@
 
 **A voice teammate for traders. It talks a trade through with you, and keeps watch while you sleep.**
 
-[Try it in the browser](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=watch) · [한국어](README.ko.md) · [Night watch demo and study design](docs/NIGHT_WATCH_S6.md) · [Setup (Korean)](apps/server/README.md) · [Real-call check](docs/LIVE_CHECK.md)
+[Try it in the browser](https://mycyi1994-hash.github.io/PROJECT-BANNS/?view=watch) · [한국어](README.ko.md) · [Night watch demo and study design](docs/NIGHT_WATCH_S6.md) · [Setup (Korean)](apps/server/README.md) · [Real-call check](docs/LIVE_CHECK.md) · [Field protocol (Korean)](docs/FIELD_CHECK.ko.md)
 
 Most people trade alone. A position that is going badly is hard to talk about: friends go quiet when the subject is your own trades, and a chart does not answer back. On a trading team you say it out loud ("I want to add here"), and someone asks why now, where you would be wrong, and how much you can stand to lose. That one question is often enough to cool your head and change direction.
 
@@ -19,7 +19,7 @@ Banns is meant to be that voice. It knows your position and your own trading rec
 - "Close it." It says it can only look on a call, and that orders are placed on your exchange.
 - "Got it." The alert is marked acknowledged, it says goodbye and hangs up, and the watch keeps running. A short "got it", "okay" or "알겠어" counts; one with a question or an order in it ("got it, what about now?") is answered as a question. Only local rules decide this, never the model. It calls once more only if the position newly gets within 1%.
 
-Every number it speaks comes from that read, never from the language model. It asks you to type the 4-digit code you heard on the call into the app before it says anything about your account.
+Every number it speaks comes from that read, never from the language model. It asks you to type the 4-digit code you heard on the call into the app before it says anything about your account. You can also end the call and read the alert in the authenticated app. That keeps the watch active and leaves the alert unacknowledged.
 
 **Talking a trade through.** When a message sounds like a trade decision ("should I add?") or like tilt ("I need to win it back"), the assistant reads your position and your habits first. Then it asks one thing at a time: why now, where you would be wrong, how much you can lose. If you sound heated it suggests a break first. It does not predict prices or recommend a trade.
 

@@ -76,3 +76,18 @@ test("a practice call is marked so it is not counted", () => {
   assert.match(md, /연습 통화/);
   assert.match(md, /발신 기록 \| 없음/);
 });
+
+test("field aggregates separate shadow and live exposure, keep zero-event watches and omit identifiers", async () => {
+  const { aggregate } = await import("../src/evidence");
+  const live = state([{ ...incident, before: { ...trigger, liq: 82156, at: t0 - 1000 } }, { ...incident, example: true }]);
+  live.logs = [{ kind: "armed", at: t0, seq: 1 }];
+  const shadow: State = { ...live, mode: "shadow", records: [] };
+  const result = aggregate([live, shadow, { ...live, mode: "rehearsal" as const }].map(s => ({
+    label: "private name", state: s, calls: [],
+  })), t0, t0 + 3600000);
+  assert.equal(result[0].watchedMinutes, 60);
+  assert.equal(result[0].crossings, 0);
+  assert.equal(result[1].changes.liq, 1);
+  assert.equal(result[1].estimateOnlyPer100WatchHours, 100);
+  assert.doesNotMatch(JSON.stringify(result), /private name|87400|82156|85652|rehearsal/);
+});

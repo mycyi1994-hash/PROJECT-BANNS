@@ -4,6 +4,7 @@ import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useLeave } from "../ui";
 import { IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
 import { t } from "../i18n";
+import { RiskTrace } from "./RiskTrace";
 import { Quiz } from "./Activity";
 import { useSpeech } from "../speech";
 import { DEMO_MARK, demoLiq, type View } from "@banns/watch/session";
@@ -77,12 +78,18 @@ function Handset() {
     </svg>
   );
 }
-type Props = { v: View; act: Act; ask: (text: string, id: number) => Promise<string>; error: string; stale: boolean };
-export function Call({ v, act, ask, error, stale }: Props) {
+type Props = { openScreen: () => void; v: View; act: Act; ask: (text: string, id: number) => Promise<string>; error: string; stale: boolean };
+export function Call({ openScreen, v, act, ask, error, stale }: Props) {
   const { id, stage } = v.call!,
     s = v.state,
     demo = s.mode === "demo";
   const incident = s.records.find((r) => r.id === id);
+  const nextMark = moved(incident?.trigger.side, incident?.trigger.mark ?? v.base);
+  const [practice, setPractice] = useState(false);
+  const [pinError, setPinError] = useState(false);
+  const needCode = !demo || practice;
+  const current = !stale && s.health === "ok" ? s.current : undefined;
+  const input = useRef<HTMLInputElement>(null);
   const [pin, setPin] = useState(""),
     [query, setQuery] = useState("");
   const [line, setLine] = useState(""),
@@ -91,6 +98,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
   const [audible, setAudible] = useState(true);
   // One press per stage: a double tap on "받기" must not send a second, stale pickup.
   const [pressed, setPressed] = useState("");
+  useEffect(() => setPressed(""), [stage]);
   const once = (key: string, run: () => void) => {
     if (pressed === key) return;
     setPressed(key);
@@ -163,7 +171,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
     const el = box.current;
     if (!el) return;
     el.scrollTop = 0;
-    el.focus({ preventScroll: true });
+    (input.current ?? el).focus({ preventScroll: true });
   }, [stage]);
   return (
     <dialog
@@ -200,25 +208,24 @@ export function Call({ v, act, ask, error, stale }: Props) {
       </div>
       <div className="nw-caller">
         <Character
-          size={stage === "talk" ? 62 : 176}
+          size={stage === "talk" ? 62 : stage === "verify" ? 92 : 176}
           color="#8f86ff"
           talking={speech.playing}
           listening={stage === "ringing"}
         />
-        <h2>Banns</h2>
-        {/* One number first. A real call shows account numbers only after the four-digit check. */}
-        {stale || (stage === "talk" && !s.current) ? (
-          <div role="alert">{t("최신 값 확인 불가 · 거래소를 확인하세요", "Reading unavailable · check exchange")}</div>
-        ) : (demo || stage === "talk") && s.current ? (
-          <p className="nw-dist">
-            <b>{distanceText(s.current)}</b>
-            <span>{t("청산가까지 남은 거리", "left to liquidation")}</span>
-          </p>
+        <h2>{stage === "talk" && current && s.mode !== "rehearsal"
+          ? t("청산가까지 거리", "Gap to liquidation") + " · " + t("기준 ", "Limit ") + s.rule.threshold + "%"
+          : "Banns"}</h2>
+        {stage === "talk" ? (
+          !current ? (
+            <div role="alert">{t("최신 값 확인 불가 · 거래소를 확인하세요", "Reading unavailable · check exchange")}</div>
+          ) : incident && s.mode !== "rehearsal" ? (
+            <RiskTrace r={incident} current={current} />
+          ) : (
+            <p className="nw-dist"><b>{distanceText(current)}</b><span>{t("청산가까지 남은 거리", "left to liquidation")}</span></p>
+          )
         ) : (
-          <p className="nw-dist">
-            <b>{s.rule.threshold}%</b>
-            <span>{t("정한 기준 안으로 들어왔어요", "inside your limit")}</span>
-          </p>
+          <span className="nw-private"><IconLock size={15} />{t("확인 전에는 계좌 정보를 읽지 않아요", "Account details stay private until confirmed")}</span>
         )}
       </div>
       {stage === "ringing" && (
@@ -243,45 +250,71 @@ export function Call({ v, act, ask, error, stale }: Props) {
         </>
       )}
       {stage === "verify" && (
-        <>
-          <p>
-            {demo
-              ? t(
-                  "설정한 기준에 도달했어요. 이 모의 통화에서 계좌 내용을 들으시겠어요?",
-                  "Your limit was reached. Share the sample account for this call?",
-                )
-              : t(
-                  "전화에서 들린 네 자리 통화 번호를 입력하세요. 계좌 정보는 확인한 뒤에만 안내해요.",
-                  "Enter the four digits spoken on this call to access account details.",
-                )}
-          </p>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (pressed === "verify:" + pin) return;
-              setPressed("verify:" + pin);
-              void act({ type: "verify", id, code: pin }).then((ok) => ok || setPressed(""));
+        <form className="nw-verify" onSubmit={(e) => {
+          e.preventDefault();
+          if (pressed || stale || (needCode && pin.length !== 4)) return;
+          if (practice && pin !== "4826") {
+            setPinError(true);
+            setPin("");
+            input.current?.focus();
+            return;
+          }
+          setPressed("verify");
+          void act({ type: "verify", id, code: demo ? "" : pin }).then((ok) => {
+            if (!ok) {
+              setPressed("");
+              input.current?.focus();
+            }
+          });
+          setPin("");
+        }}>
+          <h3>{needCode ? t("통화 번호 네 자리", "Four-digit call number") : t("통화로 들으시겠어요?", "Hear the alert on this call?")}</h3>
+          <p id="call-guide">{demo
+            ? practice
+              ? t("연습 번호 4826을 입력하세요. 실제 번호는 전화로만 들려요.", "Enter 4826 to practise. Real codes are spoken only on the phone.")
+              : t("모의 계좌로 체험해요. 실제 통화에서는 전화로 들은 네 자리를 앱에 입력해요.", "Sample account. On a real call, enter the four digits you hear into this app.")
+            : t("전화에서 들은 숫자만 여기에 입력하세요. 상대방에게 읽어 주지 마세요.", "Enter the number you hear here. Never read a code back to a caller.")}</p>
+          {needCode && (
+            <input
+              ref={input}
+              autoComplete="off"
+              aria-label={t("통화 번호", "Call number")}
+              aria-describedby="call-guide"
+              aria-invalid={pinError || !!error}
+              type="password"
+              inputMode="numeric"
+              required
+              pattern="[0-9]{4}"
+              placeholder="····"
+              value={pin}
+              onChange={(e) => {
+                setPinError(false);
+                setPin(e.target.value.replace(/[^0-9]/g, "").slice(0, 4));
+              }}
+            />
+          )}
+          {pinError && <p role="alert">{t("연습 번호가 달라요. 다시 입력해 주세요.", "Incorrect practice code. Try again.")}</p>}
+          {error && <p role="alert">{error}</p>}
+          <button className="btn wide is-yellow" disabled={!!pressed || stale || (needCode && pin.length !== 4)}>
+            <IconLock size={16} />
+            {needCode ? t("이번 통화 확인", "Confirm this call") : t("네, 들을게요", "Yes, go ahead")}
+          </button>
+          <button type="button" className="nw-screen" disabled={!!pressed}
+            onClick={() => {
+              setPressed("screen");
+              void act({ type: "screen", id }).then(ok => ok ? openScreen() : setPressed(""));
+            }}>
+            {t("전화 끊고 화면으로 보기", "End call and read in app")}
+          </button>
+          {demo && (
+            <button type="button" className="nw-practice" disabled={!!pressed} onClick={() => {
+              setPractice(!practice);
               setPin("");
-            }}
-          >
-            {!demo && (
-              <input
-                autoComplete="off"
-                aria-label={t("통화 번호", "Call number")}
-                inputMode="numeric"
-                required
-                pattern="[0-9]{4}"
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                maxLength={4}
-              />
-            )}
-            <button className="btn wide is-yellow" disabled={stale}>
-              <IconLock size={16} />
-              {demo ? t("네, 들을게요", "Yes, go ahead") : t("이번 통화 확인", "Confirm this call")}
-            </button>
-          </form>
-        </>
+              setPinError(false);
+              if (!practice) requestAnimationFrame(() => input.current?.focus());
+            }}>{practice ? t("간편 체험으로 돌아가기", "Back to quick demo") : t("네 자리 번호 입력 연습", "Practise entering a code")}</button>
+          )}
+        </form>
       )}
       {stage === "talk" &&
         (demo ? (
@@ -334,25 +367,29 @@ export function Call({ v, act, ask, error, stale }: Props) {
             )}
           </>
         ) : (
-          <p>{s.rule.arm === "fixed" ? t("고정 안내입니다. 앱에서 아래 두 질문에 답해 주세요.", "Fixed alert. Answer both questions below.") : t("본인 확인 완료. 전화로 대화하세요.", "Call confirmed. Speak on your phone.")}</p>
+          <p>{s.rule.arm === "fixed" ? t("고정 안내입니다. 앱에서 아래 두 질문에 답해 주세요.", "Fixed alert. Answer both questions below.") : t("화면을 내려놓고 전화로 “지금은?” 또는 “아까보다 가까워졌어?”라고 물어보세요.", "You can put the screen down. Ask “How about now?” or “Closer than before?” on the phone.")}</p>
         ))}
       {stage === "talk" && (demo || s.mode === "rehearsal") && typeof v.sample === "object" && (
         <button
           className="nw-move"
+          disabled={s.current?.mark === nextMark}
           onClick={() =>
             void act({
               type: "simulate",
               status: "ok",
-              mark: moved(s.current?.side, v.base),
+              mark: nextMark,
+              size: s.current?.size,
+              leverage: s.current?.leverage,
+              entry: s.current?.entry,
               liq: s.current?.liq ?? demoLiq(2, v.base),
               side: s.current?.side ?? "LONG",
             })
           }
         >
-          {s.current?.mark === moved(s.current?.side, v.base)
+          {s.current?.mark === nextMark
             ? t("모의 표시가격 변경됨", "Sample mark updated")
             : t("모의 표시가격 변경", "Move sample mark")}{" "}
-          · {moved(s.current?.side, v.base).toLocaleString("en-US")}
+          · {nextMark.toLocaleString("en-US")}
         </button>
       )}
       {stage === "talk" && s.mode === "rehearsal" && incident?.before && s.current && !stale && (
@@ -366,7 +403,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
           )}
         </p>
       )}
-      {(error || stale) && <p role="alert">{stale ? t("최신 상태 확인 불가", "Fresh status unavailable") : error}</p>}
+      {((stage !== "verify" && error) || stale) && <p role="alert">{stale ? t("최신 상태 확인 불가", "Fresh status unavailable") : error}</p>}
       {stage !== "ringing" && (
         <div className="nw-actions">
           <button className="nw-phone reject" onClick={end}>

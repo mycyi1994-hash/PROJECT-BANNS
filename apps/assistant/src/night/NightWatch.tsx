@@ -20,6 +20,7 @@ import { Join } from "../Account";
 import { Character } from "../Character";
 import { modeName } from "../NightLink";
 import { Sheet, SheetHead, TokenIcon, Toggle } from "../ui";
+import { RiskTrace } from "./RiskTrace";
 import { VoiceInput } from "./Call";
 import { TALK_FIRST } from "../Home";
 import { CallSummary, History, Insights, Quiz, RatingRow, eventName } from "./Activity";
@@ -99,6 +100,7 @@ export function WatchTools() {
 function Position({ v, stale }: { v: View; stale: boolean }) {
   const s = v.state;
   const o = !stale && s.health === "ok" && s.active ? s.current : undefined;
+  const incident = latest(s);
   const danger = o && distance(o) <= s.rule.threshold;
   const bad = stale || s.health === "degraded" || s.health === "unsupported";
   const health = bad
@@ -130,6 +132,7 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
         </div>
         <Character color="#8f86ff" size={84} />
       </div>
+      {o && incident && (s.mode !== "rehearsal" || incident.score) && <RiskTrace r={incident} current={o} />}
       <div className="nw-values">
         <div>
           <small>{t("표시가격", "Mark")}</small>
@@ -565,7 +568,7 @@ function Lab({ v, act }: { v: View; act: Act }) {
         <IconWave size={19} />
         {t("가상 계좌로 연습하기", "Try a scenario")}
       </h2>
-      <p>{t("가격이 그대로여도 계좌가 변하면 어떻게 될까요?", "What changes if only the account moves?")}</p>
+      <p>{t("표시가격이나 예상 청산가를 바꿔 보세요.", "Change the mark or the liquidation estimate.")}</p>
       <div className="nw-scenes">
         {(
           [
@@ -581,6 +584,7 @@ function Lab({ v, act }: { v: View; act: Act }) {
         ))}
       </div>
       <div className="nw-options">
+        <button onClick={() => set(Math.round(at(6) / 0.98), at(6))}>{t("시세 하락", "Mark falls")} · 2%</button>
         <button onClick={() => set(base, at(6))}>{t("초기값", "Baseline")}</button>
         <button onClick={() => set(base, at(6), "unavailable")}>{t("연결 끊김", "Feed lost")}</button>
         <button onClick={() => set(base, at(6), "closed")}>{t("포지션 종료", "Flat")}</button>
@@ -682,6 +686,9 @@ function Active({ s, act, stale, from, callsLeft }: { callsLeft?: number; s: Sta
           {kstTime(s.logs[0].at)} · {eventName(s.logs[0].kind)}
         </p>
       )}
+      {r?.screenAt && !r.acknowledged && (
+        <p role="status">{t("전화는 끊었어요. 위험을 확인하면 아래 버튼을 눌러 주세요.", "Call ended. Acknowledge below after reviewing the risk.")}</p>
+      )}
       {r && !r.acknowledged && (
         <button className="btn is-yellow wide" onClick={() => void act({ type: "ack", id: r.id })}>
           <IconCheck size={17} />
@@ -740,7 +747,7 @@ function StopWatch({ act }: { act: Act }) {
   );
 }
 
-function Welcome({ s }: { s: State }) {
+function Welcome({ s, scenario }: { s: State; scenario: "mark" | "liq" }) {
   return (
     <div className="nw-welcome">
       <div className="nw-stage" aria-hidden="true">
@@ -754,10 +761,12 @@ function Welcome({ s }: { s: State }) {
       <h1>{t("오늘 밤, 제가 지켜볼까요?", "Shall I keep watch tonight?")}</h1>
       <p>
         {s.mode === "demo"
-          ? t("가격은 그대로, 청산가까지 6%에서 2%로.\n왜 달라졌는지 모의 통화에서 물어보세요.", "Same mark price. The gap falls from 6% to 2%. Ask why during a simulated call.")
+          ? scenario === "mark"
+            ? t("BTC 표시가격이 떨어져 청산가까지 6%에서 2%로.\n통화 중 “지금은?”이라고 물어보세요.", "The mark falls. The gap drops from 6% to 2%. Ask “How about now?” on the call.")
+            : t("표시가격은 그대로, 청산가까지 6%에서 2%로.\n통화 중 “왜 전화했어?”라고 물어보세요.", "The mark stays flat. The gap drops from 6% to 2%. Ask “Why call?”")
           : s.mode === "shadow"
-            ? t("실계좌를 읽고 전화할 시점만 기록해요.", "I’ll log when I would call, without dialing.")
-            : t("등록한 번호로 실제 전화가 걸려요.", "I’ll call your registered phone.")}
+            ? t("발신 없이 감시해요. 표시가격이 그대로일 때도 청산 위험이 커지는지 기록에서 확인하세요.", "Monitor silently. Review how often the estimate moves while the mark stays flat.")
+            : t("등록한 번호로 전화해요. 네 자리를 입력하고 듣거나, 전화를 끊고 화면으로 보세요.", "On your phone, enter the four digits in the app to listen, or end the call and read the alert.")}
       </p>
     </div>
   );
@@ -844,10 +853,11 @@ export function NightWatch() {
   const { view: page, go, toast } = useApp();
   const { view: v, act, stale, down, busy, error, setError, draft, setDraft } = useWatch();
   const s = v?.state;
+  const [scenario, setScenario] = useState<"liq" | "mark">("liq");
   const proposal = s && learn(s).suggest;
   useEffect(() => {
     if (page === "watch") document.querySelector(".nw.page")?.parentElement?.scrollTo(0, 0);
-  }, [page, s?.active]);
+  }, [page, s?.active, s?.records[0]?.screenAt]);
   const edit: Act = async (action) => {
     const ok = await act(action);
     if (ok && (action.type === "suggestion" || action.type === "erase" || action.type === "example")) {
@@ -918,39 +928,45 @@ export function NightWatch() {
                 <>
                   <div className="watch-start">
                     <section className="watch-hero">
-                      <Welcome s={s} />
-                  {s.mode === "demo" && (
-                    <button
-                      className="nw-try btn is-yellow wide"
-                      disabled={busy || stale}
-                      onClick={() => {
-                        // The shortcut uses its own five-minute rule. Preserve the user's configuration.
-                        const previous = {
-                          end: ruleEnd(s),
-                          threshold: s.rule.threshold,
-                          delay: s.rule.delay,
-                          arm: s.rule.arm,
-                          ...draft,
-                        };
-                        void act({ type: "walkthrough", lang: getLang(), origin: nano ? "nano" : "direct" }).then(
-                          (ok) => {
-                            if (ok) setDraft(previous);
-                          },
-                        );
-                      }}
-                    >
-                      <IconWave size={19} />
-                      {t("모의 전화 바로 체험", "Try a simulated call")}
-                    </button>
-                  )}
-                  {s.mode === "demo" && (
-                    <small className="nw-skip">
-                      {t(
-                        "가상 계좌 · 기준 3% · 대기 15초 건너뛰기",
-                        "The shortcut uses a 3% limit and skips the 15s wait.",
+                      <Welcome s={s} scenario={scenario} />
+                      {s.mode === "demo" && (
+                        <div className="nw-scenarios" role="group" aria-label={t("통화 시나리오", "Call scenario")}>
+                          <button aria-pressed={scenario === "liq"} onClick={() => setScenario("liq")}>{t("청산가 변동", "Estimate moves")}</button>
+                          <button aria-pressed={scenario === "mark"} onClick={() => setScenario("mark")}>{t("시세 하락", "Mark falls")}</button>
+                        </div>
                       )}
-                    </small>
-                  )}
+                      {s.mode === "demo" && (
+                        <button
+                          className="nw-try btn is-yellow wide"
+                          disabled={busy || stale}
+                          onClick={() => {
+                            // The shortcut uses its own five-minute rule. Preserve the user's configuration.
+                            const previous = {
+                              end: ruleEnd(s),
+                              threshold: s.rule.threshold,
+                              delay: s.rule.delay,
+                              arm: s.rule.arm,
+                              ...draft,
+                            };
+                            void act({ type: "walkthrough", scenario, lang: getLang(), origin: nano ? "nano" : "direct" }).then(
+                              (ok) => {
+                                if (ok) setDraft(previous);
+                              },
+                            );
+                          }}
+                        >
+                          <IconWave size={19} />
+                          {t("모의 전화 바로 체험", "Try a simulated call")}
+                        </button>
+                      )}
+                      {s.mode === "demo" && (
+                        <small className="nw-skip">
+                          {t(
+                            "가상 계좌 · 기준 3% · 대기 15초 건너뛰기",
+                            "The shortcut uses a 3% limit and skips the 15s wait.",
+                          )}
+                        </small>
+                      )}
                     </section>
                     <Rules key={s.revision} v={v} />
                   </div>

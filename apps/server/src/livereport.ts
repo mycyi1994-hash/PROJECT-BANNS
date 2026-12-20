@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import type { State } from "@banns/watch/engine";
-import { report, type Watched } from "./evidence";
+import { aggregate, report, type Watched } from "./evidence";
 
 /**
  * Prints a draft of docs/evidence/live-call-YYYYMMDD.md from the server's own records: when the
@@ -18,7 +18,7 @@ const env = process.env;
 const dir = env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
 const at = process.argv.indexOf("--hours");
 const hours = at > 0 ? Number(process.argv[at + 1]) : 24;
-if (!(hours > 0)) throw Error("--hours takes a positive number");
+if (!(hours > 0 && hours <= 720)) throw Error("--hours must be positive and within the 30-day retention window");
 const now = Date.now();
 const watches: Watched[] = [];
 
@@ -31,7 +31,7 @@ if (existsSync(multi)) {
       .prepare("SELECT incident, dialed, connected, ended, result FROM calls WHERE user_id=? ORDER BY id")
       .all(id) as Watched["calls"];
     watches.push({
-      label: `참가자 ${id}`,
+      label: `참가자 ${watches.length + 1}`,
       state: (JSON.parse(String(row.payload)) as { book: { state: State } }).book.state,
       calls,
     });
@@ -61,4 +61,6 @@ if (!commit) {
     commit = "(알 수 없음: BANNS_COMMIT으로 넘긴다)";
   }
 }
-console.log(report(watches, { since: now - hours * 3600000, now, commit }));
+const since = now - hours * 3600000;
+if (process.argv.includes("--aggregate")) console.log(JSON.stringify(aggregate(watches, since, now), null, 2));
+else console.log(report(watches, { since, now, commit }));
