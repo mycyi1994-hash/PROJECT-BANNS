@@ -1,3 +1,4 @@
+import { DECISION_KEY, ReviewSheet, ReviewList, useDecisions } from "./DecisionReview";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
 import { copyAnd } from "./clipboard";
@@ -85,6 +86,7 @@ export default function App() {
             write(PROFILE_KEY, null);
             write(CHATS_KEY, null);
             write(NOTE_KEY, null);
+            write(DECISION_KEY, null);
             setProfile(guest());
           }}
         />
@@ -131,12 +133,14 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [draft, setDraft] = useState<{ text: string; n: number }>();
   const view = stack[stack.length - 1];
   const signedIn = multiUser && !!sessionToken();
+  const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean}>({});
   const [ready, setReady] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);
   const [notes, setNotes] = useState<Principle[]>(() => remote ? [] : read<Principle[]>(NOTE_KEY) ?? []);
   const [editor, setEditor] = useState<Partial<Principle> | null>(null);
   const recent = useMemo(() => [...conversations].sort((a,b) => b.at - a.at), [conversations]);
   const canSave = !remote || signedIn;
+  const book = useDecisions(canSave);
   const noteRequest = useRef(0);
   async function refreshNotes() {
     if (!signedIn) return;
@@ -149,9 +153,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    call<{ messages: HistoryRow[]; ready: boolean }>("chat").then(data => {
+    call<{ messages: HistoryRow[]; ready: boolean; local?: boolean; voice?: boolean; koreanTts?: boolean }>("chat").then(data => {
       if (!live) return;
       setConversations(conversationsFrom(data.messages));
+      setFeatures({local: data.local, voice: data.voice, koreanTts: data.koreanTts});
       setReady(data.ready);
     }).catch(() => { if (live) setReady(false); });
     return () => { live = false; };
@@ -185,7 +190,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const run = useRef(0);
-  const speech = useSpeech();
+  const inFlight = useRef<AbortController | null>(null);
+  useEffect(() => () => inFlight.current?.abort(), []);
+  const speech = useSpeech(features.voice, features.koreanTts);
   useEffect(() => { speech.setSpeakerOn(profile.voiceReply ?? true); }, [profile.voiceReply]);
   const speakReplies = useRef(false);
   speakReplies.current = voice && speech.speakerOn;
@@ -284,6 +291,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   }
 
   function stop() {
+    inFlight.current?.abort();
+    inFlight.current = null;
     run.current += 1;
     setStreamingId(null);
   }
@@ -301,6 +310,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       return;
     }
     const mine = ++run.current;
+    const request = new AbortController();
+    inFlight.current = request;
     setDraft(undefined);
     // "fresh" starts a new conversation no matter which one was open when the caller was created.
     let convId = opts.fresh ? null : (opts.into ?? activeId);
@@ -324,12 +335,11 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setStreamingId(replyId);
     let reply: Awaited<ReturnType<typeof ask>>;
     try {
-      [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
+      [reply] = await Promise.all([ask(trimmed, { signal: request.signal, store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
         history: opts.fresh ? [] : priv ? privateMsgs ?? [] : conversations.find(c => c.id === convId)?.messages,
         principles: priv ? [] : notes.map(n => n.body),
       }), sleep(150)]);
     } catch (e) {
-      console.error(e);
       if (run.current !== mine) return;
       writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, failed: true } : x)), convId, priv);
       setStreamingId(null);
@@ -499,6 +509,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         {sidebarOpen && <Scrim onClick={() => setSidebarOpen(false)} />}
 
         <DesktopRail menu={() => setSidebarOpen(true)} recent={isPrivate ? [] : recent} active={activeId} resume={openConversation} start={newChat}/>
+        {book.seed && <ReviewSheet book={book} close={() => book.edit(undefined)} saved={() => {
+          book.edit(undefined);
+          setToast(t("내 기록에 저장했어요.", "Saved to Records."));
+        }}/>}
         {editor && <NoteEditor seed={editor} close={() => setEditor(null)} save={saveNote}/>}
         <main className={"main" + (empty ? " partner-start" : "")}>
           <header className="topbar">
@@ -553,7 +567,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             )}
           </header>
           {view === "chat" ? <div className="chat-mode" role="status">
-            {multiUser ? signedIn ? ready ? t("AI 대화 · 서버에 최대 30일 보관", "AI chat · Stored up to 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
+            {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화 · 최대 30일 보관", "Local AI chat · Stored up to 30 days") : t("AI 대화 · 서버에 최대 30일 보관", "AI chat · Stored up to 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
               : isPrivate ? t("비공개 · 연습 모드", "Private · Practice")
               : t("연습 모드 · 예시 응답과 모의 계좌", "Practice · Scripted replies and sample account")}
           </div> : view !== "records" && view !== "overview" && <DataSource />}
@@ -576,12 +590,13 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <>
               <div className="scroll">
                 {empty ? (
-                  <Home isPrivate={isPrivate} recent={recent[0]} resume={openConversation} voice={voice}
+                  <Home due={book.due.length} review={() => go("records")} isPrivate={isPrivate} recent={recent[0]} resume={openConversation} voice={voice}
                     startVoice={() => setVoice(true)} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
                     messages={messages}
                     onReflect={voice || (signedIn && !ready) ? undefined : prompt => void send(prompt)}
+                    onPlan={isPrivate || !canSave ? undefined : thesis => book.edit({thesis})}
                     onSave={isPrivate || !canSave ? undefined : body => setEditor({ body })}
                     streamingId={streamingId}
                     speakingId={speech.currentId}
@@ -638,7 +653,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view.startsWith("watch") && <NightWatch />}
               {view === "overview" && <Overview />}
-              {view === "records" && <Records notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} start={newChat} canSave={canSave}/>}
+              {view === "records" && <Records decisions={canSave && <ReviewList book={book}/>} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} start={newChat} canSave={canSave}/>}
               {view === "today" && <Today />}
               {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}
               {view === "portfolio" && <Portfolio />}

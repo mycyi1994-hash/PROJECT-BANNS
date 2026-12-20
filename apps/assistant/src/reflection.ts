@@ -18,6 +18,15 @@ export function reflection(input: string, history: Msg[] = [], notes: string[] =
   const mood = talk(input);
   const thesis = find(breakout);
   const rule = notes.slice().reverse().find(n => /마감|종가|확인|추격|close|confirm|chas/i.test(n));
+  const logged = input.match(/^(?:매매 결정을 함께 복기해 줘|Review my decision)[\s\S]+?“([^”]+)”[^“]+“([^”]+)”[^“]+“([^”]+)”/);
+  if (logged) {
+    const [, reason, test, observed] = logged;
+    const reminder = notes.length ? t(" 저장한 기준 " + quote(notes.at(-1)!) + "도 함께 비교해 보세요.",
+      " Compare this with your saved principle " + quote(notes.at(-1)!) + ".") : "";
+    return t("그때 근거는 " + quote(reason) + "였고, 나중에 확인한 건 " + quote(observed) + "였어요. 처음 정한 " +
+      quote(test) + " 조건이 실제로 충족됐나요?", "At the time you had " + quote(reason) + ". Later you observed " +
+      quote(observed) + ". Did that meet your original test of " + quote(test) + "?") + reminder;
+  }
   if (/내 (원칙|기준)|기억한|기억해 둔|my (rule|principle)|what do you remember/i.test(input)) {
     return notes.length ? t("직접 남긴 기준이에요.", "Here are your saved principles.") + "\n" + notes.slice(-4).map(quote).join("\n")
       : t("아직 저장한 기준이 없어요. 내 기록에서 직접 추가할 수 있어요.", "No saved principles yet. Add one in Records.");

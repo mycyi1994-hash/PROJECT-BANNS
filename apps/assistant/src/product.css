@@ -259,3 +259,17 @@
 .reflect button:hover {background:var(--y-soft)}
 .reply-tools {font-size:.85rem;color:var(--muted);margin-top:10px}
 .reply-tools summary {cursor:pointer}
+
+/* The original thesis and test stay visible alongside the outcome. */
+.decision-editor label,.decision {display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.decision-editor {max-height:70dvh;overflow:auto}
+.decision-editor select {font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:12px}
+.decision {border-top:1px solid var(--line);padding:4px 0 10px;line-height:1.5}
+.decision header {display:flex;align-items:center;gap:6px;color:var(--gold-text);font-weight:600;font-size:.88rem}
+.decision header button {margin-left:auto;display:grid;place-items:center;min-width:44px;min-height:44px;color:var(--muted)}
+.decision .btn {justify-self:start;font-size:.91rem;margin-top:4px}
+.review-due {color:var(--gold-text);background:var(--y-soft);padding:8px 14px;border-radius:22px}
+.partner-home .review-due + .pick-up {margin-top:5px}
+
+.voice-confirm {display:flex;gap:7px;justify-content:center;align-items:center;min-height:36px;color:var(--muted);font-size:.85rem}
+.voice-confirm input {appearance:auto;width:16px;height:16px;accent-color:var(--y-deep)}

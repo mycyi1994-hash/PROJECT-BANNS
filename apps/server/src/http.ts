@@ -1,3 +1,4 @@
+import type { Voice } from "./speech";
 import { nextLocal } from "@banns/agent/clock";
 import { Visitors } from "./visitors";
 import { createServer, type IncomingMessage } from "node:http";
@@ -12,14 +13,17 @@ import { verifyJoin, verifyLogin, type VaultOwner } from "./join";
 import type { Chat } from "./chat";
 import type { Scheduler } from "./scheduler";
 
-async function body(req: IncomingMessage) {
+async function bytesOf(req: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
   let bytes = 0;
   for await (const chunk of req) {
-    if ((bytes += chunk.length) > 16384) throw Error("body");
+    if ((bytes += chunk.length) > limit) throw Error("body");
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
+}
+async function body(req: IncomingMessage) {
+  return (await bytesOf(req, 16384)).toString("utf8");
 }
 function matches(token: string, auth: string) {
   const a = Buffer.from("Bearer " + token),
@@ -54,7 +58,9 @@ export type Accounts = {
   registry: Registry;
   vaultOwner: VaultOwner;
   agentAddress?: (user: number) => string;
-  /** The chat assistant. Absent when no Anthropic API key is configured. */
+  localModel?: boolean;
+  voice?: Voice;
+  koreanTts?: boolean;
   chat?: Chat;
   /** Runs tasks and writes morning briefs. */
   scheduler?: Scheduler;
@@ -239,6 +245,27 @@ function serve(r: Router) {
         if (a && who.user && path.startsWith("/api/me")) {
           const id = who.user.id;
           const scope = a.db.scope(id);
+          if (path === "/api/me/reflections") {
+            if (req.method === "GET") return json(200, { items: scope.reflections() });
+            if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+              return json(405, { error: "method" });
+            a.db.spend("reflections", id, now(), { hour: 60 });
+            const input = JSON.parse(await body(req));
+            const field = (v: unknown) => {
+              if (typeof v !== "string" || !v.trim() || v.length > 400) throw Error("review");
+              return v.trim();
+            };
+            if (input.action === "plan") {
+              const at = now();
+              if (![0, 10, 60, 1440, 10080].includes(input.minutes)) throw Error("review");
+              scope.planReflection(field(input.thesis), field(input.test), at + input.minutes * 60000, at);
+            } else if (Number.isSafeInteger(input.id) && input.action === "review") {
+              if (!scope.finishReflection(input.id, field(input.outcome), now())) throw Error("review");
+            } else if (Number.isSafeInteger(input.id) && input.action === "delete") {
+              if (!scope.deleteReflection(input.id)) throw Error("review");
+            } else throw Error("review");
+            return json(200, { items: scope.reflections() });
+          }
           if (req.method === "GET" && path === "/api/me/memories") return json(200, { memories: scope.memories() });
           if (req.method === "GET" && path === "/api/me") return json(200, me(who.user));
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
@@ -307,15 +334,29 @@ function serve(r: Router) {
           a.registry.connectionChanged(id);
           return json(200, me(a.db.user(id)!));
         }
+        if (a?.voice && who.user && (path === "/api/voice/listen" || path === "/api/voice/speak")) {
+          const mode = path.endsWith("listen") ? "listen" : "speak";
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/octet-stream")
+            return json(405, { error: "method" });
+          if (mode === "speak" && !a.koreanTts) return json(404, { error: "voice" });
+          a.db.spend("voice", who.user.id, now(), { hour: 120, day: 600 });
+          const input = await bytesOf(req, mode === "listen" ? 960000 : 8000);
+          const output = await a.voice(mode, input, url.searchParams.get("lang") === "en" ? "en" : "ko");
+          if (mode === "listen") return json(200, { text: output.toString("utf8").trim().slice(0, 2000) });
+          res.writeHead(200, { "Content-Type": "audio/wav" });
+          return res.end(output);
+        }
         if (a && who.user && path === "/api/chat") {
           if (req.method === "GET")
-            return json(200, { messages: a.db.scope(who.user.id).history(200), ready: !!a.chat });
+            return json(200, { messages: a.db.scope(who.user.id).history(200), ready: !!a.chat, ...(a.localModel ? { local: true } : {}), ...(a.voice ? { voice: true, koreanTts: !!a.koreanTts } : {}) });
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
           if (!a.chat) return json(503, { error: "chat" });
           const input = JSON.parse(await body(req));
           if (input.private || (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)))) throw Error("chat");
-          return json(200, await a.chat(who.user, String(input.text ?? ""), input.thread));
+          const pending = new AbortController();
+          res.once("close", () => { if (!res.writableEnded) pending.abort(); });
+          return json(200, await a.chat(who.user, String(input.text ?? ""), input.thread, pending.signal));
         }
         if (a && who.user && (path === "/api/brief" || path.startsWith("/api/brief/"))) {
           const scope = a.db.scope(who.user.id);

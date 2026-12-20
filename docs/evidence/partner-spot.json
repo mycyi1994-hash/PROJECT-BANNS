@@ -1,0 +1,81 @@
+{
+  "source": "Binance public spot API /api/v3/klines, 22 hourly candles, last close vs prior 20",
+  "retrievedAt": "2026-12-20T10:58:24.842Z",
+  "results": [
+    {
+      "source": "Binance Spot",
+      "symbol": "BTCUSDT",
+      "interval": "1h",
+      "closedAt": "2026-12-20T10:00:00.000Z",
+      "close": 46476.03,
+      "high": 46655.14,
+      "low": 46343.05,
+      "previous20High": 47453.42,
+      "previous20Low": 46147.98,
+      "volumeVs20Average": 0.86,
+      "range": "inside",
+      "rejectedHigh": false,
+      "rejectedLow": false
+    },
+    {
+      "source": "Binance Spot",
+      "symbol": "ETHUSDT",
+      "interval": "1h",
+      "closedAt": "2026-12-20T10:00:00.000Z",
+      "close": 1549.89,
+      "high": 1557.59,
+      "low": 1545.37,
+      "previous20High": 1570.15,
+      "previous20Low": 1531.21,
+      "volumeVs20Average": 1.13,
+      "range": "inside",
+      "rejectedHigh": false,
+      "rejectedLow": false
+    },
+    {
+      "source": "Binance Spot",
+      "symbol": "BNBUSDT",
+      "interval": "1h",
+      "closedAt": "2026-12-20T10:00:00.000Z",
+      "close": 452.1,
+      "high": 452.5,
+      "low": 450.2,
+      "previous20High": 457.6,
+      "previous20Low": 446.8,
+      "volumeVs20Average": 1.08,
+      "range": "inside",
+      "rejectedHigh": false,
+      "rejectedLow": false
+    },
+    {
+      "source": "Binance Spot",
+      "symbol": "SOLUSDT",
+      "interval": "1h",
+      "closedAt": "2026-12-20T10:00:00.000Z",
+      "close": 59.65,
+      "high": 59.99,
+      "low": 59.53,
+      "previous20High": 60.69,
+      "previous20Low": 58.89,
+      "volumeVs20Average": 0.75,
+      "range": "inside",
+      "rejectedHigh": false,
+      "rejectedLow": false
+    },
+    {
+      "source": "Binance Spot",
+      "symbol": "XRPUSDT",
+      "interval": "1h",
+      "closedAt": "2026-12-20T10:00:00.000Z",
+      "close": 0.7837,
+      "high": 0.7863,
+      "low": 0.7807,
+      "previous20High": 0.8004,
+      "previous20Low": 0.7767,
+      "volumeVs20Average": 0.74,
+      "range": "inside",
+      "rejectedHigh": false,
+      "rejectedLow": false
+    }
+  ]
+}

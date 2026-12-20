@@ -14,9 +14,9 @@
 
 ## What can we demonstrate?
 
-**EN.** [The conversation server](PARTNER.md) supports voice and text, conversation history, user-managed principles and a public spot data tool. The browser demo uses scripted practice replies. An optional night watch monitors a position and can call. Live model quality, carrier delivery, real exchange accounts and user outcomes still need field validation.
+**EN.** [The conversation server](PARTNER.md) supports voice and text, conversation history, user-managed principles and a public spot data tool. Traders can write down what would change their minds and revisit the outcome in a separate conversation. A Linux edition supports local inference and Korean speech. The browser demo uses scripted practice replies. An optional night watch monitors a position and can call. Live model quality, carrier delivery, real exchange accounts and user outcomes still need field validation.
 
-**KO.** [대화 서버](PARTNER.md)는 음성과 문자, 대화 이어가기, 투자 원칙 관리, 공개 현물 데이터 조회를 지원합니다. 브라우저 데모는 예시 응답으로 연습하는 용도입니다. 야간 감시와 전화는 선택 기능입니다. 실제 모델의 대화 품질, 전화망, 실계좌, 사용자 효과는 아직 현장 검증 전입니다.
+**KO.** [대화 서버](PARTNER.md)는 음성과 문자, 대화 이어가기, 투자 원칙 관리, 공개 현물 데이터 조회를 지원합니다. 미리 판단을 바꿀 조건을 적고, 나중에 실제 결과를 기록해 반스와 복기할 수 있습니다. Linux에서는 로컬 모델과 한국어 음성을 지원합니다. 브라우저 데모는 예시 응답으로 연습하는 용도입니다. 야간 감시와 전화는 선택 기능입니다. 실제 모델의 대화 품질, 전화망, 실계좌, 사용자 효과는 아직 현장 검증 전입니다.
 
 ## What will you test?
 

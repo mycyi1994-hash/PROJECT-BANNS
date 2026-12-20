@@ -7,8 +7,8 @@ import type { Conversation } from "./model";
 export const TALK_FIRST = () =>
   t("지금 고민 중인 매매를 같이 짚어 줘.", "Help me think through a trade.");
 
-export function Home({ isPrivate, recent, resume, voice, startVoice, signedIn, ready, connect }: {
-  isPrivate: boolean; recent?: Conversation; resume: (id: string) => void; voice: boolean;
+export function Home({ due, review, isPrivate, recent, resume, voice, startVoice, signedIn, ready, connect }: {
+  due: number; review: () => void; isPrivate: boolean; recent?: Conversation; resume: (id: string) => void; voice: boolean;
   startVoice: () => void; signedIn: boolean; ready: boolean | null; connect: () => void;
 }) {
   if (isPrivate) return <div className="home"><div className="private-hero">
@@ -26,6 +26,9 @@ export function Home({ isPrivate, recent, resume, voice, startVoice, signedIn, r
       t("투자 아이디어부터 망설이는 이유까지, 반스와 함께 짚어봐요.", "Talk through a trade, challenge an idea or unpack a tough decision.")}</p>
     {!voice && <button className="talk-live" onClick={join ? connect : startVoice} disabled={signedIn && ready !== true}>
       <IconWave size={23}/>{join ? t("로그인하고 대화하기", "Sign in to talk") : t("반스와 음성 대화", "Talk to Banns")}
+    </button>}
+    {!voice && due > 0 && <button className="pick-up review-due" onClick={review}>
+      <IconClock size={17}/><b>{t(`다시 볼 판단 ${due}건`, `${due} decisions to revisit`)}</b><IconChevronRight size={16}/>
     </button>}
     {!voice && recent && <button className="pick-up" onClick={() => resume(recent.id)}>
       <IconClock size={17}/><b>{t("이어가기", "Resume")}</b><span>{tx(recent.title)}</span><IconChevronRight size={16}/>

@@ -353,6 +353,18 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
   const token = useSession();
   const { me, reload } = useMe();
   const [brief, setBrief] = useState<Brief | null>(null);
+  const [generating, generate] = useState(false);
+  async function requestBrief() {
+    generate(true);
+    try {
+      await call("brief/now", {});
+      const history = await call<{briefs: Brief[]}>("brief");
+      setBrief(history.briefs[0] ?? null);
+    } catch (err) {
+      app.toast((err as Error).message === "rate" ? t("직접 요청은 하루 3회까지예요.", "Three requests allowed per day.")
+        : t("브리핑을 만들지 못했어요.", "Could not create the brief."));
+    } finally { generate(false); }
+  }
   useEffect(() => {
     if (!token || connection) return;
     call<{ briefs: Brief[] }>("brief")
@@ -369,6 +381,8 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
     <>
       {!connection ? <>
         {brief ? <BriefCard brief={brief} /> : <p>{t("아직 받은 브리핑이 없어요.", "No briefs yet.")}</p>}
+        <button className="btn wide is-yellow" onClick={requestBrief} disabled={generating}>{generating ? "…" : t("지금 브리핑 받기", "Get a briefing now")}</button>
+        <button className="btn wide is-ghost" onClick={() => app.go("records")}>{t("내 기록에서 복기하기", "Review in Records")}</button>
         <BriefSettings />
         <button className="btn wide is-ghost" onClick={() => app.go("connect")}>{t("계정 및 연결 관리", "Manage connections")}</button>
       </> : <section className="section">

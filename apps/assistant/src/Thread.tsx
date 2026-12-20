@@ -31,6 +31,7 @@ type Props = {
   speakingId: string | null;
   onSpeak: (m: Msg) => void;
   onReflect?: (prompt: string) => void;
+  onPlan?: (text: string) => void;
   onSave?: (body: string) => void;
   onCopy: (m: Msg) => void;
   onRetry: (m: Msg) => void;
@@ -81,7 +82,20 @@ export function Thread(p: Props) {
   );
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, onReflect, isLast }: Props & { m: Msg; isLast: boolean }) {
+function Thinking({ expert }: { expert: boolean }) {
+  const [slow, show] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => show(true), 12000);
+    return () => clearTimeout(id);
+  }, []);
+  return <div className="thinking">
+    <span className="dot"/><span className="dot"/><span className="dot"/>
+    <span className="thinking-label">{slow ? t("답변을 만드는 데 시간이 걸리고 있어요.", "The response is taking longer than usual.") :
+      expert ? t("깊게 생각하는 중", "Thinking it through") : t("생각하는 중", "Thinking")}</span>
+  </div>;
+}
+
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, onReflect, isLast, messages, onPlan }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
   // Nothing to show and nothing on the way: the answer failed, or was stopped before its first word.
@@ -97,12 +111,7 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
           </button>
         </div>
       ) : thinking ? (
-        <div className="thinking">
-          <span className="dot" />
-          <span className="dot" />
-          <span className="dot" />
-          <span className="thinking-label">{m.mode === "expert" ? t("깊게 생각하는 중", "Thinking it through") : t("생각하는 중", "Thinking")}</span>
-        </div>
+        <Thinking expert={m.mode === "expert"}/>
       ) : (
         <Rich text={m.text} caret={streaming} onAsk={streaming ? undefined : onAsk} />
       )}
@@ -133,6 +142,9 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
         <button onClick={() => onReflect(t("지금까지의 근거와 아직 불확실한 점을 요약해 줘.", "Summarize my evidence and remaining uncertainties."))}>
           {t("논점 정리", "Recap")}
         </button>
+        {onPlan && <button onClick={() => onPlan(messages.filter(x => x.role === "user")[0]?.text ?? "")}>
+          {t("판단 기록", "Log a decision")}
+        </button>}
       </div>}
     </article>
   );

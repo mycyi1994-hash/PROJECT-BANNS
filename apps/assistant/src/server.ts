@@ -47,14 +47,14 @@ export function useSession() {
 
 export class ServerError extends Error {}
 
-export async function call<T = any>(path: string, body?: unknown): Promise<T> {
+export async function call<T = any>(path: string, body?: unknown, cancel?: AbortSignal): Promise<T> {
   const token = sessionToken();
   const r = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     cache: "no-store",
     redirect: "error",
     headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(path === "chat" ? 90000 : 15000),
+    signal: AbortSignal.any([AbortSignal.timeout(path === "chat" ? 285000 : 15000), ...(cancel ? [cancel] : [])]),
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!r.headers.get("content-type")?.includes("application/json")) throw new ServerError("offline");

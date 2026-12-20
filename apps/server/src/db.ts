@@ -13,7 +13,7 @@ import {
 } from "node:crypto";
 
 /**
- * One SQLite file, ten per-user tables. Every read and write below goes through a `Scope`,
+ * One SQLite file with per-user tables. Every read and write below goes through a `Scope`,
  * which binds `user_id` into the SQL itself: there is no query here that can return another
  * user's rows. Deleting a user removes all their rows (foreign keys cascade).
  */
@@ -28,6 +28,9 @@ CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY, user_id INTEGER NOT 
   kind TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL, deleted INTEGER);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS reflections(id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created INTEGER NOT NULL, due INTEGER NOT NULL, reviewed INTEGER, body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS reflections_user ON reflections(user_id, due);
 CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, args TEXT NOT NULL, status TEXT NOT NULL, next_at INTEGER);
 CREATE TABLE IF NOT EXISTS watch(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, payload TEXT NOT NULL);
@@ -463,6 +466,30 @@ export class Scope {
   }
   writeWatch(payload: string) {
     this.sql.prepare("INSERT OR REPLACE INTO watch(user_id, payload) VALUES(?,?)").run(this.user, payload);
+  }
+  reflections() {
+    return this.open(this.sql.prepare(
+      "SELECT id, created, due, reviewed, body FROM reflections WHERE user_id=? ORDER BY reviewed IS NOT NULL, due, id"
+    ).all(this.user)).map(row => ({ id: Number(row.id), created: Number(row.created), due: Number(row.due),
+      reviewed: row.reviewed === null ? null : Number(row.reviewed),
+      ...JSON.parse(String(row.body)) as { thesis: string; test: string; outcome: string },
+    }));
+  }
+  planReflection(thesis: string, test: string, due: number, now: number) {
+    if (Number(this.sql.prepare("SELECT COUNT(*) AS n FROM reflections WHERE user_id=?").get(this.user)!.n) >= 200)
+      throw Error("rate");
+    this.sql.prepare("INSERT INTO reflections(user_id,created,due,body) VALUES(?,?,?,?)")
+      .run(this.user, now, due, this.seal(JSON.stringify({ thesis, test, outcome: "" })));
+  }
+  finishReflection(id: number, outcome: string, now: number) {
+    const row = this.reflections().find(row => row.id === id && row.reviewed === null);
+    if (!row) return false;
+    this.sql.prepare("UPDATE reflections SET body=?, reviewed=? WHERE user_id=? AND id=? AND reviewed IS NULL")
+      .run(this.seal(JSON.stringify({thesis: row.thesis, test: row.test, outcome})), now, this.user, id);
+    return true;
+  }
+  deleteReflection(id: number) {
+    return this.sql.prepare("DELETE FROM reflections WHERE user_id=? AND id=?").run(this.user, id).changes === 1;
   }
   remember(kind: string, body: string, source: string, now = Date.now()) {
     this.sql

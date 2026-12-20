@@ -17,7 +17,7 @@ export { journalHabits, parseRule, ruleTemplates, type RuleDraft } from "./demo"
  * ------------------------------------------------------------------ */
 
 export type Reply = Omit<Msg, "id" | "role">;
-export type AskContext = { store: Store; expert: boolean; name: string; thread?: string; private?: boolean; useServer?: boolean; history?: Msg[]; principles?: string[] };
+export type AskContext = { signal?: AbortSignal; store: Store; expert: boolean; name: string; thread?: string; private?: boolean; useServer?: boolean; history?: Msg[]; principles?: string[] };
 
 const API_URL = (import.meta.env.VITE_BANNS_API_URL as string | undefined)?.replace(/\/$/, "");
 
@@ -40,7 +40,7 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
   if (ctx.private) return localBrain(input, ctx);
   if (ctx.useServer !== false && sessionToken()) {
     try {
-      const r = await call<ChatReply>("chat", { text: input, thread: ctx.thread });
+      const r = await call<ChatReply>("chat", { text: input, thread: ctx.thread }, ctx.signal);
       const actions = r.actions?.filter(a => a.state !== "running").map(a => a.tool + " · " + a.state);
       return {
         text: r.text + (r.verified ? "" : "\n" + t("수치를 확인할 수 없어요.", "Numbers could not be verified.")),
@@ -48,13 +48,12 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
       };
     } catch (e) {
       const code = (e as Error).message;
+      if (ctx.signal?.aborted || !["rate", "chat"].includes(code)) throw e;
       return {
         text:
           code === "rate"
             ? t("잠시 뒤 다시 물어봐 주세요.", "Please ask again in a little while.")
-            : code === "chat"
-              ? t("대화 서버가 아직 준비되지 않았어요.", "The assistant is not ready on this server yet.")
-              : t("서버에 닿지 않았어요. 다시 시도해 주세요.", "Could not reach the server. Try again."),
+            : t("대화 서버가 아직 준비되지 않았어요.", "The assistant is not ready on this server yet."),
       };
     }
   }

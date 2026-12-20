@@ -74,6 +74,7 @@ export class Scheduler {
       /** The user's vault through their own agent key. Absent without an agent seed. */
       vault?: (u: User) => VaultReader;
       client?: Anthropic;
+      discussionOnly?: boolean;
       now?: () => number;
     },
   ) {
@@ -213,6 +214,24 @@ export class Scheduler {
   /** Writes one brief for the user now, stores it and sends a push if they have one. Returns its id. */
   async brief(u: User, kind: "morning" | "journal" | "requested", at = this.now()) {
     const scope = this.o.db.scope(u.id);
+    // A partner account has no exchange feed. Never insert simulated trades or calls in its brief.
+    if (this.o.discussionOnly) {
+      const ko = u.lang === "ko";
+      const rows = scope.reflections();
+      const due = rows.filter(row => row.reviewed === null && row.due <= at).length;
+      const done = rows.filter(row => row.reviewed !== null && row.reviewed > at - DAY).length;
+      const principles = scope.memories().length;
+      const text = ko
+        ? [due ? `다시 살펴볼 판단이 ${due}건 있어요. 내 기록에서 그때 정한 조건과 실제 결과를 비교해 보세요.` :
+          "오늘 검토할 아이디어에서 어떤 사실이 확인되면 생각을 바꾸시겠어요?",
+          done ? `지난 24시간 동안 ${done}건을 복기했어요.` : "",
+          principles ? `저장한 투자 기준 ${principles}개 중 이번 판단에 적용할 기준을 골라 보세요.` : ""].filter(Boolean).join(" ")
+        : [due ? `${due} decisions are ready to revisit in Records. Compare what you expected with what happened.` :
+          "What evidence would change your mind about today's idea?",
+          done ? `You reviewed ${done} decisions in the past 24 hours.` : "",
+          principles ? `Which of your ${principles} saved principles matters today?` : ""].filter(Boolean).join(" ");
+      return scope.addBrief(at, {kind, text, by: "partner", facts: { due, done, principles }});
+    }
     // The window starts at the last scheduled brief: one asked for at 06:00 must not empty the 07:30
     // brief of the night before it.
     const epoch = scope.epochs.watch;

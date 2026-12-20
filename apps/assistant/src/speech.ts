@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { locale } from "./i18n";
+import { capture, speakLocal } from "./localVoice";
+import { getLang, locale } from "./i18n";
 
 const RATES = [1, 1.25, 1.5, 2, 0.75];
 const CHARS_PER_SEC = 7; // rough Korean speaking pace at 1x
@@ -22,7 +23,11 @@ function getRecognition(): (new () => Recognition) | null {
   return (w.SpeechRecognition || w.webkitSpeechRecognition || null) as (new () => Recognition) | null;
 }
 
-export function useSpeech() {
+export function useSpeech(local = false, koreanTts = false) {
+  const useLocalTts = koreanTts && getLang() === "ko";
+  const cancelLocal = useRef<(() => void) | undefined>(undefined);
+  const [processing, setProcessing] = useState(false);
+  const [speakerError, setSpeakerError] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [elapsed, setElapsed] = useState(0);
@@ -32,10 +37,12 @@ export function useSpeech() {
   const text = useRef("");
   const turn = useRef(0);
   const tick = useRef<number | null>(null);
-  const canSpeak = typeof window !== "undefined" && !!window.speechSynthesis && "SpeechSynthesisUtterance" in window;
+  const canSpeak = useLocalTts || typeof window !== "undefined" && !!window.speechSynthesis && "SpeechSynthesisUtterance" in window;
 
   const clearTick = () => {
     ++turn.current;
+    cancelLocal.current?.();
+    cancelLocal.current = undefined;
     if (tick.current !== null) window.clearInterval(tick.current);
     tick.current = null;
   };
@@ -43,39 +50,46 @@ export function useSpeech() {
   const startAt = useCallback(
     (seconds: number, r: number) => {
       clearTick();
-      if (canSpeak) window.speechSynthesis.cancel();
+      if (!useLocalTts) window.speechSynthesis?.cancel();
       const from = Math.max(0, Math.floor(seconds * CHARS_PER_SEC));
       const rest = text.current.slice(from);
       setElapsed(seconds);
+      setSpeakerError(!canSpeak);
       if (!canSpeak || !rest) {
         setPlaying(false);
         return;
       }
       const sequence = turn.current;
-      const u = new SpeechSynthesisUtterance(rest);
-      u.lang = locale();
-      u.rate = r;
       const total = text.current.length / CHARS_PER_SEC;
-      const finish = () => {
+      const finish = (failed = false) => {
         if (sequence !== turn.current) return;
+        setSpeakerError(failed);
         clearTick();
         setElapsed(total);
         setPlaying(false);
       };
       // Let the actual voice finish before reopening the mic. A cancelled previous
       // utterance may dispatch its end event after the next one has started.
-      u.onend = finish;
-      u.onerror = finish;
       setPlaying(true);
-      const began = performance.now();
+      let began = useLocalTts ? 0 : performance.now();
       tick.current = window.setInterval(() => {
+        if (!began) return;
         const secondsPlayed = (performance.now() - began) / 1000;
         setElapsed(Math.min(total, seconds + secondsPlayed * r));
-        if (secondsPlayed > 5 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) finish();
+        if (!useLocalTts && secondsPlayed > 5 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) finish();
       }, 250);
+      if (useLocalTts) {
+        cancelLocal.current = speakLocal(rest, r, () => { began = performance.now(); }, finish);
+        return;
+      }
+      const u = new SpeechSynthesisUtterance(rest);
+      u.lang = locale();
+      u.rate = r;
+      u.onend = () => finish();
+      u.onerror = () => finish(true);
       window.speechSynthesis.speak(u);
     },
-    [canSpeak],
+    [canSpeak, useLocalTts],
   );
 
   const say = useCallback(
@@ -90,9 +104,9 @@ export function useSpeech() {
 
   const pause = useCallback(() => {
     clearTick();
-    if (canSpeak) window.speechSynthesis.cancel();
+    if (!useLocalTts) window.speechSynthesis?.cancel();
     setPlaying(false);
-  }, [canSpeak]);
+  }, [canSpeak, useLocalTts]);
 
   const resume = useCallback(() => startAt(elapsed >= duration ? 0 : elapsed, rate), [elapsed, duration, rate, startAt]);
 
@@ -113,15 +127,20 @@ export function useSpeech() {
 
   const stop = useCallback(() => {
     clearTick();
-    if (canSpeak) window.speechSynthesis.cancel();
+    if (!useLocalTts) window.speechSynthesis?.cancel();
     setPlaying(false);
     setCurrentId(null);
     setElapsed(0);
-  }, [canSpeak]);
+  }, [canSpeak, useLocalTts]);
 
   useEffect(() => () => stop(), [stop]);
 
   const listen = useCallback((onText: (t: string, final: boolean) => void, onEnd: () => void, onError?: () => void) => {
+    if (local) {
+      setProcessing(false);
+      const cancel = capture(onText, onEnd, onError ?? onEnd, () => setProcessing(true));
+      return () => { cancel(); setProcessing(false); };
+    }
     const R = getRecognition();
     if (!R) return null;
     const r = new R();
@@ -138,9 +157,11 @@ export function useSpeech() {
       onText(t, final);
     };
     let failed = false;
-    r.onerror = () => {
+    r.onerror = (event) => {
+      if (failed) return;
       failed = true;
-      (onError ?? onEnd)();
+      if ((event as {error?: string})?.error === "no-speech") onEnd();
+      else (onError ?? onEnd)();
     };
     r.onend = () => {
       if (!failed) onEnd();
@@ -155,7 +176,7 @@ export function useSpeech() {
       failed = true;
       r.abort();
       (onError ?? onEnd)();
-    }, 1500);
+    }, 12000);
     try {
       r.start();
     } catch {
@@ -167,9 +188,10 @@ export function useSpeech() {
       failed = true;
       r.abort();
     };
-  }, []);
+  }, [local]);
 
   return {
+    local, processing, speakerError,
     currentId,
     playing,
     elapsed,
@@ -185,7 +207,7 @@ export function useSpeech() {
     stop,
     listen,
     canSpeak,
-    canListen: typeof window !== "undefined" && !!getRecognition(),
+    canListen: local || typeof window !== "undefined" && !!getRecognition(),
   };
 }
 

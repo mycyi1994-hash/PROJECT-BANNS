@@ -32,6 +32,7 @@
         var stuck = function () {
           var boot = document.querySelector(".boot");
           if (!boot) return;
+          boot.querySelector("button").onclick = function () { location.reload(); };
           boot.querySelector("button").textContent = get("banns.lang.v1") === "en" || (!get("banns.lang.v1") && !/^ko/i.test(navigator.language || "")) ? "Try again" : "다시 시도";
           boot.classList.add("is-stuck");
         };
@@ -42,7 +43,7 @@
     </script>
   </head>
   <body>
-    <div id="root"><div class="boot"><i aria-hidden="true"></i><button type="button" onclick="location.reload()"></button></div></div>
+    <div id="root"><div class="boot"><i aria-hidden="true"></i><button type="button"></button></div></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -48,11 +48,12 @@ export function NoteEditor({ seed, save, close }: {
   </Sheet>;
 }
 
-export function Records({ notes, edit, remove, chats, open, start, canSave }: {
-  notes: Principle[]; edit: (n: Partial<Principle>) => void; remove: (id: number) => void;
+export function Records({ decisions, notes, edit, remove, chats, open, start, canSave }: {
+  decisions: React.ReactNode; notes: Principle[]; edit: (n: Partial<Principle>) => void; remove: (id: number) => void;
   chats: Conversation[]; open: (id: string) => void; start: () => void; canSave: boolean;
 }) {
   return <div className="page records">
+    {decisions}
     <section>
       <div className="records-head"><h2>{t("나의 투자 기준", "My principles")}</h2>
         {canSave && <button onClick={() => edit({})}><IconPlus size={17}/>{t("기준 추가", "Add principle")}</button>}</div>

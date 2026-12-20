@@ -1,3 +1,4 @@
+import { localVoice } from "./speech";
 import { Visitors } from "./visitors";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
@@ -30,8 +31,12 @@ const required = (k: string) => {
 };
 // Dedicated chat launch does not need exchange, call or wallet credentials.
 const partner = process.argv.includes("--partner");
+const local = partner && env.BANNS_LOCAL_PORT ? {
+  port: Number(env.BANNS_LOCAL_PORT), model: env.BANNS_LOCAL_MODEL || "banns", token: env.BANNS_LOCAL_TOKEN,
+} : undefined;
 if (partner) {
-  required("ANTHROPIC_API_KEY");
+  if (!local) required("ANTHROPIC_API_KEY");
+  if (local && (!Number.isInteger(local.port) || local.port < 1 || local.port > 65535)) throw Error("Invalid local port");
   required("BANNS_DATA_KEY");
 }
 const mode = (partner ? "demo" : env.WATCH_MODE ?? "demo") as Mode;
@@ -59,7 +64,7 @@ const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
 if (mode === "live" && !vapid) throw Error("Configure push before live mode");
 // In-call questions the local rules cannot place go to a small Claude model, labels only.
 // A hung model call must not hold a scheduler pass for the SDK's default ten minutes.
-const anthropic = env.ANTHROPIC_API_KEY ? new Anthropic({ timeout: 90_000, maxRetries: 1 }) : undefined;
+const anthropic = !local && env.ANTHROPIC_API_KEY ? new Anthropic({ timeout: 90_000, maxRetries: 1 }) : undefined;
 const classify = pstn(mode) && anthropic ? classifier(anthropic) : undefined;
 const push = vapid ? notifier(required("VAPID_SUBJECT"), vapid, required("VAPID_PRIVATE_KEY")) : undefined;
 // An outside dead-man check: pinged every minute while /healthz is OK, so a dead server still gets noticed.
@@ -112,6 +117,7 @@ if (users) {
     registry,
     vault: keys && ((u) => new VaultClient(u.vault, keys.account(u.id, 97), rpc)),
     client: anthropic,
+    discussionOnly: partner,
   });
   const server = multi(
     {
@@ -129,12 +135,16 @@ if (users) {
       checkKey: (key, secret) => new Binance({ key, secret }).vet(env.BANNS_REQUIRE_KEY_IP === "no"),
       serverIp: env.BANNS_SERVER_IP?.trim() || undefined,
       // The chat assistant needs the API key; each user's vault calls use their own derived key.
+      localModel: !!local,
+      voice: partner && env.BANNS_VOICE_DIR ? localVoice(env.BANNS_VOICE_DIR) : undefined,
+      koreanTts: partner && env.BANNS_KOREAN_TTS === "on",
       chat:
-        anthropic &&
+        (anthropic || local) &&
         chat({
           db,
           registry,
           client: anthropic,
+          local,
           model: env.BANNS_CHAT_MODEL || (partner ? "claude-sonnet-4-6" : undefined),
           discussionOnly: partner,
           keys,
@@ -150,7 +160,9 @@ if (users) {
     registry.resume();
     scheduler.start();
     pulse();
-    console.log("Banns assistant server [" + mode + ", multi-user] " + origin);
+    console.log("Banns assistant server [" + (local ? "local AI" : mode) + ", multi-user] " + origin);
+    if (local && process.argv.includes("--local") && !db.users().length)
+      console.log("First sign-in · 일회용 초대 코드", db.invite());
   });
   for (const signal of ["SIGINT", "SIGTERM"])
     process.once(signal, () => {

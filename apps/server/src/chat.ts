@@ -1,3 +1,4 @@
+import { localReply, type LocalModel } from "./local";
 import type Anthropic from "@anthropic-ai/sdk";
 import { distance, valid } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
@@ -15,21 +16,32 @@ export type ChatReply = {
   /** What the kernel and the vault did this turn, without arguments the app does not need. */
   actions: { tool: string; state: string; summary?: string }[];
 };
-export type Chat = (user: User, text: string, thread?: string) => Promise<ChatReply>;
+export type Chat = (user: User, text: string, thread?: string, signal?: AbortSignal) => Promise<ChatReply>;
 
 /** Claude calls: per user an hour and a day, and for the whole server a day. Counted in the database. */
 export const CHAT_LIMITS = { hour: 30, day: 200, serverDay: 1000 };
 
 /** Public 24h tickers from Binance spot market data (the public mirror: no key, fewer region blocks). */
-async function tickers(symbols: string[], fetcher: typeof fetch) {
+export async function tickers(symbols: string[], fetcher: typeof fetch, now: () => number) {
+  if (!Array.isArray(symbols) || !symbols.length || symbols.length > 5 ||
+    symbols.some(s => typeof s !== "string" || !/^[A-Z0-9]{5,20}$/.test(s))) throw Error("prices");
   const q = encodeURIComponent(JSON.stringify(symbols.slice(0, 5)));
   const r = await fetcher("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=" + q, {
     signal: AbortSignal.timeout(4000),
     redirect: "error",
   });
   if (!r.ok) throw Error("prices");
-  const rows = (await r.json()) as { symbol: string; lastPrice: string; priceChangePercent: string }[];
-  return rows.map((x) => ({ symbol: x.symbol, price: Number(x.lastPrice), changePct: Number(x.priceChangePercent) }));
+  const rows = await r.json();
+  const at = now();
+  const expected = new Set(symbols);
+  if (!Array.isArray(rows) || rows.length !== expected.size) throw Error("prices");
+  return rows.map(x => {
+    const price = Number(x?.lastPrice), changePct = Number(x?.priceChangePercent);
+    if (!x || !expected.delete(x.symbol) || !Number.isFinite(price) || price <= 0 ||
+      typeof x.priceChangePercent !== "string" || !x.priceChangePercent.trim() || !Number.isFinite(changePct) ||
+      !Number.isSafeInteger(x.closeTime) || at - x.closeTime > 120000 || x.closeTime > at + 5000) throw Error("prices");
+    return { symbol: String(x.symbol), price, changePct, source: "Binance Spot", at: new Date(x.closeTime).toISOString() };
+  });
 }
 
 /**
@@ -39,7 +51,8 @@ async function tickers(symbols: string[], fetcher: typeof fetch) {
 export function chat(o: {
   db: Db;
   registry: Registry;
-  client: Anthropic;
+  client?: Anthropic;
+  local?: LocalModel;
   keys?: AgentKeys;
   rpc?: string;
   model?: string;
@@ -50,10 +63,12 @@ export function chat(o: {
   /** Overrides CHAT_LIMITS (the server-wide daily cap comes from BANNS_CHAT_PER_DAY). */
   limits?: Partial<typeof CHAT_LIMITS>;
 }): Chat {
+  if (o.local && (!o.discussionOnly || o.client)) throw Error("local discussion only");
+  if (!o.client && !o.local) throw Error("missing model");
   const limits = { ...CHAT_LIMITS, ...o.limits };
   const now = o.now ?? Date.now;
   const fetcher = o.fetcher ?? fetch;
-  return async (u, text, thread = "") => {
+  return async (u, text, thread = "", signal) => {
     if (typeof text !== "string" || !text.trim() || text.length > 2000) throw Error("chat");
     const at = now();
     // Counted before the model is called, so a failed or slow reply still uses up the allowance.
@@ -108,7 +123,7 @@ export function chat(o: {
         };
       },
       candles: async (symbol, interval) => (await fetchEvidence(symbol, interval, fetcher, now)).facts,
-      prices: (symbols) => tickers(symbols, fetcher),
+      prices: (symbols) => tickers(symbols, fetcher, now),
       trades: service ? () => service.trades() : undefined,
       vault: o.keys && !u.vault.startsWith("watch:") ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher) : undefined,
       ownAddress: u.vault.startsWith("watch:") ? undefined : u.owner,
@@ -140,10 +155,13 @@ export function chat(o: {
     };
     const epoch = scope.epochs.chat;
     const history = scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }));
-    const reply = await new Assistant({ client: o.client, desk, model: o.model }).reply(text, history);
-    if (scope.epochs.chat !== epoch || !o.db.user(u.id)) throw Error("chat");
+    const reply = o.local
+      ? await localReply(text, history, desk.memories().map(m => m.text), desk.lang === "ko", o.local, fetcher, now, undefined, signal)
+      : await new Assistant({ client: o.client!, desk, model: o.model }).reply(text, history);
+    if (signal?.aborted || scope.epochs.chat !== epoch || !o.db.user(u.id)) throw Error("chat");
     scope.say("user", text, at, thread);
     scope.say("assistant", reply.text, now(), thread);
+    if ("actions" in reply) return reply;
     return {
       text: reply.text,
       verified: reply.verified,

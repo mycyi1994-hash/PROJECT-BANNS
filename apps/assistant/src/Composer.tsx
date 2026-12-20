@@ -143,9 +143,16 @@ export function VoiceDock(p: VoiceProps) {
   const [muted, setMuted] = useState(false);
   const [heard, setHeard] = useState("");
   const [text, setText] = useState("");
+  const [confirmVoice, confirm] = useState(false);
+  const confirmRef = useRef(false);
   const [micError, setMicError] = useState(false);
+  useEffect(() => {
+    const hideMic = () => { if (document.hidden) setMuted(true); };
+    document.addEventListener("visibilitychange", hideMic);
+    return () => document.removeEventListener("visibilitychange", hideMic);
+  }, []);
   const speaking = p.speech.playing;
-  const listening = !muted && !p.busy && !speaking && !micError;
+  const listening = !muted && !p.busy && !speaking && !micError && !text;
 
   // Never fabricate a command when microphone access fails.
   const [round, setRound] = useState(0);
@@ -162,7 +169,8 @@ export function VoiceDock(p: VoiceProps) {
         if (final && said.trim()) {
           committed = true;
           setHeard("");
-          p.onUtterance(said);
+          if (confirmRef.current) setText(said);
+          else p.onUtterance(said);
         }
       },
       () => {
@@ -179,7 +187,7 @@ export function VoiceDock(p: VoiceProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening, round]);
 
-  const status = micError ? t("마이크를 사용할 수 없어요. 직접 입력해 주세요.", "Mic unavailable. Type instead.") : muted ? t("마이크 꺼짐", "Mic off") : p.busy ? t("생각하는 중", "Thinking") : speaking ? t("말하는 중", "Speaking") : heard || t("말씀하세요", "Go ahead");
+  const status = text ? t("확인하고 보내세요", "Review and send") : micError ? t("마이크를 사용할 수 없어요. 직접 입력해 주세요.", "Mic unavailable. Type instead.") : muted ? t("마이크 꺼짐", "Mic off") : p.busy ? t("생각하는 중", "Thinking") : speaking ? t("말하는 중", "Speaking") : p.speech.processing ? t("음성을 글로 옮기는 중", "Transcribing") : heard || (p.speech.local ? t("말씀하세요 · 기기에서 인식", "Go ahead · Local voice") : t("말씀하세요", "Go ahead"));
 
   return (
     <div className="composer-wrap">
@@ -193,12 +201,13 @@ export function VoiceDock(p: VoiceProps) {
         </span>
         <span>{status}</span>
       </div>
+      {p.speech.speakerError && <div role="alert" className="voice-status">{t("음성 재생에 실패했어요. 답변은 대화창에서 볼 수 있어요.", "Audio unavailable. Read the answer in chat.")}</div>}
       <div className="voice-controls">
         <Character color="#fcd535" size={54} listening={listening} talking={speaking}/>
         {speaking && <button className="pill-btn" aria-label={t("말 끊기", "Interrupt")} onClick={p.speech.stop}><IconStop size={17}/></button>}
                 <button
           className={`pill-btn${muted ? " is-alert" : ""}`}
-          aria-label={muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
+          aria-label={micError ? t("마이크 다시 시도", "Retry mic") : muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}
           aria-pressed={muted}
           onClick={() => { setMicError(false); setMuted(micError ? false : !muted); }}
         >
@@ -215,6 +224,12 @@ export function VoiceDock(p: VoiceProps) {
           <IconSpeaker />
         </button>
       </div>
+      <label className="voice-confirm">
+        <input type="checkbox" checked={confirmVoice} onChange={e => {
+          confirmRef.current = e.target.checked; confirm(e.target.checked);
+        }}/>
+        {t("보내기 전에 인식한 문장 확인", "Check transcript before sending")}
+      </label>
       <div className="composer composer-voice">
         <input
           value={text}
