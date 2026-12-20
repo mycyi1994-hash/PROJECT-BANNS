@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { copyText } from "./clipboard";
 import { getLang, t } from "./i18n";
 import { useApp } from "./app-context";
 import { useWatch } from "./night/WatchContext";
@@ -7,6 +8,7 @@ import { myVault, walletMessage, type Hex } from "./wallet";
 import { call, logout, setSession, useMe, useSession, type Brief, type Me } from "./server";
 
 const errors: Record<string, [string, string]> = {
+  active: ["감시를 먼저 종료해 주세요", "Stop your watch before changing connections"],
   invite: ["초대 코드가 맞지 않거나 이미 쓰였어요. 받은 코드를 그대로 붙여 넣어 주세요", "The invite code is wrong or already used. Paste it exactly as you got it"],
   owner: ["이 금고의 소유자 지갑이 아니에요. 금고를 만든 지갑으로 바꿔서 다시 해 주세요", "This wallet doesn't own the vault. Switch to the wallet that created it and try again"],
   signature: ["서명이 맞지 않아요. 지갑에서 다시 서명해 주세요", "The signature didn't match. Sign again in your wallet"],
@@ -27,11 +29,58 @@ const say = (e: unknown) => {
 };
 
 /**
- * Sign up on the assistant server (an invite code and the vault owner's signature), or sign in
- * again later with the same wallet. A session lasts 30 days, one device at a time.
+ * Signing in rotates the only session. Watch accounts and testnet wallet accounts are separate.
  */
 export function Join() {
-  const app = useApp();
+  const [login, setLogin] = useState(false);
+  const [invite, setInvite] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const [secret, setSecret] = useState("");
+  const [key] = useState(() => "bw_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, "0")).join(""));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      const result = await call<{ token: string }>(login ? "watch/login" : "watch/join",
+        login ? { key: secret.trim() } : { invite: invite.trim(), key, lang: getLang() });
+      setSession(result.token);
+    } catch (err) {
+      setError((err as Error).message === "owner" ? t("로그인 키를 확인해 주세요.", "Check your sign-in key.") : say(err));
+    } finally { setBusy(false); }
+  }
+  return <div className="join-panel">
+    <form className="acct" onSubmit={e => { e.preventDefault(); void submit(); }}>
+      <h2>{login ? t("다시 로그인", "Sign back in") : t("감시 전용 계정", "Watch account")}</h2>
+      {login ? <input required type="password" autoComplete="current-password" placeholder={t("로그인 키", "Sign-in key")} value={secret} onChange={e => setSecret(e.target.value)} /> : <>
+        <p>{t("초대 코드로 시작해요. 지갑과 금고는 필요 없어요.", "Join with an invite. No wallet or vault required.")}</p>
+        <input required placeholder={t("초대 코드", "Invite code")} autoComplete="off" value={invite} onChange={e => setInvite(e.target.value)} />
+        <label>{t("나만의 로그인 키", "Your private sign-in key")}
+          <input type={reveal ? "text" : "password"} autoComplete="off" className="login-key" readOnly value={key} onFocus={e => e.target.select()} />
+        </label>
+        <div className="key-controls">
+          <button className="btn is-ghost" type="button" onClick={() => setReveal(!reveal)}>{reveal ? t("숨기기", "Hide") : t("키 보기", "Show key")}</button>
+          <button className="btn is-soft" type="button" onClick={async () => {
+            const ok = await copyText(key);
+            setCopied(ok);
+            if (!ok) setError(t("키 보기 후 직접 복사해 주세요.", "Reveal the key to copy it manually."));
+          }}>{copied ? t("복사됨", "Copied") : t("키 복사", "Copy key")}</button>
+        </div>
+        <small>{t("비밀번호 관리자에 보관하세요. 이 키로만 다시 로그인할 수 있고, 분실 시 복구할 수 없어요. 누구에게도 보내지 마세요.", "Save this key in a password manager. It is your only way back in. Keep it secret. Lost keys cannot be recovered.")}</small>
+        <label className="saved-key"><input type="checkbox" required checked={saved} onChange={e => setSaved(e.target.checked)} />{t("키를 안전하게 보관했어요", "I stored the key securely")}</label>
+      </>}
+      {error && <p role="alert" className="acct-error">{error}</p>}
+      <button className="btn is-yellow wide" disabled={busy || (!login && !saved)}>{login ? t("로그인", "Sign in") : t("계정 만들기", "Create account")}</button>
+      <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => { setLogin(!login); setError(""); }}>{login ? t("처음 가입하기", "New account") : t("로그인 키가 있어요", "I have a sign-in key")}</button>
+    </form>
+    <details><summary>{t("선택 · 테스트넷 금고 계정", "Optional · Testnet vault account")}</summary><WalletJoin /></details>
+  </div>;
+}
+
+function WalletJoin() {
   const [returning, setReturning] = useState(false);
   const [invite, setInvite] = useState("");
   const [vault, setVault] = useState(myVault()?.vault ?? "");
@@ -96,11 +145,6 @@ export function Join() {
       <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => (setReturning((r) => !r), setError(""))}>
         {returning ? t("처음이에요: 초대 코드로 가입", "New here: join with an invite") : t("이미 가입했어요: 로그인", "Already joined: sign in")}
       </button>
-      {!returning && !vault && (
-        <button type="button" className="link-btn" onClick={() => app.go("connect")}>
-          {t("금고가 아직 없나요? 연결 탭에서 먼저 만들어요", "No vault yet? Create one in the Connect tab first")}
-        </button>
-      )}
     </form>
   );
 }
@@ -110,7 +154,7 @@ type Step = { id: string; title: string; why: string; done: boolean };
 /** Sign-up first, then each thing the server still needs, in order, one open at a time. */
 function steps(me: Me, linked: boolean): Step[] {
   const out: Step[] = [{ id: "join", title: t("가입", "Join"), why: "", done: true }];
-  out.push({
+  if (me.phone || me.missing.includes("phone")) out.push({
     id: "phone",
     title: t("전화번호 인증", "Verify your phone"),
     why: t("위험할 때 이 번호로 전화해요. 문자로 받은 번호로 확인해요.", "We call this number when it matters. Confirm it with the code we text you."),
@@ -150,7 +194,7 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
   const [link, setLink] = useState<{ agent: boolean; own: boolean; gas: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [seen, setSeen] = useState(() => localStorage.getItem(READY) === me.vault);
+  const [seen, setSeen] = useState(() => localStorage.getItem(READY) === String(me.id));
   useEffect(() => {
     if (!me.agent) return;
     void import("./onchain")
@@ -182,10 +226,10 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
           <span className="setup-ready-mark" aria-hidden="true"><IconCheck size={18} /></span>
           <div>
             <strong>{t("준비 끝났어요", "You're set up")}</strong>
-            <p>{t("이제 밤 감시를 켜면 위험할 때 전화가 와요.", "Turn on the night watch and we'll call when it matters.")}</p>
+            <p>{t("감시 화면에서 연락 방식과 권한을 확인하고 직접 켜세요.", "Check the alert mode and permissions, then start your watch.")}</p>
           </div>
           <button className="btn is-yellow wide" onClick={() => {
-            localStorage.setItem(READY, me.vault);
+            localStorage.setItem(READY, String(me.id));
             setSeen(true);
             void watch.refresh();
             app.go("watch");
@@ -303,16 +347,18 @@ function BriefCard({ brief }: { brief: Brief }) {
 }
 
 /** Account and brief, on the Today page when the app runs on an assistant server. */
-export function ServerHome() {
+export function ServerHome({ connection = false }: { connection?: boolean }) {
+  const app = useApp();
+  const watch = useWatch();
   const token = useSession();
   const { me, reload } = useMe();
   const [brief, setBrief] = useState<Brief | null>(null);
   useEffect(() => {
-    if (!token) return;
+    if (!token || connection) return;
     call<{ briefs: Brief[] }>("brief")
       .then((r) => setBrief(r.briefs[0] ?? null))
       .catch(() => setBrief(null));
-  }, [token]);
+  }, [token, connection]);
   if (!token)
     return (
       <section className="section">
@@ -321,14 +367,26 @@ export function ServerHome() {
     );
   return (
     <>
-      {me && <Setup me={me} reload={reload} />}
-      {brief && <BriefCard brief={brief} />}
-      <section className="section">
+      {!connection ? <>
+        {brief ? <BriefCard brief={brief} /> : <p>{t("아직 받은 브리핑이 없어요.", "No briefs yet.")}</p>}
+        <BriefSettings />
+        <button className="btn wide is-ghost" onClick={() => app.go("connect")}>{t("계정 및 연결 관리", "Manage connections")}</button>
+      </> : <section className="section">
+        <h2>{t("계정 및 연결", "Account & connections")}</h2>
+        {me && <Setup me={me} reload={reload} />}
+        {me && !me.missing.length && <div className="card acct">
+          <b>{me.vault ? t("테스트넷 금고 계정", "Testnet vault account") : t("감시 전용 계정", "Watch account")}</b>
+          {me.phone && <p>{t("인증된 전화", "Verified phone")} · •••• {me.phone}</p>}
+          {me.binance && <p>Binance · {t("읽기 전용", "Read only")}</p>}
+          <p>{t("기기 푸시", "Device push")} · {watch.view?.config?.push ? t("등록됨", "Registered") : t("미등록", "Off")}</p>
+          {watch.view?.config?.vapid && <button className="btn is-soft" onClick={() => void watch.subscribe()}>{t("이 기기에 푸시 연결", "Connect push")}</button>}
+          <button className="btn is-yellow" onClick={() => app.go("watch")}>{t("감시 화면으로", "Open watch")}</button>
+        </div>}
         <button className="btn is-ghost wide" onClick={() => void logout()}>
           {t("이 기기에서 로그아웃", "Sign out on this device")}
         </button>
         <Forget />
-      </section>
+      </section>}
     </>
   );
 }
@@ -378,4 +436,35 @@ function Forget() {
       </div>
     </div>
   );
+}
+
+export function BriefSettings() {
+  const { me } = useMe();
+  const [scheduled, setScheduled] = useState<string | null>();
+  const [at, setAt] = useState("07:30");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    call<{ tasks: { kind: string; args: string }[] }>("brief").then(r => {
+      const task = r.tasks.find(t => t.kind === "morning_brief");
+      const value = task ? JSON.parse(task.args).at : null;
+      setScheduled(value);
+      if (value) setAt(value);
+    }).catch(() => setError(t("예약을 읽지 못했어요.", "Could not load schedule.")));
+  }, []);
+  async function save(value: string | null) {
+    setBusy(true);
+    setError("");
+    try { await call("me/briefing", { at: value }); setScheduled(value); }
+    catch { setError(t("저장하지 못했어요.", "Could not save schedule.")); }
+    finally { setBusy(false); }
+  }
+  return <section className="card acct">
+    <strong>{t("아침 브리핑", "Morning briefing")} · {me?.tz}</strong>
+    <p role="status">{scheduled === undefined ? "…" : scheduled ? scheduled + t(" 매일", " daily") : t("예약 꺼짐", "Off")}</p>
+    <input aria-label={t("브리핑 시각", "Briefing time")} type="time" value={at} onChange={e => setAt(e.target.value)} />
+    <button className="btn is-soft" disabled={busy || scheduled === undefined || scheduled === at || !at} onClick={() => void save(at)}>{t("매일 이 시간에 받기", "Schedule daily")}</button>
+    {scheduled && <button className="btn is-ghost" disabled={busy} onClick={() => void save(null)}>{t("예약 끄기", "Turn off")}</button>}
+    {error && <p role="alert">{error}</p>}
+  </section>;
 }

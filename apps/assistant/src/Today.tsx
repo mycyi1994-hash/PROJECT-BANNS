@@ -6,7 +6,7 @@ import { liqDistance, type TokenId } from "./model";
 import { useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
 import { Spark, Stars, TokenIcon } from "./ui";
-import { remote } from "./night/client";
+import { multiUser, remote } from "./night/client";
 import { ServerHome } from "./Account";
 
 const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi }[] = [
@@ -71,7 +71,8 @@ export function Today() {
         <h1>{date}</h1>
       </div>
 
-      {remote && <ServerHome />}
+      {multiUser && <ServerHome />}
+      {remote && !multiUser && <p>{t("브리핑은 다중 사용자 서버에서 지원해요.", "Briefings require a multi-user server.")}</p>}
 
       {/* On a real server the sample position and calendar would read as the user's own: leave them out. */}
       {!remote && todo.length > 0 && <section className="section">
@@ -111,7 +112,7 @@ export function Today() {
         </ul>
       </section>}
 
-      <section className="section">
+      {!remote && <section className="section">
         <h2 className="section-title">{t("관심 종목", "Watchlist")}</h2>
         <ul className="rows">
           {watch.map((tk) => {
@@ -133,7 +134,7 @@ export function Today() {
             );
           })}
         </ul>
-      </section>
+      </section>}
 
     </div>
   );

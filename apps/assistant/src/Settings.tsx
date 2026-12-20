@@ -1,4 +1,7 @@
-import { useState } from "react";
+import { BriefSettings } from "./Account";
+import { call, useSession } from "./server";
+import { remote } from "./night/client";
+import { useEffect, useState } from "react";
 import { useApp } from "./app-context";
 import { IconBell, IconBolt, IconPlus, IconChevronRight, IconClock, IconGlobe, IconInfo, IconLogout, IconMoon, IconSpeaker, IconTrash, IconUser } from "./icons";
 import { getLang, setLang, t, type Lang } from "./i18n";
@@ -12,6 +15,7 @@ type Props = { profile: Profile; onProfile: (p: Profile) => void; onRestart: () 
 const NOTIFY_DEFAULT = { briefing: true, risk: true, blocked: true, weekly: true };
 
 export function Settings({ profile, onProfile, onRestart, onClearChats }: Props) {
+  const signed = useSession();
   const { toast, startTour } = useApp();
   const [sheet, setSheet] = useState<null | "name" | "time" | "level" | "reset" | "clear" | "about" | "install">(null);
   const install = useInstall();
@@ -57,14 +61,14 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
             ))}
           </div>
         </Row>
-        <Row icon={<IconClock size={19} />} label={t("아침 브리핑", "Morning briefing")} onClick={() => setSheet("time")} value={timeLabel(profile.briefing)} />
+        {!remote && <Row icon={<IconClock size={19} />} label={t("아침 브리핑", "Morning briefing")} onClick={() => setSheet("time")} value={timeLabel(profile.briefing)} />}
         <Row icon={<IconUser size={19} />} label={t("설명 수준", "Explanation level")} onClick={() => setSheet("level")} value={level} />
         <Row icon={<IconSpeaker size={19} />} label={t("음성 대화에서 소리로 답하기", "Answer aloud in voice chat")}>
           <Toggle on={profile.voiceReply ?? true} onChange={() => set({ voiceReply: !(profile.voiceReply ?? true) })} label={t("소리로 답하기", "Answer aloud")} />
         </Row>
       </Group>
 
-      <Group title={t("알림", "Notifications")}>
+      {remote ? signed && <><BriefSettings /><Memories /></> : <Group title={t("알림 · 모의 설정", "Notifications · preview")}>
         <Row icon={<IconBell size={19} />} label={t("아침 브리핑", "Morning briefing")}>
           <Toggle on={notify.briefing} onChange={() => flip("briefing")} label={t("아침 브리핑 알림", "Morning briefing alerts")} />
         </Row>
@@ -77,11 +81,11 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
         <Row icon={<IconBell size={19} />} label={t("주간 매매 리포트", "Weekly trading report")}>
           <Toggle on={notify.weekly} onChange={() => flip("weekly")} label={t("주간 리포트 알림", "Weekly report alerts")} />
         </Row>
-      </Group>
+      </Group>}
 
       <Group title={t("데이터", "Data")}>
         <Row icon={<IconTrash size={19} />} label={t("모든 대화 지우기", "Delete all chats")} onClick={() => setSheet("clear")} />
-        <Row icon={<IconLogout size={19} />} label={t("처음부터 다시 설정", "Start over")} onClick={() => setSheet("reset")} danger />
+        {!remote && <Row icon={<IconLogout size={19} />} label={t("처음부터 다시 설정", "Start over")} onClick={() => setSheet("reset")} danger />}
       </Group>
 
       <Group title={t("앱", "App")}>
@@ -178,7 +182,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
 
       {sheet === "clear" && (
         <Confirm
-          title={t("모든 대화를 지울까요?", "Delete all chats?")}
+          title={remote ? t("서버 대화를 지울까요? 저장한 기억과 전달한 글은 남아요.", "Delete server chats? Memories and forwarded messages will remain.") : t("모든 대화를 지울까요?", "Delete all chats?")}
           cta={t("지우기", "Delete")}
           onClose={() => setSheet(null)}
           onYes={() => {
@@ -278,4 +282,24 @@ function Confirm({ title, cta, onClose, onYes }: { title: string; cta: string; o
       </div>
     </Sheet>
   );
+}
+
+function Memories() {
+  const [items, setItems] = useState<{ id: number; body: string }[]>();
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    call("me/memories").then(r => setItems(r.memories)).catch(() => setError(true));
+  }, []);
+  return <Group title={t("별도로 저장한 기억", "Saved memories")}>
+    {!items?.length && <p>{error ? t("읽기 실패", "Unavailable") : items ? t("저장된 기억이 없어요", "No saved memories") : "…"}</p>}
+    {items?.map(m => <Row key={m.id} icon={<IconTrash size={19} />} label={m.body}
+      value={t("삭제", "Delete")} onClick={async () => {
+        if (!window.confirm(t("이 기억을 삭제할까요?", "Delete this memory?"))) return;
+        try {
+          const r = await call("me/memories/delete", { id: m.id });
+          if (r.deleted) setItems(list => list?.filter(x => x.id !== m.id));
+        } catch { setError(true); }
+      }} />)}
+    {error && <p role="alert">{t("요청을 완료하지 못했어요.", "Request failed.")}</p>}
+  </Group>;
 }

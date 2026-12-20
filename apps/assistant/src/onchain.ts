@@ -398,7 +398,7 @@ function plan(h: Held, w: Wanted, now = Date.now() / 1000) {
   return {
     rules: part(sameRules(h.rules, w), sameRules(h.pending, w), h.pendingAt),
     policy: part(h.daily === U(w.daily) && h.perTx <= U(w.daily), h.pendingDaily === U(w.daily), h.policyAt),
-    paused: h.paused === w.paused ? "ok" : "sign",
+    // The pause switch is independent of policy changes. Never lift it as a side effect of signing rules.
   } as const;
 }
 
@@ -424,7 +424,7 @@ export async function signRules(w: Wanted): Promise<Hex[]> {
   if (!mine) throw new WalletError("no-deployment");
   const h = await readVault(mine);
   const p = plan(h, w);
-  const calls: { functionName: "setRules" | "cancelRules" | "setPolicy" | "cancelPolicy" | "setPaused"; args?: unknown[] }[] = [];
+  const calls: { functionName: "setRules" | "cancelRules" | "setPolicy" | "cancelPolicy"; args?: unknown[] }[] = [];
   if (p.rules === "sign") {
     if (sameRules(h.rules, w)) calls.push({ functionName: "cancelRules" });
     else calls.push({ functionName: "setRules", args: [{ cooldown: w.cooldown, maxLeverage: w.maxLeverage, quietStart: w.quietStart, quietEnd: w.quietEnd, maxMargin: h.rules[4], dailyLoss: U(w.dailyLoss), maxSlippageBps: h.rules[6] }] });
@@ -434,7 +434,6 @@ export async function signRules(w: Wanted): Promise<Hex[]> {
     if (h.daily === daily && h.perTx <= daily) calls.push({ functionName: "cancelPolicy" });
     else calls.push({ functionName: "setPolicy", args: [h.perTx < daily ? h.perTx : daily, daily] });
   }
-  if (p.paused === "sign") calls.push({ functionName: "setPaused", args: [w.paused] });
   if (!calls.length) return [];
 
   const owner = await connect();
@@ -603,4 +602,22 @@ export async function linkServer(vault: Hex, agent: Hex): Promise<Hex[]> {
     rememberTx(hash);
   }
   return sent;
+}
+
+export async function readPaused(vault: Hex) {
+  return pub.readContract({ address: vault, abi: VAULT, functionName: "paused" });
+}
+
+/** Submit only the requested pause change and verify its postcondition on the same vault. */
+export async function setVaultPaused(vault: Hex, paused: boolean) {
+  const mine = myVault();
+  if (!mine || mine.vault !== vault) throw new WalletError("no-deployment");
+  const owner = await connect();
+  if (owner !== mine.owner) throw new WalletError("wrong-account");
+  const wallet = createWalletClient({ account: owner, chain: bscTestnet, transport: custom(injected()!) });
+  const hash = await wallet.writeContract({ address: vault, abi: VAULT, functionName: "setPaused", args: [paused] });
+  rememberTx(hash);
+  const receipt = await pub.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success" || (await readPaused(vault)) !== paused) throw Error("unconfirmed");
+  return hash;
 }

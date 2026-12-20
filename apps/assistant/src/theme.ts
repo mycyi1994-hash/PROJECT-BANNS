@@ -14,7 +14,7 @@ function initial(): Theme {
   } catch {
     /* storage unavailable */
   }
-  return "light";
+  return "system";
 }
 
 let theme: Theme = initial();

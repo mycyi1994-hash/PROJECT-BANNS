@@ -2,13 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
 import { DEMO_MARK, change, create, rebase, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
 import { onScale, scaleOf } from "../prices";
-import { prune } from "@banns/watch/engine";
+import { FRESH, prune } from "@banns/watch/engine";
 import { acknowledges, answer, answersTalk, classify, closing, explains, sinceAlert, talkNext, talkPending, talkStart, weighs, type TalkThrough } from "@banns/watch/voice";
-import { sessionToken, useSession } from "../server";
+import { logout, setSession, sessionToken, useSession } from "../server";
 
 const params = new URLSearchParams(location.search);
 export const standalone = document.documentElement.dataset.export === "demo";
-export const remote = !standalone && params.get("server") === "1";
+export const remote = !standalone && (document.documentElement.dataset.server === "1" || params.get("server") === "1");
+export const multiUser = remote && document.documentElement.dataset.multi === "1";
 export const nano = params.get("ref") === "nano";
 
 /** How long silence (or a frozen watch) lasts before the app says tonight's call may not come. */
@@ -59,12 +60,23 @@ export function useNight() {
     revision = useRef(0),
     sending = useRef(false),
     talking = useRef<{ id: number; talk: TalkThrough; done?: boolean } | undefined>(undefined);
-  const put = (v: View) => {
+  const put = (v: View, requestedAt = Date.now()) => {
     current.current = v;
     // A talk-through belongs to one call; a recall for the same incident starts fresh.
     if (!v.call) talking.current = undefined;
     setView(v);
-    setStale(false);
+    if (remote) {
+      const at = Date.now();
+      heard.current = at;
+      if (v.state.now !== moved.current.now) {
+        // Use the request start as a conservative bound, including a slow round trip.
+        const lag = Math.max(0, (v.serverNow ?? v.state.now) - v.state.now);
+        moved.current = { at: requestedAt - lag, now: v.state.now };
+      }
+      const age = Math.max(at - moved.current.at, (v.serverNow ?? v.state.now) - v.state.now);
+      setDown(v.state.active && age > DOWN);
+      setStale(v.state.active && (age > FRESH || (!!v.state.current && age + v.state.now - v.state.current.at > FRESH)));
+    } else setStale(false);
     if (!remote)
       try {
         localStorage.setItem(key, JSON.stringify(v));
@@ -86,6 +98,7 @@ export function useNight() {
       body: input ? JSON.stringify(input) : undefined,
     });
     if (r.status === 401) {
+      if (owner.current && owner.current === sessionToken()) setSession(null);
       owner.current = "";
       current.current = undefined;
       setView(undefined);
@@ -127,15 +140,11 @@ export function useNight() {
       return;
     }
     const id = ++revision.current;
+    const requestedAt = Date.now();
     try {
       const v = await api("state");
       if (id === revision.current) {
-        const at = Date.now();
-        heard.current = at;
-        // An active watch whose clock stops advancing is stuck even though the server still answers.
-        if (v.state.now !== moved.current.now) moved.current = { at, now: v.state.now };
-        setDown(v.state.active && at - moved.current.at > DOWN);
-        put(v);
+        put(v, requestedAt);
         setLocked(false);
         waiting.current = false;
         setSetup(false);
@@ -152,6 +161,13 @@ export function useNight() {
     }
   };
   useEffect(() => {
+    const watchdog = remote && window.setInterval(() => {
+      const state = current.current?.state;
+      if (!state?.active) return;
+      const age = Date.now() - moved.current.at;
+      if (age + state.now - (state.current?.at ?? state.now) > FRESH) setStale(true);
+      if (age > DOWN) setDown(true);
+    }, 500);
     let timer: number,
       closed = false;
     const poll = async () => {
@@ -166,6 +182,7 @@ export function useNight() {
     document.addEventListener("visibilitychange", refresh);
     return () => {
       closed = true;
+      if (watchdog) clearInterval(watchdog);
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
@@ -197,9 +214,10 @@ export function useNight() {
     const version = ++revision.current;
     try {
       if (remote) {
+        const requestedAt = Date.now();
         const result = await api("action", action);
         if (version !== revision.current) return false;
-        put(result);
+        put(result, requestedAt);
       } else {
         const v = action.type === "erase" ? create("demo", Date.now(), getLang(), demoBase()) : structuredClone(current.current);
         if (action.type !== "erase") change(v, action, Math.max(Date.now(), v.state.now));
@@ -292,6 +310,7 @@ export function useNight() {
     }
   };
   function lock() {
+    if (multiUser) { void logout(); return; }
     ++revision.current;
     owner.current = "";
     current.current = undefined;
@@ -299,7 +318,7 @@ export function useNight() {
     setLocked(true);
   }
   return {
-    view,
+    view: stale && view ? { ...view, state: { ...view.state, current: undefined, health: "degraded" as const } } : view,
     locked,
     setup,
     stale,

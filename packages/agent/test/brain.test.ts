@@ -398,7 +398,7 @@ test("only the user's own words can schedule or cancel a task", async () => {
   );
 });
 
-test("a night watch from chat starts now and ends at the time the user said", async () => {
+test("a chat request cannot consent to automated calls", async () => {
   const tasks: { kind: string; args: unknown; next: number }[] = [];
   const over = { addTask: (kind: string, args: unknown, next: number) => void tasks.push({ kind, args, next }) };
   const r = await ask(
@@ -409,10 +409,8 @@ test("a night watch from chat starts now and ends at the time the user said", as
     ],
     over,
   );
-  assert.equal(tasks.length, 1);
-  assert.deepEqual(tasks[0].args, { end: "07:00", threshold: 2 });
-  assert.equal(tasks[0].next, Date.parse("2026-12-14T14:40:00Z"), "due now, not at the end time");
-  assert.match(JSON.stringify(r.seen[1].messages), /starts now and runs until 07:00 KST/);
+  assert.equal(tasks.length, 0);
+  assert.match(JSON.stringify(r.seen[1].messages), /Watch is OFF/);
 });
 
 test("experiment setting B skips the kernel's policy, so only the vault stands in the way", async () => {
@@ -459,4 +457,18 @@ test("intent checks: 'cancel' is not matched inside other words, and a transfer 
   assert.ok(namesAmount("send 25.5 to my wallet", 25.5));
   assert.ok(!namesAmount("내 지갑으로 보내줘", 1000), "no amount in the user's words");
   assert.ok(!namesAmount("100 보내줘", 1000), "a different amount");
+});
+
+test("small risk figures, signs and identical numbers in the wrong field are rejected", async () => {
+  assert.deepEqual(unsupported("청산 1%, 5배, 3 USDT", []), [1, 5, 3]);
+  assert.deepEqual(unsupported("손익 +125 USDT", ["손익 −125 USDT"]), [125]);
+  const bad = await ask("청산까지 1%야?", [{ text: "청산까지 1% 남았어요." }, { text: "청산까지 1% 남았어요." }]);
+  assert.equal(bad.reply.verified, false);
+  const result = await ask("청산까지 얼마나 남았어?", [
+    { tools: [{ name: "get_positions", input: {} }] },
+    { text: "청산까지 10% 남았어요." },
+    { text: "청산까지 6% 남았어요." },
+  ]);
+  assert.ok(result.reply.verified);
+  assert.match(result.reply.text, /6%/);
 });

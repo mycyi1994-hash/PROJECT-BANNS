@@ -165,14 +165,14 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
         ko
           ? `기준 안으로 ${w.incidents.length}번 들어왔고` +
               (urgent ? `(그중 1% 안까지 간 게 ${urgent}번)` : "") +
-              (f.calls.dialed ? `, 전화는 ${f.calls.dialed}통 드렸어요` : ", 전화하기 전에 다시 멀어졌어요") +
+              (f.calls.dialed ? `, 전화는 ${f.calls.dialed}통 드렸어요` : w.incidents.every(r => r.recoveredAfter !== undefined) ? ", 기준 밖으로 다시 멀어졌어요" : ", 발신 기록은 없어요") +
               (f.calls.missed ? `(못 받으신 건 ${f.calls.missed}통)` : "") +
               "."
           : `It came inside your limit ${plural(w.incidents.length, "time", "times")}` +
               (urgent ? ` (${urgent} within 1%)` : "") +
               (f.calls.dialed
                 ? `, and I called ${plural(f.calls.dialed, "time", "times")}`
-                : ", and it moved away before I called") +
+                : w.incidents.every(r => r.recoveredAfter !== undefined) ? ", then moved outside the limit" : ", with no calls recorded") +
               (f.calls.missed ? ` (${f.calls.missed} missed)` : "") +
               ".",
       );

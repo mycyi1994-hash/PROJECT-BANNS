@@ -34,6 +34,7 @@ export function compare(files: Report[]) {
     throw Error("Supply one to twelve participant files in P01–P12 order.");
   const pairs = { both: 0, dialogOnly: 0, fixedOnly: 0, neither: 0 };
   const correct = { push: 0, fixed: 0, dialog: 0 };
+  const delivery = { missed: 0, failed: 0, limited: 0, unverified: 0, interrupted: 0 };
   let missingAnswers = 0;
   const invalidOrder: string[] = [];
   const incompleteSetup: string[] = [];
@@ -64,6 +65,9 @@ export function compare(files: Report[]) {
     if (trials.some((t) => !t.pushConfigured || t.delay !== 15 || t.limit !== 3)) incompleteSetup.push(participant);
     const ok = { push: false, fixed: false, dialog: false };
     for (const t of trials) {
+      if (t.delivery === "missed" || t.delivery === "failed" || t.delivery === "limited") delivery[t.delivery]++;
+      if (t.arm !== "push" && !t.verified) delivery.unverified++;
+      if (t.interrupted) delivery.interrupted++;
       if (t.score == null) missingAnswers++;
       if (success(t)) {
         ok[t.arm] = true;
@@ -74,6 +78,8 @@ export function compare(files: Report[]) {
   }
   return {
     participants: files.length,
+    missingParticipants: plan.length - files.length,
+    delivery,
     planned: plan.length,
     trials: files.length * 3,
     correct,
@@ -85,11 +91,26 @@ export function compare(files: Report[]) {
   };
 }
 
+/** Optional independent audit. Unknown speech quality never counts as zero errors. */
+export function evaluate(result: ReturnType<typeof compare>, audit?: { reviewedCalls: number; wrongNumbers: number; disclosedBeforeVerification: number }) {
+  const complete = result.participants === plan.length && !result.orderDeviations.length && !result.setupDeviations.length;
+  if (!audit) return { complete, decision: "awaiting audit" };
+  const expected = result.participants * 2;
+  if (![audit.reviewedCalls, audit.wrongNumbers, audit.disclosedBeforeVerification].every(n => Number.isSafeInteger(n) && n >= 0)
+    || audit.reviewedCalls > expected) throw Error("Invalid call audit");
+  const safe = audit.wrongNumbers === 0 && audit.disclosedBeforeVerification === 0;
+  const ready = complete && safe && audit.reviewedCalls === expected && result.dialogMinusFixed >= 3;
+  return { complete, decision: ready ? "consider follow-up study" : "hold", audit };
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const paths = process.argv.slice(2);
+  const auditFile = paths[0] === "--audit" ? paths.splice(0, 2)[1] : undefined;
   if (!paths.length) console.table(plan);
   else {
     const reports = paths.map((path) => JSON.parse(readFileSync(path, "utf8")));
-    console.log(JSON.stringify(compare(reports), null, 2));
+    const result = compare(reports);
+    const audit = auditFile ? JSON.parse(readFileSync(auditFile, "utf8")) : undefined;
+    console.log(JSON.stringify({ ...result, ...evaluate(result, audit) }, null, 2));
   }
 }

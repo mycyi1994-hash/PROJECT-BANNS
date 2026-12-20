@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   acknowledge,
+  recordAttempt,
   distance,
   distanceText,
   initial,
@@ -467,6 +468,8 @@ test("after a call or acknowledgment, newly entering 1% calls exactly once more"
   const go = (t: number, liq: number, confirm = true) => observe(s, sample(t, liq), base + t * 1000, confirm);
   for (let t = 0; t < 15; t++) go(t, 98000);
   assert.ok(go(16, 98000).includes("dial"), "first call after the delay at 2%");
+  assert.equal(summarize(s).total, 0, "a decision alone does not count as a dial");
+  recordAttempt(s, base + 16000);
   const r = latest(s)!;
   assert.equal(r.told, 2);
   for (let t = 17; t <= 40; t++) go(t, 98000);
@@ -478,6 +481,8 @@ test("after a call or acknowledgment, newly entering 1% calls exactly once more"
   assert.ok(first.includes("recheck") && !first.includes("dial"), "an unconfirmed reading only asks for a recheck");
   const second = go(46, 99200);
   assert.ok(second.includes("dial"), "the confirmed reading dials again");
+  assert.equal(summarize(s).total, 1);
+  recordAttempt(s, base + 46000);
   assert.equal(r.recalled, base + 46000);
   assert.ok(Math.abs(r.told! - 0.8) < 1e-9);
   const words = opening(s, base + 46000, r);
@@ -490,6 +495,8 @@ test("after a call or acknowledgment, newly entering 1% calls exactly once more"
   assert.equal(go(49, 99200).includes("dial"), false, "a later dip does not call a third time");
   assert.equal(acknowledge(s, r.id, base + 50000), true, "the second call can be acknowledged");
   assert.equal(r.reacknowledged, base + 50000);
+  assert.equal(r.firstCheckpoint?.liq, 98000);
+  assert.equal(r.secondCheckpoint?.liq, 99200);
   assert.equal(acknowledge(s, r.id, base + 51000), false);
   assert.equal(summarize(s).total, 2);
 });

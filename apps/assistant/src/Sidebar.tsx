@@ -90,8 +90,8 @@ export function Sidebar(p: Props) {
   // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
     ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
-    ["today", <IconSun key="i" />, t("오늘 일정", "Today")],
-    ["connect", <IconLink key="i" />, t("거래소 연결", "Exchange")],
+    ["today", <IconSun key="i" />, remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today")],
+    ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections")],
   ];
   const more: Nav[] = [
     ["rules", <IconShield key="i" />, t("금고 규칙", "Vault rules")],
@@ -108,6 +108,7 @@ export function Sidebar(p: Props) {
           ["companions", <IconUsers key="i" />, t("컴패니언 · 데모", "Companions · demo")],
         ] as Nav[])),
   ];
+  if (remote) nav.splice(0, 1);
   const inMore = more.some(([v]) => v === p.view);
   const [moreOpen, setMoreOpen] = useState(inMore);
   const button = ([view, icon, label, badge]: Nav) => (

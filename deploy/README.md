@@ -42,7 +42,8 @@ sudo bash /opt/banns/app/deploy/invite.sh 5
 ```
 
 ```bash
-sudo bash /opt/banns/app/deploy/update.sh
+# CI를 통과한 커밋의 40자리 SHA를 지정합니다.
+sudo bash /opt/banns/app/deploy/update.sh "$VERIFIED_SHA"
 ```
 
 ```bash
@@ -83,3 +84,7 @@ journalctl -u banns -f
 - 실제 기기의 푸시 수신
 - 실제 Twilio 통화
 - "금고에 비서 연결" 버튼의 테스트넷 거래(소유자 지갑의 tBNB 부족)
+
+### 업데이트 확인
+
+운영자는 Pages의 verify 작업에서 성공한 SHA를 확인하고 `VERIFIED_SHA`에 설정합니다. 업데이트 스크립트는 그 커밋이 지정 브랜치에 속하는지 확인합니다. CI 상태를 직접 조회하지 않습니다. 같은 서버에서 빌드를 먼저 마치고 백업을 수행한 뒤 서비스를 교체합니다. 감시가 없는 시간에 진행하세요. 재시작 후 기본 포트 8787의 `/healthz` 확인이 실패하면 이전 코드와 서비스 파일로 돌아가고 실패 상태를 반환합니다. 데이터베이스는 그대로 유지되므로 하위 호환성이 없는 스키마 변경은 별도 복구 계획이 필요합니다. 이전 릴리스와 실패한 빌드는 점검 후 정리하세요.

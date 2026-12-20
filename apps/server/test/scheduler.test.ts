@@ -50,7 +50,7 @@ function fakeRegistry(state: State, lows: { pct: number; at: number }[] = [], tr
 test("the watch log gives watched minutes, and records give the night's alerts", () => {
   const s = night([
     { began: MORNING - 3 * H, recovered: MORNING - 3 * H + 12000 },
-    { began: MORNING - 2 * H, urgent: MORNING - 2 * H + 5000, called: MORNING - 2 * H + 20000 },
+    { began: MORNING - 2 * H, urgent: MORNING - 2 * H + 5000, called: MORNING - 2 * H + 20000, delivery: "ended" },
   ]);
   assert.equal(watchedMinutes(s, MORNING - 24 * H, MORNING), 480);
   assert.equal(watchedMinutes(s, MORNING - 4 * H, MORNING), 210, "clipped to the window");
@@ -138,7 +138,7 @@ test("the template brief states only the night's facts", () => {
   const text = template(facts, []);
   assert.equal(
     text,
-    "어젯밤 8시간 감시했어요. 가장 가까웠던 때는 04:30, 청산가까지 2.41% 남았을 때예요. 기준 안으로 1번 들어왔고, 전화하기 전에 다시 멀어졌어요. 금고에서 실행된 일 0건, 규칙에 막힌 요청 3건이에요. 금고 잔고는 120.5 USDT예요.",
+    "어젯밤 8시간 감시했어요. 가장 가까웠던 때는 04:30, 청산가까지 2.41% 남았을 때예요. 기준 안으로 1번 들어왔고, 기준 밖으로 다시 멀어졌어요. 금고에서 실행된 일 0건, 규칙에 막힌 요청 3건이에요. 금고 잔고는 120.5 USDT예요.",
   );
   const idle = template(
     { ...facts, watch: undefined, vault: undefined, actions: { done: [], refused: [], blocked: 0 } },

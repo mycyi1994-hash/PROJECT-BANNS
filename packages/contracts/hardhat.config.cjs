@@ -11,7 +11,10 @@ module.exports = {
   },
   networks: {
     // MINE_REVERTS=1 mines failing transactions instead of throwing, the way a public chain does (scripts/prove.cjs).
-    hardhat: process.env.MINE_REVERTS ? { throwOnTransactionFailures: false, throwOnCallFailures: false } : {},
+    hardhat: {
+      initialDate: "2026-12-19T00:00:00Z",
+      ...(process.env.MINE_REVERTS ? { throwOnTransactionFailures: false, throwOnCallFailures: false } : {}),
+    },
     // BNB Smart Chain testnet (chainId 97). Fund the deployer from the official faucet.
     bscTestnet: {
       url: BSC_TESTNET_RPC || "https://bsc-testnet.bnbchain.org",

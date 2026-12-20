@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compare, plan } from "../src/pilot";
+import { compare, evaluate, plan } from "../src/pilot";
 import { create, exportResults } from "@banns/watch/session";
 
 function rehearsal() {
@@ -37,6 +37,13 @@ test("each order is assigned twice, misses and missing answers stay in the denom
   assert.deepEqual(a.correct, { push: 0, fixed: 0, dialog: 1 });
   assert.equal(a.pairs.dialogOnly, 1);
   assert.equal(a.missingAnswers, 1);
+  assert.equal(a.delivery.missed, 1);
+  assert.equal(evaluate(a).decision, "awaiting audit");
+  const audit = { reviewedCalls: 24, wrongNumbers: 0, disclosedBeforeVerification: 0 };
+  const full = { ...a, participants: 12, dialogMinusFixed: 3 };
+  assert.equal(evaluate(full, audit).decision, "consider follow-up study");
+  assert.equal(evaluate(full, { ...audit, wrongNumbers: 1 }).decision, "hold");
+  assert.equal(evaluate(full, { ...audit, reviewedCalls: 23 }).decision, "hold");
   assert.deepEqual(a.orderDeviations, []);
 });
 test("paired report refuses repeated, incomplete and demo records and flags unconfigured push", () => {

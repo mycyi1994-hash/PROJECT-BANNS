@@ -8,6 +8,7 @@ import {
   log,
   nextKst,
   observe,
+  recordAttempt,
   review,
   simulated,
   summarize,
@@ -41,7 +42,7 @@ export type Session = {
   consentAt?: number;
   call?: { id: number; stage: "ringing" | "verify" | "talk"; expires: number };
 };
-export type View = Session & { config?: Credentials };
+export type View = Session & { serverNow?: number; config?: Credentials };
 export type Action =
   | {
       type: "arm";
@@ -136,7 +137,7 @@ export function dispatchDemo(b: Session, intents: Effect[], now: number) {
   if (intents.includes("dial")) {
     const r = latest(b.state)!;
     if (b.call) finishCall(b, now);
-    r.delivery = "ringing";
+    recordAttempt(b.state, now);
     b.call = { id: r.id, stage: "ringing", expires: now + 90000 };
   }
   if (b.call && now >= b.call.expires) finishCall(b, now);

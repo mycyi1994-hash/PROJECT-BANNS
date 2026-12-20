@@ -2,6 +2,7 @@ import { useState } from "react";
 import { t } from "../i18n";
 import { IconBulb, IconCheck, IconMoon } from "../icons";
 import {
+  attempts,
   type EventKind,
   type Incident,
   type Rating,
@@ -29,7 +30,7 @@ export function eventName(kind: EventKind) {
     urgent: ["1% 안으로 들어옴", "Came within 1%"],
     canceled: ["전화 전에 다시 멀어짐 · 전화 안 함", "Moved away before the call · no call"],
     ack: ["'알겠어요' · 계속 지켜봄", "\"Got it\" · still watching"],
-    dial: ["전화 걸기", "Calling"],
+    dial: ["발신 조건 확인", "Checking call eligibility"],
     linked: ["전화 받음", "Answered"],
     verified: ["본인 확인", "Identity checked"],
     end: ["통화 끝", "Call ended"],
@@ -38,7 +39,7 @@ export function eventName(kind: EventKind) {
     pushFailed: ["알림 전달 실패", "Notification failed"],
     texted: ["문자 보냄", "Text sent"],
     textFailed: ["문자 전달 실패", "Text failed"],
-    limited: ["오늘 전화 횟수를 다 씀", "Daily call limit reached"],
+    limited: ["발신 조건 미충족 · 생략", "Call skipped due to limits"],
     rated: ["평가 남김", "Rated"],
     applied: ["새 대기 시간 적용", "New delay applied"],
     shadow: ["관찰만 함 · 전화 안 함", "Observe only · no call"],
@@ -77,7 +78,7 @@ const deliveryText = (d: NonNullable<Incident["delivery"]>) =>
     missed: t("받았는지 확인 못 함", "Not confirmed as answered"),
     failed: t("전화 연결 실패", "Call failed"),
     canceled: t("전화 취소", "Call canceled"),
-    limited: t("하루 발신 한도라 생략", "Skipped: daily call limit"),
+    limited: t("한도 또는 발신 조건으로 생략", "Skipped due to calling limits"),
     shadow: t("관찰 모드라 실제로 걸지 않음", "Shadow mode: not actually placed"),
   })[d];
 
@@ -85,14 +86,19 @@ const deliveryText = (d: NonNullable<Incident["delivery"]>) =>
 export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compact?: boolean }) {
   const steps: [number, string][] = [[r.began, t(`기준 ${r.rule.threshold}% 안 · 알림`, `Inside ${r.rule.threshold}% · alert`)]];
   if (r.urgent !== undefined) steps.push([r.urgent, t("1% 안까지 접근", "Within 1%")]);
-  if (r.called !== undefined) steps.push([r.called, t(`전화 걸음 · 그때 ${r.told?.toFixed(2) ?? distanceText(r.trigger)}%`, `Called · at ${r.told?.toFixed(2) ?? distanceText(r.trigger)}%`)]);
+  const calls = attempts(r);
+  calls.forEach(({ at, pct }, i) => {
+    const label = i ? t("다시 걸기", "Redialed") : t("발신 시도", "Call attempted");
+    steps.push([at, label + (pct === undefined ? "" : " · " + pct.toFixed(2) + "%")]);
+  });
   if (r.connected !== undefined) steps.push([r.connected, t("전화 받음", "Answered")]);
   if (r.verified !== undefined) steps.push([r.verified, t("본인 확인", "Confirmed it was you")]);
+  const first = r.firstCheckpoint ?? (r.reacknowledged === undefined ? r.checkpoint : undefined);
   if (r.acknowledged !== undefined)
-    steps.push([r.acknowledged, r.checkpoint ? t(`'확인' · 그때 ${distanceText(r.checkpoint)}`, `Acknowledged · at ${distanceText(r.checkpoint)}`) : t("'확인'", "Acknowledged")]);
+    steps.push([r.acknowledged, t("확인", "Acknowledged") + (first ? " · " + distanceText(first) : "")]);
   if (r.finished !== undefined) steps.push([r.finished, t("통화 끝", "Call ended")]);
-  if (r.recalled !== undefined) steps.push([r.recalled, t("확인 뒤 1% 안 새로 진입 · 한 번 더 전화", "Newly within 1% after that · called once more")]);
-  if (r.reacknowledged !== undefined) steps.push([r.reacknowledged, t("다시 '확인'", "Acknowledged again")]);
+  if (r.reacknowledged !== undefined)
+    steps.push([r.reacknowledged, t("다시 확인", "Acknowledged again") + (r.secondCheckpoint ? " · " + distanceText(r.secondCheckpoint) : "")]);
   if (r.recovered !== undefined) steps.push([r.recovered, t("기준 밖으로 회복", "Back outside the line")]);
   if (r.closed !== undefined) steps.push([r.closed, t("기록 닫힘", "Record closed")]);
   steps.sort((a, b) => a[0] - b[0]);
@@ -104,7 +110,7 @@ export function CallSummary({ r, act, compact }: { r: Incident; act: Act; compac
   return (
     <div className="nw-sum">
       <p className="nw-sum-why">
-        <b>{r.called !== undefined ? t("왜 전화했나요", "Why we called") : t("왜 전화하지 않았나요", "Why no call")}</b>
+        <b>{calls.length ? t("왜 전화했나요", "Why we called") : t("왜 전화하지 않았나요", "Why no call")}</b>
         {callReason(r)}
       </p>
       {!compact && (
@@ -284,7 +290,9 @@ export function Insights({ s, act }: { s: State; act: Act }) {
                   )}
                 </p>
               )}
-              {p.suggest ? (
+              {!s.records.length ? (
+                <p>{t("아직 비교할 감시 기록이 없어요. 전화가 유용했는지 평가해 주시면 대기 시간을 비교해요.", "No alerts to compare yet. Rate calls to review your delay.")}</p>
+              ) : p.suggest ? (
                 <>
                   <h3>{t("15초에서 30초로 바꿀까요?", "Wait 30s instead of 15s?")}</h3>
                   <p>
@@ -358,8 +366,8 @@ export function Insights({ s, act }: { s: State; act: Act }) {
         <div className="nw-divider" />
         <p>
           {t(
-            "감시가 꺼져 있을 때 기록과 푸시 등록을 지울 수 있어요. 발신 한도는 유지돼요.",
-            "When stopped, clear history and push registration. Call limits remain.",
+            "감시·발신·확인 기록, 최저 거리, 브리핑과 푸시 등록을 지워요. 발신 한도, 대화와 별도 백업은 남아요.",
+            "Clear watch, call and acknowledgment history, lows, briefs and push registration. Quotas, chats and separate backups remain.",
           )}
         </p>
         <button
@@ -382,7 +390,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
   );
 }
 export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
-  const [which, setWhich] = useState<"mark" | "liq" | "both" | "none">("mark");
+  const [which, setWhich] = useState<"mark" | "liq" | "both" | "none" | "">("");
   if (r.score)
     return (
       <p>
@@ -397,6 +405,7 @@ export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
       <summary>{t("60초 이해도 확인", "60-second drill")}</summary>
       <p>{t("처음에 변한 값은?", "What changed at detection?")}</p>
       <select value={which} onChange={(e) => setWhich(e.target.value as typeof which)}>
+        <option disabled value="">{t("하나를 선택하세요", "Select one")}</option>
         <option value="mark">{t("표시가격", "Mark")}</option>
         <option value="liq">{t("예상 청산가", "Liquidation estimate")}</option>
         <option value="both">{t("둘 다", "Both")}</option>
@@ -405,7 +414,7 @@ export function Quiz({ s, act, r }: { s: State; act: Act; r: Incident }) {
       <p>{t("지금도 기준 이내인가요?", "Still within the limit?")}</p>
       <div className="nw-options">
         {[true, false].map((inside) => (
-          <button key={String(inside)} onClick={() => void act({ type: "score", inside, change: which, id: r.id })}>
+          <button disabled={!which} key={String(inside)} onClick={() => which && void act({ type: "score", inside, change: which, id: r.id })}>
             {inside ? t("예", "Yes") : t("아니요", "No")}
           </button>
         ))}

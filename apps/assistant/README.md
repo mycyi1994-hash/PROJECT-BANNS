@@ -1,8 +1,6 @@
 # Banns assistant
 
-The phone app for Banns: an AI trading assistant whose rules are kept by an on-chain vault, not by the AI. You say a rule in plain words, sign it once, and the vault refuses anything that breaks it, even when the AI is fooled or a key is stolen.
-
-White with BNB yellow, light and dark, Korean and English. On wide screens it renders inside a phone frame. It installs to the home screen as a PWA.
+Banns explains BTC futures liquidation risk in Korean and English. The responsive PWA has a mobile layout and a desktop sidebar. The initial theme follows the device. Select a simulated call or a conversation on the welcome screen.
 
 ```bash
 npm run dev:assistant
@@ -10,51 +8,31 @@ npm run dev:assistant
 
 ## What is real and what is mock
 
-This app runs entirely in the browser on mock data. Nothing here touches a real exchange, wallet or chain yet.
+The public build uses synthetic accounts for the watch and trade journal. A public ticker can scale the demo price. The offline export uses a fixed sample. The hosted server marks its own HTML so installed shortcuts retain the same account mode.
 
-| Part | State |
+| Surface | Data and permissions |
 | --- | --- |
-| Screens, flows, both languages | Built |
-| Assistant replies | A local rule-based brain in `src/api.ts`. Set `VITE_BANNS_API_URL` and the same `ask()` call posts to `${url}/chat` instead |
-| Prices, balances, positions | Seeded in `src/model.ts`, moved by a random walk in `src/store.tsx` |
-| Approvals, receipts, tx hashes | Simulated. Hashes are random |
-| Vault refusals | Simulated in the UI. `PayeeNotAllowed`, `OverDailyLimit`, `BadSignature`, `BannUsed`, `NotOwner` and `Paused` are real error names from `packages/contracts/contracts/BannsVault.sol`. `CooldownActive`, `OverLeverage`, `QuietHours` and `SecretRequest` are UI-only: the contract does not enforce those rules yet |
-| Daily limit | Counts money that leaves your accounts. Swaps and margin stay inside them and do not use it. The UI applies it to transfers you approve too; in the current contract `dailyLimit` binds the agent path (`spendAutonomous`), and an owner-signed bann is bounded by its own `maxAmount` |
-| Approval window | An approval request closes after 10 minutes in the UI, mirroring the bann's `validUntil` (`BannExpired`) |
-| Exchange keys | The connect form never stores or sends what is typed |
-| Emergency freeze | Maps to the contract's `setPaused`, which is owner-only and stops both lanes. In the UI the state is local |
-| Pre-sign simulation | Worked out from local balances and rules. A live build would run the same call as `eth_call` against the vault |
-| Trade journal, weekly report | Eleven seeded trades for last week in `src/journal.ts`. Closing a position in the app adds a real entry. The report and the share image are computed from those entries |
-| What-if | Reprices local holdings and positions for a chosen move. Liquidation uses the same formula as the position card. A calculation, not a forecast |
-| Notifications | An in-app inbox built from the activity log plus seeded market notices. No push is sent |
-| Security score | Reads settings inside this app only |
-| Offline | `public/sw.js` caches the shell after the first visit. It registers only in production builds on https and outside frames |
+| Watch | The simulation never dials. A rehearsal uses a synthetic position and a real consenting phone. Shadow reads without dialing. Live mode can call and cannot place exchange orders. |
+| Conversations | Local demos use the rule-based assistant. Server conversations are isolated by account and thread. They are retained for 30 days on the server. Private mode is local only. |
+| Account | A one-use invite plus a private sign-in key creates a watch account. A wallet signature is required for a separate vault account. Only the server setup accepts real read-only exchange credentials. |
+| Vault | Rules are simulated until a wallet is connected. The testnet pause control waits for a receipt and verifies the actual pause state. Demo spending is shown in USDC. The BSC testnet vault uses test USDT. |
+| Briefing and notifications | Server schedules use the account timezone. Web Push needs permission and registration. Sample inbox entries, journal data and trade reports are labeled separately. |
+
+See the [server guide](../server/README.md) for account prerequisites and the [pilot guide](../../docs/NIGHT_WATCH_S6.md) for the test protocol.
 
 ## Screens
 
 | Screen | What it shows |
 | --- | --- |
-| Onboarding | Sign-in, name, experience, assets, risk, briefing time, daily limit, then the vault being created |
-| Ask (home and chat) | Total and vault status at a glance, proposals built from your state, streamed answers with tappable next steps |
-| Approval card | Hold to approve, then device signature, vault rule check and on-chain record, ending in a receipt |
-| Refusal card | What was attempted, which rule stopped it and the contract error it reverted with |
-| Today | What needs attention, upcoming events, watchlist, market mood, funding, last week's trading |
-| Connect | Exchanges, wallets and DEXs with read-only or trade access. Withdrawal is always locked |
-| Assets | Balance history, allocation, open positions with liquidation distance, holdings, by account |
-| My rules | The vault, rules made from a sentence, a 24-hour timelock to remove one |
-| Attack lab | Five attacks you can run against your own vault: poisoned email, stolen agent key, swap after approval, replay, revenge trade |
-| Activity | Hash-linked log of approvals, refusals and rule changes, with a verify pass |
-| Scheduled | Things the assistant will bring up on a time or a price |
-| Companions | A full-screen character to talk to |
-| Settings | Language, appearance, briefing time, notifications, security, data, install |
-| Notifications | Refusals, approvals, market notices and reports in one inbox with unread marks |
-| Trade journal | Every closed trade with the reason it was taken, a note, and planned versus off-plan results |
-| Weekly report | Five story cards for the week, ending in rules that would have prevented the losses, plus a share image with an option to hide amounts |
-| What-if | A slider for a market move that shows the new balance and where a position is liquidated. In Assets and as a chat answer |
-| Security checkup | A score out of 100 with a one-tap fix for each gap |
-| Tour | Eight steps that drive the real app: approve a transfer, watch a scam get refused, sign a rule |
-
-Also across screens: emergency freeze (chat, My rules, Settings), rule packs signed with one hold, a simulation of the result inside each approval card, and tap-to-explain on terms in answers (off for experienced traders).
+| Welcome | A simulated incoming call or a conversation about a trade |
+| Home | Current watch status, acknowledgment and the most recent 18 hours |
+| Watch | Threshold, end time, delay and contact mode. Saving a rule does not arm it. |
+| Watch history and insights | Trigger, dispatch and acknowledgment readings, ratings and delay comparisons |
+| Chat | A position question, trade review or draft alert. Only the owner can activate a real watch. |
+| Briefing | Morning summary and daily schedule on the multi-user server |
+| Account | Invite, login, device push, phone verification and read-only exchange connection |
+| Settings | Language, theme, briefing schedule, conversations and saved memories |
+| Labs | Sample trading journal, weekly reports, policy experiments and optional testnet wallet |
 
 ## Code map
 

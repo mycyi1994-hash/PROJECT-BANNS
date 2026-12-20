@@ -8,7 +8,9 @@ A trader can set the same BTC price alarm every night and still miss a change in
 
 Use Node.js 24 and run `npm ci` followed by `npm run watch` at the repository root. Open [the local server](http://127.0.0.1:8787/). For English, open the top-right menu in Night watch and select English. For an offline demo, `npm run demo:watch` builds `apps/assistant/dist/Banns_Night_Watch_Demo.html`. [Setup and operating limits in Korean](../apps/server/README.md).
 
-The offline demo opens on the original Banns Overview. Select Night watch below the character or open it from the sidebar, My rules or Connect. The hosted shortcut opens this same screen inside the phone. Use Back to return to Banns.
+The offline demo opens on Home. Select Watch. On the public app, start from the invitation-free call or use the Watch tab. The local sample uses the prices below. The public demo may scale them to the latest BTC price. Look for **6% → 2% → about 1.01%**.
+
+For a 90-second walkthrough, spend 15 seconds on the 3% rule, 25 on the first alert, 20 on the new reading and order refusal, then 15 on the proposed delay change in a separate empty demo. Use the last 15 seconds to describe the study and its limits. The BNB testnet vault is separate research into how delegated actions could be constrained. No vault is required for watch-only sign-up.
 
 In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTCUSDT rule to change its KST end time, threshold or call delay. Only the start button activates monitoring. To show the assistant following you across screens, start a simulation, select Breach, then return to chat. Leave the alert unanswered for 15 seconds to see the incoming call.
 
@@ -17,8 +19,8 @@ In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTC
 | Step | What the reviewer can verify |
 | --- | --- |
 | Try a simulated call | The BTC mark holds at 87,400. The liquidation estimate moves from 82,156 to 85,652 (the same 0.2 BTC 15x long as the chat demo). The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
-| Answer and confirm this call | The explanation uses the stored change. It does not speculate about why the estimate moved. |
-| Move sample mark, then ask “How about now?” | The mark is now 99,000. The gap to 98,000 is 1,000 USDT or about 1.01%. |
+| Answer and tap **Yes, go ahead** (a real phone drill instead uses the four digits heard on the phone) | The explanation uses the stored change. It does not speculate about why the estimate moved. |
+| Move sample mark, then ask “How about now?” | The mark is now 86,526. The gap to 85,652 is 874 USDT or about 1.01%. |
 | Say “Close it” | The call cannot place orders. |
 | Stop the watch. Start a simulation, select Breach and then Recovery within 15 seconds | The gap recovers to 4.5%. The pending call is canceled. |
 | Open Insights in an empty demo and try three example nights | Two interruptions might have been avoided by waiting 30 seconds. The change requires approval. The urgent 1% rule is unchanged. |
@@ -44,3 +46,13 @@ The hypothesis is that a two-way call helps a trader understand a changing accou
 5. A proposed threshold for a follow-up experiment is at least three more people succeeding in C than B out of 12, with no wrong numbers spoken. A daytime drill cannot establish that the product wakes a sleeping trader. Test nights separately with opt-in participants, and track voluntary reuse on a second night within seven days. Report incomplete follow-up separately.
 
 These are proposed targets. No participant outcomes are claimed. Record observed costs, missed calls and failures alongside any positive results.
+
+### Independent check and follow-up
+
+Both phone arms state the same threshold and current distance before their respective instructions. B directs the participant to the app. C accepts questions. Audit all 24 assigned phone trials, including failed delivery. Check what was actually heard against the corresponding readings. Count every incorrect number and any account detail heard before verification. Never assume an unchecked trial was accurate.
+
+Run `npm run pilot:watch -- --audit /private/audit.json /private/P01.json … /private/P12.json` with all twelve paths in order. The audit file contains integer fields `reviewedCalls`, `wrongNumbers` and `disclosedBeforeVerification`. Missing audit data leaves the decision pending. The tool flags deviations and reports both directions of paired differences. A positive result only supports considering another study.
+
+Recruit opt-in BTC perpetual traders through communities where the team has moderator permission. Record the actual channel, invitations, refusals and starts. Before an interview, document the founders’ relevant experience and access to those channels with evidence. Neither a distribution agreement nor participant outcomes are assumed.
+
+Keep an aggregate follow-up sheet by cohort. Report eligible users, consented users, second voluntary night within seven days, missed calls, false alerts, paid continuations and incomplete follow-up. Record carrier minutes, speech fees, model usage and total cost per completed call alongside the total spend on failed calls. Separate stated willingness to pay from paid continuation. Keep participant identifiers and account details out of the repository.

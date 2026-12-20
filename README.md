@@ -33,7 +33,7 @@ There are no users yet. Nothing below has been tried by a trader on a real night
 
 | Piece | Status |
 |---|---|
-| Watch engine (rule, delay, recheck, recall, close) | Real code, 50 tests |
+| Watch engine (rule, delay, recheck, recall, close) | Automated tests with synthetic readings |
 | Call flow (code check, questions, acknowledgment) | Real code. Tested with simulated carrier, exchange and browser. **Not yet tried over a real phone line** |
 | Binance read-only connection | Real code. Keys with trading, transfer or withdrawal rights are refused before saving. **Not yet tried on a real account** |
 | Question understanding on the call | Local rules first; unclear questions go to Claude Haiku with numbers masked, with a 2.5-second fallback to the local rules. Not yet measured over a carrier |
@@ -45,6 +45,9 @@ Getting from here to a real call needs a paid Twilio account, a server with HTTP
 
 ## Try it
 
+`npm run dev` opens the trader assistant in development. `npm run dev:kernel` runs the separate policy research demo. Its optional model proxy caps requests per IP, enforces a 45-second timeout and defaults to 500 requests per UTC day per process (`BANNS_KERNEL_DAILY_REQUESTS`). Restarting resets the in-memory budget. Use `TRUST_PROXY=1` only behind a proxy that overwrites forwarded addresses. The multi-user pilot offers a wallet-free watch account with an invite and a private sign-in key. Wallet sign-in remains available for testnet vault accounts. Chat drafts a watch rule. Start each real watch explicitly in the app.
+
+
 No keys and no phone needed. Node.js 22.13 or later (24 recommended), from the repository root:
 
 ```bash
@@ -55,7 +58,7 @@ npm ci
 npm run watch
 ```
 
-Open http://127.0.0.1:8787/. The account and the call are simulated. Press **Try a simulated call**, answer, enter the code, and ask "Why did you call if the price did not move?" The [demo guide](docs/NIGHT_WATCH_S6.md) has the full 90-second walk-through. `npm run demo:watch` builds a single HTML file that runs offline.
+Open http://127.0.0.1:8787/. The account and the call are simulated. Press **Try a simulated call**, answer, press **Yes, go ahead**, and ask "Why did you call if the price did not move?" The [demo guide](docs/NIGHT_WATCH_S6.md) has the full 90-second walk-through. `npm run demo:watch` builds a single HTML file that runs offline.
 
 ## How the night watch decides to call
 
@@ -103,7 +106,7 @@ docs/                demo and study design, real-call check, vault, architecture
 npm test
 ```
 
-Watch engine 50, server 79, app 11, agent 29, kernel 38, contracts 60, contract fuzzing 20. All run on simulated accounts and carriers. `npm run live:check -w @banns/server` checks real Binance, Twilio, server and Anthropic settings without placing a call or an order.
+The suite generates contract vectors before checking the core, then runs fuzz, watch, agent, app and server tests. All run on simulated accounts and carriers. `npm run live:check -w @banns/server` checks real Binance, Twilio, server and Anthropic settings without placing a call or an order.
 
 ## License
 

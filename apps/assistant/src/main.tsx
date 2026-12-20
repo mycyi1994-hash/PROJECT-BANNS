@@ -6,6 +6,7 @@ import App from "./App";
 import { Boundary } from "./Boundary";
 import { registerServiceWorker } from "./install";
 import "./styles.css";
+import "./product.css";
 
 registerServiceWorker();
 

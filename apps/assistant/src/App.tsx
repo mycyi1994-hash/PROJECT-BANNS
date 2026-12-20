@@ -3,7 +3,7 @@ import { Boundary } from "./Boundary";
 import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
 import { ask, describeEffect } from "./api";
-import { sessionToken } from "./server";
+import { call, sessionToken, useSession } from "./server";
 import { DataSource } from "./source";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
 import { useBack, useBackDepth } from "./back";
@@ -21,14 +21,17 @@ import { Checkup } from "./Checkup";
 import { Tour, markTourSeen, resetTour } from "./Tour";
 import { Report } from "./Report";
 import { IconChevronLeft, IconCompose, IconGhost, IconMenu } from "./icons";
-import { t, tx, useLang } from "./i18n";
+import { getLang, t, tx, useLang } from "./i18n";
 import { Lab } from "./Lab";
-import { APPROVAL_WINDOW, companions, seedConversations, seedPrompts, uid, type Conversation, type Msg } from "./model";
+import { APPROVAL_WINDOW, companions, seedPrompts, uid, type Conversation, type Msg } from "./model";
 import { NightLink } from "./NightLink";
 import { WatchProvider, useWatch } from "./night/WatchContext";
-import { remote, standalone } from "./night/client";
+import { multiUser, remote, standalone } from "./night/client";
 import { NightWatch, WatchTools } from "./night/NightWatch";
 import { DEFAULT, Onboarding, type Profile } from "./Onboarding";
+import { ServerHome } from "./Account";
+import { myVault } from "./wallet";
+import { DesktopRail } from "./DesktopRail";
 import { Overview } from "./Overview";
 import { Portfolio } from "./Portfolio";
 import { Rules } from "./Rules";
@@ -66,38 +69,33 @@ const guest = (): Profile => ({ ...DEFAULT, name: t("게스트", "Guest") });
 
 export default function App() {
   useLang();
+  const session = useSession();
+  useEffect(() => { if (remote) write(CHATS_KEY, null); }, []);
   // Direct and embedded demos open the same phone as the rest of the app.
   // A guest profile only skips the product tour. The watch server has its own lock, and on an
   // assistant server sign-up is the invite and the vault owner's signature, not the demo log-in.
-  const [openWatch, setOpenWatch] = useState(watchEntry);
-  const [profile, setProfile] = useState<Profile | null>(() => read<Profile>(PROFILE_KEY) ?? (watchEntry || standalone || remote ? guest() : null));
-  if (!profile)
-    return (
-      <Onboarding
-        onWatch={() => {
-          setOpenWatch(true);
-          setProfile(guest());
-        }}
-        onDone={(p) => {
-          write(PROFILE_KEY, p);
-          setProfile(p);
-        }}
-      />
-    );
+  const [entry, setEntry] = useState<"call" | "chat" | "watch" | undefined>(watchEntry ? "watch" : undefined);
+  const [profile, setProfile] = useState<Profile | null>(() => remote ? guest() : read<Profile>(PROFILE_KEY) ?? (watchEntry || standalone || new URLSearchParams(location.search).has("view") ? guest() : null));
+  function enter(next: "call" | "chat") {
+    setEntry(next);
+    write(PROFILE_KEY, guest());
+    setProfile(guest());
+  }
+  if (!profile) return <Onboarding onWatch={() => enter("call")} onTalk={() => enter("chat")} />;
   return (
-    <StoreProvider dailyLimit={profile.dailyLimit}>
+    <StoreProvider key={remote ? session ?? "guest" : "demo"} dailyLimit={profile.dailyLimit}>
       <WatchProvider>
         <Main
-          openWatch={openWatch}
+          entry={entry}
           profile={profile}
           onProfile={(p) => {
-            write(PROFILE_KEY, p);
+            if (!remote) write(PROFILE_KEY, p);
             setProfile(p);
           }}
           onRestart={() => {
             write(PROFILE_KEY, null);
             write(CHATS_KEY, null);
-            setOpenWatch(false);
+            setEntry(undefined);
             setProfile(null);
           }}
         />
@@ -130,21 +128,21 @@ function withTransition(dir: Nav, change: () => void) {
   }
 }
 
-function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean; profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
+function Main({ profile, onProfile, onRestart, entry }: { entry?: "call" | "chat" | "watch"; profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
   const store = useStore();
   const storeRef = useRef(store);
   storeRef.current = store;
 
   // Home-screen shortcuts open a screen directly (?view=today).
   const [stack, setStack] = useState<View[]>(() => {
-    if (openWatch) return ["watch"];
+    if (entry) return [entry === "chat" ? "chat" : "watch"];
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : ["overview", v]) : ["overview"];
   });
   const [tour, setTour] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ text: string; n: number }>();
   const view = stack[stack.length - 1];
-  const [conversations, setConversations] = useState<Conversation[]>(() => read<Conversation[]>(CHATS_KEY) ?? seedConversations());
+  const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
   const [companionId, setCompanionId] = useState(companions[0].id);
@@ -156,6 +154,13 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
   const run = useRef(0);
   const speech = useSpeech();
   const watch = useWatch();
+  const walkthrough = useRef(false);
+  useEffect(() => {
+    if (entry === "call" && !walkthrough.current && watch.view && !watch.view.state.active) {
+      walkthrough.current = true;
+      void watch.act({ type: "walkthrough", lang: getLang(), origin: "direct" });
+    }
+  }, [entry, watch.view]);
   const callId = watch.view?.call?.id;
   const inCall = useRef(false);
   inCall.current = callId !== undefined;
@@ -180,7 +185,8 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = isPrivate ? privateMsgs : active?.messages ?? [];
 
-  useEffect(() => write(CHATS_KEY, conversations), [conversations]);
+  useEffect(() => { if (!remote) write(CHATS_KEY, conversations); }, [conversations]);
+  useEffect(() => () => { run.current++; }, []);
 
   useEffect(() => {
     const off = () => setToast(t("오프라인이에요", "You are offline"));
@@ -247,12 +253,16 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
   async function send(text: string, opts: { voice?: boolean; into?: string; fresh?: boolean } = {}) {
     const trimmed = text.trim();
     if (!trimmed || streamingId) return;
+    if (remote && !sessionToken() && (multiUser || watch.view?.state.mode !== "demo")) {
+      go(multiUser ? "connect" : "watch");
+      return;
+    }
     const mine = ++run.current;
     // "fresh" starts a new conversation no matter which one was open when the caller was created.
     let convId = opts.fresh ? null : (opts.into ?? activeId);
     const priv = isPrivate && !opts.into && !opts.fresh;
     if (!priv && !convId) {
-      convId = uid();
+      convId = remote ? crypto.randomUUID() : uid();
       const title = trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
       setConversations((list) => [{ id: convId!, title, at: Date.now(), voice: opts.voice, messages: [] }, ...list]);
       setActiveId(convId);
@@ -269,7 +279,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
     setStreamingId(replyId);
     let reply: Awaited<ReturnType<typeof ask>>;
     try {
-      [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name }), sleep(expert ? 1100 : 450)]);
+      [reply] = await Promise.all([ask(trimmed, { store: storeRef.current, expert, name: profile.name, thread: convId ?? undefined, private: priv }), sleep(expert ? 1100 : 450)]);
     } catch (e) {
       console.error(e);
       if (run.current !== mine) return;
@@ -311,6 +321,11 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
     if (!card || card.type !== "approval" || card.approval.status !== "pending") return;
     const a = card.approval;
     if (a.expiresAt && Date.now() > a.expiresAt) return;
+    if (a.effect.kind === "freeze" && myVault()) {
+      go("rules");
+      setToast(t("금고에서 직접 정지 상태를 변경해 주세요.", "Change the pause switch in your vault."));
+      return;
+    }
     const d = describeEffect(a);
     const receipt = store.execute(a.effect, d.title, d.amount);
     setCard(msgId, index, (x) => ({ ...x, status: "approved", receipt }));
@@ -374,8 +389,8 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
   const empty = view === "chat" && messages.length === 0;
 
   const pageTitle: Record<Page, string> = {
-    today: t("오늘 일정", "Today"),
-    connect: t("거래소 연결", "Exchange"),
+    today: remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today"),
+    connect: remote ? t("계정 및 연결", "Account") : t("거래소 연결", "Exchange"),
     watchHistory: t("감시 기록", "Watch history"),
     watchInsights: t("개인화", "Insights"),
     portfolio: t("자산", "Assets"),
@@ -415,7 +430,12 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
           onOpen={openConversation}
           onNew={newChat}
           onGo={go}
-          onDelete={(id) => {
+          onDelete={async (id) => {
+            if (multiUser) {
+              try { await call("me/chats/clear", { thread: id }); }
+              catch { setToast(t("대화를 지우지 못했어요", "Could not delete chat")); return; }
+            }
+            if (activeId === id) stop();
             setConversations((list) => list.filter((c) => c.id !== id));
             if (activeId === id) setActiveId(null);
           }}
@@ -423,6 +443,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
         />
         {sidebarOpen && <Scrim onClick={() => setSidebarOpen(false)} />}
 
+        <DesktopRail menu={() => setSidebarOpen(true)} />
         <main className="main">
           <header className="topbar">
             {tab ? (
@@ -435,6 +456,8 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
               </button>
             )}
             {tab ? (
+              <>
+              <h1 className="desk-title">{view === "watch" ? t("야간 감시", "Night watch") : view === "chat" ? t("대화", "Talk") : t("홈", "Home")}</h1>
               <nav className="seg" aria-label={t("화면", "Screens")}>
                 {(
                   [
@@ -448,12 +471,13 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
                   </button>
                 ))}
               </nav>
+              </>
             ) : (
               <div className="topbar-title">{pageTitle[view as Page]}</div>
             )}
             {view.startsWith("watch") ? (
               <WatchTools />
-            ) : view === "chat" && (empty || isPrivate) ? (
+            ) : !remote && view === "chat" && (empty || isPrivate) ? (
               <button
                 className={`round-btn${isPrivate ? " is-on" : ""}`}
                 aria-label={isPrivate ? t("비공개 채팅 끄기", "Leave private chat") : t("비공개 채팅", "Private chat")}
@@ -463,7 +487,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
                 <IconGhost />
               </button>
             ) : view === "today" || view === "overview" ? (
-              <BellButton />
+              multiUser ? <button className="round-btn" aria-label={t("연결", "Account")} onClick={() => go("connect")}><IconMenu /></button> : <BellButton />
             ) : tab ? (
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
                 <IconCompose />
@@ -554,7 +578,7 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
               {view.startsWith("watch") && <NightWatch />}
               {view === "overview" && <Overview />}
               {view === "today" && <Today />}
-              {view === "connect" && <ConnectPage />}
+              {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}
               {view === "portfolio" && <Portfolio />}
               {view === "rules" && <Rules />}
               {view === "lab" && <Lab />}
@@ -587,8 +611,14 @@ function Main({ profile, onProfile, onRestart, openWatch }: { openWatch: boolean
                     resetTour();
                     onRestart();
                   }}
-                  onClearChats={() => {
+                  onClearChats={async () => {
+                    if (remote && sessionToken()) {
+                      try { await call("me/chats/clear", {}); }
+                      catch { setToast(t("대화를 지우지 못했어요.", "Could not delete chats.")); return; }
+                    }
+                    stop();
                     setConversations([]);
+                    setPrivateMsgs(null);
                     setActiveId(null);
                     setToast(t("모든 대화를 지웠어요", "All chats deleted"));
                   }}

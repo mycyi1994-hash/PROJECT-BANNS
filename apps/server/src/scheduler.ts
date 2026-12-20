@@ -1,12 +1,19 @@
 import { nextLocal } from "@banns/agent/clock";
 import type Anthropic from "@anthropic-ai/sdk";
-import { distance, learn, type State } from "@banns/watch/engine";
+import { attempts, distance, learn, type State } from "@banns/watch/engine";
 import { suggest, writeBrief, type BriefFacts, type BriefIncident } from "@banns/agent/brief";
 import { habits } from "@banns/agent/habits";
 import type { VaultClient } from "@banns/agent/chain";
 import type { Db, Scope, User } from "./db";
 import type { Registry } from "./registry";
 
+/** Different users may progress concurrently, while tasks for one user remain ordered. */
+async function pool<T>(items: T[], work: (item: T) => Promise<void>) {
+  const queue = items.values();
+  await Promise.all(Array.from({ length: Math.min(4, items.length) }, async () => {
+    for (const item of queue) await work(item);
+  }));
+}
 const DAY = 86400000;
 /** A daily task the server missed (it was down) by more than this skips to the next day. */
 const GRACE = 2 * 3600000;
@@ -23,9 +30,9 @@ export function incidents(s: State, from: number, to: number): BriefIncident[] {
       began: r.began,
       triggerPct: distance(r.trigger),
       urgent: r.urgent !== undefined,
-      called: r.called !== undefined,
+      called: attempts(r).length > 0,
       acknowledged: r.acknowledged !== undefined,
-      recoveredAfter: r.recovered !== undefined ? Math.round((r.recovered - r.began) / 1000) : undefined,
+      recoveredAfter: !r.backInside && r.recovered !== undefined ? Math.round((r.recovered - r.began) / 1000) : undefined,
     }));
 }
 
@@ -91,9 +98,41 @@ export class Scheduler {
     const since = now - this.beat;
     return this.every > 0 && (since < 3 * this.every || (this.running && since < Math.max(STUCK, 3 * this.every)));
   }
-  /** One pass: sweep vaults for queued changes, then run every due task once. Returns how many ran. */
+  private checkingNights = false;
+  private async drain(nights: boolean) {
+    const tasks = this.o.db.due(this.now()).filter(t => (t.kind === "night_watch") === nights);
+    let ran = 0;
+    const byUser = new Map<number, typeof tasks>();
+    for (const t of tasks) {
+      if (!byUser.has(t.user)) byUser.set(t.user, []);
+      byUser.get(t.user)!.push(t);
+    }
+    await pool([...byUser.values()], async group => {
+      for (const t of group) {
+        if (!this.o.db.claim(t.id)) continue;
+        ran++;
+        const at = this.now();
+        try {
+          const { result, next } = await this.run(t.user, t.kind, t.args, t.next, at);
+          this.o.db.finish(t.id, at, result, next);
+        } catch (e) {
+          const reason = e instanceof Error ? e.message : "error";
+          const daily = t.kind === "morning_brief" || t.kind === "journal_check";
+          const next = daily ? following(t.next, at, t.args.at, this.o.db.user(t.user)?.tz) : undefined;
+          this.o.db.finish(t.id, at, "failed: " + reason, next, true);
+        }
+      }
+    });
+    return ran;
+  }
+  private async nights() {
+    if (this.checkingNights) return 0;
+    this.checkingNights = true;
+    try { return await this.drain(true); }
+    finally { this.checkingNights = false; }
+  }
   async tick() {
-    if (this.running) return 0;
+    if (this.running) return this.nights();
     this.running = true;
     this.beat = Date.now();
     let ran = 0;
@@ -103,22 +142,9 @@ export class Scheduler {
         this.pruned = this.now();
         this.o.db.prune(this.pruned);
       }
+      ran += await this.nights();
       await this.sweep();
-      for (const t of this.o.db.due(this.now())) {
-        if (!this.o.db.claim(t.id)) continue;
-        ran++;
-        const at = this.now();
-        try {
-          const { result, next } = await this.run(t.user, t.kind, t.args, t.next, at);
-          this.o.db.finish(t.id, at, result, next);
-        } catch (e) {
-          const reason = e instanceof Error ? e.message : "error";
-          // A daily task keeps its place in the schedule even when one run fails.
-          const daily = t.kind === "morning_brief" || t.kind === "journal_check";
-          const next = daily ? following(t.next, at, t.args.at, this.o.db.user(t.user)?.tz) : undefined;
-          this.o.db.finish(t.id, at, "failed: " + reason, next, true);
-        }
-      }
+      ran += await this.drain(false);
     } finally {
       this.running = false;
     }
@@ -130,7 +156,7 @@ export class Scheduler {
     if (kind === "night_watch") {
       const service = this.o.registry.get(user);
       if (!service) throw Error("setup");
-      const result = await service.armScheduled(Number(args.threshold ?? 3), String(args.end));
+      const result = await service.armScheduled(Number(args.threshold ?? 3), String(args.end), due);
       return { result };
     }
     if (kind === "morning_brief" || kind === "journal_check") {
@@ -141,7 +167,7 @@ export class Scheduler {
       return { result: "brief " + id, next };
     }
     if (kind === "apply_queued") {
-      const vault = this.o.vault?.(u);
+      const vault = u.vault.startsWith("watch:") ? undefined : this.o.vault?.(u);
       if (!vault) throw Error("vault");
       const which = args.which === "policy" ? "policy" : "rules";
       const q = await vault.queued();
@@ -160,10 +186,11 @@ export class Scheduler {
     const vault = this.o.vault;
     if (!vault) return;
     const now = this.now();
-    for (const id of this.o.db.users()) {
-      if (now - (this.swept.get(id) ?? -Infinity) < SWEEP) continue;
+    await pool(this.o.db.users(), async id => {
+      if (now - (this.swept.get(id) ?? -Infinity) < SWEEP) return;
       this.swept.set(id, now);
-      const u = this.o.db.user(id)!;
+      const u = this.o.db.user(id);
+      if (!u || u.vault.startsWith("watch:")) return;
       try {
         const q = await vault(u).queued();
         const scope = this.o.db.scope(id);
@@ -181,19 +208,21 @@ export class Scheduler {
       } catch {
         /* the chain is unreachable: try again next sweep */
       }
-    }
+    });
   }
   /** Writes one brief for the user now, stores it and sends a push if they have one. Returns its id. */
   async brief(u: User, kind: "morning" | "journal" | "requested", at = this.now()) {
     const scope = this.o.db.scope(u.id);
     // The window starts at the last scheduled brief: one asked for at 06:00 must not empty the 07:30
     // brief of the night before it.
+    const epoch = scope.epochs.watch;
     const last = scope.briefs(20).find((b) => b.kind !== "requested");
     const from = Math.max(at - DAY, last?.at ?? 0);
     const { facts, history, told } = await this.gather(u, scope, from, at);
     // The 30-second suggestion stands until it is applied, so it is said at most once a week, like a habit.
     const suggestions = suggest(history).filter((x) => x.id !== "wait_longer" || !told.has(x.id));
     const text = await writeBrief(facts, suggestions, this.o.client);
+    if (scope.epochs.watch !== epoch || !this.o.db.user(u.id)) throw Error("cleared");
     const id = scope.addBrief(at, { kind, text: text.text, by: text.by, facts, suggestions });
     this.o.registry.get(u.id)?.tell("brief");
     return id;
@@ -206,7 +235,7 @@ export class Scheduler {
     const night = calls.filter((c) => c.dialed >= from && c.dialed < to);
     const actions = scope.actions().filter((a) => Number(a.at) >= from && Number(a.at) < to);
     let vault: BriefFacts["vault"];
-    const reader = this.o.vault?.(u);
+    const reader = u.vault.startsWith("watch:") ? undefined : this.o.vault?.(u);
     if (reader)
       try {
         const [v, q] = await Promise.all([reader.state(), reader.queued()]);

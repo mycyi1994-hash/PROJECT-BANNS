@@ -65,10 +65,10 @@ if (users) {
   // Many users on one server: each brings their own vault, exchange key and phone number.
   const sealer = new Sealer(env.BANNS_DATA_KEY);
   const db = new Db(dir + "/banns.sqlite", sealer);
-  // Every multi-user server reads vault owners from the chain, so the RPC must be BSC testnet (97)
-  // whether or not an agent seed is set. The seed itself is also bound to testnet.
+  // Watch accounts have no chain dependency. Wallet login checks chain 97 in chainOwner,
+  // and a server holding an agent key must also check it before startup.
   const rpc = env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
-  await assertTestnet(rpc);
+  if (env.BANNS_AGENT_SEED) await assertTestnet(rpc);
   const keys = env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
   const twilioConfig = pstn(mode)
     ? {

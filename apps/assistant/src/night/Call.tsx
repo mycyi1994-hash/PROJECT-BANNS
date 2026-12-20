@@ -113,7 +113,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
         top: rect.top + "px",
         width: rect.width + "px",
         height: rect.height + "px",
-        borderRadius: getComputedStyle(device).borderRadius,
+        borderRadius: rect.width >= 600 ? "28px" : getComputedStyle(device).borderRadius,
       });
     };
     fit();
@@ -200,14 +200,16 @@ export function Call({ v, act, ask, error, stale }: Props) {
       </div>
       <div className="nw-caller">
         <Character
-          size={stage === "talk" ? 108 : 194}
+          size={stage === "talk" ? 62 : 176}
           color="#8f86ff"
           talking={speech.playing}
           listening={stage === "ringing"}
         />
         <h2>Banns</h2>
         {/* One number first. A real call shows account numbers only after the four-digit check. */}
-        {(demo || stage === "talk") && s.current ? (
+        {stale || (stage === "talk" && !s.current) ? (
+          <div role="alert">{t("최신 값 확인 불가 · 거래소를 확인하세요", "Reading unavailable · check exchange")}</div>
+        ) : (demo || stage === "talk") && s.current ? (
           <p className="nw-dist">
             <b>{distanceText(s.current)}</b>
             <span>{t("청산가까지 남은 거리", "left to liquidation")}</span>
@@ -291,7 +293,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
             </div>
             {mine && <p className="nw-mine">{mine}</p>}
             <div className="nw-reply" aria-live="polite">
-              {speaking ? t("확인 중…", "Checking…") : line}
+              {stale ? t("최신 값 확인 불가", "Reading unavailable") : speaking ? t("확인 중…", "Checking…") : line}
             </div>
             {s.rule.arm === "dialog" && (
               <>
@@ -299,7 +301,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
                   {[
                     t("왜 전화했어?", "Why call?"),
                     t("지금은?", "How about now?"),
-                    t("어떻게 해야 돼?", "What should I do?"),
+                    t("정리해 줘", "Close it"),
                   ].map((x) => (
                     <button key={x} onClick={() => void send(x)}>
                       {x}
@@ -332,7 +334,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
             )}
           </>
         ) : (
-          <p>{t("본인 확인 완료. 전화로 대화하세요.", "Call confirmed. Speak on your phone.")}</p>
+          <p>{s.rule.arm === "fixed" ? t("고정 안내입니다. 앱에서 아래 두 질문에 답해 주세요.", "Fixed alert. Answer both questions below.") : t("본인 확인 완료. 전화로 대화하세요.", "Call confirmed. Speak on your phone.")}</p>
         ))}
       {stage === "talk" && (demo || s.mode === "rehearsal") && typeof v.sample === "object" && (
         <button
@@ -364,12 +366,12 @@ export function Call({ v, act, ask, error, stale }: Props) {
           )}
         </p>
       )}
-      {(error || stale) && <p role="alert">{stale ? t("서버 연결 끊김", "Connection lost") : error}</p>}
+      {(error || stale) && <p role="alert">{stale ? t("최신 상태 확인 불가", "Fresh status unavailable") : error}</p>}
       {stage !== "ringing" && (
         <div className="nw-actions">
           <button className="nw-phone reject" onClick={end}>
             <Handset />
-            {t("종료", "End call")}
+            {t("그냥 끊기", "Hang up")}
           </button>
           {stage === "talk" && s.open === id && !incident?.acknowledged && (
             <button
@@ -385,7 +387,7 @@ export function Call({ v, act, ask, error, stale }: Props) {
                 })
               }
             >
-              {t("알겠어요", "Got it")}
+              {t("확인하고 끊기", "Confirm & end")}
             </button>
           )}
         </div>

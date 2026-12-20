@@ -23,9 +23,10 @@ import { Sheet, SheetHead, TokenIcon, Toggle } from "../ui";
 import { VoiceInput } from "./Call";
 import { TALK_FIRST } from "../Home";
 import { CallSummary, History, Insights, Quiz, RatingRow, eventName } from "./Activity";
-import { nano, type Act } from "./client";
+import { multiUser, nano, type Act } from "./client";
 import { useWatch, type WatchDraft } from "./WatchContext";
 import {
+  callStatus,
   distance,
   distanceText,
   latest,
@@ -80,7 +81,7 @@ export function WatchTools() {
               }}
             >
               <IconLock size={18} />
-              {t("감시 화면 잠금", "Lock watch")}
+              {multiUser ? t("로그아웃", "Sign out") : t("감시 화면 잠금", "Lock watch")}
             </button>
           )}
           <p className="fine">
@@ -121,6 +122,7 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
           {health}
         </span>
       </div>
+      {bad && <p role="alert">{t("마지막 감시 처리", "Last watch update")} · {kstTime(s.now)} KST · {t("거래소에서 확인하세요", "Check the exchange")}</p>}
       <div className="nw-figure">
         <div>
           <small>{t("예상 청산가까지 거리", "Gap to liquidation")}</small>
@@ -295,7 +297,7 @@ function RuleEditor({
           );
         }}
       >
-        {t("이대로 설정", "Use this rule")}
+        {t("규칙 저장", "Save rule")}
       </button>
     </Sheet>
   );
@@ -337,6 +339,7 @@ function Rules({ v }: { v: View }) {
           (arm === "fixed" ? t("고정 안내", "Fixed call") : t("대화 전화", "Two-way call"));
   return (
     <section className="nw-setup">
+      <div className="rule-title"><h2>{t("내 감시 규칙", "My watch rule")}</h2><span>{t("감시 꺼짐", "Watch off")}</span></div>
       <button
         className="card nw-rule"
         aria-label={t("감시 규칙 수정", "Edit watch rule")}
@@ -376,8 +379,8 @@ function Rules({ v }: { v: View }) {
             setEditing(false);
             toast(
               t(
-                `저장했어요 · ${next.continuous ? "직접 끌 때까지" : next.end + "까지"} ${next.threshold}%`,
-                `Saved · ${next.continuous ? "until stopped" : "until " + next.end} at ${next.threshold}%`,
+                `규칙 저장됨 · 감시는 아직 꺼져 있어요 · ${next.continuous ? "직접 끌 때까지" : next.end + "까지"} ${next.threshold}%`,
+                `Saved · Watch still off · ${next.continuous ? "until stopped" : "until " + next.end} at ${next.threshold}%`,
               ),
             );
           }}
@@ -451,7 +454,7 @@ function Rules({ v }: { v: View }) {
         <label className="nw-check">
           <input type="checkbox" checked={backup} onChange={(e) => setBackup(e.target.checked)} />
           <span>
-            {t(
+            {s.mode === "shadow" ? t("관찰 전용에서는 발신하지 않아요. 거래소 경고와 기기 알람을 따로 켜 두었어요.", "No calls in observation mode. I have enabled exchange alerts and a separate alarm.") : t(
               "Banns는 보조 알람이에요. 전화가 늦거나 안 올 수 있어서, 거래소 앱의 청산 경고 알림과 휴대폰 알람을 따로 켜 두었어요.",
               "Banns is a second alarm. A call can be late or not come, so I have my exchange's liquidation alerts and a phone alarm on as well.",
             )}{" "}
@@ -628,14 +631,10 @@ function Expected({ from }: { from?: string }) {
     </p>
   );
 }
-function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; from?: string }) {
+function Active({ s, act, stale, from, callsLeft }: { callsLeft?: number; s: State; act: Act; stale: boolean; from?: string }) {
   const r = latest(s),
     bad = stale || s.health === "degraded" || s.health === "unsupported";
-  const due = s.pending !== undefined && r && !r.called && !r.acknowledged && s.rule.arm !== "push";
-  const remain = due ? Math.max(0, Math.ceil((s.pending! + s.rule.delay * 1000 - s.now) / 1000)) : 0;
-  const open = !!r && !r.closed && !r.recovered && !r.acknowledged;
-  // The engine calls once more when the position newly gets within 1% after the owner heard about it.
-  const again = s.rule.arm !== "push" && r?.recalled === undefined;
+  const { due, remain, inside: open, again, reason } = callStatus(s, callsLeft);
   return (
     <section className={"card nw-panel " + (bad ? "nw-bad" : "")}>
       <h2>
@@ -643,19 +642,22 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
         {bad
           ? t("직접 계좌를 확인하세요", "Check your account")
           : due
-            ? t("곧 전화해요", "Calling soon")
+            ? t("발신 전 다시 확인해요", "Rechecking before a call")
             : open
               ? t("위험 기준 안", "Inside your line")
               : t("감시 중", "Active watch")}
       </h2>
       <p>
         {s.rule.continuous ? t("직접 끌 때까지", "Until stopped") : ruleEnd(s) + t(" KST까지", " KST")} · {t("기준", "Line")}{" "}
-        {s.rule.threshold}% · {s.rule.arm === "push" ? t("알림만", "Alerts only") : s.rule.delay + t("초 기다린 뒤 전화", "s wait, then call")}
+        {s.rule.threshold}% · {reason === "shadow" ? t("관찰 전용 · 전화 없음", "Observe only · no calls") :
+        reason === "push" ? t("알림만", "Alerts only") : reason === "quota" ? t("발신 한도 소진", "No calls left") :
+        reason === "ending" ? t("종료 임박 · 발신 불가", "Ending soon · no call") :
+        s.rule.delay + t("초 뒤 재확인 · 1% 이하는 즉시", "s to recheck · immediate at 1%")}
       </p>
       {bad ? (
         <p>
           {t(
-            "최신 값 또는 지원 모드를 확인할 수 없어요. 정확한 수치 안내를 중단했어요.",
+            "최신 값 또는 계좌 모드를 확인할 수 없어요. 거래소에서 직접 확인하세요.",
             "Fresh data or a supported mode could not be verified. Numbers are withheld.",
           )}
         </p>
@@ -665,8 +667,8 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
             <div className="nw-count" aria-hidden="true">{remain}{t("초", "s")}</div>
             <p>
               {t(
-                `${remain}초 뒤 전화해요. 그 사이 거리가 기준 밖으로 회복되거나 아래 '확인'을 누르면 걸지 않아요.`,
-                `Calling in ${remain}s. If the gap recovers past your line or you acknowledge below, I won't call.`,
+                `${remain}초 뒤에도 기준 안이면 발신을 시도해요. 그 사이 거리가 기준 밖으로 회복되거나 아래 '확인'을 누르면 걸지 않아요.`,
+                `Rechecking in ${remain}s. If the gap recovers past your line or you acknowledge below, I won't call.`,
               )}
             </p>
             <p className="sr-only" role="status">
@@ -683,7 +685,7 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
       {r && !r.acknowledged && (
         <button className="btn is-yellow wide" onClick={() => void act({ type: "ack", id: r.id })}>
           <IconCheck size={17} />
-          {r.called || r.recovered || s.rule.arm === "push"
+          {!due
             ? t("알겠어요", "Got it")
             : t("확인했어요 · 이번 전화 차단", "Acknowledge · silence this call")}
         </button>
@@ -696,7 +698,7 @@ function Active({ s, act, stale, from }: { s: State; act: Act; stale: boolean; f
           )}
         </p>
       )}
-      {pstn(s.mode) && s.rule.arm !== "push" && <Expected from={from} />}
+      {pstn(s.mode) && !reason && <Expected from={from} />}
       {r?.acknowledged && (
         <p>
           {again
@@ -752,12 +754,11 @@ function Welcome({ s }: { s: State }) {
       <h1>{t("오늘 밤, 제가 지켜볼까요?", "Shall I keep watch tonight?")}</h1>
       <p>
         {s.mode === "demo"
-          ? t("가상 계좌로 연습해요. 실제 전화는 오지 않아요.", "Try a sample account. No real calls.")
+          ? t("가격은 그대로, 청산가까지 6%에서 2%로.\n왜 달라졌는지 모의 통화에서 물어보세요.", "Same mark price. The gap falls from 6% to 2%. Ask why during a simulated call.")
           : s.mode === "shadow"
             ? t("실계좌를 읽고 전화할 시점만 기록해요.", "I’ll log when I would call, without dialing.")
             : t("등록한 번호로 실제 전화가 걸려요.", "I’ll call your registered phone.")}
       </p>
-      <SpotNote />
     </div>
   );
 }
@@ -771,8 +772,8 @@ function SpotNote() {
   return (
     <p className="nw-spot">
       {t(
-        "선물(레버리지) 포지션용이에요. 현물만 있으면 청산될 일이 없어서 지켜볼 게 없어요. ",
-        "This is for leveraged (futures) positions. Spot holdings can't be liquidated, so there is nothing to watch. ",
+        "현물만 거래하시나요? ",
+        "Trading spot only? ",
       )}
       <button className="link" onClick={() => ask(TALK_FIRST())}>
         {t("사기 전에 같이 짚어 보기", "Talk a buy through first")}
@@ -803,15 +804,15 @@ function Locked() {
       ) : setup ? (
         <>
           <p>{t("감시를 켜기 전에 남은 연결이 있어요.", "A few connections are left before the watch can run.")}</p>
-          <button className="btn is-yellow wide" onClick={() => go("today")}>
+          <button className="btn is-yellow wide" onClick={() => go("connect")}>
             {t("남은 연결 마치러 가기", "Finish the remaining steps")}
           </button>
         </>
       ) : locked ? (
         <>
-        <Join />
+        {multiUser && <Join />}
         {/* The single-user server's operator token: not for people who joined with an invite. */}
-        <details className="nw-admin">
+        <details hidden={multiUser} className="nw-admin">
           <summary>{t("운영자 접속 코드로 열기", "Open with an operator token")}</summary>
           <form
             onSubmit={(e) => {
@@ -857,8 +858,8 @@ export function NightWatch() {
   };
   const problem = down
     ? t(
-        "감시 서버가 30초 넘게 응답하지 않아요. 오늘 밤 전화가 오지 않을 수 있어요. 거래소 알림을 확인하세요.",
-        "The watch server has not answered for over 30 seconds. Tonight's call may not come. Rely on your exchange alerts.",
+        "30초 넘게 감시 상태가 갱신되지 않았어요. 거래소 알림을 직접 확인하세요.",
+        "No fresh watch update for over 30 seconds. Check your exchange alerts.",
       )
     : stale
     ? t("서버 연결이 끊겼어요. 거래소에서 직접 확인해 주세요.", "Connection lost. Check the exchange directly.")
@@ -894,7 +895,7 @@ export function NightWatch() {
             <Insights s={s} act={edit} />
           ) : (
             <>
-              {!s.active && <Welcome s={s} />}
+
               {proposal && !s.active && (
                 <button className="nw-proactive" onClick={() => go("watchInsights")}>
                   <IconBulb size={20} />
@@ -910,24 +911,17 @@ export function NightWatch() {
               {s.active ? (
                 <>
                   <Position v={v} stale={stale} />
-                  <Active s={s} act={act} stale={stale} from={v.config?.from} />
+                  <Active s={s} act={act} stale={stale} callsLeft={v.config?.callsLeft} from={v.config?.from} />
                   {simulated(s.mode) && <Lab v={v} act={act} />}
                 </>
               ) : (
                 <>
-                  {s.records[0] && (!s.records[0].rating || Date.now() - s.records[0].began < 86400000) && (
-                    <section className="card nw-panel">
-                      <h2>{t("지난 알림", "Last alert")}</h2>
-                      <CallSummary r={s.records[0]} act={act} compact />
-                      <button className="btn is-ghost wide" onClick={() => go("watchHistory")}>
-                        {t("시간순으로 보기", "See what happened, in order")}
-                      </button>
-                    </section>
-                  )}
-                  <Rules key={s.revision} v={v} />
+                  <div className="watch-start">
+                    <section className="watch-hero">
+                      <Welcome s={s} />
                   {s.mode === "demo" && (
                     <button
-                      className="nw-try btn is-ghost wide"
+                      className="nw-try btn is-yellow wide"
                       disabled={busy || stale}
                       onClick={() => {
                         // The shortcut uses its own five-minute rule. Preserve the user's configuration.
@@ -952,10 +946,23 @@ export function NightWatch() {
                   {s.mode === "demo" && (
                     <small className="nw-skip">
                       {t(
-                        "바로 체험은 3% 규칙으로 15초 대기를 건너뛰어요.",
+                        "가상 계좌 · 기준 3% · 대기 15초 건너뛰기",
                         "The shortcut uses a 3% limit and skips the 15s wait.",
                       )}
                     </small>
+                  )}
+                    </section>
+                    <Rules key={s.revision} v={v} />
+                  </div>
+                  <SpotNote />
+                  {s.records[0] && (!s.records[0].rating || Date.now() - s.records[0].began < 86400000) && (
+                    <section className="card nw-panel">
+                      <h2>{t("지난 알림", "Last alert")}</h2>
+                      <CallSummary r={s.records[0]} act={act} compact />
+                      <button className="btn is-ghost wide" onClick={() => go("watchHistory")}>
+                        {t("시간순으로 보기", "See what happened, in order")}
+                      </button>
+                    </section>
                   )}
                 </>
               )}

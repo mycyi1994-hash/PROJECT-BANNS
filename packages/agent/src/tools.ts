@@ -229,7 +229,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
     {
       name: "create_task",
       description:
-        "Schedule a task: night_watch (starts now; args: at = end time HH:MM Korea time, threshold 1-3 percent), morning_brief (every day; args: at HH:MM in the user's own time zone) or journal_check (every day; args: at HH:MM in the user's own time zone).",
+        "Schedule a task: night_watch (review only, requires manual activation and consent in the Watch screen), morning_brief (every day; args: at HH:MM in the user's own time zone) or journal_check (every day; args: at HH:MM in the user's own time zone).",
       // An entry in the user's own schedule: no money and no message to anyone else, so it runs like a
       // memory, but only when the user's own words ask for it (a forwarded message cannot schedule calls).
       kind: "remember",
@@ -252,10 +252,9 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       },
       async run(args) {
         const now = desk.now();
-        // A night watch starts now and runs until `at`; the other kinds run every day at `at`.
+        // A chat request is never consent to place a call.
         if (args.kind === "night_watch") {
-          desk.addTask("night_watch", { end: args.at, threshold: args.threshold ?? 3 }, now);
-          return { summary: "scheduled", text: `Night watch starts now and runs until ${args.at} KST.` };
+          return { summary: "manual activation required", text: "Watch is OFF. Ask the user to review the rule and turn it on in Watch." };
         }
         const next = nextLocal(now, String(args.at), desk.tz?.());
         desk.addTask(String(args.kind), { at: args.at }, next);

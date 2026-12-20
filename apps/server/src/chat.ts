@@ -14,7 +14,7 @@ export type ChatReply = {
   /** What the kernel and the vault did this turn, without arguments the app does not need. */
   actions: { tool: string; state: string; summary?: string }[];
 };
-export type Chat = (user: User, text: string) => Promise<ChatReply>;
+export type Chat = (user: User, text: string, thread?: string) => Promise<ChatReply>;
 
 /** Claude calls: per user an hour and a day, and for the whole server a day. Counted in the database. */
 export const CHAT_LIMITS = { hour: 30, day: 200, serverDay: 1000 };
@@ -50,7 +50,7 @@ export function chat(o: {
   const limits = { ...CHAT_LIMITS, ...o.limits };
   const now = o.now ?? Date.now;
   const fetcher = o.fetcher ?? fetch;
-  return async (u, text) => {
+  return async (u, text, thread = "") => {
     if (typeof text !== "string" || !text.trim() || text.length > 2000) throw Error("chat");
     const at = now();
     // Counted before the model is called, so a failed or slow reply still uses up the allowance.
@@ -95,7 +95,7 @@ export function chat(o: {
           thresholdPct: s.rule.threshold,
           until: s.rule.continuous ? "until stopped" : kstTime(s.rule.until).slice(0, 5) + " KST",
           health: s.health,
-          incidents: s.records.slice(-3).map((r) => ({
+          incidents: s.records.slice(0, 3).map((r) => ({
             began: kstTime(r.began) + " KST",
             distanceAtTrigger: Math.round(distance(r.trigger) * 100) / 100,
             delivery: r.delivery,
@@ -106,8 +106,8 @@ export function chat(o: {
       },
       prices: (symbols) => tickers(symbols, fetcher),
       trades: service ? () => service.trades() : undefined,
-      vault: o.keys ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher) : undefined,
-      ownAddress: u.owner,
+      vault: o.keys && !u.vault.startsWith("watch:") ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher) : undefined,
+      ownAddress: u.vault.startsWith("watch:") ? undefined : u.owner,
       inbox: () => scope.inbox().map((m) => ({ from: "user-forwarded", text: m.body, at: m.at })),
       memories: () =>
         scope
@@ -134,10 +134,12 @@ export function chat(o: {
       tz: () => u.tz,
       record: (tool, args, verdict, tx, result) => scope.act(tool, args, verdict, now(), tx, result),
     };
-    const history = scope.history(12).map((m) => ({ role: m.role, text: m.body }));
+    const epoch = scope.epochs.chat;
+    const history = scope.history(12, thread).map((m) => ({ role: m.role, text: m.body }));
     const reply = await new Assistant({ client: o.client, desk, model: o.model }).reply(text, history);
-    scope.say("user", text, at);
-    scope.say("assistant", reply.text, now());
+    if (scope.epochs.chat !== epoch || !o.db.user(u.id)) throw Error("chat");
+    scope.say("user", text, at, thread);
+    scope.say("assistant", reply.text, now(), thread);
     return {
       text: reply.text,
       verified: reply.verified,

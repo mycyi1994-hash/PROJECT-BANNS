@@ -1,3 +1,4 @@
+import { remote } from "./night/client";
 import { useEffect, useRef, useState } from "react";
 import {
   IconArrowUp,
@@ -111,9 +112,9 @@ export function Composer(p: ComposerProps) {
           aria-label={t("메시지", "Message")}
         />
         <div className="composer-row">
-          <button className={`chip${p.expert ? " is-on" : ""}`} onClick={p.onToggleExpert} aria-pressed={p.expert}>
+          {!remote && <button className={`chip${p.expert ? " is-on" : ""}`} onClick={p.onToggleExpert} aria-pressed={p.expert}>
             <IconBulb size={17} /> {t("전문가", "Expert")}
-          </button>
+          </button>}
           <span className="grow" />
           {p.busy ? (
             <button className="send-btn" aria-label={t("중지", "Stop")} onClick={p.onStop}>

@@ -5,11 +5,14 @@ import {
   type Observation,
   type Snapshot,
   type State,
+  nextKst,
   latest,
   distance,
   expired,
   log,
   observe,
+  recordAttempt,
+  prune,
   pstn,
   simulated,
   stop,
@@ -59,6 +62,7 @@ export type Options = {
   now?: () => number;
   maxCalls?: number;
   /** Call history hook: the multi-user server writes these into the user's `calls` table. */
+  onErase?: () => void;
   onCall?: (event: "dialed" | "connected" | "ended", id: number, at: number, result?: string) => void;
   /** Acknowledgment hook: the multi-user server keeps the reading the owner saw in the user's `acks` table. */
   onAck?: (id: number, at: number, seen?: Snapshot) => void;
@@ -131,16 +135,31 @@ export class WatchService {
   private save() {
     if (!this.stopped) this.store.commit(this.data, this.now());
   }
+  get active() { return this.state.active; }
+  resetConnection() {
+    if (this.active) throw Error("active");
+    this.data.push = undefined;
+    this.data.book.consentAt = undefined;
+    this.checked = undefined;
+    this.save();
+  }
   get available() {
     const s = this.state;
     return (
       !this.stopped && (!s.active || (this.now() - s.now <= 5000 && !["degraded", "unsupported"].includes(s.health)))
     );
   }
+  private retain() {
+    const now = this.now();
+    prune(this.state, now);
+    if (this.data.lows) this.data.lows = this.data.lows.filter(l => now - l.at < 3 * 86400000);
+  }
   get view(): View {
+    this.retain();
     const { phone, vapid, classify } = this.opts;
     return structuredClone({
       ...this.data.book,
+      serverNow: this.now(),
       config: {
         phone: phone?.suffix,
         from: phone?.from,
@@ -234,6 +253,7 @@ export class WatchService {
       this.checked = typeof sample === "object" && !valid(sample, this.clock()) ? "unavailable" : sample;
   }
   command(a: Action) {
+    if (this.stopped) throw Error("closed");
     if (!a || typeof a !== "object") throw Error("action");
     const b = this.data.book,
       s = b.state,
@@ -244,6 +264,8 @@ export class WatchService {
       this.data.book = create(s.mode, now, s.rule.lang);
       this.checked = undefined;
       this.data.push = undefined;
+      this.data.lows = [];
+      this.opts.onErase?.();
     } else if (a.type === "arm" && s.mode === "live" && !this.data.push) throw Error("push");
     else if (a.type === "verify" && pstn(s.mode)) {
       const pair = this.pairing;
@@ -355,8 +377,8 @@ export class WatchService {
               ".";
         this.pairing = { id, pin, attempts: 0 };
         this.data.calls.push(now);
+        recordAttempt(s, now);
         b.call = { id, stage: "ringing", expires: now + (seconds + 25) * 1000 };
-        r.delivery = "ringing";
         dial = { id, lang, prompt, seconds };
         this.opts.onCall?.("dialed", id, now);
       }
@@ -422,6 +444,7 @@ export class WatchService {
     }
   }
   connected(id: number) {
+    if (this.stopped) return false;
     const b = this.data.book;
     if (!b.call || b.call.id !== id || b.call.stage !== "ringing" || expired(this.state, this.clock())) return false;
     b.call.stage = "verify";
@@ -472,6 +495,7 @@ export class WatchService {
   }
   /** What the morning brief reads: the watch as stored, and the closest readings. */
   get record() {
+    this.retain();
     return { state: structuredClone(this.state), lows: [...(this.data.lows ?? [])], push: !!this.data.push };
   }
   /** A push for something outside the watch itself (the morning brief). */
@@ -483,15 +507,16 @@ export class WatchService {
    * how the owner last armed it in the app (call or push, delay, language): the first night must be
    * armed in the app, where the owner agrees to calls.
    */
-  async armScheduled(threshold: number, end: string) {
+  async armScheduled(threshold: number, end: string, due = this.now()) {
+    const until = nextKst(due, end);
+    if (this.now() >= until) return "expired";
+    // Real calls and live account reads require this night's explicit approval in the app.
+    if (this.state.mode !== "demo") return "manual";
     const s = this.state;
     if (s.active) return "already";
     if (!s.logs.some((l) => l.kind === "armed")) throw Error("first");
-    if (!simulated(s.mode)) {
-      this.lastProbe = -Infinity;
-      await this.inspect();
-    }
     const t = Math.min(3, Math.max(1, Math.round(Number(threshold) * 10) / 10 || 3));
+    if (this.now() >= until) return "expired";
     this.command({
       type: "arm",
       threshold: t,
@@ -512,6 +537,7 @@ export class WatchService {
   /** A fresh reading for the chat assistant: the exchange (read-only) or the simulated sample. */
   async fresh(): Promise<Observation> {
     try {
+      if (!this.state.active && this.opts.feed) return await this.opts.feed.inspect();
       return await this.read(true);
     } catch {
       return "unavailable";
@@ -522,7 +548,7 @@ export class WatchService {
     const c = this.data.book.call,
       s = this.state,
       now = this.clock();
-    if (!c || !this.inCall(c.id) || s.health !== "ok" || !s.current || !valid(s.current, now)) return;
+    if (s.rule.arm === "fixed" || !c || !this.inCall(c.id) || s.health !== "ok" || !s.current || !valid(s.current, now)) return;
     const to = band(s.current, s.rule.threshold);
     if (this.heard?.id !== c.id) {
       this.heard = { id: c.id, band: to, at: now };
@@ -599,11 +625,11 @@ export class WatchService {
   }
   async reply(id: number, text: string, first = false) {
     if (!this.inCall(id)) return;
-    const turn = ++this.turn;
     const s = this.state;
+    if (!first && s.rule.arm === "fixed") return;
+    const turn = ++this.turn;
     this.closing = undefined;
     try {
-      if (!first && s.rule.arm === "fixed") return;
       let words: string;
       if (first) {
         const next = await this.read(true);

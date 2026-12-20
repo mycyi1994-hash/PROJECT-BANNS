@@ -37,6 +37,33 @@ export function Rules() {
   const [miss, setMiss] = useState(false);
   const [open, setOpen] = useState<Rule | null>(null);
   const [freeze, setFreeze] = useState(false);
+  const mine = useMyVault();
+  const [chainPaused, setChainPaused] = useState<boolean>();
+  const [pending, setPending] = useState(false);
+  const paused = mine ? chainPaused : s.vault.paused;
+  useEffect(() => {
+    let live = true;
+    setChainPaused(undefined);
+    if (mine && !pending) void import("./onchain")
+      .then(m => m.readPaused(mine.vault))
+      .then(value => { if (live) setChainPaused(value); })
+      .catch(() => { if (live) toast(t("체인 상태를 확인하지 못했어요.", "Could not read vault status.")); });
+    return () => { live = false; };
+  }, [mine?.vault, pending]);
+  async function toggleFreeze() {
+    if (pending || paused === undefined) return;
+    setFreeze(false);
+    setPending(true);
+    try {
+      if (mine) {
+        const hash = await (await import("./onchain")).setVaultPaused(mine.vault, !paused);
+        s.log({ kind: "freeze", title: paused ? ["테스트넷 정지 해제", "Testnet resumed"] : ["테스트넷 금고 정지", "Testnet paused"], hash });
+      } else s.setPaused(!paused);
+      toast((mine ? t("테스트넷 · ", "Testnet · ") : t("모의 · ", "Simulation · ")) + (paused ? t("정지 해제 확인", "Resume confirmed") : t("금고 정지 확인", "Pause confirmed")));
+    } catch (err) {
+      toast(t("변경을 확인하지 못했어요. ", "Change unconfirmed. ") + walletMessage(err));
+    } finally { setPending(false); }
+  }
   const [pack, setPack] = useState<Pack | null>(null);
   const left = cooldownLeft(s);
   const used = s.vault.usedToday / s.vault.dailyLimit;
@@ -52,27 +79,30 @@ export function Rules() {
 
   return (
     <div className="page">
-      <section className={`vault-card${s.vault.paused ? " is-frozen" : ""}`}>
+      <section className={`vault-card${paused ? " is-frozen" : ""}`}>
         <div className="vault-card-top">
           <span className="vault-badge">
             <Gem size={20} />
           </span>
-          <b>{t("Banns 금고", "Banns Vault")}</b>
-          <span className={`status ${s.vault.paused ? "is-down" : left ? "is-warn" : "is-up"}`}>
-            <i /> {vaultStatus(s).label}
+          <b>{mine ? t("테스트넷 금고 · USDT", "Testnet vault · USDT") : t("모의 금고", "Demo vault")}</b>
+          <span className={`status ${paused ? "is-down" : left ? "is-warn" : "is-up"}`}>
+            <i /> {pending ? t("서명·반영 확인 중", "Awaiting confirmation") : mine
+              ? paused === undefined ? t("상태 미확인", "Unconfirmed") : paused ? t("체인 정지", "Paused on chain") : t("체인 활성", "Active on chain")
+              : vaultStatus(s).label}
           </span>
         </div>
+        <small>{t("아래 금액은 모의 사용량 · 바이낸스 주문에 영향 없음", "Sample usage below · no effect on Binance orders")}</small>
         <Meter value={used} tone={used > 0.9 ? "down" : "gold"} label={t("오늘 보낸 금액", "Sent today")} />
         <div className="vault-used">
           <b>{num(s.vault.usedToday)}</b> / {num(s.vault.dailyLimit)} USDC
         </div>
-        <button className={`freeze-btn${s.vault.paused ? " is-on" : ""}`} onClick={() => setFreeze(true)}>
+        <button className={`freeze-btn${paused ? " is-on" : ""}`} disabled={pending || paused === undefined} onClick={() => setFreeze(true)}>
           <IconSnow size={17} />
-          <span>{s.vault.paused ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")}</span>
+          <span>{paused ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")}</span>
         </button>
       </section>
       <NightLink />
-      {freeze && <FreezeSheet onClose={() => setFreeze(false)} />}
+      {freeze && paused !== undefined && <FreezeSheet key={mine?.vault} on={paused} confirm={() => void toggleFreeze()} linked={!!mine} onClose={() => setFreeze(false)} />}
 
       {left > 0 && (
         <div className="banner is-warn">
@@ -205,7 +235,7 @@ function ChainChip() {
   const mine = useMyVault();
   const { toast } = useApp();
   const w = wanted(s.rules, s.vault);
-  const key = JSON.stringify(w);
+  const key = JSON.stringify({ ...w, paused: undefined });
   const [sync, setSync] = useState<Sync | null>(null);
   const [busy, setBusy] = useState(false);
   const [tick, setTick] = useState(0);
@@ -276,17 +306,14 @@ function ChainChip() {
   );
 }
 
-function FreezeSheet({ onClose }: { onClose: () => void }) {
-  const s = useStore();
-  const { toast } = useApp();
-  const on = s.vault.paused;
+function FreezeSheet({ onClose, on, confirm, linked }: { onClose: () => void; on: boolean; confirm: () => void; linked: boolean }) {
   return (
     <Sheet label={on ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")} onClose={onClose}>
       <SheetHead lead={<span className={`rule-icon${on ? "" : " is-danger"}`}><IconSnow size={20} /></span>} title={on ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")} onClose={onClose} />
       <dl className="kv">
         <div>
           <dt>{on ? t("다시 되는 것", "Resumes") : t("멈추는 것", "Stops")}</dt>
-          <dd>{t("송금 · 스왑 · 주문", "Transfers · swaps · orders")}</dd>
+          <dd>{linked ? t("테스트넷 금고만 · 지갑 서명 필요", "Testnet vault only · signature required") : t("모의 송금 · 스왑 · 주문", "Simulated transfers, swaps and orders")}</dd>
         </div>
         <div>
           <dt>{t("그대로인 것", "Unchanged")}</dt>
@@ -297,11 +324,7 @@ function FreezeSheet({ onClose }: { onClose: () => void }) {
         tone={on ? undefined : "danger"}
         icon={false}
         label={on ? t("길게 눌러 해제", "Hold to lift") : t("길게 눌러 정지", "Hold to freeze")}
-        onDone={() => {
-          s.setPaused(!on);
-          toast(on ? t("정지를 풀었어요", "Freeze lifted") : t("금고를 멈췄어요", "Vault frozen"));
-          onClose();
-        }}
+        onDone={confirm}
       />
     </Sheet>
   );

@@ -1,7 +1,7 @@
 {
   "name": "Banns",
   "short_name": "Banns",
-  "description": "The AI trading assistant whose rules are kept by an on-chain vault.",
+  "description": "Banns monitors BTC futures risk and explains changes on a call.",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
@@ -18,6 +18,6 @@
   ],
   "shortcuts": [
     { "name": "Briefing", "url": ".?view=today" },
-    { "name": "My rules", "url": ".?view=rules" }
+    { "name": "Night watch", "url": ".?view=watch" }
   ]
 }

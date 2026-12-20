@@ -1,3 +1,4 @@
+import { nextLocal } from "@banns/agent/clock";
 import { Visitors } from "./visitors";
 import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -141,14 +142,11 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
       const setup = registry.missing(user);
       return { user, setup, service: setup.length ? undefined : registry.get(user.id) };
     },
-    // The server is healthy when it can store and schedule. One user's broken exchange key or
-    // dropped feed is that user's watch status (shown in their app), not a reason to page the operator.
+    // Only armed watches count. An idle account cannot conceal a complete outage.
     health: () => {
-      // Except when every watch is degraded: with two or more users, that is the server's network,
-      // its IP (a Binance ban) or a shared credential, and the operator has to know.
       const scheduler = account.scheduler ? account.scheduler.alive() : true,
         watches = registry.watches(),
-        everyone = watches.total >= 2 && watches.degraded === watches.total;
+        everyone = watches.total > 0 && watches.degraded === watches.total;
       return { ok: db.ping() && scheduler && !everyone, scheduler, watches };
     },
     status: board && ((path, sig, body) => board.status(path, sig, body)),
@@ -193,6 +191,16 @@ function serve(r: Router) {
           return json(403, { error: "origin" });
         const a = r.account;
         const sites = allowed.map((x) => new URL(x).host);
+        if (a && (path === "/api/watch/join" || path === "/api/watch/login")) {
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return json(405, { error: "method" });
+          const input = JSON.parse(await body(req));
+          const joining = path.endsWith("/join");
+          if (joining && (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite))) return json(403, { error: "invite" });
+          const { user, token } = a.db.watchAccount(input.key, now(), joining ? {
+            invite: input.invite, lang: input.lang === "en" ? "en" : "ko", tz: "Asia/Seoul",
+          } : undefined);
+          return json(200, { token, me: me(user) });
+        }
         if (a && path === "/api/login") {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
@@ -217,18 +225,21 @@ function serve(r: Router) {
         function me(user: User) {
           return {
             id: user.id,
-            vault: user.vault,
-            owner: user.owner,
+            vault: user.vault.startsWith("watch:") ? "" : user.vault,
+            owner: user.owner.startsWith("watch:") ? "" : user.owner,
+            tz: user.tz,
             lang: user.lang,
             phone: user.phone ? user.phone.slice(-4) : undefined,
             binance: !!user.binance,
             serverIp: a?.serverIp,
-            agent: a?.agentAddress?.(user.id),
+            agent: user.vault.startsWith("watch:") ? undefined : a?.agentAddress?.(user.id),
             missing: a!.registry.missing(user),
           };
         }
         if (a && who.user && path.startsWith("/api/me")) {
           const id = who.user.id;
+          const scope = a.db.scope(id);
+          if (req.method === "GET" && path === "/api/me/memories") return json(200, { memories: scope.memories() });
           if (req.method === "GET" && path === "/api/me") return json(200, me(who.user));
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
@@ -238,6 +249,22 @@ function serve(r: Router) {
           }
           a.db.spend("settings", id, now(), { hour: SETTINGS_PER_HOUR });
           const input = JSON.parse(await body(req));
+          if (path === "/api/me/chats/clear") {
+            if (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread))) throw Error("chat");
+            scope.clearChat(input.thread);
+            return json(200, { cleared: true });
+          }
+          if (path === "/api/me/memories/delete") return json(200, { deleted: scope.forgetMemory(Number(input.id), now()) });
+          if (path === "/api/me/briefing") {
+            if (input.at === null) scope.cancelKind("morning_brief");
+            else {
+              if (typeof input.at !== "string" || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.at)) throw Error("time");
+              scope.replaceDaily("morning_brief", { at: input.at }, nextLocal(now(), input.at, who.user.tz));
+            }
+            return json(200, { at: input.at });
+          }
+          const checkIdle = () => { if (a.registry.get(id)?.active) throw Error("active"); };
+          if (path !== "/api/me/forget") checkIdle();
           if (path === "/api/me/phone") {
             const phone = String(input.phone ?? "");
             if (a.countries && !a.countries.some((c) => phone.startsWith(c))) throw Error("phone");
@@ -261,6 +288,7 @@ function serve(r: Router) {
               await a.checkKey(key, secret).catch((e) => {
                 throw Error(e?.message === "binance_ip" ? "binance_ip" : "binance");
               });
+            checkIdle(); // The owner could have armed while the exchange was checking permissions.
             a.db.setBinance(id, key, secret);
           } else if (path === "/api/me/forget") {
             a.registry.reload(id);
@@ -269,7 +297,7 @@ function serve(r: Router) {
             return json(200, { forgotten: true });
           } else return json(404, { error: "route" });
           // A new number or key takes effect on a fresh service, never mid-watch.
-          a.registry.reload(id);
+          a.registry.connectionChanged(id);
           return json(200, me(a.db.user(id)!));
         }
         if (a && who.user && path === "/api/chat") {
@@ -279,7 +307,8 @@ function serve(r: Router) {
             return json(405, { error: "method" });
           if (!a.chat) return json(503, { error: "chat" });
           const input = JSON.parse(await body(req));
-          return json(200, await a.chat(who.user, String(input.text ?? "")));
+          if (input.private || (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)))) throw Error("chat");
+          return json(200, await a.chat(who.user, String(input.text ?? ""), input.thread));
         }
         if (a && who.user && (path === "/api/brief" || path.startsWith("/api/brief/"))) {
           const scope = a.db.scope(who.user.id);
@@ -298,7 +327,7 @@ function serve(r: Router) {
                   text: x.text[who.user!.lang],
                 })),
               })),
-              tasks: scope.tasks().filter((t) => t.status === "scheduled"),
+              tasks: scope.tasks().filter((t) => t.status === "scheduled" || t.status === "running"),
             });
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
@@ -346,10 +375,14 @@ function serve(r: Router) {
       }
       const file = path === "/" ? "/index.html" : path;
       if (!/^\/(assets\/)?[A-Za-z0-9_.-]+$/.test(file) || !types[extname(file)]) return json(404, { error: "file" });
-      const data = await readFile(join(dist, file)).catch(() => null);
+      let data = await readFile(join(dist, file)).catch(() => null);
       if (!data) return json(404, { error: "missing" });
       const head: Record<string, string> = { "Content-Type": types[extname(file)] };
-      if (extname(file) === ".html") head["Content-Security-Policy"] = csp(data.toString("utf8"));
+      if (extname(file) === ".html") {
+        data = Buffer.from(data.toString("utf8").replace(/<html\b/i, '<html data-server="1"' + (r.account ? ' data-multi="1"' : '')));
+        head["Cache-Control"] = "no-cache";
+        head["Content-Security-Policy"] = csp(data.toString("utf8"));
+      }
       res.writeHead(200, head);
       res.end(data);
     } catch (e) {

@@ -174,7 +174,7 @@ Production build:
 npm run build
 ```
 
-`apps/web` is the earlier demo that drives the kernel directly: signed approvals, the 8-attack red-team suite and the audit chain. Start it with `npm run dev`.
+`apps/web` is the earlier demo that drives the kernel directly: signed approvals, the 8-attack red-team suite and the audit chain. Start it with `npm run dev:kernel`.
 
 ## Why this fits EASY Residency S6
 

@@ -48,8 +48,13 @@ export type Incident = {
   acknowledged?: number;
   /** The reading the owner saw when they acknowledged: the baseline for "better or worse than before?" */
   checkpoint?: Snapshot;
+  firstCheckpoint?: Snapshot;
+  secondCheckpoint?: Snapshot;
   urgent?: number;
   called?: number;
+  /** Attempts recorded at dispatch. called/recalled mark rule decisions, even when suppressed. */
+  attempts?: { at: number; pct: number }[];
+  backInside?: boolean;
   /** Distance (points) the owner was last told about: at the call, then at their acknowledgment. */
   told?: number;
   /** A second call, made once, when the position newly entered 1% after the owner was called or acknowledged. */
@@ -207,6 +212,8 @@ export function acknowledge(s: State, id: number, now: number) {
   else r.reacknowledged = now;
   if (s.current && valid(s.current, now)) {
     r.checkpoint = { ...s.current };
+    if (first) r.firstCheckpoint = r.checkpoint;
+    else r.secondCheckpoint = r.checkpoint;
     r.told = distance(s.current);
   }
   log(s, "ack", now);
@@ -272,7 +279,10 @@ export function observe(s: State, input: Observation, now: number, rechecked = f
   if (d > s.rule.threshold) {
     if (s.pending !== undefined && r && !r.called && !r.acknowledged) log(s, "canceled", now);
     s.pending = undefined;
-    if (r && !r.recovered) r.recovered = now;
+    if (r) {
+      r.recovered ??= now;
+      r.backInside = false;
+    }
     if (d >= 4) {
       s.clearSince ??= now;
       if (r && now - s.clearSince >= 60000) {
@@ -295,12 +305,14 @@ export function observe(s: State, input: Observation, now: number, rechecked = f
       revision: s.revision,
       rule: { ...s.rule },
     };
+    r.attempts = [];
     s.open = r.id;
     s.records.unshift(r);
     s.records.length = Math.min(200, s.records.length);
     log(s, "push", now);
     effects.add("notify");
   } else if (r.recovered) {
+    r.backInside = true;
     // Multiple excursions make this incident unsuitable for the simple delay comparison.
     r.interrupted = true;
     if (s.pending === undefined && !r.acknowledged && !r.called) {
@@ -390,8 +402,7 @@ export function summarize(s: State) {
     late = 0;
   for (const r of s.records) {
     minutes[new Date(r.began + 9 * 3600000).getUTCHours()]++;
-    if (r.called !== undefined && r.delivery !== "shadow") total++;
-    if (r.recalled !== undefined && r.delivery !== "shadow") total++;
+    total += attempts(r).length;
     if (r.acknowledged !== undefined) {
       acknowledged++;
       seconds += (r.acknowledged - r.began) / 1000;
@@ -412,4 +423,30 @@ export function summarize(s: State) {
     repeatWithinWeek: s.nights.some((d, i) => i > 0 && Date.parse(s.nights[i - 1]) - Date.parse(d) <= 7 * 86400000),
     learn: learn(s),
   };
+}
+
+export function recordAttempt(s: State, at: number) {
+  const r = latest(s);
+  if (!r || !s.current || s.mode === "shadow" || s.rule.arm === "push") throw Error("incident");
+  (r.attempts ??= []).push({ at, pct: distance(s.current) });
+  r.delivery = "ringing";
+}
+
+/** Older snapshots kept only decision times, never infer a dial from a suppressed decision. */
+export function attempts(r: Incident): { at: number; pct?: number }[] {
+  if (r.attempts) return r.attempts;
+  if (!r.delivery || ["limited", "shadow", "pending"].includes(r.delivery)) return [];
+  return [r.called, r.recalled].flatMap(at => at === undefined ? [] : [{ at }]);
+}
+export function callStatus(s: State, callsLeft?: number) {
+  const r = latest(s);
+  const fresh = s.active && s.health === "ok" && s.current && valid(s.current, s.now);
+  const inside = !!fresh && distance(s.current!) <= s.rule.threshold;
+  const urgent = inside && distance(s.current!) <= 1;
+  const wait = urgent || s.pending === undefined ? 0 : Math.max(0, s.pending + s.rule.delay * 1000 - s.now);
+  const reason = s.mode === "shadow" ? "shadow" : s.rule.arm === "push" ? "push" :
+    callsLeft === 0 ? "quota" : pstn(s.mode) && !s.rule.continuous && s.rule.until - s.now - wait < 10000 ? "ending" : undefined;
+  const due = !!(inside && !reason && r && s.pending !== undefined && r.called === undefined && r.acknowledged === undefined);
+  const again = !reason && r?.recalled === undefined && (r?.told ?? (r && distance(r.trigger)) ?? 0) > 1;
+  return { inside, urgent, due, again, reason, remain: Math.ceil(wait / 1000) };
 }

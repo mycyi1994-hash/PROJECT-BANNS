@@ -1,7 +1,7 @@
 import { useApp } from "./app-context";
 import { t } from "./i18n";
 import { IconAlert, IconChevronRight, IconMoon } from "./icons";
-import { distance, distanceText, latest, learn, type State } from "@banns/watch/engine";
+import { distance, distanceText, learn, type State } from "@banns/watch/engine";
 import { useWatch, type WatchDraft } from "./night/WatchContext";
 import { remote } from "./night/client";
 import { TokenIcon } from "./ui";
@@ -27,8 +27,7 @@ export function NightLink({ alertOnly = false }: { alertOnly?: boolean }) {
   const gap = s?.active && s.health === "ok" && !stale ? s.current : undefined;
   const problem = stale || (s?.active && ["degraded", "unsupported"].includes(s.health));
   const breached = s && gap && distance(gap) <= s.rule.threshold;
-  const r = s && latest(s);
-  const alert = problem || (breached && !r?.acknowledged);
+  const alert = problem || breached;
   const proposal = s && !s.active && learn(s).suggest;
   if (alertOnly && !alert) return null;
   // Nothing is running yet: this is the main thing to do on the overview.
@@ -59,7 +58,7 @@ export function NightLink({ alertOnly = false }: { alertOnly?: boolean }) {
   return (
     <button
       className={"night-link" + (alert ? " has-alert" : primary ? " is-primary" : "")}
-      onClick={() => go(setup ? "today" : proposal ? "watchInsights" : "watch")}
+      onClick={() => go(setup ? "connect" : proposal ? "watchInsights" : "watch")}
     >
       <span className="watch-glyph">{alert ? <IconAlert size={19} /> : <IconMoon size={19} />}</span>
       <span>

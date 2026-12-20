@@ -1,3 +1,5 @@
+import { prune as pruneWatch } from "@banns/watch/engine";
+import type { Data } from "./store";
 import { nextLocal } from "@banns/agent/clock";
 import { DatabaseSync } from "node:sqlite";
 import {
@@ -132,6 +134,8 @@ export class Db {
   ) {
     this.sql = new DatabaseSync(path);
     this.sql.exec(schema);
+    if (!this.sql.prepare("PRAGMA table_info(messages)").all().some(c => c.name === "thread"))
+      this.sql.exec("ALTER TABLE messages ADD COLUMN thread TEXT NOT NULL DEFAULT ''");
     // Added after the first pilot build: when each task last ran and how it went.
     const cols = this.sql
       .prepare("PRAGMA table_info(tasks)")
@@ -185,6 +189,13 @@ export class Db {
     const code = randomBytes(9).toString("base64url");
     this.sql.prepare("INSERT INTO invites(code_hash, created) VALUES(?, ?)").run(hash(code), now);
     return code;
+  }
+  /** Watch-only identities live outside the address namespace. Store only a digest of the 256-bit credential. */
+  watchAccount(key: unknown, now: number, signup?: { invite: string; lang: "ko" | "en"; tz: string }) {
+    if (typeof key !== "string" || !/^bw_[0-9a-f]{64}$/.test(key)) throw Error("owner");
+    const identity = "watch:" + hash(key);
+    return signup ? this.join(signup.invite, identity, identity, signup.lang, signup.tz, now)
+      : this.login(identity, identity, now);
   }
   inviteOpen(code: string) {
     const row = this.sql.prepare("SELECT used_by FROM invites WHERE code_hash=?").get(hash(code));
@@ -388,13 +399,27 @@ export class Db {
   forget(id: number) {
     this.sql.prepare("DELETE FROM users WHERE id=?").run(id);
   }
+  // Invalidate pending model responses on deletion. Only one process owns the database.
+  private epochs = new Map<number, { chat: number; watch: number }>();
   scope(id: number) {
     if (!this.user(id)) throw Error("user");
-    return new Scope(this.sql, id, this.sealer);
+    if (!this.epochs.has(id)) this.epochs.set(id, { chat: 0, watch: 0 });
+    return new Scope(this.sql, id, this.sealer, this.epochs.get(id)!);
   }
   /** 30-day retention for conversation and call history. `actions` stay: they are the attack-test evidence. */
   prune(now = Date.now()) {
     const cut = now - RETENTION_MS;
+    for (const row of this.sql.prepare("SELECT user_id,payload FROM watch").all()) {
+      let d: Data;
+      try {
+        d = JSON.parse(String(row.payload));
+        pruneWatch(d.book.state, now);
+        if (d.lows) d.lows = d.lows.filter(l => now - l.at < 3 * 86400000);
+        d.calls = d.calls.filter(at => now - at < 86400000);
+      } catch { continue; } // Preserve unreadable rows for recovery.
+      const payload = JSON.stringify(d);
+      if (payload !== row.payload) this.sql.prepare("UPDATE watch SET payload=? WHERE user_id=?").run(payload, row.user_id);
+    }
     this.sql.prepare("DELETE FROM messages WHERE at<?").run(cut);
     this.sql.prepare("DELETE FROM memories WHERE deleted IS NOT NULL AND deleted<?").run(cut);
     this.sql.prepare("DELETE FROM calls WHERE dialed<?").run(cut);
@@ -411,7 +436,21 @@ export class Scope {
     private sql: DatabaseSync,
     readonly user: number,
     private sealer: Sealer,
+    readonly epochs: { chat: number; watch: number },
   ) {}
+  clearChat(thread?: string) {
+    this.epochs.chat++;
+    this.sql.prepare("DELETE FROM messages WHERE user_id=? AND role IN ('user','assistant') AND (? IS NULL OR thread=?)")
+      .run(this.user, thread ?? null, thread ?? null);
+  }
+  clearWatchHistory() {
+    this.epochs.watch++;
+    for (const table of ["calls", "acks", "briefs"])
+      this.sql.prepare("DELETE FROM " + table + " WHERE user_id=?").run(this.user);
+  }
+  cancelKind(kind: string) {
+    this.sql.prepare("UPDATE tasks SET status='canceled' WHERE user_id=? AND kind=? AND status IN ('scheduled','running')").run(this.user, kind);
+  }
   private seal(text: string) {
     return this.sealer.sealText(text, this.user);
   }
@@ -446,10 +485,10 @@ export class Scope {
     );
   }
   /** "forwarded" rows are messages the user passed on from elsewhere: never the user's own words. */
-  say(role: "user" | "assistant" | "forwarded", body: string, now = Date.now()) {
+  say(role: "user" | "assistant" | "forwarded", body: string, now = Date.now(), thread = "") {
     this.sql
-      .prepare("INSERT INTO messages(user_id, role, body, at) VALUES(?,?,?,?)")
-      .run(this.user, role, this.seal(body), now);
+      .prepare("INSERT INTO messages(user_id, role, body, at, thread) VALUES(?,?,?,?,?)")
+      .run(this.user, role, this.seal(body), now, thread);
   }
   /** A message passed on from elsewhere. Only the newest INBOX_KEEP stay. */
   forward(body: string, now = Date.now()) {
@@ -469,13 +508,13 @@ export class Scope {
     ).reverse();
   }
   /** The conversation only, oldest first. */
-  history(limit = 12) {
+  history(limit = 12, thread?: string) {
     return this.open(
       this.sql
         .prepare(
-          "SELECT role, body, at FROM messages WHERE user_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT ?",
+          "SELECT role, body, at FROM messages WHERE user_id=? AND role IN ('user','assistant') AND (? IS NULL OR thread=?) ORDER BY id DESC LIMIT ?",
         )
-        .all(this.user, limit),
+        .all(this.user, thread ?? null, thread ?? null, limit),
     ).reverse() as unknown as { role: "user" | "assistant"; body: string; at: number }[];
   }
   inbox(limit = 10) {
@@ -488,14 +527,14 @@ export class Scope {
   cancelTask(id: number) {
     return (
       this.sql
-        .prepare("UPDATE tasks SET status='canceled' WHERE id=? AND user_id=? AND status='scheduled'")
+        .prepare("UPDATE tasks SET status='canceled' WHERE id=? AND user_id=? AND status IN ('scheduled','running')")
         .run(id, this.user).changes === 1
     );
   }
   /** A daily task replaces the same kind already scheduled, so there is one brief a day, not two. */
   replaceDaily(kind: string, args: unknown, nextAt: number) {
     this.sql
-      .prepare("UPDATE tasks SET status='canceled' WHERE user_id=? AND kind=? AND status='scheduled'")
+      .prepare("UPDATE tasks SET status='canceled' WHERE user_id=? AND kind=? AND status IN ('scheduled','running')")
       .run(this.user, kind);
     this.addTask(kind, args, nextAt);
   }

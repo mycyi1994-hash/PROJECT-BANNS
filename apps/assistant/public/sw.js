@@ -1,6 +1,6 @@
 /* Banns service worker: keeps the app shell available offline.
    Pages are fetched fresh when the network answers; assets are served from cache and refreshed behind the scenes. */
-const CACHE = "banns-shell-v2";
+const CACHE = "banns-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(["./index.html"])).then(() => self.skipWaiting()));

@@ -9,7 +9,8 @@ import {
   type World,
 } from "@banns/core";
 import { financeTools, type Desk } from "./tools";
-import { unsupported } from "./numbers";
+import type { Position } from "./tools";
+import { positionErrors, unsupported } from "./numbers";
 import { advises } from "./advice";
 import { talk } from "./talk";
 export { talk };
@@ -116,6 +117,7 @@ export class Assistant {
     const memories = desk.memories();
     if (desk.vault) await refresh();
 
+    let position: Position | undefined;
     const sources = [text, ...memories.map((m) => m.text)];
     const mood = talk(text);
     const note = [mood.plan && NOTE.plan, mood.heated && NOTE.heated].filter(Boolean).join(" ");
@@ -164,7 +166,8 @@ export class Assistant {
           const r = await kernel.act(call.name, input, { requestedBy: "agent" });
           this.o.onAct?.(call.name, input, r);
           if (r.outcome !== "done") desk.record(call.name, input, r.outcome, undefined, r.text.slice(0, 300));
-          sources.push(r.text);
+          if (call.name === "get_positions") position = r.outcome === "done" ? r.data as Position : undefined;
+          if (r.outcome === "done") sources.push(r.text);
           results.push({ type: "tool_result", tool_use_id: call.id, content: r.text, is_error: r.outcome === "error" });
         }
         messages.push({ role: "user", content: results });
@@ -176,7 +179,7 @@ export class Assistant {
         .map((b) => b.text)
         .join("\n")
         .trim();
-      const bad = unsupported(said, sources);
+      const bad = [...new Set([...unsupported(said, sources), ...positionErrors(said, position)])];
       const advice = advises(said);
       if (!bad.length && !advice.length) {
         kernel.say(said);

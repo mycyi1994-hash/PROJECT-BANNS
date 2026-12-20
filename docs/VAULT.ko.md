@@ -174,7 +174,7 @@ npm run passkey -w @banns/contracts
 npm run build
 ```
 
-`apps/web`은 커널을 직접 돌리는 이전 데모입니다. 서명 승인, 공격 8종 레드팀, 감사 체인을 볼 수 있습니다. `npm run dev`로 실행합니다.
+`apps/web`은 커널을 직접 돌리는 이전 데모입니다. 서명 승인, 공격 8종 레드팀, 감사 체인을 볼 수 있습니다. `npm run dev:kernel`로 실행합니다.
 
 ## EASY Residency S6와 맞는 이유
 

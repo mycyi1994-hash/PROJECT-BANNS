@@ -17,7 +17,7 @@ export { journalHabits, parseRule, ruleTemplates, type RuleDraft } from "./demo"
  * ------------------------------------------------------------------ */
 
 export type Reply = Omit<Msg, "id" | "role">;
-export type AskContext = { store: Store; expert: boolean; name: string };
+export type AskContext = { store: Store; expert: boolean; name: string; thread?: string; private?: boolean };
 
 const API_URL = (import.meta.env.VITE_BANNS_API_URL as string | undefined)?.replace(/\/$/, "");
 
@@ -35,10 +35,12 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
     return { text, cards: [{ type: "watch", rule }] };
   }
   // On an assistant server, signed up: the real assistant answers, with the user's own data and vault.
+  if (ctx.private) return localBrain(input, ctx);
   if (sessionToken()) {
     try {
-      const r = await call<ChatReply>("chat", { text: input });
-      return { text: r.text };
+      const r = await call<ChatReply>("chat", { text: input, thread: ctx.thread });
+      const actions = r.actions?.filter(a => a.state !== "running").map(a => a.tool + " · " + a.state);
+      return { text: [r.text, ...(r.verified ? [] : [t("수치를 확인할 수 없어요.", "Numbers could not be verified.")]), ...(actions ?? [])].join("\n") };
     } catch (e) {
       const code = (e as Error).message;
       return {

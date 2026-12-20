@@ -67,6 +67,7 @@ export class Registry {
       classify: this.f.classify,
       now: this.f.now,
       maxCalls: this.f.maxCalls,
+      onErase: () => scope.clearWatchHistory(),
       onCall: (event, incident, at, result) => {
         if (event === "dialed") scope.dialed(incident, at);
         else scope.callEvent(incident, event, at, result);
@@ -81,6 +82,11 @@ export class Registry {
     this.live.set(id, { service, carrier });
     service.start();
     return service;
+  }
+  connectionChanged(id: number) {
+    this.live.get(id)?.service.resetConnection();
+    this.db.scope(id).cancelKind("night_watch");
+    this.reload(id);
   }
   /** Rebuild a user's service after their number or exchange key changed, or drop it when they leave. */
   reload(id: number) {
@@ -97,9 +103,9 @@ export class Registry {
   get available() {
     return [...this.live.values()].every((l) => l.service.available);
   }
-  /** How many loaded watches there are and how many of them cannot read or call right now. No user ids. */
+  /** How many active watches there are and how many of them cannot read or call right now. No user ids. */
   watches() {
-    const all = [...this.live.values()];
+    const all = [...this.live.values()].filter(l => l.service.active);
     return { total: all.length, degraded: all.filter((l) => !l.service.available).length };
   }
   close() {

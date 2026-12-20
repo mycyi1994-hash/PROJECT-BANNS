@@ -1,5 +1,5 @@
 import { t } from "./i18n";
-import { remote } from "./night/client";
+import { multiUser, remote } from "./night/client";
 import { useSession } from "./server";
 import { useApp } from "./app-context";
 
@@ -29,14 +29,14 @@ export const sampleScreen = (view: string) => (SAMPLE_SCREENS as readonly string
 export function DataSource() {
   const token = useSession();
   const { view } = useApp();
-  const kind = !remote ? "demo" : !token ? "locked" : sampleScreen(view) ? "sample" : "mine";
+  const kind = !remote ? "demo" : !multiUser && !view.startsWith("watch") ? "sample" : !token ? "locked" : sampleScreen(view) ? "sample" : "mine";
   const text =
     kind === "demo"
       ? t("데모 · 예시 데이터예요. 실제 계좌가 아니에요", "Demo · Sample data, not a real account")
       : kind === "sample"
         ? t("예시 화면 · 이 화면은 아직 내 계좌와 연결되지 않았어요", "Sample screen · Not connected to your account yet")
         : kind === "mine"
-        ? t("내 계정 · 바이낸스는 읽기만, 금고는 테스트넷", "Your account · Binance read-only, testnet vault")
+        ? t("내 계정 · 주문 권한 없는 감시", "Your account · Read-only monitoring")
         : t("로그인 전 · 아직 내 데이터가 없어요", "Not signed in · No data of yours yet");
   return (
     <div className={`source is-${kind === "sample" ? "demo" : kind}`} role="status">

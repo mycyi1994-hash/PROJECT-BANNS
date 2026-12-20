@@ -31,3 +31,17 @@ describe("why we called", () => {
     expect(callReason({ ...base, rule: { ...base.rule, arm: "push" } })).toMatch(/alerts only/);
   });
 });
+
+describe("the recent watch summary", () => {
+  it("reads newest first, forgets stopped records after 18 hours and never invents a recovery", async () => {
+    const { nightLine } = await import("../src/night/summary");
+    const { initial } = await import("@banns/watch/engine");
+    const s = initial("live", at);
+    s.records = [0, 1, 2, 3].map(i => ({ ...base, id: i, began: at - i * 60000, recovered: i ? at : undefined }));
+    expect(nightLine(s, at)).toMatch(/Limit reached/);
+    expect(nightLine(s, at + 19 * 3600000)).toBeUndefined();
+    s.records[0].delivery = "shadow";
+    s.records[0].called = at;
+    expect(nightLine(s, at)).toMatch(/Observation only · Total calls 0/);
+  });
+});

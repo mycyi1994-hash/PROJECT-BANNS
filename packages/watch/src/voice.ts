@@ -13,7 +13,7 @@ export const intents = ["why", "now", "rule", "trade", "compare", "position", "u
 export type Intent = (typeof intents)[number];
 /** Weighing a trade out loud ("더 탈까?", "물타야 하나", "should I add"): talked through, not just refused. */
 export const URGE =
-  /(?:살|팔|탈|들어갈|진입할|추매할|물탈|손절할|익절할|정리할|청산할|잡을|올릴|키울)까|물타|불타기|불탈|올인|몰빵|풀시드|\bshould i\b.{0,12}\b(?:buy|sell|add|long|short|close|cut|enter|average|go (?:long|short|in|all)|take (?:profit|the)|double)\b|\b(?:thinking (?:of|about)|want to|wanna|gonna)\b.{0,30}\b(?:long|short|buy|sell|add|enter|average|cut|close (?:it|my|the|this|out|half))\b|\ball[- ]in\b|\b(?:average down|win it back|make it back)\b/i;
+  /(?:살|팔|탈|들어갈|진입할|더\s*넣을|추매할|물탈|손절할|익절할|정리할|청산할|잡을|올릴|키울)까|물타|불타기|불탈|올인|몰빵|풀시드|\bshould i\b.{0,12}\b(?:buy|sell|add|long|short|close|cut|enter|average|go (?:long|short|in|all)|take (?:profit|the)|double)\b|\b(?:thinking (?:of|about)|want to|wanna|gonna)\b.{0,30}\b(?:long|short|buy|sell|add|enter|average|cut|close (?:it|my|the|this|out|half))\b|\ball[- ]in\b|\b(?:average down|win it back|make it back)\b/i;
 export function classify(text: string): Intent {
   if (URGE.test(text)) return "trade";
   if (
@@ -397,6 +397,10 @@ export function holding(c: Snapshot, lang: Language): string | undefined {
 
 /** The first thing said once the call is verified: why, where it stands now, the position, then an invitation. */
 export function opening(s: State, now: number, r?: Incident, lang: Language = s.rule.lang): string {
+  const fixed = s.rule.arm === "fixed";
+  const instruction = lang === "ko"
+    ? "고정 안내입니다. 들으신 뒤 반스 앱에서 두 질문에 답하고 확인해 주세요."
+    : "This is a recorded alert. Answer both questions in the Banns app and confirm there.";
   const current = answer(s, "now", now, r, lang);
   // A second call leads with what changed since the owner last heard, not with the original trigger.
   const again =
@@ -416,11 +420,11 @@ export function opening(s: State, now: number, r?: Incident, lang: Language = s.
       ? why +
           " 지금 청산가까지 약 " +
           distanceText(s.current!) +
-          " 남았어요. '지금은?', '내 포지션은?', '청산이 뭐야?'처럼 물어보시고, 다 들었으면 '알겠어'라고 말해 주세요."
+          " 남았어요. " + (fixed ? instruction : "'지금은?', '내 포지션은?'처럼 물어보시고, 다 들었으면 '알겠어'라고 말해 주세요.")
       : why +
           " You are about " +
           distanceText(s.current!) +
-          " from liquidation. Ask 'how about now', 'my position', or 'what is liquidation', and say 'got it' when you're done.";
+          " from liquidation. " + (fixed ? instruction : "Ask 'how about now' or 'my position', and say 'got it' when you're done.");
   const c = s.current && s.health === "ok" && valid(s.current, now) ? holding(s.current, lang) : undefined;
   return [
     again
@@ -430,7 +434,7 @@ export function opening(s: State, now: number, r?: Incident, lang: Language = s.
       : undefined,
     why === current ? current : why + " " + current,
     c,
-    lang === "ko"
+    fixed ? instruction : lang === "ko"
       ? "궁금한 걸 물어보시고, 다 들었으면 '알겠어'라고 말해 주세요."
       : "Ask me anything about it, or say 'got it' when you're done.",
   ]
@@ -485,6 +489,7 @@ export function parseDraft(text: string) {
   const raw = text
     .trim()
     .toLowerCase()
+    .replace(/자정/g, "0시").replace(/정오/g, "12시")
     .replace(/퍼센트|프로|percent/g, "%")
     .replace(/(열한|열두|아홉|여덟|일곱|여섯|다섯|한|두|세|네|열)(?=\s*시)/g, (h) => String(hours.indexOf(h) + 1))
     .replace(/(?<![가-힣])([일이삼])(?=\s*%)/g, (n) => String("일이삼".indexOf(n) + 1))
@@ -498,7 +503,7 @@ export function parseDraft(text: string) {
   const pct = [...raw.matchAll(/(?<![\d.])(\d+(?:\.\d+)?)\s*%/g)];
   const clocks = [
     ...raw.matchAll(
-      /(아침|오전|오후|저녁|새벽|밤)?\s*(?<!\d)(\d{1,2})(?::(\d{2})|\s*시(?:\s*(\d+)\s*분)?|(?=\s*(?:am|pm)))\s*(am|pm)?/g,
+      /(아침|오전|오후|저녁|새벽|밤|낮)?\s*(?<!\d)(\d{1,2})(?::(\d{2})|\s*시(?:\s*(\d+)\s*분)?|(?=\s*(?:am|pm)))\s*(am|pm)?/g,
     ),
   ];
   if (pct.length !== 1 || clocks.length !== 1) return null;
@@ -508,7 +513,7 @@ export function parseDraft(text: string) {
     minutes = Number(colon ?? min ?? 0);
   if (threshold < 1 || threshold > 3 || h > 23 || minutes > 59 || (en && part) || ((part || en) && (h > 12 || !h)))
     return null;
-  if (part || en) h = (h % 12) + (["오후", "저녁", "밤"].includes(part) || en === "pm" ? 12 : 0);
+  if (part || en) h = (h % 12) + (["오후", "저녁", "낮"].includes(part) || (part === "밤" && h !== 12) || en === "pm" ? 12 : 0);
   return { threshold, end: String(h).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") };
 }
 

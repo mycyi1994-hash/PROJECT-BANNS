@@ -2,8 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 /* ------------------------------------------------------------------ *
  * The multi-user assistant server, when the app is served from one.   *
- * The session token comes from sign-up (invite + the vault owner's    *
- * wallet signature) and is kept on this device only.                  *
+ * A private sign-in key or a wallet signature opens a session.        *
+ * Only the session token is retained on this device.                  *
  * ------------------------------------------------------------------ */
 
 const KEY = "banns.server.v1";
@@ -29,6 +29,11 @@ export function setSession(token: string | null) {
   }
   listeners.forEach((f) => f());
 }
+if (typeof window !== "undefined" && window.addEventListener) window.addEventListener("storage", e => {
+  if (e.key !== KEY && e.key !== null) return;
+  cached = undefined;
+  listeners.forEach(f => f());
+});
 export function useSession() {
   return useSyncExternalStore(
     (f) => {
@@ -54,13 +59,14 @@ export async function call<T = any>(path: string, body?: unknown): Promise<T> {
   });
   if (!r.headers.get("content-type")?.includes("application/json")) throw new ServerError("offline");
   const json = await r.json();
-  if (r.status === 401) setSession(null);
+  if (r.status === 401 && token && token === sessionToken()) setSession(null);
   if (!r.ok) throw new ServerError(json.error ?? "request");
   return json as T;
 }
 
 export type Me = {
   id: number;
+  tz?: string;
   vault: string;
   owner: string;
   lang: "ko" | "en";
@@ -99,8 +105,9 @@ export function loginMessage(vault: string, issued: string, site: string) {
 }
 /** Ends the session on the server too (the token stops working there), then forgets it here. */
 export async function logout() {
-  await call("me/logout", {}).catch(() => undefined);
+  const pending = call("me/logout", {});
   setSession(null);
+  await pending.catch(() => undefined);
 }
 
 export function useMe() {

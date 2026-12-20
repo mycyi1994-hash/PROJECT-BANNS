@@ -50,7 +50,8 @@ export function Bars({ w, labels = true, peaks = false }: { w: WeekStats; labels
 
 /** The week's running total, trade by trade, drawn to fill whatever room it is given. */
 function Curve({ w }: { w: WeekStats }) {
-  const steps = [...w.trades].sort((a, b) => a.closedAt - b.closedAt).reduce<number[]>((acc, x) => [...acc, acc[acc.length - 1] + tradePnl(x)], [0]);
+  const trades = [...w.trades].sort((a, b) => a.closedAt - b.closedAt);
+  const steps = trades.reduce<number[]>((acc, x) => [...acc, acc[acc.length - 1] + tradePnl(x)], [0]);
   const lo = Math.min(...steps);
   const hi = Math.max(...steps);
   const span = hi - lo || 1;
@@ -58,6 +59,8 @@ function Curve({ w }: { w: WeekStats }) {
   const y = (v: number) => 92 - ((v - lo) / span) * 84;
   const line = steps.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(2)} ${y(v).toFixed(2)}`).join(" ");
   return (
+    <figure className="curve-figure">
+    <figcaption>{weekRange(w)} · {t("누적 손익", "Cumulative P&L")} (USD)</figcaption>
     <div className="story-curve" aria-hidden="true">
       <svg viewBox="0 0 100 100" preserveAspectRatio="none">
         <path className="curve-area" d={`${line} L100 ${y(steps[steps.length - 1]).toFixed(2)} L100 100 L0 100 Z`} />
@@ -66,6 +69,11 @@ function Curve({ w }: { w: WeekStats }) {
       </svg>
       <i style={{ top: `${y(steps[steps.length - 1])}%` }} />
     </div>
+    <figcaption>
+      {t("시작", "Start")} {signed(0)} · {t("최저", "Low")} {day(trades[steps.indexOf(lo) - 1]?.closedAt ?? w.start)} {signed(lo)}
+      <br/>{t("최고", "High")} {signed(hi)} · {t("마감", "End")} {signed(steps[steps.length - 1])}
+    </figcaption>
+    </figure>
   );
 }
 
