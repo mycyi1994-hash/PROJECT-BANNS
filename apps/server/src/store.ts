@@ -13,7 +13,7 @@ type Backend = { get(): string | undefined; put(payload: string): void; close():
 export class Store {
   private backend: Backend;
   constructor(
-    source: string | Scope,
+    source: string | Pick<Scope, "readWatch" | "writeWatch">,
     private mode: Mode,
     account = "",
   ) {

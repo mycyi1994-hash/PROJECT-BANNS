@@ -36,7 +36,7 @@ import {
   weighs,
   explains,
 } from "../src/voice";
-import { DEMO_MARK, change, create, demoLiq, metrics, stepDemo, exportResults } from "../src/session";
+import { DEMO_MARK, change, create, demoLiq, metrics, rebase, stepDemo, exportResults } from "../src/session";
 
 const base = Date.parse("2026-12-14T14:40:00Z");
 const rule = { threshold: 3, delay: 15, arm: "dialog", lang: "ko", until: base + 8 * 3600000 } as const;
@@ -605,4 +605,23 @@ test("the first words on a call give one reason; the details wait for why", () =
   assert.doesNotMatch(first, /에서 98,000로 바뀌었어요/);
   assert.match(answer(s, "why", s.now, r), /94,000에서 98,000로 바뀌었어요/);
   assert.match(closing(r, "ko"), /더 가까워져서 1% 안으로 들어오면 한 번 더 전화할게요/);
+});
+
+test("demo follows a moved mark price, but never mid-watch", () => {
+  const b = create("demo", 1000, "ko", 50000);
+  const o = b.sample as { mark: number; liq: number; entry: number; size: number };
+  assert.equal(o.mark, 50000);
+  assert.equal(o.liq, demoLiq(6, 50000));
+  // The dollar size of the position stays as written.
+  assert.ok(Math.abs(o.entry * o.size - 88000 * 0.2) < 20);
+  assert.equal(rebase(b, 60000), true);
+  assert.equal((b.sample as { mark: number }).mark, 60000);
+  change(
+    b,
+    { type: "arm", threshold: 3, delay: 15, arm: "dialog", end: "07:00", lang: "ko", consent: true } as never,
+    2000,
+  );
+  assert.equal(rebase(b, 70000), false);
+  assert.equal((b.sample as { mark: number }).mark, 60000);
+  assert.equal(create("demo", 1000).sample && (create("demo", 1000).sample as { mark: number }).mark, DEMO_MARK);
 });

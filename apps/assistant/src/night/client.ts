@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getLang, t } from "../i18n";
-import { change, create, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
+import { DEMO_MARK, change, create, rebase, stepDemo, type Action, type Session, type View } from "@banns/watch/session";
+import { onScale, scaleOf } from "../prices";
 import { prune } from "@banns/watch/engine";
 import { acknowledges, answer, answersTalk, classify, closing, explains, sinceAlert, talkNext, talkPending, talkStart, weighs, type TalkThrough } from "@banns/watch/voice";
 import { sessionToken, useSession } from "../server";
@@ -13,18 +14,31 @@ export const nano = params.get("ref") === "nano";
 /** How long silence (or a frozen watch) lasts before the app says tonight's call may not come. */
 const DOWN = 30000;
 const key = standalone ? "banns.night.preview.v1" : "banns.night.demo.v1";
+/** The demo watch's mark price: the sample price moved to the live BTC price, as the chat's sample position is. */
+export const demoBase = () => Math.round(DEMO_MARK * scaleOf("BTC"));
 function restore(): Session {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? "null");
     if (data?.state.mode === "demo" && Array.isArray(data.state.records)) {
       if (data.state.active && Date.now() - data.state.now > 5000) change(data, { type: "stop" }, Date.now());
       prune(data.state, Date.now());
+      rebase(data, demoBase());
       return data;
     }
   } catch {
     /* unavailable storage */
   }
-  return create("demo", Date.now(), getLang());
+  return create("demo", Date.now(), getLang(), demoBase());
+}
+/** This browser's id on a demo server, so each visitor gets a watch of their own there. Not a secret. */
+function visitor() {
+  try {
+    let id = localStorage.getItem("banns.visitor.v1");
+    if (!id) localStorage.setItem("banns.visitor.v1", (id = crypto.randomUUID()));
+    return id;
+  } catch {
+    return "";
+  }
 }
 export type Act = (action: Action) => Promise<boolean>;
 export function useNight() {
@@ -65,6 +79,7 @@ export function useNight() {
       redirect: "error",
       headers: {
         ...(owner.current ? { Authorization: "Bearer " + owner.current } : {}),
+        ...(visitor() ? { "X-Banns-Visitor": visitor() } : {}),
         "Content-Type": "application/json",
       },
       signal: AbortSignal.timeout(5500),
@@ -82,6 +97,18 @@ export function useNight() {
     if (!r.ok) throw Error(result.error);
     return result;
   }
+  // The live BTC price arrives after the first paint: move an idle demo to it once it does.
+  useEffect(() => {
+    if (remote) return;
+    const off = onScale(() => {
+      const v = current.current;
+      if (!v) return;
+      const next = structuredClone(v);
+      if (rebase(next, demoBase())) put(next);
+    });
+    return () => void off();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Signing up on a multi-user server unlocks the watch with the same session.
   const session = useSession();
   useEffect(() => {
@@ -174,7 +201,7 @@ export function useNight() {
         if (version !== revision.current) return false;
         put(result);
       } else {
-        const v = action.type === "erase" ? create("demo", Date.now(), getLang()) : structuredClone(current.current);
+        const v = action.type === "erase" ? create("demo", Date.now(), getLang(), demoBase()) : structuredClone(current.current);
         if (action.type !== "erase") change(v, action, Math.max(Date.now(), v.state.now));
         put(v);
       }

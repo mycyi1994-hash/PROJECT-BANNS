@@ -18,37 +18,37 @@ import { callReason } from "./reason";
 export function eventName(kind: EventKind) {
   const names: Record<EventKind, [string, string]> = {
     armed: ["감시 시작", "Watch started"],
-    stopped: ["감시 해제", "Stopped"],
-    expired: ["예약 종료", "Window ended"],
-    degraded: ["감시 불가", "Feed unavailable"],
-    restored: ["연결 복구", "Feed restored"],
+    stopped: ["감시 끔", "Watch off"],
+    expired: ["정한 시각이 되어 끝남", "Ended at your time"],
+    degraded: ["계좌를 읽지 못함", "Could not read the account"],
+    restored: ["다시 읽는 중", "Reading again"],
     unsupported: ["지원하지 않는 계좌 설정", "Unsupported account mode"],
-    closed: ["포지션 종료 확인", "Position closed"],
-    rearm: ["회복 확인 · 다시 준비", "Rearmed after recovery"],
-    push: ["위험 기준 도달", "Threshold reached"],
-    urgent: ["긴급 기준 도달", "Urgent threshold"],
-    canceled: ["거리 회복 · 전화 취소", "Recovered · call canceled"],
-    ack: ["위험 확인 · 감시 유지", "Acknowledged · watching"],
-    dial: ["발신 결정", "Call requested"],
-    linked: ["상대방 응답", "Call answered"],
-    verified: ["통화 확인", "Call verified"],
-    end: ["통화 종료", "Call ended"],
-    missed: ["미확인 전화", "Unconfirmed call"],
+    closed: ["포지션이 닫힘", "Position closed"],
+    rearm: ["기준 밖으로 나감 · 다시 지켜봄", "Back outside · watching again"],
+    push: ["기준 안으로 들어옴", "Came inside your limit"],
+    urgent: ["1% 안으로 들어옴", "Came within 1%"],
+    canceled: ["전화 전에 다시 멀어짐 · 전화 안 함", "Moved away before the call · no call"],
+    ack: ["'알겠어요' · 계속 지켜봄", "\"Got it\" · still watching"],
+    dial: ["전화 걸기", "Calling"],
+    linked: ["전화 받음", "Answered"],
+    verified: ["본인 확인", "Identity checked"],
+    end: ["통화 끝", "Call ended"],
+    missed: ["전화 못 받음", "Missed call"],
     failed: ["전화 연결 실패", "Call failed"],
-    pushFailed: ["푸시 전달 실패", "Push failed"],
+    pushFailed: ["알림 전달 실패", "Notification failed"],
     texted: ["문자 보냄", "Text sent"],
     textFailed: ["문자 전달 실패", "Text failed"],
-    limited: ["발신 제한", "Call limited"],
-    rated: ["평가 기록", "Feedback saved"],
+    limited: ["오늘 전화 횟수를 다 씀", "Daily call limit reached"],
+    rated: ["평가 남김", "Rated"],
     applied: ["새 대기 시간 적용", "New delay applied"],
-    shadow: ["관찰 모드 · 발신 생략", "Shadow · no call"],
-    gap: ["관측 공백 · 타이머 초기화", "Data gap · timer reset"],
+    shadow: ["관찰만 함 · 전화 안 함", "Observe only · no call"],
+    gap: ["읽기가 끊김 · 기다림 처음부터", "Reading gap · wait restarted"],
   };
   return t(...names[kind]);
 }
 const date = (n: number) => new Date(n + 9 * 3600000).toISOString().slice(5, 10);
 const rateLabel = (r: Rating) =>
-  r === "useful" ? t("필요했어", "Worth it") : r === "late" ? t("늦었어", "Too late") : t("불필요했어", "Unnecessary");
+  r === "useful" ? t("필요했어", "Worth it") : r === "late" ? t("늦었어", "Too late") : t("괜한 전화였어", "Not needed");
 export function RatingRow({ r, act }: { r: Incident; act: Act }) {
   return (
     <div className="nw-rating">

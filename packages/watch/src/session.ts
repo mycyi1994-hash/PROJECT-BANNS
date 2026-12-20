@@ -36,6 +36,8 @@ export type Credentials = {
 export type Session = {
   state: State;
   sample?: Observation;
+  /** The demo's mark price. The app moves it to the live BTC price so the demo matches the market it shows. */
+  base?: number;
   consentAt?: number;
   call?: { id: number; stage: "ringing" | "verify" | "talk"; expires: number };
 };
@@ -76,18 +78,26 @@ export type Action =
  */
 export const DEMO_MARK = 87400;
 /** The liquidation price that puts the demo mark `pct` percent away from it. */
-export const demoLiq = (pct: number) => Math.round(DEMO_MARK * (1 - pct / 100));
-export const sample = (now: number): Snapshot => ({
-  mark: DEMO_MARK,
-  liq: demoLiq(6),
+export const demoLiq = (pct: number, base = DEMO_MARK) => Math.round(base * (1 - pct / 100));
+/** The sample position at a demo mark of `base`: price levels move with it, the size moves the other way. */
+export const sample = (now: number, base = DEMO_MARK): Snapshot => ({
+  mark: base,
+  liq: demoLiq(6, base),
   side: "LONG",
   at: now,
-  size: 0.2,
-  entry: 88000,
+  size: Math.round((0.2 * DEMO_MARK * 10000) / base) / 10000,
+  entry: Math.round((88000 * base) / DEMO_MARK),
   leverage: 15,
 });
-export function create(mode: Mode, now: number, lang: Language = "ko"): Session {
-  return { state: initial(mode, now, lang), sample: simulated(mode) ? sample(now) : undefined };
+export function create(mode: Mode, now: number, lang: Language = "ko", base?: number): Session {
+  return { state: initial(mode, now, lang), base, sample: simulated(mode) ? sample(now, base) : undefined };
+}
+/** Move an idle demo to a new mark price. A running watch or call keeps the price it started with. */
+export function rebase(b: Session, base: number) {
+  if (!(base > 0) || b.base === base || b.state.active || b.call) return false;
+  b.base = base;
+  if (simulated(b.state.mode)) b.sample = sample(b.state.now, base);
+  return true;
 }
 export function readSample(b: Session, now: number): Observation {
   if (!simulated(b.state.mode) || !b.sample) throw Error("mode");
@@ -155,7 +165,7 @@ export function change(b: Session, a: Action, now: number) {
         now,
       );
       // A previous drill can finish inside the urgent zone. Never dial on that leftover reading.
-      if (simulated(s.mode)) b.sample = sample(now);
+      if (simulated(s.mode)) b.sample = sample(now, b.base);
       b.consentAt = now;
       s.origin = a.origin === "nano" ? "nano" : "direct";
       break;
@@ -196,9 +206,9 @@ export function change(b: Session, a: Action, now: number) {
       if (s.mode !== "demo" || s.active) throw Error("mode");
       s.origin = a.origin === "nano" ? "nano" : "direct";
       start(s, { threshold: 3, arm: "dialog", delay: 15, lang: a.lang, until: now + 300000 }, now);
-      b.sample = sample(now);
+      b.sample = sample(now, b.base);
       stepDemo(b, now);
-      b.sample = { ...sample(now), liq: demoLiq(2) };
+      b.sample = { ...sample(now, b.base), liq: demoLiq(2, b.base) };
       for (let n = 0; n <= 15; n++) stepDemo(b, now + n * 1000);
       s.records[0].example = true;
       return;
@@ -267,11 +277,11 @@ export function change(b: Session, a: Action, now: number) {
       for (let i = 0; i < 3; i++) {
         const t = now - (3 - i) * 86400000;
         start(s, { ...s.rule, threshold: 3, arm: "dialog", delay: 15, until: t + 3600000 }, t);
-        observe(s, sample(t), t);
+        observe(s, sample(t, b.base), t);
         const recovered = i === 1 ? 44 : 22;
         for (let j = 1; j <= recovered; j++) {
           const at = t + j * 1000;
-          b.sample = { ...sample(at), liq: j === recovered ? demoLiq(6) : demoLiq(2) };
+          b.sample = { ...sample(at, b.base), liq: demoLiq(j === recovered ? 6 : 2, b.base) };
           stepDemo(b, at);
           if (b.call?.stage === "ringing") {
             b.call.stage = "verify";

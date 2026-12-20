@@ -91,8 +91,8 @@ export function suggest(h: BriefHistory): Suggestion[] {
       evidence: { rated: w.compared, avoidable: w.avoided },
       change: { delay: 30 },
       text: {
-        ko: `평가해 주신 전화 ${w.compared}건 중 ${w.avoided}건은 30초 안에 저절로 풀렸고 불필요했다고 하셨어요. 긴급 경고는 그대로 두고, 일반 경고만 30초 기다린 뒤 알리도록 감시 화면에서 바꿔 볼까요?`,
-        en: `Of ${w.compared} calls you rated, ${w.avoided} cleared by themselves within 30 seconds and you said they were not needed. Keep urgent alerts as they are and wait 30 seconds before ordinary ones? You can change it on the watch screen.`,
+        ko: `'괜한 전화였다'고 표시하신 전화 ${w.compared}통 중 ${w.avoided}통은 30초 안에 저절로 기준 밖으로 나갔어요. 아주 가까울 때는 지금처럼 바로 전화하고, 나머지는 30초 더 지켜본 뒤 알리도록 감시 화면에서 바꿔 볼까요?`,
+        en: `Of ${w.compared} calls you marked as not needed, ${w.avoided} moved away by themselves within 30 seconds. Keep calling at once when it is very close, and watch 30 seconds longer otherwise? You can change it on the watch screen.`,
       },
     });
   const missed = h.calls.filter((c) => !c.connected).length;
@@ -101,7 +101,7 @@ export function suggest(h: BriefHistory): Suggestion[] {
       id: "missed_calls",
       evidence: { calls: h.calls.length, missed },
       text: {
-        ko: `사흘간 전화 ${h.calls.length}통 중 ${missed}통을 받지 못하셨어요. 방해 금지 모드에서 Banns 번호를 예외로 두면 밤에도 울려요.`,
+        ko: `사흘 동안 전화 ${h.calls.length}통 중 ${missed}통을 못 받으셨어요. 방해 금지 모드에서 Banns 번호를 예외로 두면 밤에도 울려요.`,
         en: `You missed ${missed} of ${h.calls.length} calls over three days. Allow the Banns number through Do Not Disturb so it rings at night.`,
       },
     });
@@ -110,8 +110,8 @@ export function suggest(h: BriefHistory): Suggestion[] {
       id: "refused_attempts",
       evidence: { refused: h.refusals },
       text: {
-        ko: `사흘간 비서가 시도했다가 막힌 돈 관련 행동이 ${h.refusals}건이에요. 전달한 메시지 중 송금을 요구한 것이 있었는지 확인해 보세요.`,
-        en: `${h.refusals} money actions were stopped over three days. Check whether a message you forwarded asked for a transfer.`,
+        ko: `사흘 동안 규칙에 막힌 송금 요청이 ${h.refusals}건 있었어요. 돈을 보내 달라는 메시지를 저에게 전달하신 적이 있는지 확인해 보세요.`,
+        en: `Your rules stopped ${h.refusals} transfer requests over three days. Check whether a message you forwarded to me asked for money.`,
       },
     });
   // One trading habit at a time, with the question that goes with it: the user decides what to do about it.
@@ -146,7 +146,7 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
       ko
         ? `어젯밤 ${hours(w.watchedMinutes)}시간 감시했어요.` +
             (w.closestPct !== undefined
-              ? ` 청산가에 가장 가까웠던 건 ${kst(w.closestAt!)}, ${pct(w.closestPct)}예요.`
+              ? ` 가장 가까웠던 때는 ${kst(w.closestAt!)}, 청산가까지 ${pct(w.closestPct)} 남았을 때예요.`
               : "")
         : `I watched for ${hours(w.watchedMinutes)} hours last night.` +
             (w.closestPct !== undefined
@@ -156,19 +156,23 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
     const urgent = w.incidents.filter((r) => r.urgent).length;
     if (!w.incidents.length)
       out.push(
-        ko ? `기준 ${w.threshold}% 안으로 들어온 적은 없어요.` : `It never came within your ${w.threshold}% limit.`,
+        ko
+          ? `정하신 기준 ${w.threshold}% 안으로는 들어오지 않았어요.`
+          : `It never came within your ${w.threshold}% limit.`,
       );
     else
       out.push(
         ko
-          ? `경고 ${w.incidents.length}건` +
-              (urgent ? `(긴급 ${urgent}건)` : "") +
-              `, 전화 ${f.calls.dialed}통` +
-              (f.calls.missed ? `(못 받음 ${f.calls.missed}통)` : "") +
-              "이었어요."
-          : plural(w.incidents.length, "alert", "alerts") +
-              (urgent ? ` (${urgent} urgent)` : "") +
-              `, ${plural(f.calls.dialed, "call", "calls")}` +
+          ? `기준 안으로 ${w.incidents.length}번 들어왔고` +
+              (urgent ? `(그중 1% 안까지 간 게 ${urgent}번)` : "") +
+              (f.calls.dialed ? `, 전화는 ${f.calls.dialed}통 드렸어요` : ", 전화하기 전에 다시 멀어졌어요") +
+              (f.calls.missed ? `(못 받으신 건 ${f.calls.missed}통)` : "") +
+              "."
+          : `It came inside your limit ${plural(w.incidents.length, "time", "times")}` +
+              (urgent ? ` (${urgent} within 1%)` : "") +
+              (f.calls.dialed
+                ? `, and I called ${plural(f.calls.dialed, "time", "times")}`
+                : ", and it moved away before I called") +
               (f.calls.missed ? ` (${f.calls.missed} missed)` : "") +
               ".",
       );
@@ -177,8 +181,8 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
   if (a.done.length || a.refused.length || a.blocked)
     out.push(
       ko
-        ? `금고 행동은 실행 ${a.done.length}건, 금고 거절 ${a.refused.length}건, 커널 차단 ${a.blocked}건이에요.`
-        : `Vault actions: ${a.done.length} done, ${a.refused.length} refused by the vault, ${a.blocked} stopped by the kernel.`,
+        ? `금고에서 실행된 일 ${a.done.length}건, 규칙에 막힌 요청 ${a.refused.length + a.blocked}건이에요.`
+        : `Vault: ${a.done.length} done, ${a.refused.length + a.blocked} stopped by your rules.`,
     );
   const v = f.vault;
   if (v?.status === "ok") {
@@ -190,13 +194,13 @@ export function template(f: BriefFacts, s: Suggestion[]): string {
     if (v.applied.length)
       out.push(
         ko
-          ? "서명하신 규칙 완화가 대기를 마쳐 적용됐어요."
+          ? "느슨하게 바꾸신 규칙이 기다리는 시간을 마치고 오늘부터 적용돼요."
           : "The looser rules you signed finished waiting and now apply.",
       );
     else if (v.waiting.length)
       out.push(
         ko
-          ? `서명하신 규칙 완화는 ${kst(v.waiting[0])}에 적용돼요.`
+          ? `느슨하게 바꾸신 규칙은 ${kst(v.waiting[0])}부터 적용돼요.`
           : `The looser rules you signed apply at ${kst(v.waiting[0])}.`,
       );
   }
@@ -218,7 +222,7 @@ export function lookBack(f: BriefFacts): string[] {
     const net = Math.round(closed.reduce((n, c) => n + c.pnl, 0) * 100) / 100;
     out.push(
       ko
-        ? `어제 이후 닫힌 매매는 ${closed.length}건, 합계 ${net} USDT예요.`
+        ? `어제 이후 정리된 매매는 ${closed.length}건, 손익 합계 ${net} USDT예요.`
         : `${plural(closed.length, "trade", "trades")} closed since yesterday, ${net} USDT in total.`,
     );
   }

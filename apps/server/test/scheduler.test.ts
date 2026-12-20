@@ -83,8 +83,8 @@ test("suggestions come from fixed rules with their evidence, and urgent alerts a
   assert.equal(s[0].id, "wait_longer");
   assert.deepEqual(s[0].evidence, { rated: 4, avoidable: 3 });
   assert.deepEqual(s[0].change, { delay: 30 });
-  assert.match(s[0].text.ko, /평가해 주신 전화 4건 중 3건은 30초 안에/);
-  assert.match(s[0].text.ko, /긴급 경고는 그대로/);
+  assert.match(s[0].text.ko, /'괜한 전화였다'고 표시하신 전화 4통 중 3통은 30초 안에/);
+  assert.match(s[0].text.ko, /아주 가까울 때는 지금처럼 바로 전화/);
   assert.equal(suggest({ ...base, wait: { compared: 4, avoided: 3, suggest: false } }).length, 0);
   assert.equal(suggest({ ...base, delay: 30, wait: { compared: 4, avoided: 3, suggest: true } }).length, 0);
   // Missed calls and stopped money actions each have their own rule.
@@ -138,7 +138,7 @@ test("the template brief states only the night's facts", () => {
   const text = template(facts, []);
   assert.equal(
     text,
-    "어젯밤 8시간 감시했어요. 청산가에 가장 가까웠던 건 04:30, 2.41%예요. 경고 1건, 전화 0통이었어요. 금고 행동은 실행 0건, 금고 거절 1건, 커널 차단 2건이에요. 금고 잔고는 120.5 USDT예요.",
+    "어젯밤 8시간 감시했어요. 가장 가까웠던 때는 04:30, 청산가까지 2.41% 남았을 때예요. 기준 안으로 1번 들어왔고, 전화하기 전에 다시 멀어졌어요. 금고에서 실행된 일 0건, 규칙에 막힌 요청 3건이에요. 금고 잔고는 120.5 USDT예요.",
   );
   const idle = template(
     { ...facts, watch: undefined, vault: undefined, actions: { done: [], refused: [], blocked: 0 } },
@@ -210,11 +210,11 @@ test("a daily brief is stored with its suggestion, pushed, and moved to the same
   const [brief] = db.scope(u.id).briefs();
   assert.equal(brief.kind, "morning");
   assert.equal(brief.by, "template");
-  assert.match(brief.text, /가장 가까웠던 건 04:30, 2\.41%/);
+  assert.match(brief.text, /가장 가까웠던 때는 04:30, 청산가까지 2\.41%/);
   // The same rule as the watch screen: three of four rated calls cleared within 30 seconds as noise.
   assert.equal(learn(state).suggest, true);
   assert.equal(brief.suggestions![0].id, "wait_longer");
-  assert.match(brief.text, /평가해 주신 전화 4건 중 3건은 30초 안에 저절로 풀렸고/);
+  assert.match(brief.text, /'괜한 전화였다'고 표시하신 전화 4통 중 3통은 30초 안에 저절로 기준 밖으로 나갔어요/);
   assert.deepEqual(told, ["brief"]);
   const after = db.scope(u.id).tasks()[0];
   assert.equal(after.status, "scheduled");
@@ -492,7 +492,7 @@ test("the morning brief quotes the plan the user kept and asks how it went once 
   const scheduler = new Scheduler({ db, registry, now: () => MORNING + 60000 });
   await scheduler.tick();
   const [b] = db.scope(u.id).briefs();
-  assert.match(b.text, /어제 이후 닫힌 매매는 1건, 합계 -10.4 USDT예요/);
+  assert.match(b.text, /어제 이후 정리된 매매는 1건, 손익 합계 -10.4 USDT예요/);
   assert.match(b.text, /남겨 두신 계획은 "93000 깨지면 바로 정리"였어요. 그 계획대로 됐는지 한 줄로 남겨 볼래요\?/);
   assert.doesNotMatch(b.text, /레버리지 5배/, "only decisions are followed up");
   db.close();

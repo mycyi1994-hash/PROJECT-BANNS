@@ -563,14 +563,14 @@ function brain(input: string, { store: s, expert, name }: AskContext): Reply {
       [{ type: "position", positionId: pos.id }],
     );
   }
-  if (/청산|증거금|펀딩|포지션|liquidat|funding|position|mylong|ethlong/.test(q) && !/열어|진입|들어가|^(open|buy|sell|long|short|go)/.test(q)) {
+  if (/청산|증거금|펀딩|포지션|레버리지|liquidat|funding|position|leverage|mylong|ethlong/.test(q) && !/열어|진입|들어가|^(open|buy|sell|long|short|go)/.test(q)) {
     if (!pos) return out(t("열린 포지션이 없어요.", "No open positions."), [{ type: "portfolio" }]);
     const mark = s.price(pos.symbol);
     const dist = liqDistance(pos, mark);
     return out(
       t(
-        `${pos.symbol} 롱은 청산가까지 ${dist.toFixed(1)}% 남았어요.\n\n-> 증거금 200 USDC 넣으면 청산가는?\n-> 절반 줄이면 손익은?`,
-        `Your ${pos.symbol} long is ${dist.toFixed(1)}% from liquidation.\n\n-> What if I add 200 USDC of margin?\n-> What if I close half?`,
+        `${pos.symbol} 롱 ${pos.leverage}배예요. 청산가까지 ${dist.toFixed(1)}% 남았어요.\n\n-> 증거금 200 USDC 넣으면 청산가는?\n-> 절반 줄이면 손익은?`,
+        `Your ${pos.symbol} long is at ${pos.leverage}x, ${dist.toFixed(1)}% from liquidation.\n\n-> What if I add 200 USDC of margin?\n-> What if I close half?`,
       ),
       [{ type: "position", positionId: pos.id }],
     );

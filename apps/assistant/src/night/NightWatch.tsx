@@ -126,7 +126,7 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
           <small>{t("예상 청산가까지 거리", "Gap to liquidation")}</small>
           <div className={"nw-big" + (danger ? " down" : "")}>{o ? distanceText(o) : "—"}</div>
         </div>
-        <Character color="#f3ba2f" size={84} />
+        <Character color="#8f86ff" size={84} />
       </div>
       <div className="nw-values">
         <div>
@@ -537,8 +537,11 @@ function Rules({ v }: { v: View }) {
 function Lab({ v, act }: { v: View; act: Act }) {
   const s = v.state;
   const o = typeof v.sample === "object" ? v.sample : undefined;
-  const [mark, setMark] = useState(String(o?.mark ?? DEMO_MARK)),
-    [liq, setLiq] = useState(String(o?.liq ?? demoLiq(6))),
+  // The demo's mark follows the live BTC price; a server-side rehearsal keeps the sample price.
+  const base = v.base ?? DEMO_MARK;
+  const at = (pct: number) => demoLiq(pct, base);
+  const [mark, setMark] = useState(String(o?.mark ?? base)),
+    [liq, setLiq] = useState(String(o?.liq ?? at(6))),
     [side, setSide] = useState<Snapshot["side"]>(o?.side ?? "LONG");
   useEffect(() => {
     if (o) {
@@ -563,21 +566,21 @@ function Lab({ v, act }: { v: View; act: Act }) {
       <div className="nw-scenes">
         {(
           [
-            [demoLiq(2), t("위험 진입", "Breach"), "2%"],
-            [demoLiq(4.5), t("위험 해소", "Recovery"), "4.5%"],
-            [demoLiq(0.5), t("긴급 진입", "Urgent"), "0.5%"],
+            [at(2), t("위험 진입", "Breach"), "2%"],
+            [at(4.5), t("위험 해소", "Recovery"), "4.5%"],
+            [at(0.5), t("긴급 진입", "Urgent"), "0.5%"],
           ] as const
         ).map(([l, x, d]) => (
-          <button key={l} onClick={() => set(DEMO_MARK, l)} aria-pressed={o?.liq === l && o?.mark === DEMO_MARK}>
+          <button key={l} onClick={() => set(base, l)} aria-pressed={o?.liq === l && o?.mark === base}>
             <strong>{d}</strong>
             {x}
           </button>
         ))}
       </div>
       <div className="nw-options">
-        <button onClick={() => set(DEMO_MARK, demoLiq(6))}>{t("초기값", "Baseline")}</button>
-        <button onClick={() => set(DEMO_MARK, demoLiq(6), "unavailable")}>{t("연결 끊김", "Feed lost")}</button>
-        <button onClick={() => set(DEMO_MARK, demoLiq(6), "closed")}>{t("포지션 종료", "Flat")}</button>
+        <button onClick={() => set(base, at(6))}>{t("초기값", "Baseline")}</button>
+        <button onClick={() => set(base, at(6), "unavailable")}>{t("연결 끊김", "Feed lost")}</button>
+        <button onClick={() => set(base, at(6), "closed")}>{t("포지션 종료", "Flat")}</button>
         {s.mode === "demo" && s.active && (
           <button onClick={() => void act({ type: "advance" })}>+15{t("초", "s")}</button>
         )}
@@ -744,7 +747,7 @@ function Welcome({ s }: { s: State }) {
         <span />
         <span />
         <span />
-        <Character color="#f3ba2f" size={128} listening />
+        <Character color="#8f86ff" size={128} listening />
       </div>
       <h1>{t("오늘 밤, 제가 지켜볼까요?", "Shall I keep watch tonight?")}</h1>
       <p>
@@ -794,7 +797,7 @@ function Locked() {
   }, []);
   return (
     <section className="nw-gate">
-      <Character color="#f3ba2f" size={128} />
+      <Character color="#8f86ff" size={128} />
       {setup && checking ? (
         <p role="status">{t("연결 상태를 확인하는 중이에요…", "Checking your connections…")}</p>
       ) : setup ? (

@@ -223,7 +223,7 @@ function draw(canvas: HTMLCanvasElement, w: WeekStats, hide: boolean) {
   const font = (weight: number, size: number) => `${weight} ${size}px Pretendard, -apple-system, "Apple SD Gothic Neo", "Segoe UI", sans-serif`;
   const ink = "#181a20";
 
-  c.fillStyle = "#fcd535";
+  c.fillStyle = "#5b4fe0";
   c.fillRect(0, 0, W, H);
 
   // Mark

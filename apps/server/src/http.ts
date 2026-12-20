@@ -1,3 +1,4 @@
+import { Visitors } from "./visitors";
 import { createServer, type IncomingMessage } from "node:http";
 import { readFile } from "node:fs/promises";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -40,7 +41,7 @@ type Router = {
   dist: string;
   origin: string;
   /** Who the bearer token belongs to. `undefined` = locked. */
-  resolve(auth: string): Resolved | undefined;
+  resolve(auth: string, visitor?: string): Resolved | undefined;
   /** `ok` decides the status code; the rest is counts only, never user ids. */
   health(): Health;
   status?(path: string, signature: string, body: Record<string, string>): boolean;
@@ -106,11 +107,20 @@ export function csp(html: string) {
 }
 
 /** Single-owner server (the Night Watch pilot as it was): one service, one optional token. */
-export function app(service: WatchService, dist: string, token: string, origin: string, carrier?: Carrier) {
+export function app(
+  service: WatchService,
+  dist: string,
+  token: string,
+  origin: string,
+  carrier?: Carrier,
+  visitors?: Visitors,
+) {
   const server = serve({
     dist,
     origin,
-    resolve: (auth) => (!token || matches(token, auth) ? { service } : undefined),
+    // A demo shown to several people: each browser that sends a visitor id gets a watch of its own.
+    resolve: (auth, visitor) =>
+      !token || matches(token, auth) ? { service: (visitor && visitors?.get(visitor)) || service } : undefined,
     health: () => ({ ok: service.available }),
     status: carrier && ((path, sig, body) => carrier.status(path, sig, body)),
   });
@@ -202,7 +212,7 @@ function serve(r: Router) {
           const { user, token } = a.db.join(input.invite, owner, vault, lang, tz, a.now?.() ?? Date.now());
           return json(200, { token, me: me(user) });
         }
-        const who = r.resolve(String(req.headers.authorization ?? ""));
+        const who = r.resolve(String(req.headers.authorization ?? ""), String(req.headers["x-banns-visitor"] ?? ""));
         if (!who) return json(401, { error: "locked" });
         function me(user: User) {
           return {

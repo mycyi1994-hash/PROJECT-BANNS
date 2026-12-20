@@ -173,7 +173,7 @@ function Welcome({ onEmail, onSocial, onWatch }: { onEmail: () => void; onSocial
   return (
     <div className="ob-welcome">
       <div className="ob-hero">
-        <Character color="#f3ba2f" size={156} listening />
+        <Character color="#8f86ff" size={156} listening />
         <h1>Banns</h1>
         <p className="ob-tagline">
           {t(

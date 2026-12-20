@@ -9,8 +9,9 @@ import { useSpeech } from "../speech";
 import { DEMO_MARK, demoLiq, type View } from "@banns/watch/session";
 
 // The sample mark moves 1% toward liquidation during a demo call.
-const moved = (side?: "LONG" | "SHORT") => Math.round(DEMO_MARK * (side === "SHORT" ? 1.01 : 0.99));
+const moved = (side?: "LONG" | "SHORT", base = DEMO_MARK) => Math.round(base * (side === "SHORT" ? 1.01 : 0.99));
 import { opening } from "@banns/watch/voice";
+import { distanceText } from "@banns/watch/engine";
 import { type Act } from "./client";
 
 export function VoiceInput({ receive }: { receive: (text: string) => void }) {
@@ -200,11 +201,23 @@ export function Call({ v, act, ask, error, stale }: Props) {
       <div className="nw-caller">
         <Character
           size={stage === "talk" ? 108 : 194}
-          color="#f3ba2f"
+          color="#8f86ff"
           talking={speech.playing}
           listening={stage === "ringing"}
         />
         <h2>Banns</h2>
+        {/* One number first. A real call shows account numbers only after the four-digit check. */}
+        {(demo || stage === "talk") && s.current ? (
+          <p className="nw-dist">
+            <b>{distanceText(s.current)}</b>
+            <span>{t("청산가까지 남은 거리", "left to liquidation")}</span>
+          </p>
+        ) : (
+          <p className="nw-dist">
+            <b>{s.rule.threshold}%</b>
+            <span>{t("정한 기준 안으로 들어왔어요", "inside your limit")}</span>
+          </p>
+        )}
       </div>
       {stage === "ringing" && (
         <>
@@ -328,16 +341,16 @@ export function Call({ v, act, ask, error, stale }: Props) {
             void act({
               type: "simulate",
               status: "ok",
-              mark: moved(s.current?.side),
-              liq: s.current?.liq ?? demoLiq(2),
+              mark: moved(s.current?.side, v.base),
+              liq: s.current?.liq ?? demoLiq(2, v.base),
               side: s.current?.side ?? "LONG",
             })
           }
         >
-          {s.current?.mark === moved(s.current?.side)
+          {s.current?.mark === moved(s.current?.side, v.base)
             ? t("모의 표시가격 변경됨", "Sample mark updated")
             : t("모의 표시가격 변경", "Move sample mark")}{" "}
-          · {moved(s.current?.side).toLocaleString("en-US")}
+          · {moved(s.current?.side, v.base).toLocaleString("en-US")}
         </button>
       )}
       {stage === "talk" && s.mode === "rehearsal" && incident?.before && s.current && !stale && (

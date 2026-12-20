@@ -8,6 +8,7 @@ import { Store } from "../src/store";
 import { TEXT_GAP, WatchService, type Dial, type Phone } from "../src/service";
 import { Binance, readOnly, position, type Feed, fillsFrom } from "../src/exchange";
 import { app } from "../src/http";
+import { Visitors } from "../src/visitors";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "../src/intent";
 import { koreanVoice, twiml } from "../src/phone";
@@ -687,5 +688,60 @@ test("got it on a call acknowledges, says goodbye and ends the call; a question 
     assert.deepEqual(phone.closed.at(-1), { id, ms: 0 });
   } finally {
     service.close();
+  }
+});
+
+test("a demo shown to several people gives each browser its own watch", async () => {
+  const s = new WatchService(new Store(":memory:", "demo", "shared"), {});
+  let clock = 0;
+  const visitors = new Visitors(2, 60000, () => clock);
+  const server = app(s, "/unused", "", "http://localhost:80", undefined, visitors);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const a = server.address();
+  assert(a && typeof a !== "string");
+  const { request } = await import("node:http");
+  const call = (path: string, who: string, body?: unknown) =>
+    new Promise<{ status: number; data: string }>((resolve, reject) => {
+      const req = request(
+        "http://127.0.0.1:" + a.port + "/api/night/" + path,
+        {
+          method: body ? "POST" : "GET",
+          headers: {
+            host: "localhost",
+            origin: "http://localhost:80",
+            "content-type": "application/json",
+            ...(who ? { "x-banns-visitor": who } : {}),
+          },
+        },
+        (res) => {
+          let data = "";
+          res
+            .setEncoding("utf8")
+            .on("data", (c) => (data += c))
+            .on("end", () => resolve({ data, status: res.statusCode! }));
+        },
+      ).on("error", reject);
+      req.end(body ? JSON.stringify(body) : undefined);
+    });
+  const one = "visitor-one-0000000000",
+    two = "visitor-two-0000000000";
+  try {
+    const started = await call("action", one, { type: "walkthrough", lang: "ko" });
+    assert.equal(started.status, 200, started.data);
+    assert.ok(JSON.parse(started.data).call, "the first visitor's demo call rings");
+    const other = JSON.parse((await call("state", two)).data);
+    assert.equal(other.call, undefined, "and not on the second visitor's screen");
+    assert.equal(other.state.records.length, 0);
+    assert.equal(JSON.parse((await call("state", "")).data).state.records.length, 0, "nor the owner's");
+    assert.equal(visitors.size, 2);
+    clock = 120000;
+    visitors.prune();
+    assert.equal(visitors.size, 0, "idle visitors are dropped");
+    assert.equal(Visitors.valid("short"), false);
+  } finally {
+    server.close();
+    visitors.close();
+    s.close();
   }
 });

@@ -1,3 +1,4 @@
+import { Visitors } from "./visitors";
 import { fileURLToPath } from "node:url";
 import { mkdirSync } from "node:fs";
 import { app, multi } from "./http";
@@ -173,7 +174,9 @@ if (users) {
     classify,
     text: texter && ((body) => texter(owner, body)),
   });
-  const server = app(service, dist, token, origin, phone);
+  // Demo mode only: each visiting browser gets its own watch in memory.
+  const visitors = mode === "demo" ? new Visitors() : undefined;
+  const server = app(service, dist, token, origin, phone, visitors);
   server.listen(port, host, () => {
     service.start();
     pulse();
@@ -182,6 +185,7 @@ if (users) {
   for (const signal of ["SIGINT", "SIGTERM"])
     process.once(signal, () => {
       service.close();
+      visitors?.close();
       server.close();
     });
 }

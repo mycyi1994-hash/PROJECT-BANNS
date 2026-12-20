@@ -18,7 +18,7 @@ import {
   IconX,
 } from "./icons";
 
-const OUTFITS = ["#f3ba2f", "#ffd66b", "#f8a01c", "#d5d8de", "#ffe9a8"];
+const OUTFITS = ["#8f86ff", "#7aa8ff", "#b38cff", "#d5d8de", "#9fd6c8"];
 
 type Line = { id: string; who: "me" | "ai"; text: string };
 

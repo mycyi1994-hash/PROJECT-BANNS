@@ -32,19 +32,19 @@ export function notifier(subject: string, publicKey: string, privateKey: string)
     kind: "review" | "risk" | "health" | "missed" | "test" | "brief",
   ) => {
     const ko = {
-      review: "야간 감시가 끝났어요. 어젯밤 알림이 필요했는지 알려 주세요.",
-      risk: "감시 기준에 도달했어요. 앱에서 확인하세요.",
-      health: "감시 상태가 바뀌었어요. 앱에서 확인하세요.",
-      missed: "통화가 확인되지 않았어요. 앱을 확인하세요.",
-      test: "테스트 알림이 도착했어요.",
+      review: "감시가 끝났어요. 어젯밤 알림이 필요했는지 한 번만 눌러 알려 주세요.",
+      risk: "청산가까지 거리가 정하신 기준 안으로 들어왔어요. 앱을 열어 확인해 주세요.",
+      health: "감시 상태가 바뀌었어요. 계좌를 제대로 읽고 있는지 앱에서 확인해 주세요.",
+      missed: "전화를 받지 못하셨어요. 앱에서 지금 상태를 확인해 주세요.",
+      test: "알림이 잘 와요. 밤에도 이렇게 알려 드릴게요.",
       brief: "아침 브리핑이 도착했어요.",
     };
     const en = {
-      review: "Your watch has ended. Was the interruption worth it?",
-      risk: "Watch threshold reached. Check the app.",
-      health: "Monitoring status changed. Check the app.",
-      missed: "Unconfirmed call. Check the app.",
-      test: "Push test received.",
+      review: "Your watch has ended. One tap: was last night's alert needed?",
+      risk: "Your position came inside your distance-to-liquidation limit. Open the app to check.",
+      health: "Your watch status changed. Open the app to check it can still read your account.",
+      missed: "You missed the call. Open the app to see where things stand.",
+      test: "Notifications work. This is how I will reach you at night.",
       brief: "Your morning brief is ready.",
     };
     await webpush.sendNotification(subscription(sub), JSON.stringify({ body: (lang === "ko" ? ko : en)[kind] }), {
