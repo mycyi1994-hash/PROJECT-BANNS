@@ -51,21 +51,21 @@ def exercise(port, invite, folder):
         heard_at = time.monotonic()
         with page.expect_response(lambda r: r.url == base + "/api/chat" and r.request.method == "POST",
                                   timeout=290000) as chat:
-            expect(page.locator(".msg-user").last).to_contain_text("마음")
+            expect(page.locator(".stage-mine")).to_contain_text("마음")
         assert chat.value.ok, chat.value.status
-        response = chat.value.json()
+        response = json.loads(chat.value.text().strip().split("\n\n")[-1][6:])["reply"]
         answer = response["text"]
         print("Answer", answer, flush=True)
         assert response["verified"] and len(answer)>10 and "<think>" not in answer
         answered_at = time.monotonic()
         with page.expect_response("**/api/voice/speak*", timeout=110000) as speech:
-            expect(page.locator(".msg-actions")).to_be_visible()
+            expect(page.locator(".stage-banns")).to_contain_text(answer[:10])
         wav = speech.value.body()
         assert speech.value.ok and wav[:4] == b"RIFF" and len(wav)>16000
         elapsed = time.monotonic()
         times = dict(input=round(heard_at-began,1), model=round(answered_at-heard_at,1),
                      output=round(elapsed-answered_at,1))
-        expect(page.locator(".voice-status.is-speaking")).to_be_visible()
+        expect(page.locator(".voice-stage.is-speaking")).to_be_visible()
         page.wait_for_timeout(500)
         if os.environ.get("BANNS_TEST_OUTPUT"):
             path = Path(os.environ["BANNS_TEST_OUTPUT"])
@@ -76,8 +76,8 @@ def exercise(port, invite, folder):
                         reply=answer, seconds=times, model=os.environ.get("BANNS_MODEL_SIZE","1.7B"))
             (path / "run.json").write_text(json.dumps(data, indent=2, ensure_ascii=False)+"\n")
         page.get_by_role("button",name="말 끊기",exact=True).click()
-        expect(page.locator(".voice-status.is-listening")).to_be_visible()
-        page.get_by_role("button",name="종료",exact=True).first.click()
+        expect(page.locator(".voice-stage.is-listening")).to_be_visible()
+        page.get_by_role("button",name="끝내기",exact=True).first.click()
         page.reload()
         page.locator(".pick-up").first.click()
         expect(page.locator(".msg-ai").last).to_contain_text(answer[:10])

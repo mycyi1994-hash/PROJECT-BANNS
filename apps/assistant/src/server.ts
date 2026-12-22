@@ -64,6 +64,34 @@ export async function call<T = any>(path: string, body?: unknown, cancel?: Abort
   return json as T;
 }
 
+/** A chat reply as it is written: each checked sentence goes to `onText`, then the whole reply comes back. */
+export async function converse(body: { text: string; thread?: string }, onText: (text: string) => void, cancel?: AbortSignal): Promise<ChatReply> {
+  const token = sessionToken();
+  const r = await fetch("/api/chat", {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: { ...(token ? { Authorization: "Bearer " + token } : {}), "Content-Type": "application/json", Accept: "text/event-stream" },
+    signal: AbortSignal.any([AbortSignal.timeout(285000), ...(cancel ? [cancel] : [])]),
+    body: JSON.stringify(body),
+  });
+  if (r.status === 401 && token && token === sessionToken()) setSession(null);
+  if (!r.ok || !r.body) throw new ServerError((await r.json().catch(() => ({}))).error ?? "request");
+  const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let rest = ""; ; ) {
+    const { done, value } = await reader.read();
+    if (done) throw new ServerError("chat");
+    const events = (rest + value).split("\n\n");
+    rest = events.pop()!;
+    for (const e of events) {
+      const data = JSON.parse(e.replace(/^data: /, "")) as { text?: string; reply?: ChatReply; error?: string };
+      if (data.error) throw new ServerError(data.error);
+      if (data.text) onText(data.text);
+      if (data.reply) return data.reply;
+    }
+  }
+}
+
 export type Me = {
   id: number;
   tz?: string;
@@ -78,7 +106,7 @@ export type Me = {
   agent?: string;
   missing: string[];
 };
-export type ChatReply = { text: string; verified: boolean; actions: { tool: string; state: string; summary?: string }[] };
+export type ChatReply = { text: string; verified: boolean; offer?: string; actions: { tool: string; state: string; summary?: string }[] };
 export type Brief = {
   id: number;
   at: number;

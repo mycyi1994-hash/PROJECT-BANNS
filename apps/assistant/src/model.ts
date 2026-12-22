@@ -142,6 +142,8 @@ export type Msg = {
   actions?: string[];
   voice?: boolean;
   cards?: Card[];
+  /** The user's own sentence Banns offers to keep as a principle. */
+  offer?: string;
   /** The answer never arrived. */
   failed?: boolean;
 };

@@ -5,12 +5,18 @@ import react from "@vitejs/plugin-react";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
+// Live calls need a server, so their kit (about 2 MB) stays out of the offline file.
+const noCalls = {
+  name: "no-live-calls",
+  enforce: "pre",
+  load: (id) => (id.endsWith("/src/liveCall.ts") ? "export const openCall = () => Promise.reject(Error('offline'));" : undefined),
+};
 const result = await build({
   configFile: false,
   envDir: false,
   publicDir: false,
   define: { "process.env.NODE_ENV": JSON.stringify("production"), "import.meta.env.VITE_BANNS_API_URL": "undefined" },
-  plugins: [react()],
+  plugins: [noCalls, react()],
   build: {
     write: false,
     target: "es2022",

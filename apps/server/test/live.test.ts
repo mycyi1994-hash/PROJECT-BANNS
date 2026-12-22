@@ -1,0 +1,324 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { request } from "node:http";
+import type Anthropic from "@anthropic-ai/sdk";
+import { Db, Sealer } from "../src/db";
+import { Registry } from "../src/registry";
+import { chat } from "../src/chat";
+import { LiveVoice, spoken } from "../src/live";
+import { multi, csp } from "../src/http";
+
+const at = Date.parse("2026-12-14T14:40:00Z");
+const secret = "s".repeat(40);
+
+type Step = string | { tool: string; input?: object };
+/** Streams scripted replies. At `<wait>` it stays open until the request is dropped. */
+function model(steps: Step[]) {
+  const seen: any[] = [];
+  const client = {
+    beta: {
+      messages: {
+        stream(body: object, opts?: { signal?: AbortSignal }) {
+          seen.push(structuredClone(body));
+          const s = steps[seen.length - 1] ?? "네.";
+          const text = typeof s === "string" ? s : "";
+          return {
+            async *[Symbol.asyncIterator]() {
+              for (const part of text.split(/(?<=\s)/)) {
+                if (part.startsWith("<wait>")) {
+                  await new Promise((_, no) => opts?.signal?.addEventListener("abort", () => no(Error("aborted"))));
+                }
+                yield { type: "content_block_delta", delta: { type: "text_delta", text: part } };
+              }
+            },
+            finalMessage: async () =>
+              typeof s === "string"
+                ? { stop_reason: "end_turn", content: [{ type: "text", text: s }] }
+                : {
+                    stop_reason: "tool_use",
+                    content: [{ type: "tool_use", id: "t1", name: s.tool, input: s.input ?? {} }],
+                  },
+          };
+        },
+      },
+    },
+  } as unknown as Anthropic;
+  return { client, seen };
+}
+
+async function setup(t: TestContext, steps: Step[]) {
+  const db = new Db(":memory:", new Sealer("ab".repeat(32)));
+  const registry = new Registry(db, { mode: "shadow", now: () => at });
+  const join = (tag: string) =>
+    db.watchAccount("bw_" + tag.repeat(64), at, { invite: db.invite(), lang: "ko", tz: "Asia/Seoul" });
+  const a = join("1"),
+    b = join("2");
+  const m = model(steps);
+  const talk = chat({ db, registry, client: m.client, discussionOnly: true, now: () => at });
+  const asked: { url: string; key: string }[] = [];
+  const live = new LiveVoice({
+    db,
+    chat: talk,
+    now: () => at,
+    config: { key: "el-key", agent: "agent_1", secret },
+    fetcher: async (url, init) => {
+      asked.push({ url: String(url), key: String((init?.headers as Record<string, string>)["xi-api-key"]) });
+      return Response.json({ signed_url: "wss://api.elevenlabs.io/v1/convai/conversation?token=x" });
+    },
+  });
+  const server = multi(
+    { db, registry, vaultOwner: async () => "0x0" as any, chat: talk, live },
+    "/unused",
+    "http://localhost:80",
+  );
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    live.close();
+    server.closeAllConnections();
+    server.close();
+    registry.close();
+    db.close();
+  });
+  const port = (server.address() as { port: number }).port;
+  const post = (path: string, token: string, body: object, headers: object = {}, cut?: (seen: string) => boolean) =>
+    new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
+      const req = request(
+        "http://127.0.0.1:" + port + path,
+        {
+          method: "POST",
+          headers: {
+            host: "localhost",
+            "content-type": "application/json",
+            authorization: "Bearer " + token,
+            ...headers,
+          },
+        },
+        (res) => {
+          let data = "";
+          const end = () => resolve({ status: res.statusCode!, type: String(res.headers["content-type"]), body: data });
+          res
+            .setEncoding("utf8")
+            .on("data", (c) => {
+              data += c;
+              if (cut?.(data)) {
+                req.destroy();
+                end();
+              }
+            })
+            .on("end", end)
+            .on("error", () => {});
+        },
+      );
+      req.on("error", (e) => (cut ? undefined : reject(e)));
+      req.end(JSON.stringify(body));
+    });
+  const say = (ticket: string, messages: object[], key = secret, cut?: (s: string) => boolean) =>
+    post(
+      "/v1/chat/completions",
+      key,
+      { model: "banns", stream: true, messages, elevenlabs_extra_body: { banns_ticket: ticket } },
+      { host: "voice.example" },
+      cut,
+    );
+  return { db, a, b, m, asked, post, say, live };
+}
+const events = (body: string) =>
+  body
+    .split("\n\n")
+    .filter((x) => x.startsWith("data: {"))
+    .map((x) => JSON.parse(x.slice(6)));
+const heard = (body: string) =>
+  events(body)
+    .map((e) => e.choices[0].delta.content ?? "")
+    .join("");
+const settled = () => new Promise((r) => setTimeout(r, 40));
+
+test("app chat streams each checked sentence, then the whole reply", async (t) => {
+  const k = await setup(t, ["마음이 급해 보여요. 오늘은 쉬어도 돼요."]);
+  const r = await k.post(
+    "/api/chat",
+    k.a.token,
+    { text: "지금 들어갈까", thread: "t1" },
+    { accept: "text/event-stream" },
+  );
+  assert.equal(r.type, "text/event-stream");
+  const e = events(r.body);
+  assert.deepEqual(e.slice(0, 2), [{ text: "마음이 급해 보여요. " }, { text: "오늘은 쉬어도 돼요." }]);
+  assert.equal(e[2].reply.text, "마음이 급해 보여요. 오늘은 쉬어도 돼요.");
+  assert.deepEqual(
+    k.db
+      .scope(k.a.user.id)
+      .history(9, "t1")
+      .map((x) => x.role),
+    ["user", "assistant"],
+  );
+  const bad = await k.post("/api/chat", k.a.token, { text: " " }, { accept: "text/event-stream" });
+  assert.equal(bad.status, 400);
+});
+
+test("a call answers as that user, keeps what was really heard, and is closed to everyone else", async (t) => {
+  const k = await setup(t, ["그 얘기 이어서 해요.", "첫 문장이에요. <wait> 안 들릴 문장이에요.", "네, 듣고 있어요."]);
+  const scope = k.db.scope(k.a.user.id);
+  scope.say("user", "어제 손절했어", at, "t1");
+  scope.planReflection("돌파가 유지된다", "종가가 다시 내려온다", at - 1, at - 1000);
+  const open = await k.post("/api/voice/open", k.a.token, { thread: "t1" });
+  const call = JSON.parse(open.body);
+  assert.deepEqual(k.asked, [
+    { url: "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=agent_1", key: "el-key" },
+  ]);
+  assert.match(call.first, /돌파가 유지된다.*어떻게 됐어요/);
+  assert.ok(!open.body.includes("el-key") && !open.body.includes(secret), "keys stay on the server");
+
+  const system = { role: "system", content: "x" },
+    first = { role: "assistant", content: call.first };
+  assert.equal((await k.say(call.ticket, [system, first, { role: "user", content: "응" }], "wrong")).status, 401);
+  assert.equal((await k.say("unknown", [system, first, { role: "user", content: "응" }])).status, 400);
+  const u1 = { role: "user", content: "종가가 내려왔어" };
+  const r1 = await k.say(call.ticket, [system, first, u1]);
+  assert.equal(heard(r1.body), "그 얘기 이어서 해요.");
+  assert.ok(r1.body.trimEnd().endsWith("data: [DONE]"));
+  // The model sees the earlier chat, Banns' opening line and the logged decision, and no vault tools.
+  const sent = JSON.stringify(k.m.seen[0].messages);
+  for (const x of ["어제 손절했어", "어떻게 됐어요", "ready to look back on", "종가가 내려왔어"])
+    assert.ok(sent.includes(x), x);
+
+  // The user cuts in: the open request is dropped, and the next one carries only what was heard.
+  const a1 = { role: "assistant", content: "그 얘기 이어서 해요." },
+    u2 = { role: "user", content: "근데 말이야" };
+  await k.say(call.ticket, [system, first, u1, a1, u2], secret, (x) => x.includes("첫 문장이에요"));
+  await settled();
+  const cut = { role: "assistant", content: "첫 문장이에요." },
+    u3 = { role: "user", content: "아니 잠깐만" };
+  await k.say(call.ticket, [system, first, u1, a1, u2, cut, u3]);
+  assert.equal((await k.post("/api/voice/end", k.b.token, { ticket: call.ticket })).body, '{"ended":false}');
+  assert.equal((await k.post("/api/voice/end", k.a.token, { ticket: call.ticket })).body, '{"ended":true}');
+  assert.deepEqual(
+    scope.history(20, "t1").map((x) => x.body),
+    [
+      "어제 손절했어",
+      call.first,
+      "종가가 내려왔어",
+      "그 얘기 이어서 해요.",
+      "근데 말이야",
+      "첫 문장이에요.",
+      "아니 잠깐만",
+      "네, 듣고 있어요.",
+    ],
+  );
+  assert.equal(k.db.scope(k.b.user.id).history(20).length, 0);
+  assert.equal((await k.say(call.ticket, [u3])).status, 400, "an ended call answers nothing");
+});
+
+test("a guess at the user's sentence that ElevenLabs replaced is not kept", async (t) => {
+  const k = await setup(t, ["네.", "아, 그 얘기군요."]);
+  const call = JSON.parse((await k.post("/api/voice/open", k.a.token, { thread: "t2" })).body);
+  const first = { role: "assistant", content: call.first };
+  await k.say(call.ticket, [first, { role: "user", content: "나 지금" }]);
+  await k.say(call.ticket, [first, { role: "user", content: "나 지금 롱 들어갔어" }]);
+  k.live.end(call.ticket);
+  assert.deepEqual(
+    k.db
+      .scope(k.a.user.id)
+      .history(9, "t2")
+      .map((x) => x.body),
+    [call.first, "나 지금 롱 들어갔어", "아, 그 얘기군요."],
+  );
+});
+
+test("a yes saves exactly the sentence Banns offered; anything else saves nothing", async (t) => {
+  const offer = { tool: "offer_principle", input: { quote: "손실 난 날은 더 안 한다" } };
+  const k = await setup(t, [offer, "기준으로 남겨 둘까요?", "남겨 뒀어요.", offer, "기준으로 남겨 둘까요?", "그래요."]);
+  const via = async (text: string, thread: string) =>
+    events((await k.post("/api/chat", k.a.token, { text, thread }, { accept: "text/event-stream" })).body).at(-1).reply;
+  const scope = k.db.scope(k.a.user.id);
+  const r = await via("손실 난 날은 더 안 한다", "a");
+  assert.equal(r.offer, "손실 난 날은 더 안 한다");
+  assert.equal(scope.memories().length, 0, "an offer is not a save");
+  await via("응 남겨 줘", "a");
+  assert.deepEqual(
+    scope.memories().map((m) => m.body),
+    ["손실 난 날은 더 안 한다"],
+  );
+  assert.match(JSON.stringify(k.m.seen[2].system), /They just agreed to keep/);
+  scope.forgetMemory(Number(scope.memories()[0].id), at);
+  await via("손실 난 날은 더 안 한다", "b");
+  await via("응 근데 그건 아닌 것 같아", "b");
+  assert.equal(scope.memories().length, 0);
+});
+
+test("on a call, a yes the user talks over saves nothing, and a later yes still counts", async (t) => {
+  const offer = { tool: "offer_principle", input: { quote: "손실 난 날은 더 안 한다" } };
+  const k = await setup(t, [offer, "기준으로 남겨 둘까요?", "네. <wait> 남겨 뒀어요.", "남겨 뒀어요."]);
+  const memories = () =>
+    k.db
+      .scope(k.a.user.id)
+      .memories()
+      .map((m) => m.body);
+  const call = JSON.parse((await k.post("/api/voice/open", k.a.token, { thread: "t3" })).body);
+  const base = [
+    { role: "assistant", content: call.first },
+    { role: "user", content: "손실 난 날은 더 안 한다" },
+  ];
+  await k.say(call.ticket, base);
+  const next = [...base, { role: "assistant", content: "" }, { role: "user", content: "응" }];
+  await k.say(call.ticket, next, secret, (x) => x.includes("네."));
+  await settled();
+  assert.deepEqual(memories(), []);
+  await k.say(call.ticket, next);
+  assert.deepEqual(memories(), ["손실 난 날은 더 안 한다"]);
+  assert.ok(!JSON.stringify(k.m.seen).includes('"content":""'), "no empty message reaches the model");
+});
+
+test("voice settings: a short secret is refused and the page may reach ElevenLabs only when calls are on", () => {
+  assert.throws(
+    () => new LiveVoice({ db: {} as Db, chat: {} as any, config: { key: "k", agent: "a", secret: "short" } }),
+    /32/,
+  );
+  assert.doesNotMatch(csp("<html></html>"), /elevenlabs/);
+  assert.match(csp("<html></html>", true), /connect-src [^;]*wss:\/\/api\.elevenlabs\.io/);
+  assert.deepEqual(
+    spoken([
+      { role: "system", content: "s" },
+      { role: "user", content: [{ type: "text", text: " 안녕 " }] },
+    ]),
+    [{ role: "user", text: "안녕" }],
+  );
+  assert.throws(() => spoken("x"), /chat/);
+});
+
+test("on the partner server a connected account's own position is discussed, and none is ever made up", async (t) => {
+  const reading = {
+    side: "LONG" as const,
+    mark: 100000,
+    liq: 94000,
+    at,
+    size: 0.2,
+    entry: 97500,
+    leverage: 10,
+    pnl: 500,
+  };
+  const db = new Db(":memory:", new Sealer("ab".repeat(32)));
+  const registry = new Registry(db, {
+    mode: "shadow",
+    now: () => at,
+    feed: () => ({ start() {}, stop() {}, inspect: async () => reading, read: async () => reading }) as never,
+  });
+  t.after(() => {
+    registry.close();
+    db.close();
+  });
+  const m = model([{ tool: "get_positions" }, "네, 봤어요.", { tool: "get_positions" }, "연결이 안 돼 있어요."]);
+  const talk = chat({ db, registry, client: m.client, discussionOnly: true, now: () => at });
+  const join = (tag: string) =>
+    db.watchAccount("bw_" + tag.repeat(64), at, { invite: db.invite(), lang: "ko", tz: "Asia/Seoul" }).user.id;
+  const a = join("1"),
+    b = join("2");
+  db.setBinance(a, "k".repeat(32), "s".repeat(32));
+  for (const id of [a, b]) await talk(db.user(id)!, "내 포지션 어때?", "t", undefined, { onText() {} });
+  const result = (i: number) => JSON.stringify(m.seen[i].messages.at(-1).content);
+  assert.match(result(1), /94000|94,000/);
+  assert.match(result(3), /not_connected/);
+  assert.doesNotMatch(result(3), /94000|94,000/);
+});

@@ -12,6 +12,7 @@ import {
   IconCompose,
   IconGear,
   IconList,
+  IconMoon,
   IconMore,
   IconPie,
   IconPin,
@@ -89,8 +90,8 @@ export function Sidebar(p: Props) {
   // The conversation, evidence and records are the main tabs.
   // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
-    ["inbox", <IconBell key="i" />, t("알림", "Notifications"), unread ? String(unread) : undefined],
-    ["today", <IconSun key="i" />, remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today")],
+    ["watch", <IconMoon key="i" />, t("야간 감시", "Night watch")],
+    ...(remote ? ([["today", <IconSun key="i" />, t("브리핑", "Briefing")]] as Nav[]) : []),
     ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections")],
   ];
   const more: Nav[] = [
@@ -104,11 +105,12 @@ export function Sidebar(p: Props) {
     ...(remote
       ? []
       : ([
+          ["inbox", <IconBell key="i" />, t("알림 · 데모", "Notifications · demo"), unread ? String(unread) : undefined],
+          ["today", <IconSun key="i" />, t("오늘 일정 · 데모", "Today · demo")],
           ["lab", <IconBolt key="i" />, t("방어 테스트 · 데모", "Attack lab · demo")],
           ["companions", <IconUsers key="i" />, t("컴패니언 · 데모", "Companions · demo")],
         ] as Nav[])),
   ];
-  if (remote) nav.splice(0, 1);
   const inMore = more.some(([v]) => v === p.view);
   const [moreOpen, setMoreOpen] = useState(inMore);
   const button = ([view, icon, label, badge]: Nav) => (

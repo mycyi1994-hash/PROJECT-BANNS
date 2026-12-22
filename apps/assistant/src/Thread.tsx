@@ -32,7 +32,8 @@ type Props = {
   onSpeak: (m: Msg) => void;
   onReflect?: (prompt: string) => void;
   onPlan?: (text: string) => void;
-  onSave?: (body: string) => void;
+  /** Keeps the offered sentence as a principle, or drops the offer. */
+  onOffer?: (m: Msg, keep: boolean) => void;
   onCopy: (m: Msg) => void;
   onRetry: (m: Msg) => void;
   onApprove: (msgId: string, card: number) => void;
@@ -58,7 +59,7 @@ export function Thread(p: Props) {
   const last = p.messages[p.messages.length - 1];
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [p.messages.length, last?.text.length, last?.cards?.length]);
+  }, [p.messages.length, last?.text.length, last?.cards?.length, last?.offer, p.streamingId]);
 
   return (
     <div className="thread" role="log" aria-live="polite" aria-label={t("대화", "Conversation")}>
@@ -69,9 +70,6 @@ export function Thread(p: Props) {
               {m.voice && <IconWave size={14} />}
               <span>{shortAddresses(m.text)}</span>
             </div>
-            {p.onSave && m.text.trim().length >= 2 && <button className="save-thought" onClick={() => p.onSave?.(m.text)}>
-              {t("내 기준으로 저장", "Save as principle")}
-            </button>}
           </div>
         ) : (
           <Assistant key={m.id} m={m} isLast={m.id === last?.id} {...p} />
@@ -95,7 +93,7 @@ function Thinking({ expert }: { expert: boolean }) {
   </div>;
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, onReflect, isLast, messages, onPlan }: Props & { m: Msg; isLast: boolean }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, onReflect, isLast, messages, onPlan, onOffer }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
   // Nothing to show and nothing on the way: the answer failed, or was stopped before its first word.
@@ -118,6 +116,11 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
       {m.cards?.map((c, i) => (
         <CardView key={i} card={c} onApprove={() => onApprove(m.id, i)} onObject={() => onObject(m.id, i)} />
       ))}
+      {!streaming && m.offer && onOffer && <div className="offer">
+        <q>{m.offer}</q>
+        <button className="btn small is-yellow" onClick={() => onOffer(m, true)}>{t("기준으로 남기기", "Keep it")}</button>
+        <button className="btn small is-ghost" onClick={() => onOffer(m, false)}>{t("괜찮아요", "Not now")}</button>
+      </div>}
       {!!m.actions?.length && <details className="reply-tools">
         <summary>{t("사용한 도구", "Tools used")}</summary>
         {m.actions.map((a,i) => <div key={i}>{a}</div>)}

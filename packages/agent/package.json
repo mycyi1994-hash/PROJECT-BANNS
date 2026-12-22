@@ -15,12 +15,15 @@
     "./brief": "./src/brief.ts",
     "./habits": "./src/habits.ts",
     "./market": "./src/market.ts",
-    "./talk": "./src/talk.ts"
+    "./talk": "./src/talk.ts",
+    "./sentences": "./src/sentences.ts",
+    "./record": "./src/record.ts"
   },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "lab": "tsx scripts/attack-lab.ts"
+    "lab": "tsx scripts/attack-lab.ts",
+    "talk:check": "node --env-file-if-exists=../../apps/server/.env --import tsx scripts/talk-check.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",

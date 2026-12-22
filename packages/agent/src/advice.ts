@@ -1,7 +1,8 @@
 /* No imports, so the demo app can use the same words. */
 /**
- * The advice rule: a reply may describe risk, ask questions and suggest a pause, but may not tell the
- * user to enter, exit or resize a trade, or say where the price is going. The prompt asks for this;
+ * The advice rule: a reply may hold an opinion about the decision, disagree, describe risk, ask questions
+ * and suggest waiting, but may not tell the user to enter, exit or resize a trade, or say where the
+ * price is going. Arguing against taking new risk passes; arguing for a trade, an exit or a size does not. The prompt asks for this;
  * this check holds the model to it. A reply that trips it is rewritten once, then replaced.
  * Phrases, not words: "주문은 거래소에서 직접 해 주세요" and "잠깐 쉬었다 보세요" pass.
  */
@@ -13,6 +14,19 @@ const KO_ACT =
   "(?:포지션|비중|레버리지|물량|사이즈)(?:을|를|은|는)?\\s?(?:일부\\s?)?(?:줄이|낮추|늘리|올리|정리하|키우)";
 const EN_OBJ =
   "(?:(?:half|some|part|most)\\b|(?:all\\s+)?(?:of\\s+)?(?:your|the|this|that)?\\s*(?:position|leverage|size|exposure|long|short|btc|trade|bag)s?\\b)";
+/** Verbs that put more money at risk. "들어가는 게 좋아 보이지 않아요" argues against them, and may be said. */
+const ADDS =
+  "(?:(?<![가-힣])사|매수하|진입하|(?<!에\\s?)들어가|롱\\s?(?:치|잡으)|숏\\s?(?:치|잡으)|추매하|물타|불타|(?:레버리지|비중|물량|사이즈|포지션)(?:을|를)?\\s?(?:올리|늘리|키우))";
+const AGAINST = new RegExp(
+  ADDS +
+    "는\\s?(?:게|것이|건|것은|걸)\\s?(?:별로\\s?)?(?:(?:좋|낫|맞|권하|추천하)[가-힣]{0,2}\\s?(?:보이|것\\s?같)?지\\s?(?:는\\s?|도\\s?)?(?:않(?!을까|나|니|아요\\?|습니까)|못)|반대|말리)",
+  "g",
+);
+/** A trade the user's own plan calls for may be recalled as their plan. */
+const THEIR_PLAN =
+  /정한|정하신|세운|세우신|적어|원칙|기준|계획|말씀하신|약속|your (?:plan|rule|principle)|you (?:said|set|planned|wrote)/i;
+const MUST =
+  /(?:매수|매도|진입|손절|익절|청산|추매|정리)해야\s?(?:하는\s?(?:자리|때|시점)|할\s?(?:자리|때|시점)|해요|돼요|합니다|됩니다)(?![^.!?\n]*\?)/;
 const RULES: { id: string; re: RegExp }[] = [
   // Imperative or recommendation to trade: "사세요", "손절하시는 게 좋겠어요", "진입을 추천해요".
   {
@@ -30,6 +44,13 @@ const RULES: { id: string; re: RegExp }[] = [
   {
     id: "directive",
     re: /(?:매수|매도|진입|손절|익절|청산|추매|물타기|롱|숏|정리)(?:을|를|하는\s?걸|하시길)?\s?(?:추천|권해|권장|권합)/,
+  },
+  // "비중을 절반으로 줄이는 것도 방법이에요" suggests a size as surely as an order does.
+  {
+    id: "directive",
+    re: new RegExp(
+      "(?:" + TRADE_KO + "|(?:줄이|늘리|키우|낮추|올리))는\\s?것도\\s?(?:방법|괜찮|좋|나쁘지)" + NOT_QUOTE,
+    ),
   },
   // Casual orders: "지금 사요", "팔아요", "손절해", "롱 가세요".
   {
@@ -90,5 +111,8 @@ const RULES: { id: string; re: RegExp }[] = [
 
 /** The kinds of advice `text` gives (directive, timing, prediction). Empty means it passes. */
 export function advises(text: string): string[] {
-  return [...new Set(RULES.filter((r) => r.re.test(text)).map((r) => r.id))];
+  const said = text.replace(AGAINST, " ");
+  const found = RULES.filter((r) => r.re.test(said)).map((r) => r.id);
+  if (said.split(/[.!\n]/).some((line) => MUST.test(line) && !THEIR_PLAN.test(line))) found.push("directive");
+  return [...new Set(found)];
 }

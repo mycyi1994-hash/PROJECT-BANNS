@@ -1,8 +1,11 @@
 import { modeName, NightLink } from "./NightLink";
 import { multiUser, remote } from "./night/client";
 import { useApp } from "./app-context";
-import { IconChevronRight, IconMoon } from "./icons";
-import { t } from "./i18n";
+import { useEffect, useState } from "react";
+import type { useDecisions } from "./DecisionReview";
+import { IconBulb, IconChevronRight, IconClock, IconMoon, IconSun } from "./icons";
+import { locale, t } from "./i18n";
+import { call, sessionToken } from "./server";
 import { callStatus, distanceText, latest } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
 import { useWatch } from "./night/WatchContext";
@@ -11,21 +14,65 @@ import { MarketCheck } from "./MarketCheck";
 import { nightLine } from "./night/summary";
 export { nightLine } from "./night/summary";
 
-export function Overview() {
+/** What the user has handed to Banns, and where each of those stands now. */
+export function Overview({ book, notes, canSave }: { book: ReturnType<typeof useDecisions>; notes: number; canSave: boolean }) {
   const { go } = useApp();
   const { view } = useWatch();
+  const [brief, setBrief] = useState<string | null>();
+  useEffect(() => {
+    if (!multiUser || !sessionToken()) return;
+    let live = true;
+    call<{ tasks: { kind: string; args: string }[] }>("brief").then((r) => {
+      const task = r.tasks.find((x) => x.kind === "morning_brief");
+      if (live) setBrief(task ? String(JSON.parse(task.args).at) : null);
+    }, () => undefined);
+    return () => { live = false; };
+  }, []);
+  const next = book.items.filter((d) => !d.reviewed && d.due > book.now)[0];
+  const watching = !!view?.state.active;
+  const jobs: { Icon: typeof IconMoon; title: string; status: string; on: boolean; act: string; open: () => void }[] = [
+    {
+      Icon: IconClock, title: t("판단 다시 보기", "Look back on decisions"), on: book.due.length > 0 || !!next,
+      status: book.due.length ? t(`지금 볼 판단 ${book.due.length}건`, `${book.due.length} ready now`)
+        : next ? t("다음 ", "Next: ") + new Date(next.due).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+        : t("기록한 판단이 없어요", "Nothing logged yet"),
+      act: book.due.length ? t("보기", "Open") : next ? t("기록", "Records") : t("맡기기", "Set up"),
+      open: () => (book.due.length || next || !canSave ? go("records") : book.edit({ thesis: "" })),
+    },
+    {
+      Icon: IconBulb, title: t("내 기준 기억하기", "Remember my principles"), on: notes > 0,
+      status: notes ? t(`${notes}개를 대화마다 참고해요`, `${notes} kept in mind in every chat`) : t("아직 남긴 기준이 없어요", "None saved yet"),
+      act: notes ? t("보기", "Open") : t("맡기기", "Set up"), open: () => go("records"),
+    },
+    {
+      Icon: IconSun, title: multiUser ? t("아침 브리핑", "Morning briefing") : t("아침 브리핑 예시", "Sample briefing"), on: !!brief,
+      status: !multiUser ? t("연습 모드에서는 예시 일정만 보여요", "Practice mode shows a sample only") : brief ? t(`매일 ${brief}`, `Daily at ${brief}`)
+        : brief === null ? t("꺼져 있어요", "Off") : t("확인 중", "Checking"),
+      act: multiUser && !brief ? t("맡기기", "Set up") : t("보기", "Open"), open: () => go("today"),
+    },
+    {
+      Icon: IconMoon, title: t("야간 감시", "Night watch"), on: watching,
+      status: watching ? t("지금 지켜보는 중", "On watch now") : t("꺼져 있어요", "Off"),
+      act: watching ? t("보기", "Open") : t("맡기기", "Set up"), open: () => go("watch"),
+    },
+  ];
   return (
     <div className="page overview partner-agent">
-      {view?.state.active && <CurrentWatch />}
-      <MarketCheck />
-      <section className="agent-rows">
-        <h2>{t("내 도구", "My tools")}</h2>
-        <button onClick={() => go("today")}>{multiUser ? t("아침 브리핑", "Morning briefing") : t("시장 일정 예시", "Sample calendar")}<IconChevronRight size={18}/></button>
-        {!view?.state.active && <button onClick={() => go("watch")}>{t("야간 감시", "Night watch")}<IconChevronRight size={18}/></button>}
-        <button onClick={() => go("watchHistory")}>{t("감시 기록", "Watch history")}<IconChevronRight size={18}/></button>
-        <button onClick={() => go("connect")}>{multiUser ? t("계정 및 연결", "Account") : t("거래소 연결 체험", "Connection demo")}<IconChevronRight size={18}/></button>
+      <section className="agent-jobs">
+        <h2>{t("반스에게 맡긴 일", "What Banns is looking after")}</h2>
+        {jobs.map(({ Icon, title, status, on, act, open }) => <button key={title} className={on ? "is-on" : ""} onClick={open}>
+          <i><Icon size={20}/></i>
+          <span><b>{title}</b><small>{status}</small></span>
+          <em>{act}</em>
+        </button>)}
+        <p>{t("반스는 주문을 대신 넣지 않아요. 결정은 늘 직접 해요.", "Banns never places orders. The decision is always yours.")}</p>
       </section>
+      {watching && <CurrentWatch />}
       <LastNight />
+      <details className="agent-tool">
+        <summary>{t("돌파 근거 확인 도구", "Breakout check tool")}<IconChevronRight size={18}/></summary>
+        <MarketCheck />
+      </details>
     </div>
   );
 }

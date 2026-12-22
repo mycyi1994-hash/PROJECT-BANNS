@@ -16,6 +16,7 @@ import { notifier } from "./push";
 import Anthropic from "@anthropic-ai/sdk";
 import { classifier } from "./intent";
 import { chat } from "./chat";
+import { LiveVoice } from "./live";
 import { Scheduler } from "./scheduler";
 import { heartbeat, selfCheck } from "./heartbeat";
 import { purgeLater } from "./backup";
@@ -31,18 +32,26 @@ const required = (k: string) => {
 };
 // Dedicated chat launch does not need exchange, call or wallet credentials.
 const partner = process.argv.includes("--partner");
-const local = partner && env.BANNS_LOCAL_PORT ? {
-  port: Number(env.BANNS_LOCAL_PORT), model: env.BANNS_LOCAL_MODEL || "banns", token: env.BANNS_LOCAL_TOKEN,
-} : undefined;
+const local =
+  partner && env.BANNS_LOCAL_PORT
+    ? {
+        port: Number(env.BANNS_LOCAL_PORT),
+        model: env.BANNS_LOCAL_MODEL || "banns",
+        token: env.BANNS_LOCAL_TOKEN,
+      }
+    : undefined;
 if (partner) {
   if (!local) required("ANTHROPIC_API_KEY");
-  if (local && (!Number.isInteger(local.port) || local.port < 1 || local.port > 65535)) throw Error("Invalid local port");
+  if (local && (!Number.isInteger(local.port) || local.port < 1 || local.port > 65535))
+    throw Error("Invalid local port");
   required("BANNS_DATA_KEY");
 }
-const mode = (partner ? "demo" : env.WATCH_MODE ?? "demo") as Mode;
+// The partner server reads a real, read-only exchange connection when the user adds one, and never a sample.
+const mode = (partner ? "shadow" : (env.WATCH_MODE ?? "demo")) as Mode;
 if (!["demo", "rehearsal", "shadow", "live"].includes(mode)) throw Error("Invalid watch mode");
-const port = Number(partner ? env.BANNS_PARTNER_PORT || 8788 : env.WATCH_PORT ?? 8787);
-const origin = (partner ? undefined : env.WATCH_ORIGIN) ?? "http://127.0.0.1:" + port;
+const port = Number(partner ? env.BANNS_PARTNER_PORT || 8788 : (env.WATCH_PORT ?? 8787));
+const origin =
+  (partner ? env.BANNS_PARTNER_ORIGIN?.trim() || undefined : env.WATCH_ORIGIN) ?? "http://127.0.0.1:" + port;
 const host = (partner ? undefined : env.WATCH_HOST) ?? "127.0.0.1";
 const token = env.WATCH_TOKEN?.trim() ?? "";
 if (!Number.isInteger(port) || port < 1 || port > 65535 || new URL(origin).origin !== origin)
@@ -57,7 +66,9 @@ if (
 )
   throw Error("HTTPS required");
 if (pstn(mode) && env.WATCH_ALLOW_CALLS !== "yes") throw Error("Outbound calls are disabled");
-const dir = partner ? (process.env.BANNS_PARTNER_DIR || fileURLToPath(new URL("../data/partner/", import.meta.url))) : env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
+const dir = partner
+  ? process.env.BANNS_PARTNER_DIR || fileURLToPath(new URL("../data/partner/", import.meta.url))
+  : env.WATCH_DATA_DIR || fileURLToPath(new URL("../data/", import.meta.url));
 mkdirSync(dir, { recursive: true, mode: 0o700 });
 const dist = fileURLToPath(new URL("../../assistant/dist/", import.meta.url));
 const vapid = mode === "demo" ? undefined : env.VAPID_PUBLIC_KEY;
@@ -80,7 +91,8 @@ if (users) {
   // and a server holding an agent key must also check it before startup.
   const rpc = env.BANNS_RPC || "https://bsc-testnet.bnbchain.org";
   if (!partner && env.BANNS_AGENT_SEED) await assertTestnet(rpc);
-  const keys = !partner && env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
+  const keys =
+    !partner && env.BANNS_AGENT_SEED ? new AgentKeys(env.BANNS_AGENT_SEED, env.BANNS_AGENT_NETWORK) : undefined;
   const twilioConfig = pstn(mode)
     ? {
         sid: required("TWILIO_ACCOUNT_SID"),
@@ -119,6 +131,33 @@ if (users) {
     client: anthropic,
     discussionOnly: partner,
   });
+  const talk =
+    (anthropic || local) &&
+    chat({
+      db,
+      registry,
+      client: anthropic,
+      local,
+      model: env.BANNS_CHAT_MODEL || undefined,
+      discussionOnly: partner,
+      keys,
+      rpc,
+      limits: { serverDay: Number(env.BANNS_CHAT_PER_DAY || 1000) },
+    });
+  // Live voice needs all three: the ElevenLabs key, the agent, and the secret that agent sends back.
+  const live =
+    talk && anthropic && env.ELEVENLABS_API_KEY && env.ELEVENLABS_AGENT_ID
+      ? new LiveVoice({
+          db,
+          chat: talk,
+          config: {
+            key: env.ELEVENLABS_API_KEY,
+            agent: env.ELEVENLABS_AGENT_ID,
+            secret: required("BANNS_VOICE_SECRET"),
+            minutes: Number(env.BANNS_VOICE_MINUTES || 30),
+          },
+        })
+      : undefined;
   const server = multi(
     {
       db,
@@ -138,19 +177,8 @@ if (users) {
       localModel: !!local,
       voice: partner && env.BANNS_VOICE_DIR ? localVoice(env.BANNS_VOICE_DIR) : undefined,
       koreanTts: partner && env.BANNS_KOREAN_TTS === "on",
-      chat:
-        (anthropic || local) &&
-        chat({
-          db,
-          registry,
-          client: anthropic,
-          local,
-          model: env.BANNS_CHAT_MODEL || (partner ? "claude-sonnet-4-6" : undefined),
-          discussionOnly: partner,
-          keys,
-          rpc,
-          limits: { serverDay: Number(env.BANNS_CHAT_PER_DAY || 1000) },
-        }),
+      live,
+      chat: talk || undefined,
     },
     dist,
     origin,
@@ -168,6 +196,7 @@ if (users) {
     process.once(signal, () => {
       scheduler.stop();
       registry.close();
+      live?.close();
       server.close();
       db.close();
     });

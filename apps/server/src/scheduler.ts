@@ -214,7 +214,7 @@ export class Scheduler {
   /** Writes one brief for the user now, stores it and sends a push if they have one. Returns its id. */
   async brief(u: User, kind: "morning" | "journal" | "requested", at = this.now()) {
     const scope = this.o.db.scope(u.id);
-    // A partner account has no exchange feed. Never insert simulated trades or calls in its brief.
+    // The partner brief is about decisions and principles: no trades or calls belong in it.
     if (this.o.discussionOnly) {
       const ko = u.lang === "ko";
       const rows = scope.reflections();

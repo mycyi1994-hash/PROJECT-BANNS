@@ -3,7 +3,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { distance, valid } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
 import { fetchEvidence } from "@banns/agent/market";
-import { Assistant } from "@banns/agent/brain";
+import { Assistant, type Turn } from "@banns/agent/brain";
+import { decisionLines } from "@banns/agent/record";
 import { VaultClient } from "@banns/agent/chain";
 import type { Desk, Memory, Position, Task } from "@banns/agent/tools";
 import type { AgentKeys } from "@banns/agent/keys";
@@ -13,18 +14,44 @@ import type { Registry } from "./registry";
 export type ChatReply = {
   text: string;
   verified: boolean;
+  /** The user's own sentence Banns offers to keep as a principle. Not saved until they agree. */
+  offer?: string;
   /** What the kernel and the vault did this turn, without arguments the app does not need. */
   actions: { tool: string; state: string; summary?: string }[];
 };
-export type Chat = (user: User, text: string, thread?: string, signal?: AbortSignal) => Promise<ChatReply>;
+export type ChatOptions = {
+  /** Called with each checked sentence as it is ready. */
+  onText?: (text: string) => void;
+  /** A voice call: the caller supplies what was said so far and stores the exchange itself. */
+  voice?: boolean;
+  history?: Turn[];
+};
+export type Chat = (
+  user: User,
+  text: string,
+  thread?: string,
+  signal?: AbortSignal,
+  how?: ChatOptions,
+) => Promise<ChatReply>;
 
 /** Claude calls: per user an hour and a day, and for the whole server a day. Counted in the database. */
 export const CHAT_LIMITS = { hour: 30, day: 200, serverDay: 1000 };
+/** Spoken turns are short and many: about an hour of steady talk, a few times a day. */
+export const VOICE_LIMITS = { hour: 240, day: 600, serverDay: 5000 };
+/** "네", "응 남겨 줘", "yes please": an answer to Banns' offer to keep a principle, and nothing else. */
+const YES =
+  /^(?:응+|어+|네+|넵|예|그래|좋아|ㅇㅇ|ㅇㅋ|오케이|yes|yeah|yep|sure|ok(?:ay)?|please do|do it|save it)?[\s,.!~]*(?:요[\s,.!~]*)?(?:(?:그렇게|그거|그걸로|꼭)\s*)?(?:(?:남겨|저장해|기억해|적어|그렇게 해|해)\s*(?:줘|주세요|둬|두세요|줄래)(?:요)?|please|save it|keep it)?[\s.!~]*$/i;
+const OFFER_TTL = 15 * 60000;
 
 /** Public 24h tickers from Binance spot market data (the public mirror: no key, fewer region blocks). */
 export async function tickers(symbols: string[], fetcher: typeof fetch, now: () => number) {
-  if (!Array.isArray(symbols) || !symbols.length || symbols.length > 5 ||
-    symbols.some(s => typeof s !== "string" || !/^[A-Z0-9]{5,20}$/.test(s))) throw Error("prices");
+  if (
+    !Array.isArray(symbols) ||
+    !symbols.length ||
+    symbols.length > 5 ||
+    symbols.some((s) => typeof s !== "string" || !/^[A-Z0-9]{5,20}$/.test(s))
+  )
+    throw Error("prices");
   const q = encodeURIComponent(JSON.stringify(symbols.slice(0, 5)));
   const r = await fetcher("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=" + q, {
     signal: AbortSignal.timeout(4000),
@@ -35,12 +62,29 @@ export async function tickers(symbols: string[], fetcher: typeof fetch, now: () 
   const at = now();
   const expected = new Set(symbols);
   if (!Array.isArray(rows) || rows.length !== expected.size) throw Error("prices");
-  return rows.map(x => {
-    const price = Number(x?.lastPrice), changePct = Number(x?.priceChangePercent);
-    if (!x || !expected.delete(x.symbol) || !Number.isFinite(price) || price <= 0 ||
-      typeof x.priceChangePercent !== "string" || !x.priceChangePercent.trim() || !Number.isFinite(changePct) ||
-      !Number.isSafeInteger(x.closeTime) || at - x.closeTime > 120000 || x.closeTime > at + 5000) throw Error("prices");
-    return { symbol: String(x.symbol), price, changePct, source: "Binance Spot", at: new Date(x.closeTime).toISOString() };
+  return rows.map((x) => {
+    const price = Number(x?.lastPrice),
+      changePct = Number(x?.priceChangePercent);
+    if (
+      !x ||
+      !expected.delete(x.symbol) ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      typeof x.priceChangePercent !== "string" ||
+      !x.priceChangePercent.trim() ||
+      !Number.isFinite(changePct) ||
+      !Number.isSafeInteger(x.closeTime) ||
+      at - x.closeTime > 120000 ||
+      x.closeTime > at + 5000
+    )
+      throw Error("prices");
+    return {
+      symbol: String(x.symbol),
+      price,
+      changePct,
+      source: "Binance Spot",
+      at: new Date(x.closeTime).toISOString(),
+    };
   });
 }
 
@@ -68,14 +112,26 @@ export function chat(o: {
   const limits = { ...CHAT_LIMITS, ...o.limits };
   const now = o.now ?? Date.now;
   const fetcher = o.fetcher ?? fetch;
-  return async (u, text, thread = "", signal) => {
+  /** The principle last offered in each conversation, waiting for a yes. */
+  const offers = new Map<string, { quote: string; until: number }>();
+  return async (u, text, thread = "", signal, how = {}) => {
     if (typeof text !== "string" || !text.trim() || text.length > 2000) throw Error("chat");
     const at = now();
     // Counted before the model is called, so a failed or slow reply still uses up the allowance.
-    o.db.spend("chat", u.id, at, limits);
+    if (how.voice) o.db.spend("talk", u.id, at, VOICE_LIMITS);
+    else o.db.spend("chat", u.id, at, limits);
 
     const scope = o.db.scope(u.id);
-    const service = o.discussionOnly || o.registry.missing(u).length ? undefined : o.registry.get(u.id);
+    // A sample position must never be discussed as the user's own: the partner server reads real ones only.
+    const service =
+      (o.discussionOnly && o.registry.simulated) || o.registry.missing(u).length ? undefined : o.registry.get(u.id);
+    const history = how.history ?? scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }) as Turn);
+    const slot = u.id + ":" + thread;
+    const offered = offers.get(slot);
+    offers.delete(slot);
+    // A yes to the offer is the user's permission, for exactly the sentence that was shown to them.
+    const kept =
+      offered && offered.until > at && /\p{L}/u.test(text) && YES.test(text.trim()) ? offered.quote : undefined;
     const desk: Desk = {
       lang: u.lang === "en" ? "en" : "ko",
       now,
@@ -125,7 +181,10 @@ export function chat(o: {
       candles: async (symbol, interval) => (await fetchEvidence(symbol, interval, fetcher, now)).facts,
       prices: (symbols) => tickers(symbols, fetcher, now),
       trades: service ? () => service.trades() : undefined,
-      vault: o.keys && !u.vault.startsWith("watch:") ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher) : undefined,
+      vault:
+        o.keys && !u.vault.startsWith("watch:")
+          ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher)
+          : undefined,
       ownAddress: u.vault.startsWith("watch:") ? undefined : u.owner,
       inbox: () => scope.inbox().map((m) => ({ from: "user-forwarded", text: m.body, at: m.at })),
       memories: () =>
@@ -134,6 +193,9 @@ export function chat(o: {
           .map(
             (m) => ({ id: Number(m.id), kind: String(m.kind), text: String(m.body), at: Number(m.created) }) as Memory,
           ),
+      decisions: () => decisionLines(scope.reflections(), now()),
+      heard: () => history.filter((t) => t.role === "user").map((t) => t.text),
+      offer: (quote) => void offers.set(slot, { quote, until: now() + OFFER_TTL }),
       remember: (kind, body) => scope.remember(kind, body, "user", now()),
       tasks: () =>
         scope.tasks().map(
@@ -154,20 +216,55 @@ export function chat(o: {
       record: (tool, args, verdict, tx, result) => scope.act(tool, args, verdict, now(), tx, result),
     };
     const epoch = scope.epochs.chat;
-    const history = scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }));
-    const reply = o.local
-      ? await localReply(text, history, desk.memories().map(m => m.text), desk.lang === "ko", o.local, fetcher, now, undefined, signal)
-      : await new Assistant({ client: o.client!, desk, model: o.model }).reply(text, history);
-    if (signal?.aborted || scope.epochs.chat !== epoch || !o.db.user(u.id)) throw Error("chat");
-    scope.say("user", text, at, thread);
-    scope.say("assistant", reply.text, now(), thread);
-    if ("actions" in reply) return reply;
+    const reply = await (
+      o.local
+        ? localReply(
+            text,
+            history,
+            desk.memories().map((m) => m.text),
+            desk.lang === "ko",
+            o.local,
+            fetcher,
+            now,
+            undefined,
+            signal,
+          )
+        : new Assistant({ client: o.client!, desk, model: o.model }).reply(text, history, {
+            onText: how.onText,
+            voice: how.voice,
+            signal,
+            note:
+              kept &&
+              `They just agreed to keep "${kept}" as a principle, and it is saved. Acknowledge it in a few words.`,
+          })
+    ).catch((e) => {
+      if (offered && !offers.has(slot)) offers.set(slot, offered);
+      throw e;
+    });
+    if (signal?.aborted || scope.epochs.chat !== epoch || !o.db.user(u.id)) {
+      if (offered && !offers.has(slot)) offers.set(slot, offered);
+      throw Error("chat");
+    }
+    // Saved only once this turn stands: a "yes…" the user talked over becomes a longer sentence next time.
+    if (kept && !scope.memories().some((m) => m.body === kept)) scope.remember("decision", kept, "user", at);
+    if (!how.voice) {
+      scope.say("user", text, at, thread);
+      scope.say("assistant", reply.text, now(), thread);
+    }
+    if ("actions" in reply) {
+      how.onText?.(reply.text);
+      return reply;
+    }
     return {
       text: reply.text,
       verified: reply.verified,
-      actions: reply.events.flatMap((e) =>
-        e.type === "tool" && e.state !== "running" ? [{ tool: e.tool, state: e.state, summary: e.summary }] : [],
-      ),
+      ...(reply.offer ? { offer: reply.offer } : {}),
+      actions: [
+        ...(kept ? [{ tool: "remember", state: "done", summary: "kept" }] : []),
+        ...reply.events.flatMap((e) =>
+          e.type === "tool" && e.state !== "running" ? [{ tool: e.tool, state: e.state, summary: e.summary }] : [],
+        ),
+      ],
     };
   };
 }

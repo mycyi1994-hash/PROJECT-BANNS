@@ -235,7 +235,7 @@ test("a message weighing a trade gets the talking-through note, and the habit's 
   const first = m.seen[0].messages;
   assert.equal(first.at(-1)?.role, "user");
   assert.match(JSON.stringify(m.seen[0].system), /weighing a trade/);
-  assert.match(String(m.seen[0].system && JSON.stringify(m.seen[0].system)), /Talking a trade through/);
+  assert.match(String(m.seen[0].system && JSON.stringify(m.seen[0].system)), /Take a position on their decision/);
   const result = JSON.stringify(m.seen[1].messages.at(-1)?.content);
   assert.match(result, /revenge/);
   assert.match(result, /2026|12-10/);

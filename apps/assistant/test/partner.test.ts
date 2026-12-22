@@ -18,3 +18,14 @@ it("lets the user stop, return and reuse only the principles they saved", () => 
   expect(reflection("I might miss out")).not.toContain(rule);
   expect(reflection("I'll wait", [user("I might miss out")])).toMatch(/pause|멈춰/);
 });
+it("never asks the same prepared question twice, and says when it has run out", () => {
+  const history: Msg[] = [];
+  const asked: string[] = [];
+  for (let i = 0; i < 6; i++) {
+    const text = reflection("ETH broke resistance on volume", history)!;
+    asked.push(text);
+    history.push(user("ETH broke resistance on volume"), { id: "a" + i, role: "assistant", text });
+  }
+  expect(new Set(asked.slice(0, 5)).size).toBe(5);
+  expect(asked[4]).toMatch(/Practice mode|연습 모드/);
+});

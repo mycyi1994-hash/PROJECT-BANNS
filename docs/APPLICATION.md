@@ -8,9 +8,9 @@
 
 ## What are you building?
 
-**EN.** “Volume spiked when we broke resistance. I’m worried I’ll miss it.” Banns can offer a competing explanation. High volume could also reflect sellers absorbing demand. Did the candle actually close above resistance? If the trader saved a principle to wait for the close, Banns can bring it back into the discussion. The decision stays with the trader.
+**EN.** “Volume spiked when we broke resistance. I’m worried I’ll miss it.” Banns starts with what you know and what you fear: did the candle actually close above resistance, or is it the fear of missing out talking? What would you expect to see if you were wrong? If the trader saved a principle to wait for the close, Banns can bring it back into the discussion. The decision stays with the trader.
 
-**KO.** “저항선을 넘을 때 거래량이 터졌어. 지금 놓칠까 봐 불안해.” 반스는 거래량 증가를 매도 물량이 매수세를 흡수한 상황으로도 해석해 봅니다. 실제로 저항선 위에서 마감했는지 확인하고 사용자가 남긴 원칙과 비교합니다. 판단은 사용자가 내립니다.
+**KO.** “저항선을 넘을 때 거래량이 터졌어. 지금 놓칠까 봐 불안해.” 반스는 본 것과 두려운 것을 나눠 묻습니다. 실제로 저항선 위에서 마감했나요, 아니면 놓칠까 봐 급한 걸까요? 틀렸다면 뭐가 보일까요? 그리고 사용자가 남긴 원칙과 비교합니다. 판단은 사용자가 내립니다.
 
 ## What can we demonstrate?
 

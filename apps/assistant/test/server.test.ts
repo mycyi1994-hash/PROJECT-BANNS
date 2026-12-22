@@ -69,11 +69,22 @@ describe("chat", () => {
   const ctx = { store: {} as never, expert: false, name: "민지" };
   it("signed in, goes to the server and turns its errors into plain words", async () => {
     setSession("tok");
-    let reply: [number, unknown] = [200, { text: "BTC 롱, 청산가까지 12%예요.", verified: true, actions: [] }];
-    const seen = serve(() => reply);
-    expect((await ask("내 포지션 어때?", ctx)).text).toBe("BTC 롱, 청산가까지 12%예요.");
-    expect(JSON.parse(String(seen[0].init.body))).toEqual({ text: "내 포지션 어때?" });
-    reply = [429, { error: "rate" }];
+    const reply = { text: "볼게요. BTC 롱이에요.", verified: true, actions: [], offer: "종가를 본다" };
+    const lines = [{ text: "볼게요. " }, { text: "BTC 롱이에요." }, { reply }].map((x) => "data: " + JSON.stringify(x) + "\n\n").join("");
+    const bytes = new TextEncoder().encode(lines);
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+      bodies.push(String(init.body));
+      // Cut in the middle of a character: the network does not respect sentence or byte boundaries.
+      return new Response(new ReadableStream({ start(c) { c.enqueue(bytes.slice(0, 17)); c.enqueue(bytes.slice(17)); c.close(); } }));
+    });
+    const parts: string[] = [];
+    expect(await ask("내 포지션 어때?", { ...ctx, onText: (x) => parts.push(x) })).toMatchObject({ text: reply.text, offer: "종가를 본다" });
+    expect(parts).toEqual(["볼게요. ", "BTC 롱이에요."]);
+    expect(JSON.parse(bodies[0])).toEqual({ text: "내 포지션 어때?" });
+    vi.stubGlobal("fetch", async () => new Response(bytes.slice(0, 40)));
+    await expect(ask("끊기면?", ctx).then((r) => r.text)).resolves.toMatch(/아직 준비|not ready/);
+    serve(() => [429, { error: "rate" }]);
     expect((await ask("또?", ctx)).text).toMatch(/잠시 뒤|in a little while/);
   });
 });

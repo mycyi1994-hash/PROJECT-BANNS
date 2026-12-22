@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
 import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
+import { opener } from "@banns/agent/record";
 import { ask, describeEffect } from "./api";
 import { call, sessionToken, useSession } from "./server";
 import { DataSource } from "./source";
@@ -11,7 +12,8 @@ import { useBack, useBackDepth } from "./back";
 import { Activity } from "./Activity";
 import { CompanionView } from "./CompanionView";
 import { CompanionsPage } from "./Companions";
-import { Composer, VoiceDock } from "./Composer";
+import { Composer } from "./Composer";
+import { LiveStage, TurnStage } from "./VoiceStage";
 import { ConnectPage } from "./Connect";
 import { Home, Proposals } from "./Home";
 import { BellButton, Inbox } from "./Inbox";
@@ -133,7 +135,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [draft, setDraft] = useState<{ text: string; n: number }>();
   const view = stack[stack.length - 1];
   const signedIn = multiUser && !!sessionToken();
-  const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean}>({});
+  const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean}>({});
   const [ready, setReady] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);
   const [notes, setNotes] = useState<Principle[]>(() => remote ? [] : read<Principle[]>(NOTE_KEY) ?? []);
@@ -153,10 +155,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    call<{ messages: HistoryRow[]; ready: boolean; local?: boolean; voice?: boolean; koreanTts?: boolean }>("chat").then(data => {
+    call<{ messages: HistoryRow[]; ready: boolean; local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean }>("chat").then(data => {
       if (!live) return;
       setConversations(conversationsFrom(data.messages));
-      setFeatures({local: data.local, voice: data.voice, koreanTts: data.koreanTts});
+      setFeatures({local: data.local, voice: data.voice, koreanTts: data.koreanTts, live: data.live});
       setReady(data.ready);
     }).catch(() => { if (live) setReady(false); });
     return () => { live = false; };
@@ -187,6 +189,28 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [companionId, setCompanionId] = useState(companions[0].id);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [voice, setVoice] = useState(false);
+  /** The conversation a live call belongs to. Without one, voice runs turn by turn through the browser. */
+  const [liveThread, setLiveThread] = useState<string>();
+  useEffect(() => { if (!voice) setLiveThread(undefined); }, [voice]);
+  function startVoice() {
+    if (features.live && !isPrivate) setLiveThread(activeId ?? crypto.randomUUID());
+    // The local voice takes seconds to prepare: there the greeting is only shown.
+    else if (!messages.length && speech.speakerOn && !features.koreanTts) speech.say("hello", hello.text);
+    setVoice(true);
+  }
+  /** What was said on the call is in the server's history by now: show it as the conversation it was. */
+  async function endLive(failed?: boolean) {
+    const thread = liveThread;
+    setVoice(false);
+    if (failed) setToast(t("통화가 끊겼어요. 여기서 이어서 얘기해요.", "The call dropped. Let’s carry on here."));
+    try {
+      const { messages } = await call<{ messages: HistoryRow[] }>("chat");
+      const all = conversationsFrom(messages);
+      setConversations(all);
+      if (all.some(c => c.id === thread)) setActiveId(thread!);
+      void refreshNotes();
+    } catch { setToast(t("통화 내용을 불러오지 못했어요.", "Could not load the call.")); }
+  }
   const [streamingId, setStreamingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const run = useRef(0);
@@ -225,6 +249,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   }, []);
 
   const isPrivate = privateMsgs !== null;
+  /** What Banns says first: about a decision that is ready to look back on, or simply hello. */
+  const hello = opener(isPrivate ? [] : book.items, book.now, getLang());
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = isPrivate ? privateMsgs : active?.messages ?? [];
 
@@ -333,9 +359,18 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       priv,
     );
     setStreamingId(replyId);
+    const aloud = () => !!opts.voice && speakReplies.current && !inCall.current;
+    let shown = "";
+    const onText = (part: string) => {
+      if (run.current !== mine) return;
+      shown += part;
+      const now = shown;
+      writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: now } : x)), convId, priv);
+      if (aloud()) speech.feed?.(replyId, part);
+    };
     let reply: Awaited<ReturnType<typeof ask>>;
     try {
-      [reply] = await Promise.all([ask(trimmed, { signal: request.signal, store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
+      [reply] = await Promise.all([ask(trimmed, { signal: request.signal, onText, store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
         history: opts.fresh ? [] : priv ? privateMsgs ?? [] : conversations.find(c => c.id === convId)?.messages,
         principles: priv ? [] : notes.map(n => n.body),
       }), sleep(150)]);
@@ -347,7 +382,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     }
     if (run.current !== mine) return;
     const full = reply.text;
-    for (let i = 0; i < full.length; ) {
+    for (let i = shown ? full.length : 0; i < full.length; ) {
       i = Math.min(full.length, i + Math.max(4, Math.ceil(full.length / 45)));
       const part = full.slice(0, i);
       writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, text: part, seconds: reply.seconds } : x)), convId, priv);
@@ -359,7 +394,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
     setStreamingId(null);
     if (reply.actions?.some(a => a.startsWith("remember "))) void refreshNotes();
-    if (opts.voice && speakReplies.current && !inCall.current) speech.say(replyId, full);
+    if (aloud()) {
+      if (shown && speech.feed) speech.feed(replyId, "", true);
+      else speech.say(replyId, full);
+    }
   }
 
   function setCard(msgId: string, index: number, fn: (a: Extract<NonNullable<Msg["cards"]>[number], { type: "approval" }>["approval"]) => typeof a) {
@@ -514,7 +552,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           setToast(t("내 기록에 저장했어요.", "Saved to Records."));
         }}/>}
         {editor && <NoteEditor seed={editor} close={() => setEditor(null)} save={saveNote}/>}
-        <main className={"main" + (empty ? " partner-start" : "")}>
+        <main className={"main" + (empty ? " partner-start" : "") + (voice && view === "chat" ? " on-voice" : "")}>
           <header className="topbar">
             {tab ? (
               <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
@@ -586,18 +624,30 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           )}
 
           <Boundary key={view}>
-          {view === "chat" && (
+          {view === "chat" && voice && (liveThread
+            ? <LiveStage thread={liveThread} done={endLive} fallback={() => {
+                setLiveThread(undefined);
+                setToast(t("실시간 음성에 연결하지 못해 이 기기의 음성으로 이어가요.", "Live voice is unavailable. Using this device’s voice."));
+              }}/>
+            : <TurnStage speech={speech} busy={!!streamingId}
+                mine={messages.filter(m => m.role === "user").at(-1)?.text ?? ""} banns={messages.length ? messages.at(-1)!.role === "assistant" ? messages.at(-1)!.text : "" : hello.text}
+                onSay={(x) => void send(x, { voice: true })}
+                onExit={() => { setVoice(false); speech.stop(); stop(); }}/>)}
+          {view === "chat" && !voice && (
             <>
               <div className="scroll">
                 {empty ? (
-                  <Home due={book.due.length} review={() => go("records")} isPrivate={isPrivate} recent={recent[0]} resume={openConversation} voice={voice}
-                    startVoice={() => setVoice(true)} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
+                  <Home due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} recent={recent[0]} resume={openConversation} startVoice={startVoice} signedIn={signedIn} live={features.live} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
                     messages={messages}
-                    onReflect={voice || (signedIn && !ready) ? undefined : prompt => void send(prompt)}
+                    onReflect={(signedIn && !ready) ? undefined : prompt => void send(prompt)}
                     onPlan={isPrivate || !canSave ? undefined : thesis => book.edit({thesis})}
-                    onSave={isPrivate || !canSave ? undefined : body => setEditor({ body })}
+                    onOffer={isPrivate || !canSave ? undefined : async (m, keep) => {
+                      try { if (keep && m.offer) await saveNote(m.offer); }
+                      catch { setToast(t("저장하지 못했어요.", "Could not save.")); return; }
+                      writeMessages(list => list.map(x => x.id === m.id ? { ...x, offer: undefined } : x), activeId, false);
+                    }}
                     streamingId={streamingId}
                     speakingId={speech.currentId}
                     onSpeak={(m) => speech.say(m.id, m.text)}
@@ -621,30 +671,16 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                 )}
               </div>
               {(!multiUser || (signedIn && ready)) && <div className="dock">
-                {empty && !isPrivate && !voice && <Proposals onPick={(q) => void send(q)} />}
-                {voice ? (
-                  <VoiceDock
-                    speech={speech}
-                    busy={!!streamingId}
-                    onUtterance={(x) => void send(x, { voice: true })}
-                    onExit={() => {
-                      setVoice(false);
-                      speech.stop();
-                      stop();
-                    }}
-                    onSend={(x) => void send(x, { voice: true })}
-                  />
-                ) : (
-                  <Composer key={isPrivate ? "private" : activeId ?? "fresh"}
-                    dark={isPrivate}
-                    busy={!!streamingId}
-                    speech={speech}
-                    onSend={(x) => void send(x)}
-                    onStop={stop}
-                    onVoice={() => setVoice(true)}
-                    draft={draft}
-                  />
-                )}
+                {empty && !isPrivate && <Proposals onPick={(q) => void send(q)} />}
+                <Composer key={isPrivate ? "private" : activeId ?? "fresh"}
+                  dark={isPrivate}
+                  busy={!!streamingId}
+                  speech={speech}
+                  onSend={(x) => void send(x)}
+                  onStop={stop}
+                  onVoice={startVoice}
+                  draft={draft}
+                />
               </div>}
             </>
           )}
@@ -652,7 +688,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           {view !== "chat" && (
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view.startsWith("watch") && <NightWatch />}
-              {view === "overview" && <Overview />}
+              {view === "overview" && <Overview book={book} notes={notes.length} canSave={canSave}/>}
               {view === "records" && <Records decisions={canSave && <ReviewList book={book}/>} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} start={newChat} canSave={canSave}/>}
               {view === "today" && <Today />}
               {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}

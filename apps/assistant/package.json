@@ -12,8 +12,10 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@alexanderolsen/libsamplerate-js": "2.1.2",
     "@banns/agent": "0.1.0",
     "@banns/watch": "0.1.0",
+    "@elevenlabs/client": "1.44.1",
     "pretendard": "^1.3.9",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

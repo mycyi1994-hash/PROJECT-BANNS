@@ -1,5 +1,6 @@
-"""Browser -> isolated real server -> local stand-in for /v1/messages. No paid calls."""
+"""Browser -> isolated real server -> local stand-ins for the model and for ElevenLabs. No paid calls."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import base64
 import json
 import os
 from pathlib import Path
@@ -9,34 +10,96 @@ import subprocess
 import tempfile
 from threading import Thread
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from playwright.sync_api import expect, sync_playwright
 
 folder = Path(__file__).resolve().parents[1]
 requests = []
+VOICE_SECRET = "v" * 40
+# The server asks ElevenLabs for a signed URL when a call opens; this answers instead of the internet.
+SIGNED = """data:text/javascript,const real = fetch; globalThis.fetch = (url, o) =>
+  String(url).startsWith("https://api.elevenlabs.io/") ? Promise.resolve(Response.json(
+    {signed_url: "wss://api.elevenlabs.io/v1/convai/conversation?agent_id=agent_test&token=t"})) : real(url, o)"""
 
 class Model(BaseHTTPRequestHandler):
     def do_POST(self):
         assert self.path.split("?")[0] == "/v1/messages"
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         requests.append(payload)
-        msg = "돌파로 본 근거가 무엇인가요?" if len(requests) == 1 else "다른 시나리오도 함께 검토해요."
-        result = dict(type="message", id="msg_test", model=payload["model"], role="assistant",
-                      content=[dict(type="text", text=msg)], stop_reason="end_turn", stop_sequence=None,
-                      usage=dict(input_tokens=20, output_tokens=12))
+        assert payload["stream"], "the app and calls read replies as they are written"
+        last = str(payload["messages"][-1]["content"])
+        content = [dict(type="text", text="돌파로 본 근거가 무엇인가요?" if len(requests) == 1 else "다른 시나리오도 함께 검토해요.")]
+        if "추격하기 전에 종가를 확인한다" in last and "<memories>" not in last:
+            content = [dict(type="tool_use", id="toolu_1", name="offer_principle", input=dict(quote="추격하기 전에 종가를 확인한다"))]
+        if "tool_result" in last:
+            content = [dict(type="text", text="좋은 문장이네요. 기준으로 남겨 둘까요?")]
+        stop = "tool_use" if content[0]["type"] == "tool_use" else "end_turn"
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        self.wfile.write(json.dumps(result).encode())
+        def event(kind, **data):
+            self.wfile.write(f"event: {kind}\ndata: {json.dumps(dict(type=kind, **data))}\n\n".encode())
+        event("message_start", message=dict(type="message", id="msg_test", model=payload["model"], role="assistant",
+              content=[], stop_reason=None, stop_sequence=None, usage=dict(input_tokens=20, output_tokens=1)))
+        for i, block in enumerate(content):
+            if block["type"] == "text":
+                event("content_block_start", index=i, content_block=dict(type="text", text=""))
+                for part in block["text"].split(" "):
+                    event("content_block_delta", index=i, delta=dict(type="text_delta", text=part + " "))
+            else:
+                event("content_block_start", index=i, content_block=dict(block, input={}))
+                event("content_block_delta", index=i, delta=dict(type="input_json_delta", partial_json=json.dumps(block["input"])))
+            event("content_block_stop", index=i)
+        event("message_delta", delta=dict(stop_reason=stop, stop_sequence=None), usage=dict(output_tokens=12))
+        event("message_stop")
+
+class Voice:
+    """Stands in for ElevenLabs on a call: opens it, hears one sentence, and asks this server what to say."""
+    def __init__(self, base):
+        self.base, self.sent, self.audio = base, None, 0
+    def connect(self, ws):
+        self.ws = ws
+        ws.on_message(self.hear)
+    def tell(self, kind, **data):
+        self.ws.send(json.dumps(dict(type=kind, **data)))
+    def hear(self, raw):
+        data = json.loads(raw)
+        if "user_audio_chunk" in data:
+            self.audio += 1
+            if self.audio == 3:
+                self.turn("지금 안 사면 놓칠 것 같아")
+        if data.get("type") != "conversation_initiation_client_data":
+            return
+        self.sent = data
+        self.tell("conversation_initiation_metadata", conversation_initiation_metadata_event=dict(
+            conversation_id="conv_1", agent_output_audio_format="pcm_16000", user_input_audio_format="pcm_16000"))
+        self.first = data["conversation_config_override"]["agent"]["first_message"]
+        self.tell("agent_response", agent_response_event=dict(agent_response=self.first, event_id=1))
+    def turn(self, words):
+        self.tell("user_transcript", user_transcription_event=dict(user_transcript=words, event_id=2))
+        body = dict(model="banns", stream=True, elevenlabs_extra_body=self.sent["custom_llm_extra_body"],
+                    messages=[dict(role="system", content="unused"), dict(role="assistant", content=self.first), dict(role="user", content=words)])
+        ask = Request(self.base + "/v1/chat/completions", json.dumps(body).encode(),
+                      {"Authorization": "Bearer " + VOICE_SECRET, "Content-Type": "application/json"})
+        with urlopen(ask, timeout=20) as r:
+            lines = [x[6:] for x in r.read().decode().split("\n\n") if x.startswith("data: {")]
+        self.reply = "".join(json.loads(x)["choices"][0]["delta"].get("content", "") for x in lines)
+        self.tell("agent_response", agent_response_event=dict(agent_response=self.reply, event_id=3))
+        self.tell("audio", audio_event=dict(audio_base_64=base64.b64encode(bytes(64000)).decode(), event_id=3))
 
 def check(base, invite):
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH"))
+        browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH"),
+                                     args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"])
         page = browser.new_page(viewport={"width": 390, "height": 844}, locale="ko-KR",
                                 reduced_motion="reduce", service_workers="block")
         page.set_default_timeout(20000)
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort())
-        page.on("pageerror", lambda e: print("page error", e))
+        voice = Voice(base)
+        page.route_web_socket("wss://api.elevenlabs.io/**", voice.connect)
+        problems = []
+        page.on("pageerror", lambda e: problems.append(str(e)))
+        page.on("console", lambda m: "Content Security Policy" in m.text and problems.append(m.text))
         page.goto(base)
         assert "view=chat" in page.url
         def click(label):
@@ -53,15 +116,15 @@ def check(base, invite):
             expect(page.locator(".msg-ai").last).to_contain_text(phrase, timeout=30000)
             expect(page.locator(".msg-actions")).to_be_visible()
         send("저항선을 넘은 것 같아", "근거")
-        click("내 기준으로 저장")
-        field = page.get_by_label("나의 투자 기준")
-        field.fill("추격하기 전에 종가를 확인한다")
-        click("저장")
-        page.locator(".sheet").wait_for(state="hidden")
+        send("추격하기 전에 종가를 확인한다", "남겨 둘까요")
+        expect(page.locator(".offer")).to_contain_text("추격하기 전에 종가를 확인한다")
+        click("기준으로 남기기")
+        expect(page.locator(".offer")).to_have_count(0)
+        requests[1:] = []
         page.reload()
         page.locator(".pick-up").click()
         send("다른 해석도 찾아줘", "시나리오")
-        assert len(requests[1]["messages"]) == 3
+        assert len(requests[1]["messages"]) == 5
         assert "저항선" in requests[1]["messages"][0]["content"]
         assert "종가를 확인한다" in requests[1]["messages"][-1]["content"]
         click("새 대화")
@@ -82,6 +145,7 @@ def check(base, invite):
         page.get_by_label("다시 볼 때").select_option("0")
         click("기록하기")
         page.reload()
+        expect(page.locator(".partner-home")).to_contain_text("장중 거래량이 늘었다")
         click("다시 볼 판단 1건")
         click("결과 남기기")
         expect(page.locator(".sheet")).to_contain_text("장중 거래량")
@@ -98,10 +162,27 @@ def check(base, invite):
         click("판단 삭제")
         expect(page.locator(".decision")).to_have_count(0)
         click("에이전트")
-        click("아침 브리핑")
+        page.locator(".agent-jobs button").filter(has_text="아침 브리핑").click()
         click("지금 브리핑 받기")
         expect(page.locator(".card.brief")).to_contain_text("생각을 바꾸시겠어요")
         print("PASS decision log, due reminder, review handoff, removal and personal briefing")
+        # A live call: opened by the app, heard and spoken by the stand-in, answered by this server.
+        click("뒤로")
+        click("대화")
+        click("새 대화")
+        at = len(requests)
+        click("반스와 음성 대화")
+        expect(page.locator(".stage-mine")).to_have_text("지금 안 사면 놓칠 것 같아", timeout=20000)
+        expect(page.locator(".stage-banns")).to_contain_text("다른 시나리오도 함께 검토해요.")
+        assert voice.sent["conversation_config_override"]["agent"]["language"] == "ko"
+        assert "<now>" in str(requests[at]["messages"][-1]["content"]) and "놓칠 것 같아" in str(requests[at]["messages"][-1]["content"])
+        assert voice.first in str(requests[at]["messages"]), "Banns knows how it opened the call"
+        click("끝내기")
+        expect(page.locator(".msg-user")).to_have_count(1)
+        expect(page.locator(".msg-user")).to_contain_text("놓칠 것 같아")
+        expect(page.locator(".msg-ai").last).to_contain_text("다른 시나리오")
+        assert not problems, problems
+        print("PASS live call: signed session, own server's words, captions, call kept as a chat")
         browser.close()
         print("PASS signup, model transport, saved principle, history, isolation and deletion")
 
@@ -113,11 +194,12 @@ if __name__ == "__main__":
             port = sock.getsockname()[1]
         env = dict(PATH=os.environ["PATH"], HOME=db, BANNS_DATA_KEY=secrets.token_hex(32), BANNS_PARTNER_DIR=db,
                    ANTHROPIC_API_KEY="local-test-only", ANTHROPIC_BASE_URL=f"http://127.0.0.1:{model.server_port}",
-                   BANNS_PARTNER_PORT=str(port))
+                   BANNS_PARTNER_PORT=str(port), ELEVENLABS_API_KEY="local-test-only", ELEVENLABS_AGENT_ID="agent_test",
+                   BANNS_VOICE_SECRET=VOICE_SECRET)
         def command(name):
             return ["node", "--import", "tsx", "src/" + name + ".ts", "--partner"]
         code = subprocess.check_output(command("invite"), cwd=folder, env=env, text=True).strip()
-        proc = subprocess.Popen(command("start"), cwd=folder, env=env)
+        proc = subprocess.Popen(["node", "--import", SIGNED, *command("start")[1:]], cwd=folder, env=env)
         try:
             url = f"http://127.0.0.1:{port}"
             for _ in range(180):

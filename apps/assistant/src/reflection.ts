@@ -2,9 +2,23 @@ import type { Msg } from "./model";
 import { talk } from "@banns/agent/talk";
 import { t } from "./i18n";
 
-/** A limited exercise for offline demos. Rebuild the context exclusively from this
- * thread's own words. No mutable global interview state or sample fill history. */
+/** A limited exercise for offline demos. It never asks the same thing twice in one conversation:
+ * once a prepared question was asked, it moves on, and when it runs out it says so. */
 export function reflection(input: string, history: Msg[] = [], notes: string[] = []) {
+  const said = history.filter(m => m.role === "assistant").map(m => m.text).join("\n");
+  const fresh = (x: string) => !said.includes(x.match(/[^.!?]+\?(?=[^?]*$)/)?.[0].trim() ?? x);
+  const first = reflect(input, history, notes);
+  if (!first || !/\?/.test(first) || fresh(first)) return first;
+  return [
+    t("그럼 반대로 가 봐요. 이 생각이 틀렸다면 제일 먼저 어디서 티가 날까요?", "Flip it around. If this idea is wrong, where would it show first?"),
+    t("오늘 결정하지 않고 내일로 미루면 정말로 잃는 게 뭐예요?", "If you left this decision until tomorrow, what would you actually lose?"),
+    t("친한 동료가 똑같은 얘기를 했다면 뭐라고 해 줬을 것 같아요?", "If a friend told you exactly this, what would you say to them?"),
+  ].find(fresh) ?? t("연습 모드는 준비된 질문만 해요. 여기까지 정리한 생각은 ‘판단 기록’에 남겨 두면 나중에 비교할 수 있어요.",
+    "Practice mode only has prepared questions. Log this decision to compare it with what happens later.");
+}
+
+/** Rebuild the context exclusively from this thread's own words: no global interview state, no sample fills. */
+function reflect(input: string, history: Msg[], notes: string[]) {
   const words = history.filter(m => m.role === "user").map(m => m.text.trim());
   const previous = words.at(-1);
   const substantive = words.filter(x => !/반론은 뭐야|반대 근거를 찾아줘|요약해 줘|challenge my investment|strongest counterargument|summarize my evidence/i.test(x));
@@ -31,13 +45,11 @@ export function reflection(input: string, history: Msg[] = [], notes: string[] =
     return notes.length ? t("직접 남긴 기준이에요.", "Here are your saved principles.") + "\n" + notes.slice(-4).map(quote).join("\n")
       : t("아직 저장한 기준이 없어요. 내 기록에서 직접 추가할 수 있어요.", "No saved principles yet. Add one in Records.");
   }
-  if (/기억해|저장해|remember this|save this/i.test(input))
-    return t("남길 문장 아래에서 ‘내 기준으로 저장’을 눌러 확인해 주세요.", "Use Save as principle under your own words to confirm.");
   if (/잠깐 쉴|오늘은 쉴|기다려 볼|기다려볼|그만할|take a break|sit this one out|i.ll wait/i.test(input))
     return t("여기서 잠깐 멈춰요. 나중에 돌아오면 그때 새로 확인한 사실부터 얘기해요.", "Let’s pause here. When you return, we can start with what changed.");
   if (/요약|정리해 (줘|봐)|summari[sz]e|recap/i.test(input) && substantive.length)
     return t("직접 말한 내용을 순서대로 모았어요.", "Here’s how your thinking unfolded.") + "\n" + substantive.slice(-4).map(quote).join("\n") +
-      t("\n다음에도 지키고 싶은 기준이 있으면 그 문장 아래에서 저장해 주세요.", "\nSave any principle you want to carry forward below its message.");
+      t("\n다음에도 지키고 싶은 문장이 있으면 “기준으로 남겨 줘”라고 말해 주세요.", "\nIf one of these is worth keeping, just say “save this”.");
   if (urgent.test(input) || mood.heated) {
     const echo = rule && urgent.test(input) ? t("남겨 둔 기준부터 볼게요. " + quote(rule) + " ", "You saved " + quote(rule) + ". ")
       : thesis ? t("아까 이렇게 말씀하셨죠. " + quote(thesis) + " ", "Your earlier evidence was " + quote(thesis) + ". ") : "";

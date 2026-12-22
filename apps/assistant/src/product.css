@@ -188,8 +188,6 @@
 .brand-sign i,.desk-rail .brand i {display:block;width:13px;height:13px;background:var(--y);border-radius:4px;transform:rotate(45deg)}
 .desk-rail .brand i {background:var(--y-ink);width:15px;height:15px}
 .main .msg-user {flex-direction:column;align-items:flex-end;gap:2px}
-.save-thought {padding:7px 3px 7px 12px;font-size:.77rem;font-weight:500;color:var(--muted)}
-.save-thought:hover {color:var(--gold-text);text-decoration:underline}
 .main .msg-user .bubble {background:var(--y-soft);color:var(--ink);overflow-wrap:anywhere}
 .main .msg-ai {line-height:1.75;overflow-wrap:anywhere}
 .partner-agent,.records {display:grid;gap:22px;align-content:start}
@@ -271,5 +269,55 @@
 .review-due {color:var(--gold-text);background:var(--y-soft);padding:8px 14px;border-radius:22px}
 .partner-home .review-due + .pick-up {margin-top:5px}
 
-.voice-confirm {display:flex;gap:7px;justify-content:center;align-items:center;min-height:36px;color:var(--muted);font-size:.85rem}
-.voice-confirm input {appearance:auto;width:16px;height:16px;accent-color:var(--y-deep)}
+/* A principle is only kept when the user says so, in their own words. */
+.offer {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:14px 16px;border-radius:18px;background:var(--y-soft)}
+.offer q {flex:1 1 100%;font-weight:600;overflow-wrap:anywhere;quotes:"“" "”"}
+.offer .btn {min-height:44px}
+
+/* What Banns looks after: one row per job, its state, and the one thing to do about it. */
+.agent-jobs>button {display:flex;align-items:center;gap:14px;min-height:64px;text-align:left;border-top:1px solid var(--line);padding-top:12px}
+.agent-jobs>h2+button {border-top:0;padding-top:0}
+.agent-jobs i {display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:14px;background:var(--soft);color:var(--muted)}
+.agent-jobs .is-on i {background:var(--y);color:var(--y-ink)}
+.agent-jobs span {flex:1;min-width:0}
+.agent-jobs b,.agent-jobs small {display:block}
+.agent-jobs small {margin-top:3px;font-size:.88rem;color:var(--ink-2)}
+.agent-jobs em {flex:none;font-style:normal;font-weight:600;font-size:.88rem;color:var(--gold-text)}
+.agent-jobs>p {font-size:.85rem;color:var(--muted)}
+.agent-tool>summary {display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 6px;color:var(--ink-2);font-size:.94rem;cursor:pointer;list-style:none}
+.agent-tool>summary::-webkit-details-marker {display:none}
+.agent-tool[open]>summary svg {transform:rotate(90deg)}
+.agent-tool .market-check {display:grid;gap:12px;padding:22px;border-radius:22px;background:var(--bg);border:1px solid var(--line)}
+
+/* Voice: nothing else on screen. Dark in both themes, like a call. */
+.on-voice>:is(.topbar,.chat-mode,.source,.night-link) {display:none}
+.voice-stage {flex:1;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) minmax(112px,auto) auto;justify-items:center;gap:14px;
+  padding:max(26px,env(safe-area-inset-top)) 24px max(26px,env(safe-area-inset-bottom));color:#fff;outline:0;
+  background:radial-gradient(ellipse 70% 42% at 50% 38%,#5c4a17,transparent),#181a20}
+.stage-status {font-weight:600;font-size:.95rem;color:#fcd535}
+.is-muted .stage-status,.is-error .stage-status {color:#ffb3a1}
+.stage-figure {position:relative;display:grid;place-items:center;align-self:center;height:min(100%,300px);aspect-ratio:1;max-width:100%}
+.stage-figure .character {width:76%!important;height:76%!important}
+.stage-figure>span {position:absolute;inset:4%;border-radius:50%;border:1px solid #fcd53540;transition:opacity .3s}
+.stage-figure>span+span {inset:-6%;border-style:dashed;opacity:.5}
+.is-speaking .stage-figure>span {animation:stage-out 1.5s ease-out infinite}
+.is-speaking .stage-figure>span+span {animation-delay:.5s}
+.is-listening .stage-figure>span {animation:stage-breathe 3.2s ease-in-out infinite}
+.is-thinking .stage-figure>span+span {animation:stage-turn 5s linear infinite;opacity:1}
+.is-muted .stage-figure,.is-opening .stage-figure,.is-error .stage-figure {opacity:.6}
+@keyframes stage-out {from {transform:scale(.86);opacity:.9} to {transform:scale(1.16);opacity:0}}
+@keyframes stage-breathe {50% {transform:scale(1.045)}}
+@keyframes stage-turn {to {transform:rotate(1turn)}}
+.stage-words {width:100%;max-width:560px;max-height:30dvh;overflow:auto;display:flex;flex-direction:column;gap:8px;text-align:center;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere}
+.stage-mine {color:#c5c3ba;font-size:.95rem}
+.stage-banns {font-size:1.2rem;font-weight:600;white-space:pre-line}
+.stage-note {font-size:.92rem;color:#ffb3a1}
+.stage-controls {display:grid;grid-template-columns:repeat(3,92px);justify-content:center;gap:10px}
+.stage-controls button {display:grid;justify-items:center;gap:8px;font-size:.84rem;font-weight:500;color:#eee9d9}
+.stage-controls i {display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:#ffffff1f;color:#fff;transition:var(--ui)}
+.stage-controls button:hover i {background:#ffffff33}
+.stage-controls [aria-pressed="true"] i {background:#fff;color:#181a20}
+.stage-controls .stage-end i {background:#fcd535;color:#181a20}
+.stage-controls button:focus-visible {outline:2px solid #fcd535;outline-offset:4px;border-radius:14px}
+@media (max-height:640px) {.voice-stage {gap:8px;padding-block:16px} .stage-banns {font-size:1.05rem} .stage-controls i {width:52px;height:52px}}
+@media (prefers-reduced-motion:reduce) {.stage-figure>span {animation:none!important}}

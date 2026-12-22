@@ -247,7 +247,7 @@ code { font-family: var(--mono); }
 .hold.is-nudge { animation: nudge 0.42s var(--out); }
 .hold.is-nudge .hold-fill { animation: nudge-fill 0.42s var(--out); }
 
-.seg button:active, .chips button:active, .mini-seg button:active, .chip:active, .ob-choice:active, .ob-chip:active, .ob-limit:active, .pick-list button:active, .packs button:active, .templates button:active, .idea-chips button:active, .speak-btn:active, .lang-btn:active, .vault-chip:active, .banner-act:active, .glass-btn:active, .pill-btn:active, .icon-btn:active, .msg-actions button:active, .text-btn:active { transform: scale(0.95); }
+.seg button:active, .chips button:active, .mini-seg button:active, .chip:active, .ob-choice:active, .ob-chip:active, .ob-limit:active, .pick-list button:active, .packs button:active, .templates button:active, .idea-chips button:active, .lang-btn:active, .vault-chip:active, .banner-act:active, .glass-btn:active, .icon-btn:active, .msg-actions button:active, .text-btn:active { transform: scale(0.95); }
 .row:active, .todo button:active, .events button:active, .rule:active, .lab-list button:active, .tl > button:active, .tl > a:active, button.set-row:active, .venue:active, .glance-row:active, .notice:active, .link-card:active, .side-nav button:active, .conv:active { background: var(--soft); }
 /* A press shows at once; the release eases back. */
 button:active:not(:disabled), a:active { transition-duration: 50ms; }
@@ -581,7 +581,6 @@ button.card:active { transform: scale(0.987); }
 .composer-row { display: flex; align-items: center; gap: 6px; margin-left: -8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; background: var(--soft); font-weight: 500; font-size: 0.875rem; transition: var(--ui); }
 .chip.is-on { background: var(--y); color: var(--y-ink); }
-.speak-btn { height: 44px; padding: 0 16px 0 14px; border-radius: 999px; background: var(--y); color: var(--y-ink); display: inline-flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; flex: none; }
 .composer.is-dark { background: var(--night); color: #fff; box-shadow: var(--shadow-lg); }
 .composer.is-dark .icon-btn { color: #fff; }
 .composer.is-dark .icon-btn:active { background: rgba(255, 255, 255, 0.1); }
@@ -596,24 +595,7 @@ button.card:active { transform: scale(0.987); }
 .player .rate { width: auto; padding: 0 10px; font-weight: 600; font-size: 0.875rem; }
 .player .time { min-width: 44px; text-align: center; font-size: 0.875rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 
-.voice-status { align-self: center; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.875rem; min-height: 26px; }
-.bars { display: inline-flex; align-items: center; gap: 2px; height: 20px; }
-.bars i { width: 2.5px; height: 20px; border-radius: 4px; background: currentColor; transform: scaleY(0.2); }
-.voice-status.is-listening, .voice-status.is-speaking { color: var(--ink); }
-.voice-status.is-listening .bars i, .voice-status.is-speaking .bars i { animation: bar 0.9s ease-in-out infinite; }
-.bars i:nth-child(2) { animation-delay: 0.1s !important; }
-.bars i:nth-child(3) { animation-delay: 0.2s !important; }
-.bars i:nth-child(4) { animation-delay: 0.3s !important; }
-.bars i:nth-child(5) { animation-delay: 0.4s !important; }
 @keyframes bar { 50% { transform: scaleY(0.98); } }
-.voice-controls { display: flex; gap: 10px; align-items: center; }
-.pill-btn { flex: 1; height: 52px; border-radius: 999px; display: grid; place-items: center; background: var(--bg); box-shadow: var(--shadow); transition: var(--ui); }
-.pill-btn:active { background: var(--soft); }
-@media (hover: hover) { .pill-btn:hover { background: var(--soft); } }
-.pill-btn.is-alert { background: var(--alert); color: #fff; }
-.pill-btn.is-off { color: var(--muted); }
-.composer-voice { display: flex; align-items: center; gap: 6px; padding: 8px 8px 8px 18px; }
-.composer-voice input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; }
 
 /* ---------- Pages ---------- */
 .page { padding: 6px 16px calc(56px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; animation: rise var(--t-3) var(--out); }

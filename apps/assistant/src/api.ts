@@ -2,7 +2,7 @@ import { watchPrompt } from "@banns/watch/voice";
 import { getLang, mmss, num, t, type Bi, type Text } from "./i18n";
 import { liqDistance, type Approval, type Msg } from "./model";
 import { cooldownLeft, type Store } from "./store";
-import { call, sessionToken, type ChatReply } from "./server";
+import { converse, sessionToken } from "./server";
 import { journalHabits, localBrain } from "./demo";
 
 export { journalHabits, parseRule, ruleTemplates, type RuleDraft } from "./demo";
@@ -17,7 +17,7 @@ export { journalHabits, parseRule, ruleTemplates, type RuleDraft } from "./demo"
  * ------------------------------------------------------------------ */
 
 export type Reply = Omit<Msg, "id" | "role">;
-export type AskContext = { signal?: AbortSignal; store: Store; expert: boolean; name: string; thread?: string; private?: boolean; useServer?: boolean; history?: Msg[]; principles?: string[] };
+export type AskContext = { signal?: AbortSignal; onText?: (text: string) => void; store: Store; expert: boolean; name: string; thread?: string; private?: boolean; useServer?: boolean; history?: Msg[]; principles?: string[] };
 
 const API_URL = (import.meta.env.VITE_BANNS_API_URL as string | undefined)?.replace(/\/$/, "");
 
@@ -40,12 +40,8 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
   if (ctx.private) return localBrain(input, ctx);
   if (ctx.useServer !== false && sessionToken()) {
     try {
-      const r = await call<ChatReply>("chat", { text: input, thread: ctx.thread }, ctx.signal);
-      const actions = r.actions?.filter(a => a.state !== "running").map(a => a.tool + " · " + a.state);
-      return {
-        text: r.text + (r.verified ? "" : "\n" + t("수치를 확인할 수 없어요.", "Numbers could not be verified.")),
-        actions,
-      };
+      const r = await converse({ text: input, thread: ctx.thread }, ctx.onText ?? (() => {}), ctx.signal);
+      return { text: r.text, actions: r.actions?.map(a => a.tool + " · " + a.state), offer: r.offer };
     } catch (e) {
       const code = (e as Error).message;
       if (ctx.signal?.aborted || !["rate", "chat"].includes(code)) throw e;

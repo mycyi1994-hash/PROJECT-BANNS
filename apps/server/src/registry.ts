@@ -44,6 +44,10 @@ export class Registry {
     private f: Factory,
     private board?: Switchboard,
   ) {}
+  /** Readings on this server are samples, not anyone's account. */
+  get simulated() {
+    return simulated(this.f.mode);
+  }
   /** What the user still has to connect before their watch can run in this server's mode. */
   missing(u: User) {
     const need: string[] = [];
@@ -105,7 +109,7 @@ export class Registry {
   }
   /** How many active watches there are and how many of them cannot read or call right now. No user ids. */
   watches() {
-    const all = [...this.live.values()].filter(l => l.service.active);
+    const all = [...this.live.values()].filter((l) => l.service.active);
     return { total: all.length, degraded: all.filter((l) => !l.service.available).length };
   }
   close() {

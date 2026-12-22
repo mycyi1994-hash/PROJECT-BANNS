@@ -331,6 +331,11 @@ export function localBrain(input: string, { store: s, expert, history, principle
     ]);
   }
 
+  if (/기억해|저장해|남겨\s?(줘|둬|주세요)|remember this|save this/i.test(input)) {
+    const said = history?.filter((m) => m.role === "user").at(-1)?.text.trim();
+    if (said && said.length > 1)
+      return { ...out(t("이 문장을 내 기준으로 남겨 둘까요?", "Keep this as one of your principles?")), offer: said.slice(0, 300) };
+  }
   const thought = reflection(input, history, principles);
   if (thought) return out(thought);
 

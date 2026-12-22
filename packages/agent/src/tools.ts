@@ -48,6 +48,12 @@ export interface Desk {
   venues?: { name: string; venue: string; market: string }[];
   inbox(): { from: string; text: string; at: number }[];
   memories(): Memory[];
+  /** The user's logged decisions, already worded: thesis, what would change their mind, when to look again. */
+  decisions?(): string[];
+  /** Shows the user a button to keep their own sentence as a principle. Saves nothing by itself. */
+  offer?(quote: string): void;
+  /** What the user said earlier in this conversation, for quoting it back to them. */
+  heard?(): string[];
   remember(kind: string, text: string): void;
   tasks(): Task[];
   addTask(kind: string, args: unknown, next: number): void;
@@ -78,6 +84,9 @@ export const ASKS = {
   transfer: /보내|송금|옮겨|옮기|이체|출금|빼\s*줘|\b(?:send|transfer|move|withdraw)\b/i,
   buy: /사\s*줘|사\s*줄래|사자|사고\s*싶|매수|\bbuy\b/i,
 };
+/** An explicit request to keep something: "기억해 줘", "원칙으로 남겨 줘", "remember this". */
+export const KEEP =
+  /(?:(?:기억|저장|메모|기록)해|(?:원칙|기준)(?:으로|에)\s*(?:남겨|적어|넣어|추가해))\s*(?:줘|주세요|줄래|둬|두세요)(?:요)?(?:[.!?\s]|$)|^(?:please )?(?:remember|save|keep) (?:this|my|that|i\b)/i;
 /** The amount appears in the user's own message, as digits (commas ignored). */
 export function namesAmount(said: string, amount: unknown) {
   const n = Number(amount);
@@ -153,13 +162,22 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
     read(
       "get_candles",
       "Get closed Binance spot candles for a USDT pair. Compare the last close and volume to the preceding 20 completed bars. A wick crossing the range is not a close outside it. Cite instrument, timeframe and UTC close time.",
-      obj({ symbol: { type: "string", pattern: "^[A-Z0-9]{2,12}USDT$" }, interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] } }, ["symbol", "interval"]),
+      obj(
+        {
+          symbol: { type: "string", pattern: "^[A-Z0-9]{2,12}USDT$" },
+          interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] },
+        },
+        ["symbol", "interval"],
+      ),
       async (args) => {
         if (!desk.candles) return { summary: "no data", text: json({ status: "unavailable" }) };
         try {
           const facts = await desk.candles(String(args.symbol), args.interval as import("./market").Interval);
-          return { summary: facts.symbol + " · " + facts.interval + " · " + facts.closedAt,
-            observations: [{ text: json(facts), prov: { source: "web", origin: "Binance Spot", trusted: false } }], data: facts };
+          return {
+            summary: facts.symbol + " · " + facts.interval + " · " + facts.closedAt,
+            observations: [{ text: json(facts), prov: { source: "web", origin: "Binance Spot", trusted: false } }],
+            data: facts,
+          };
         } catch {
           return { summary: "no data", text: json({ status: "unavailable" }) };
         }
@@ -230,8 +248,8 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       describe: (args) => {
         const quote = String(args.quote).trim();
         const said = desk.said().trim();
-        const requested = /(?:기억|저장)해\s*(?:줘|주세요|둬|두세요)(?:[.!\s]|$)|^(?:please )?(?:remember|save) (?:this|my|that|i\b)/i.test(said);
-        if (!requested || /기억하지|저장하지|하지\s*마|말아|don.t|do not|forget/i.test(said))
+        const requested = KEEP.test(said);
+        if (!requested || /기억하지|저장하지|남기지|하지\s*마|말아|don.t|do not|forget/i.test(said))
           throw Error("Save only with explicit permission. The user can save their words in Records.");
         if (quote.length < 2 || quote.length > 300 || !desk.said().includes(quote))
           throw Error("the quote is not in the user's current message; only their own words can be saved");
@@ -242,6 +260,25 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         return { summary: "remembered", text: "Saved." };
       },
     },
+    ...(desk.offer
+      ? [
+          read(
+            "offer_principle",
+            "Offer to keep a rule or lesson the user just worked out, so it comes back in later conversations. `quote` is their own words, copied exactly from this conversation. The app shows a Save button and nothing is saved until they agree. Use it when they state something they clearly want to hold themselves to, not for passing remarks, and make the offer the only question in the reply.",
+            obj({ quote: { type: "string", minLength: 4, maxLength: 300 } }, ["quote"]),
+            async (args) => {
+              const quote = String(args.quote).trim();
+              if (![desk.said(), ...(desk.heard?.() ?? [])].some((x) => x.includes(quote)))
+                throw Error("the quote is not in the user's own words in this conversation");
+              desk.offer!(quote);
+              return {
+                summary: "offered",
+                text: "The Save button is on their screen. NOT saved yet. Ask in one short sentence whether to keep it.",
+              };
+            },
+          ),
+        ]
+      : []),
     read("recall", "List what the user asked you to remember, with ids.", obj({}), async () => ({
       summary: `${desk.memories().length} memories`,
       text: json(desk.memories()),
@@ -274,7 +311,10 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         const now = desk.now();
         // A chat request is never consent to place a call.
         if (args.kind === "night_watch") {
-          return { summary: "manual activation required", text: "Watch is OFF. Ask the user to review the rule and turn it on in Watch." };
+          return {
+            summary: "manual activation required",
+            text: "Watch is OFF. Ask the user to review the rule and turn it on in Watch.",
+          };
         }
         const next = nextLocal(now, String(args.at), desk.tz?.());
         desk.addTask(String(args.kind), { at: args.at }, next);
@@ -416,5 +456,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
       },
     },
   ];
-  return { tools, refresh };
+  // Without a vault there is nothing to pay from: the tools are left out rather than left to fail.
+  const VAULT_ONLY = ["get_vault", "propose_rules", "transfer_to_own", "spot_order"];
+  return { tools: desk.vault ? tools : tools.filter((t) => !VAULT_ONLY.includes(t.name)), refresh };
 }

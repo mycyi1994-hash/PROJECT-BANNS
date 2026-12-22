@@ -11,6 +11,7 @@ import type { Db, User } from "./db";
 import type { Registry } from "./registry";
 import { verifyJoin, verifyLogin, type VaultOwner } from "./join";
 import type { Chat } from "./chat";
+import type { LiveVoice } from "./live";
 import type { Scheduler } from "./scheduler";
 
 async function bytesOf(req: IncomingMessage, limit: number) {
@@ -61,6 +62,8 @@ export type Accounts = {
   localModel?: boolean;
   voice?: Voice;
   koreanTts?: boolean;
+  /** Live voice calls through ElevenLabs. */
+  live?: LiveVoice;
   chat?: Chat;
   /** Runs tasks and writes morning briefs. */
   scheduler?: Scheduler;
@@ -89,21 +92,24 @@ const CONNECT = [
   "https://bsc-testnet-rpc.publicnode.com",
   "https://data-api.binance.vision",
 ];
+/** Where a live voice call connects. */
+const VOICE = ["wss://api.elevenlabs.io", "https://api.elevenlabs.io"];
 /**
  * Content-Security-Policy for an HTML page: its own inline boot scripts are allowed by hash and
  * nothing else inline is, so injected markup cannot run script or send data to another host.
  */
-export function csp(html: string) {
+export function csp(html: string, live = false) {
   const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
     (m) => `'sha256-${createHash("sha256").update(m[1]).digest("base64")}'`,
   );
   return [
     "default-src 'self'",
-    ["script-src 'self'", ...hashes].join(" "),
+    // The voice kit resamples in WebAssembly where a browser cannot record at the right rate itself.
+    ["script-src 'self'", ...(live ? ["'wasm-unsafe-eval'"] : []), ...hashes].join(" "),
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
-    ["connect-src 'self'", ...CONNECT].join(" "),
+    ["connect-src 'self'", ...CONNECT, ...(live ? VOICE : [])].join(" "),
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",
@@ -184,6 +190,16 @@ function serve(r: Router) {
         const params = Object.fromEntries(new URLSearchParams(await body(req)));
         const ok = r.status(path, String(req.headers["x-twilio-signature"] ?? ""), params);
         return json(ok ? 200 : 403, { ok });
+      }
+      if (path === "/v1/chat/completions" && r.account?.live) {
+        // Asked by ElevenLabs' servers during a call, with the secret only they and this server hold.
+        const live = r.account.live;
+        if (!live.allows(String(req.headers.authorization ?? ""))) return json(401, { error: "locked" });
+        if (req.method !== "POST") return json(405, { error: "method" });
+        const input = JSON.parse((await bytesOf(req, 1_000_000)).toString("utf8"));
+        const pending = new AbortController();
+        res.once("close", () => { if (!res.writableEnded) pending.abort(); });
+        return await live.answer(input, res, pending.signal);
       }
       if (path.startsWith("/api/")) {
         const u = new URL(origin);
@@ -334,6 +350,14 @@ function serve(r: Router) {
           a.registry.connectionChanged(id);
           return json(200, me(a.db.user(id)!));
         }
+        if (a?.live && who.user && (path === "/api/voice/open" || path === "/api/voice/end")) {
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
+          const input = JSON.parse(await body(req));
+          if (path.endsWith("/end")) return json(200, { ended: a.live.end(String(input.ticket ?? ""), who.user.id) });
+          if (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)) throw Error("chat");
+          return json(200, await a.live.open(who.user, input.thread));
+        }
         if (a?.voice && who.user && (path === "/api/voice/listen" || path === "/api/voice/speak")) {
           const mode = path.endsWith("listen") ? "listen" : "speak";
           if (req.method !== "POST" || req.headers["content-type"] !== "application/octet-stream")
@@ -348,7 +372,7 @@ function serve(r: Router) {
         }
         if (a && who.user && path === "/api/chat") {
           if (req.method === "GET")
-            return json(200, { messages: a.db.scope(who.user.id).history(200), ready: !!a.chat, ...(a.localModel ? { local: true } : {}), ...(a.voice ? { voice: true, koreanTts: !!a.koreanTts } : {}) });
+            return json(200, { messages: a.db.scope(who.user.id).history(200), ready: !!a.chat, ...(a.live ? { live: true } : {}), ...(a.localModel ? { local: true } : {}), ...(a.voice ? { voice: true, koreanTts: !!a.koreanTts } : {}) });
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
           if (!a.chat) return json(503, { error: "chat" });
@@ -356,7 +380,21 @@ function serve(r: Router) {
           if (input.private || (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)))) throw Error("chat");
           const pending = new AbortController();
           res.once("close", () => { if (!res.writableEnded) pending.abort(); });
-          return json(200, await a.chat(who.user, String(input.text ?? ""), input.thread, pending.signal));
+          const text = String(input.text ?? "");
+          if (!String(req.headers.accept ?? "").includes("text/event-stream"))
+            return json(200, await a.chat(who.user, text, input.thread, pending.signal));
+          // Each sentence is sent once it has passed the checks; the last event is the whole reply.
+          const event = (value: object) => {
+            if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+            res.write("data: " + JSON.stringify(value) + "\n\n");
+          };
+          try {
+            event({ reply: await a.chat(who.user, text, input.thread, pending.signal, { onText: (t) => event({ text: t }) }) });
+          } catch (e) {
+            if (!res.headersSent) throw e;
+            event({ error: "chat" });
+          }
+          return res.end();
         }
         if (a && who.user && (path === "/api/brief" || path.startsWith("/api/brief/"))) {
           const scope = a.db.scope(who.user.id);
@@ -429,11 +467,12 @@ function serve(r: Router) {
       if (extname(file) === ".html") {
         data = Buffer.from(data.toString("utf8").replace(/<html\b/i, '<html data-server="1"' + (r.account ? ' data-multi="1"' : '')));
         head["Cache-Control"] = "no-cache";
-        head["Content-Security-Policy"] = csp(data.toString("utf8"));
+        head["Content-Security-Policy"] = csp(data.toString("utf8"), !!r.account?.live);
       }
       res.writeHead(200, head);
       res.end(data);
     } catch (e) {
+      if (res.headersSent) return void res.end();
       const reason = e instanceof Error ? e.message : "";
       const safe = [
         "probe",
@@ -459,6 +498,7 @@ function serve(r: Router) {
         "binance",
         "binance_ip",
         "chat",
+        "voice",
         "rate",
         "brief",
       ];

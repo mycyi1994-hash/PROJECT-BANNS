@@ -1,0 +1,193 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import type { ServerResponse } from "node:http";
+import type { Turn } from "@banns/agent/brain";
+import { opener } from "@banns/agent/record";
+import type { Chat } from "./chat";
+import type { Db, User } from "./db";
+
+/**
+ * Live voice through an ElevenLabs agent. ElevenLabs hears, takes turns and speaks; every answer comes
+ * from here. The browser opens the call with a short-lived signed URL, and ElevenLabs then asks this
+ * server for each reply on the OpenAI-compatible "custom LLM" route, naming the call by its ticket.
+ * https://elevenlabs.io/docs/eleven-agents/customization/llm/custom-llm
+ */
+export type LiveConfig = {
+  key: string;
+  agent: string;
+  /** ElevenLabs sends this back as the custom LLM's API key. Nobody else may ask for replies. */
+  secret: string;
+  minutes?: number;
+};
+/** Calls opened per user. Replies on a call have their own allowance in chat.ts. */
+export const CALLS = { hour: 12, day: 40, serverDay: 1000 };
+const IDLE = 60_000;
+
+type Call = {
+  user: number;
+  thread: string;
+  until: number;
+  epoch: number;
+  /** The conversation before this call. */
+  before: Turn[];
+  /** How many of the call's messages are in the user's history already. */
+  saved: number;
+  /** The newest finished exchange. ElevenLabs' next request says what was really heard of it. */
+  last?: { at: number; user: string; text: string };
+  timer?: NodeJS.Timeout;
+};
+
+/** The spoken messages in an OpenAI-style request, without its system prompt. */
+export function spoken(messages: unknown): Turn[] {
+  if (!Array.isArray(messages)) throw Error("chat");
+  return messages.flatMap((m): Turn[] => {
+    if (m?.role !== "user" && m?.role !== "assistant") return [];
+    const text = Array.isArray(m.content)
+      ? m.content.map((p: { text?: unknown }) => (typeof p?.text === "string" ? p.text : "")).join("")
+      : m.content;
+    return [{ role: m.role, text: typeof text === "string" ? text.trim() : "" }];
+  });
+}
+
+export class LiveVoice {
+  private calls = new Map<string, Call>();
+  constructor(private o: { db: Db; chat: Chat; config: LiveConfig; fetcher?: typeof fetch; now?: () => number }) {
+    if (o.config.secret.length < 32) throw Error("BANNS_VOICE_SECRET: at least 32 characters");
+  }
+  private now() {
+    return (this.o.now ?? Date.now)();
+  }
+  allows(auth: string) {
+    const a = Buffer.from("Bearer " + this.o.config.secret),
+      b = Buffer.from(auth);
+    return a.length === b.length && timingSafeEqual(a, b);
+  }
+  /** Opens a call for a signed-in user: where the browser connects, and what Banns says first. */
+  async open(user: User, thread: string) {
+    const { db, config } = this.o;
+    const now = this.now();
+    db.spend("call_open", user.id, now, CALLS);
+    const r = await (this.o.fetcher ?? fetch)(
+      "https://api.elevenlabs.io/v1/convai/conversation/get-signed-url?agent_id=" + encodeURIComponent(config.agent),
+      { headers: { "xi-api-key": config.key }, redirect: "error", signal: AbortSignal.timeout(8000) },
+    ).catch(() => undefined);
+    const url = r?.ok ? ((await r.json().catch(() => ({}))) as { signed_url?: unknown }).signed_url : undefined;
+    if (typeof url !== "string" || !url.startsWith("wss://")) throw Error("voice");
+    // One call at a time: opening another ends the one before.
+    for (const [id, c] of this.calls) if (c.user === user.id || c.until < now) this.end(id);
+    const scope = db.scope(user.id);
+    const before = scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }));
+    const lang = user.lang === "en" ? "en" : "ko";
+    const hello = opener(scope.reflections(), now, lang);
+    const first =
+      before.length && !hello.due ? (lang === "ko" ? "네, 이어서 얘기해요." : "Okay, let’s pick it up.") : hello.text;
+    const ticket = randomBytes(24).toString("base64url");
+    const minutes = config.minutes ?? 30;
+    this.calls.set(ticket, {
+      user: user.id,
+      thread,
+      until: now + minutes * 60000,
+      epoch: scope.epochs.chat,
+      before,
+      saved: 0,
+    });
+    return { url, ticket, first, lang, minutes };
+  }
+  /** Puts what was said on the call, up to `end`, into the user's history. */
+  private keep(c: Call, turns: Turn[], end: number) {
+    const scope = this.o.db.scope(c.user);
+    if (!this.o.db.user(c.user) || scope.epochs.chat !== c.epoch) return;
+    for (; c.saved < end; c.saved++) {
+      const t = turns[c.saved];
+      if (/[\p{L}\p{N}]/u.test(t.text)) scope.say(t.role, t.text.slice(0, 8000), this.now(), c.thread);
+    }
+  }
+  /** The last exchange has no later request to confirm it: it is kept as spoken. */
+  private settle(c: Call) {
+    clearTimeout(c.timer);
+    const l = c.last;
+    c.last = undefined;
+    if (!l || c.saved !== l.at) return;
+    const turns: Turn[] = [];
+    turns[l.at] = { role: "user", text: l.user };
+    turns[l.at + 1] = { role: "assistant", text: l.text };
+    this.keep(c, turns, l.at + 2);
+  }
+  end(ticket: string, user?: number) {
+    const c = this.calls.get(ticket);
+    if (!c || (user !== undefined && c.user !== user)) return false;
+    this.settle(c);
+    this.calls.delete(ticket);
+    return true;
+  }
+  close() {
+    for (const id of [...this.calls.keys()]) this.end(id);
+  }
+  /** One reply on a call, streamed as OpenAI chat completion chunks. */
+  async answer(input: Record<string, any>, res: ServerResponse, signal: AbortSignal) {
+    const ticket = input.elevenlabs_extra_body?.banns_ticket;
+    const c = typeof ticket === "string" ? this.calls.get(ticket) : undefined;
+    const user = c && this.o.db.user(c.user);
+    if (!c || !user) throw Error("voice");
+    const turns = spoken(input.messages);
+    const said = turns.at(-1);
+    if (said?.role !== "user") throw Error("chat");
+    const ko = user.lang !== "en";
+    const id = "chatcmpl-" + randomBytes(9).toString("base64url"),
+      created = Math.floor(this.now() / 1000);
+    res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+    const send = (delta: object, finish: string | null = null) =>
+      res.write(
+        "data: " +
+          JSON.stringify({
+            id,
+            created,
+            object: "chat.completion.chunk",
+            model: "banns",
+            choices: [{ index: 0, delta, finish_reason: finish }],
+          }) +
+          "\n\n",
+      );
+    const done = () => {
+      send({}, "stop");
+      res.end("data: [DONE]\n\n");
+    };
+    send({ role: "assistant" });
+    const at = turns.length - 1;
+    // Before this turn, the request itself says what was heard, including where Banns was cut off.
+    c.last = undefined;
+    clearTimeout(c.timer);
+    this.keep(c, turns, at);
+    if (this.now() > c.until) {
+      send({
+        content: ko
+          ? "오늘 통화는 여기까지 할게요. 나머지는 채팅으로 이어서 얘기해요."
+          : "That’s our time for this call. Let’s carry on in chat.",
+      });
+      return done();
+    }
+    try {
+      const reply = await this.o.chat(user, said.text.slice(0, 2000) || "…", c.thread, signal, {
+        voice: true,
+        // The model takes no empty messages: a turn without words is a pause.
+        history: [...c.before, ...turns.slice(0, at)].map((t) => ({ ...t, text: t.text || "…" })),
+        onText: (content) => void send({ content }),
+      });
+      c.last = { at, user: said.text, text: reply.text };
+      c.timer = setTimeout(() => this.settle(c), IDLE);
+      c.timer.unref();
+    } catch (e) {
+      if (signal.aborted) return;
+      send({
+        content:
+          e instanceof Error && e.message === "rate"
+            ? ko
+              ? "오늘은 꽤 오래 얘기했네요. 조금 쉬었다가 다시 만나요."
+              : "We’ve talked for a good while. Let’s take a break and come back."
+            : ko
+              ? "잠깐 연결이 불안정했어요. 한 번만 다시 말해 줄래요?"
+              : "I lost the connection for a second. Could you say that again?",
+      });
+    }
+    done();
+  }
+}

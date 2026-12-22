@@ -109,6 +109,49 @@ export function useSpeech(local = false, koreanTts = false) {
     [rate, startAt],
   );
 
+  /**
+   * Speaks a reply while it is still being written: call with each new sentence, then once with `last`.
+   * An interruption (`stop`) drops the rest of that reply. The local voice needs the whole text, so it waits.
+   */
+  const feeding = useRef<{ id: string; turn: number; left: number; done: boolean } | undefined>(undefined);
+  const feed = useCallback((id: string, part: string, last = false) => {
+    if (useLocalTts || !canSpeak) return;
+    let f = feeding.current;
+    if (f?.id !== id) {
+      clearTick();
+      window.speechSynthesis.cancel();
+      f = feeding.current = { id, turn: turn.current, left: 0, done: false };
+      text.current = "";
+      setSpeakerError(false);
+      setCurrentId(id);
+    }
+    if (f.turn !== turn.current) return;
+    const mine = f;
+    const close = (failed = false) => {
+      if (mine.turn !== turn.current) return;
+      if (failed) setSpeakerError(true);
+      if (mine.left > 0 || !mine.done) return;
+      clearTick();
+      setPlaying(false);
+    };
+    f.done ||= last;
+    if (part.trim()) {
+      text.current += part;
+      f.left++;
+      setPlaying(true);
+      const u = new SpeechSynthesisUtterance(part.trim());
+      u.lang = locale();
+      u.rate = rate;
+      u.onend = () => { mine.left--; close(); };
+      u.onerror = () => { mine.left--; close(true); };
+      window.speechSynthesis.speak(u);
+    }
+    if (last) {
+      setDuration(text.current.length / CHARS_PER_SEC);
+      close();
+    }
+  }, [canSpeak, rate, useLocalTts]);
+
   const pause = useCallback(() => {
     clearTick();
     if (!useLocalTts) window.speechSynthesis?.cancel();
@@ -207,6 +250,7 @@ export function useSpeech(local = false, koreanTts = false) {
     speakerOn,
     setSpeakerOn,
     say,
+    feed: useLocalTts || !canSpeak ? undefined : feed,
     pause,
     resume,
     skip,
