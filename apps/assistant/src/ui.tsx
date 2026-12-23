@@ -402,7 +402,7 @@ export function Empty({ title, sub, children }: { title: string; sub?: string; c
 }
 
 /** One of a few choices, all visible: the thumb slides to the one picked. */
-export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, ReactNode][]; onChange: (v: T) => void; label: string }) {
   return (
     <div className="segmented" role="radiogroup" aria-label={label} style={{ "--n": options.length, "--i": options.findIndex(([id]) => id === value) } as CSSProperties}>
       {options.map(([id, text]) => (

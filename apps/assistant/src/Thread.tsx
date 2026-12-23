@@ -1,3 +1,4 @@
+import { Chart } from "./Chart";
 import { useEffect, useRef, useState } from "react";
 import { WatchCard } from "./NightLink";
 import { copyAnd } from "./clipboard";
@@ -91,6 +92,17 @@ function Thinking({ expert }: { expert: boolean }) {
   </div>;
 }
 
+/** What was changed for them, in words. Looking something up is not worth a line. */
+const DID: Record<string, [string, string]> = {
+  create_task: ["예약했어요", "Scheduled"], cancel_task: ["예약을 취소했어요", "Canceled"], propose_rules: ["규칙 초안을 만들었어요", "Rule drafted"],
+  transfer_to_own: ["송금했어요", "Transferred"], spot_order: ["현물을 샀어요", "Bought"],
+};
+const did = (m: Msg) => (m.actions ?? []).flatMap((a) => {
+  const [tool, state] = a.split(" · ");
+  if (!DID[tool]) return [];
+  return [state === "done" ? t(...DID[tool]) : t("요청을 막았어요", "Request stopped")];
+});
+
 function Assistant({ m, streamingId, speakingId, onSpeak, onRetry, onApprove, onObject, onAsk, isLast, messages, onPlan, onOffer }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
@@ -119,10 +131,7 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onRetry, onApprove, on
         <button className="btn small is-yellow" onClick={() => onOffer(m, true)}>{t("기준으로 남기기", "Keep it")}</button>
         <button className="btn small is-ghost" onClick={() => onOffer(m, false)}>{t("괜찮아요", "Not now")}</button>
       </div>}
-      {!!m.actions?.length && <details className="reply-tools">
-        <summary>{t("사용한 도구", "Tools used")}</summary>
-        {m.actions.map((a,i) => <div key={i}>{a}</div>)}
-      </details>}
+      {!!did(m).length && <p className="reply-did">{did(m).join(" · ")}</p>}
       {!streaming && m.text && isLast && (
         <div className="msg-actions">
           <button aria-label={t("읽어주기", "Read aloud")} className={speakingId === m.id ? "is-on" : ""} onClick={() => onSpeak(m)}>
@@ -148,6 +157,8 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
       return <ApprovalCard a={card.approval} onApprove={onApprove} onObject={onObject} />;
     case "blocked":
       return <BlockedCard b={card.blocked} />;
+    case "chart":
+      return <Chart symbol={card.symbol} interval={card.interval} level={card.level} />;
     case "quote":
       return <QuoteCard token={card.token} />;
     case "portfolio":

@@ -5,6 +5,8 @@ import { IconMic, IconMicOff, IconRefresh, IconStop, IconX } from "./icons";
 import { openCall, type LiveCall } from "./liveCall";
 import type { Speech } from "./speech";
 import { useLeave } from "./ui";
+import { Chart } from "./Chart";
+import { chartAsk, type ChartView } from "@banns/agent/market";
 
 type Phase = "opening" | "listening" | "thinking" | "speaking" | "muted" | "error";
 
@@ -15,6 +17,7 @@ function Stage(p: {
   onMute: () => void; onRetry?: () => void; onInterrupt?: () => void; onEnd: () => void;
   /** How loud the call is right now, 0 to 1. Without it the face moves at its own pace. */
   level?: () => number;
+  chart?: ChartView;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLeave(box, 240);
@@ -40,12 +43,13 @@ function Stage(p: {
     el?.scrollTo({ top: el.scrollHeight });
   }, [p.banns]);
   const plain = !["listening", "thinking", "speaking"].includes(p.phase) || !(p.mine || p.banns);
-  return <div className={"voice-stage is-" + p.phase + (live ? " is-live" : "")} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
+  return <div className={"voice-stage is-" + p.phase + (live ? " is-live" : "") + (p.chart ? " has-chart" : "")} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
     <p className={"stage-status" + (plain ? "" : " is-quiet")} role="status">{p.status}</p>
     <div className="stage-figure" aria-hidden="true">
       <Character plain color="#fcd535" size={190} talking={p.phase === "speaking"}/>
       <span className="stage-dots"><i/><i/><i/></span>
     </div>
+    {p.chart && <Chart key={p.chart.symbol + p.chart.interval} {...p.chart}/>}
     <div className="stage-words">
       {p.mine && <p className="stage-mine">{p.mine}</p>}
       {p.banns && <p className="stage-banns" aria-live="polite">{p.banns}</p>}
@@ -68,6 +72,7 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
   const [banns, setBanns] = useState("");
   const [denied, setDenied] = useState(false);
   const [round, setRound] = useState(0);
+  const [chart, setChart] = useState<ChartView>();
   const active = useRef<LiveCall | undefined>(undefined);
   const cancel = useRef<AbortController | undefined>(undefined);
   useEffect(() => {
@@ -79,7 +84,7 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
       onReady: () => setPhase((x) => (x === "opening" ? "listening" : x)),
       onMode: (m) => setPhase((x) => (m === "speaking" ? "speaking" : x === "thinking" ? x : "listening")),
       onSaid: (who, text) => {
-        if (who === "me") { setMine(text); setBanns(""); setPhase("thinking"); }
+        if (who === "me") { setMine(text); setBanns(""); setChart((c) => chartAsk(text) ?? c); setPhase("thinking"); }
         else setBanns(text);
       },
       onEnd: (failed) => { if (!c.signal.aborted) done(failed); },
@@ -102,7 +107,7 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
     done();
   };
   const shown: Phase = muted && phase === "listening" ? "muted" : phase;
-  return <Stage phase={shown} mine={mine} banns={banns} muted={muted}
+  return <Stage phase={shown} chart={chart} mine={mine} banns={banns} muted={muted}
     status={denied ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "opening" ? t("반스를 부르는 중", "Calling Banns")
       : shown === "muted" ? t("마이크 꺼짐", "Muted") : phase === "speaking" ? t("말하는 중", "Speaking")
       : phase === "thinking" ? t("생각하는 중", "Thinking") : t("듣고 있어요", "Listening")}
@@ -146,7 +151,9 @@ export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
   }, [listening, round]);
   const phase: Phase = micError ? "error" : speaking && !speech.preparing ? "speaking"
     : busy || speech.preparing || speech.processing ? "thinking" : muted ? "muted" : "listening";
-  return <Stage phase={phase} mine={heard || mine} banns={heard ? "" : banns} muted={muted}
+  const [chart, setChart] = useState<ChartView>();
+  useEffect(() => { const c = chartAsk(mine); if (c) setChart(c); }, [mine]);
+  return <Stage phase={phase} chart={chart} mine={heard || mine} banns={heard ? "" : banns} muted={muted}
     status={micError ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "speaking" ? t("말하는 중", "Speaking")
       : speech.preparing ? t("목소리를 준비하는 중", "Preparing audio") : speech.processing ? t("말씀을 옮겨 적는 중", "Transcribing")
       : phase === "thinking" ? t("생각하는 중", "Thinking") : muted ? t("마이크 꺼짐", "Muted") : t("듣고 있어요", "Listening")}

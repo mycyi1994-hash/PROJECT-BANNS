@@ -108,7 +108,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         button("에이전트").click()
         shot("agent-jobs")
         page.get_by_text("돌파 확인").click()
-        expect(page.locator(".market-result")).to_contain_text("11 USDT")
+        expect(page.locator(".market-result")).to_contain_text("종가 $11")
         shot("agent")
         button("닫기").click()
         page.locator(".agent-jobs button").filter(has_text="야간 감시").click()

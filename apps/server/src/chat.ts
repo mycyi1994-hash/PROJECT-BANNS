@@ -2,7 +2,7 @@ import { localReply, type LocalModel } from "./local";
 import type Anthropic from "@anthropic-ai/sdk";
 import { distance, valid } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
-import { fetchEvidence } from "@banns/agent/market";
+import { fetchEvidence, packCharts, unpackCharts, type ChartView } from "@banns/agent/market";
 import { Assistant, type Turn } from "@banns/agent/brain";
 import { decisionLines } from "@banns/agent/record";
 import { VaultClient } from "@banns/agent/chain";
@@ -16,6 +16,8 @@ export type ChatReply = {
   verified: boolean;
   /** The user's own sentence Banns offers to keep as a principle. Not saved until they agree. */
   offer?: string;
+  /** Charts to draw under the reply. */
+  charts?: ChartView[];
   /** What the kernel and the vault did this turn, without arguments the app does not need. */
   actions: { tool: string; state: string; summary?: string }[];
 };
@@ -125,14 +127,21 @@ export function chat(o: {
     // A sample position must never be discussed as the user's own: the partner server reads real ones only.
     const service =
       (o.discussionOnly && o.registry.simulated) || o.registry.missing(u).length ? undefined : o.registry.get(u.id);
-    const history = how.history ?? scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }) as Turn);
+    const history =
+      how.history ?? scope.history(32, thread).map((m) => ({ role: m.role, text: unpackCharts(m.body).text }) as Turn);
     const slot = u.id + ":" + thread;
     const offered = offers.get(slot);
     offers.delete(slot);
     // A yes to the offer is the user's permission, for exactly the sentence that was shown to them.
     const kept =
       offered && offered.until > at && /\p{L}/u.test(text) && YES.test(text.trim()) ? offered.quote : undefined;
+    const charts: ChartView[] = [];
     const desk: Desk = {
+      chart: (view) => {
+        const same = charts.findIndex((c) => c.symbol === view.symbol);
+        if (same >= 0) charts.splice(same, 1);
+        if (charts.length < 2) charts.push(view);
+      },
       // Someone who speaks Korean is answered in Korean, whatever language the app is set to.
       lang: u.lang === "en" && !/[가-힣]/.test(text) ? "en" : "ko",
       now,
@@ -255,7 +264,7 @@ export function chat(o: {
     if (kept && !scope.memories().some((m) => m.body === kept)) scope.remember("decision", kept, "user", at);
     if (!how.voice) {
       scope.say("user", text, at, thread);
-      scope.say("assistant", reply.text, now(), thread);
+      scope.say("assistant", packCharts(reply.text, charts), now(), thread);
     }
     if ("actions" in reply) {
       how.onText?.(reply.text);
@@ -265,6 +274,7 @@ export function chat(o: {
       text: reply.text,
       verified: reply.verified,
       ...(reply.offer ? { offer: reply.offer } : {}),
+      ...(charts.length ? { charts } : {}),
       actions: [
         ...(kept ? [{ tool: "remember", state: "done", summary: "kept" }] : []),
         ...reply.events.flatMap((e) =>

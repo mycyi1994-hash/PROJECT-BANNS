@@ -41,7 +41,7 @@ export async function ask(input: string, ctx: AskContext): Promise<Reply> {
   if (ctx.useServer !== false && sessionToken()) {
     try {
       const r = await converse({ text: input, thread: ctx.thread }, ctx.onText ?? (() => {}), ctx.signal);
-      return { text: r.text, actions: r.actions?.map(a => a.tool + " · " + a.state), offer: r.offer };
+      return { text: r.text, actions: r.actions?.map(a => a.tool + " · " + a.state), offer: r.offer, cards: r.charts?.map(c => ({ type: "chart" as const, ...c })) };
     } catch (e) {
       const code = (e as Error).message;
       if (ctx.signal?.aborted || !["rate", "chat"].includes(code)) throw e;

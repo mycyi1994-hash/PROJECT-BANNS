@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import type { Turn } from "@banns/agent/brain";
 import { opener } from "@banns/agent/record";
+import { unpackCharts } from "@banns/agent/market";
 import type { Chat } from "./chat";
 import type { Db, User } from "./db";
 
@@ -75,7 +76,7 @@ export class LiveVoice {
     // One call at a time: opening another ends the one before.
     for (const [id, c] of this.calls) if (c.user === user.id || c.until < now) this.end(id);
     const scope = db.scope(user.id);
-    const before = scope.history(32, thread).map((m) => ({ role: m.role, text: m.body }));
+    const before = scope.history(32, thread).map((m) => ({ role: m.role, text: unpackCharts(m.body).text }));
     const lang = user.lang === "en" ? "en" : "ko";
     const hello = opener(scope.reflections(), now, lang);
     const first =

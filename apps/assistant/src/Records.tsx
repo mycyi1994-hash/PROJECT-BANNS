@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t, tx, locale } from "./i18n";
 import type { Conversation } from "./model";
+import { unpackCharts } from "@banns/agent/market";
 import { IconPlus, IconTrash } from "./icons";
 import { Segmented, Sheet, SheetHead } from "./ui";
 import { ReviewList, type Book } from "./DecisionReview";
@@ -17,7 +18,8 @@ export function conversationsFrom(rows: HistoryRow[]): Conversation[] {
     if (!thread) return;
     const conversation: Conversation = threads.get(thread) ?? { id: thread, at, title: body.slice(0, 32), messages: [] };
     conversation.at = at;
-    conversation.messages.push({ id: thread + "-" + i, role, text: body });
+    const { text, charts } = role === "assistant" ? unpackCharts(body) : { text: body, charts: [] };
+    conversation.messages.push({ id: thread + "-" + i, role, text, ...(charts.length ? { cards: charts.map(c => ({ type: "chart" as const, ...c })) } : {}) });
     threads.set(thread, conversation);
   });
   return Array.from(threads.values()).sort((a,b) => b.at - a.at);

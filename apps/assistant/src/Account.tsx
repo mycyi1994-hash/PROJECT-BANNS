@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { getLang, locale, t, usd } from "./i18n";
+import { getLang, locale, t } from "./i18n";
 import { useApp } from "./app-context";
-import { Toggle } from "./ui";
+import { Segmented, Toggle } from "./ui";
+import { Chart } from "./Chart";
 import { useWatch } from "./night/WatchContext";
 import { Change } from "./cards";
 import { IconCheck, IconRefresh, IconSpeaker } from "./icons";
@@ -352,6 +353,7 @@ function Briefing() {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [state, setState] = useState<"busy" | "ready" | "failed">("busy");
   const [reading, setReading] = useState(false);
+  const [coin, setCoin] = useState("BTC");
   const asked = useRef(false);
   const latest = async () => (await call<{ briefs: Brief[] }>("brief")).briefs[0] ?? null;
   async function write() {
@@ -402,10 +404,10 @@ function Briefing() {
       <button className={"round-btn" + (reading ? " is-on" : "")} aria-pressed={reading} aria-label={t("읽어 주기", "Read aloud")} onClick={read}><IconSpeaker size={20} /></button>
       <button className="round-btn" aria-label={t("새로 쓰기", "Write a new one")} onClick={() => void write()}><IconRefresh size={20} /></button>
     </div>
-    {!!brief.market?.length && <ul className="rows">{brief.market.map((m) => <li key={m.symbol}><div className="row">
-      <span className="row-text"><b>{m.symbol}</b></span>
-      <span className="row-end"><b>{usd(m.price)}</b><Change value={m.changePct} /></span>
-    </div></li>)}</ul>}
+    {!!brief.market?.length && <div className="briefing-market">
+      <Segmented label={t("코인", "Coin")} value={coin} onChange={setCoin} options={brief.market.map((m) => [m.symbol, <>{m.symbol} <Change value={m.changePct} /></>])}/>
+      <Chart symbol={coin + "USDT"} interval="4h"/>
+    </div>}
     <small className="briefing-at">{new Date(brief.at).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })}{brief.market?.length ? " · Binance" : ""}</small>
   </div>;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import type { ChartView } from "@banns/agent/market";
 
 /* ------------------------------------------------------------------ *
  * The multi-user assistant server, when the app is served from one.   *
@@ -108,7 +109,7 @@ export type Me = {
   agent?: string;
   missing: string[];
 };
-export type ChatReply = { text: string; verified: boolean; offer?: string; actions: { tool: string; state: string; summary?: string }[] };
+export type ChatReply = { text: string; verified: boolean; offer?: string; charts?: ChartView[]; actions: { tool: string; state: string; summary?: string }[] };
 export type Brief = {
   id: number;
   at: number;

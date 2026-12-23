@@ -1,3 +1,4 @@
+import { chartAsk } from "@banns/agent/market";
 /* ------------------------------------------------------------------ *
  * The demo brain: answers from local mock state when the app is not   *
  * signed in to an assistant server. Nothing here runs on a server     *
@@ -263,6 +264,8 @@ export function localBrain(input: string, { store: s, expert, history, principle
       ],
     );
   }
+  const chart = chartAsk(input);
+  if (chart) return out(t("지금 바이낸스 시세예요. 이 차트에서 어디가 신경 쓰여요?", "This is Binance right now. What on it is on your mind?"), [{ type: "chart", ...chart }]);
   if (/에어드랍|airdrop|무료.*(코인|토큰)|claim|당첨|https?:\/\/|\.xyz|\.top|지갑연결해|connectwallet/.test(q)) {
     const amount = n && n < 100000 ? n : 500;
     s.block("new-address", {

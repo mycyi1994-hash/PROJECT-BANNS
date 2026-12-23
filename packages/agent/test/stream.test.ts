@@ -275,3 +275,28 @@ test("on a call the offer to keep a rule comes with the reply, in the user's own
   assert.equal(cut.reply.text, "남겨 둘까요?");
   assert.equal(cut.reply.offer, undefined);
 });
+
+test("a chart that is asked for is shown at once, and Banns can draw one with a line at the user's own price", async () => {
+  const facts = { symbol: "BTCUSDT", interval: "4h", close: 47233, high: 47477, low: 47034, previous20High: 49588 };
+  const shown: object[] = [];
+  const over = {
+    chart: (v: object) => void shown.push(v),
+    candles: async () => facts as never,
+    heard: () => ["저항선은 48,000으로 보고 있어"],
+  };
+  const asked = await talk("btc 차트", [{ text: "범위 안에서 쉬고 있어요." }], over);
+  assert.deepEqual(shown, [{ symbol: "BTCUSDT", interval: "4h" }]);
+  assert.equal(asked.seen.length, 1, "the candles are read before the model is asked");
+  assert.match(asked.seen[0].messages.at(-1).content, /get_candles: [\s\S]*47477[\s\S]*on their screen/);
+  const draw = (level: number) => ({ name: "show_chart", input: { symbol: "BTCUSDT", interval: "1h", level } });
+  shown.length = 0;
+  await talk("그 선 그어서 봐 봐", [{ tools: [draw(48000)] }, { text: "아직 아래예요." }], over);
+  await talk("그 선 그어서 봐 봐", [{ tools: [draw(51000)] }, { text: "아직 아래예요." }], over);
+  assert.deepEqual(shown, [
+    { symbol: "BTCUSDT", interval: "1h", level: 48000 },
+    { symbol: "BTCUSDT", interval: "1h" },
+  ]);
+  const call = await talk("btc 차트", [{ text: "화면에 띄웠어요." }], over, true);
+  assert.ok(!call.seen[0].tools.some((x: { name: string }) => x.name === "show_chart"));
+  assert.match(call.seen[0].messages.at(-1).content, /on their screen/);
+});

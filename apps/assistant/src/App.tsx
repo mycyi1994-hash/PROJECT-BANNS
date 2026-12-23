@@ -34,6 +34,7 @@ import { NightWatch, WatchTools } from "./night/NightWatch";
 import { NOTE_KEY, Records, NoteEditor, conversationsFrom, type HistoryRow, type Principle } from "./Records";
 import { DEFAULT, type Profile } from "./Onboarding";
 import { ServerHome } from "./Account";
+import { chartAsk } from "@banns/agent/market";
 import { myVault } from "./wallet";
 import { DesktopRail } from "./DesktopRail";
 import { Overview } from "./Overview";
@@ -367,8 +368,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setSidebarOpen(false);
     const replyId = uid();
     const mode = "fast";
+    const asked = chartAsk(trimmed);
     writeMessages(
-      (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode }],
+      (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode, ...(asked ? { cards: [{ type: "chart" as const, ...asked }] } : {}) }],
       convId,
       priv,
     );

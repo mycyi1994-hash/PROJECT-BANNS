@@ -3,6 +3,8 @@ import { keccak256, toHex, isAddress, getAddress, type Hex } from "viem";
 import type { ToolSpec, ToolRun } from "@banns/core";
 import { explorer, type Outcome, type VaultClient, type VaultState } from "./chain";
 import { habits, type ClosedTrade } from "./habits";
+import type { ChartView, Interval } from "./market";
+import { numbers } from "./numbers";
 
 /** One verified reading of the user's futures position, or why there is none. */
 export type Position =
@@ -40,6 +42,8 @@ export interface Desk {
   account?: boolean;
   watch(): unknown;
   candles?(symbol: string, interval: import("./market").Interval): Promise<import("./market").Evidence["facts"]>;
+  /** Draws a candle chart on the user's screen. */
+  chart?(view: ChartView): void;
   prices(symbols: string[]): Promise<{ symbol: string; price: number; changePct: number }[]>;
   /** The user's closed futures trades from the last 30 days, read with the read-only key. */
   trades?(): Promise<ClosedTrade[] | "not_connected" | "unavailable" | "unsupported">;
@@ -187,6 +191,48 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
         }
       },
     ),
+    ...(desk.chart
+      ? [
+          read(
+            "show_chart",
+            "Draw a real Binance spot candle chart in the conversation, and get what its last closed candle says. `level` draws a line at a price the user named or one from the candles. Use it whenever they ask to see a chart, and on your own when a picture says it better than figures.",
+            obj(
+              {
+                symbol: { type: "string", pattern: "^[A-Z0-9]{2,12}USDT$" },
+                interval: { type: "string", enum: ["15m", "1h", "4h", "1d"] },
+                level: { type: "number", exclusiveMinimum: 0 },
+              },
+              ["symbol", "interval"],
+            ),
+            async (args) => {
+              if (!desk.candles) return { summary: "no data", text: json({ status: "unavailable" }) };
+              const symbol = String(args.symbol),
+                interval = args.interval as Interval;
+              let facts;
+              try {
+                facts = await desk.candles(symbol, interval);
+              } catch {
+                return { summary: "no data", text: json({ status: "unavailable", chart: "not shown" }) };
+              }
+              // A line on their chart is a claim: it is theirs, or it comes from the candles.
+              const named = [desk.said(), ...(desk.heard?.() ?? [])].flatMap(numbers);
+              const known = [...named, facts.previous20High, facts.previous20Low, facts.high, facts.low, facts.close];
+              const level = known.find((n) => n > 0 && n === args.level);
+              desk.chart!({ symbol, interval, ...(level ? { level } : {}) });
+              return {
+                summary: symbol + " · " + interval,
+                observations: [
+                  {
+                    text: json({ chart: "on their screen", ...(level ? { lineAt: level } : {}), ...facts }),
+                    prov: { source: "web" as const, origin: "Binance Spot", trusted: false },
+                  },
+                ],
+                data: facts,
+              };
+            },
+          ),
+        ]
+      : []),
     read(
       "get_prices",
       "Public spot prices and 24h change from Binance for up to 5 symbols such as BTCUSDT.",

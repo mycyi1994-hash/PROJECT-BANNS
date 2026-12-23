@@ -1,3 +1,4 @@
+import type { ChartView } from "@banns/agent/market";
 import type { Bi, Text } from "./i18n";
 import type { LogoId } from "./logos";
 
@@ -124,6 +125,8 @@ export type Card =
   | { type: "approval"; approval: Approval }
   | { type: "blocked"; blocked: Blocked }
   | { type: "quote"; token: TokenId }
+  /** Real candles, whatever mode the app is in. */
+  | ({ type: "chart" } & ChartView)
   | { type: "position"; positionId: string }
   | { type: "portfolio" }
   | { type: "link"; to: LinkTarget; title: Text }
