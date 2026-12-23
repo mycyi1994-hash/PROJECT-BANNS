@@ -147,10 +147,7 @@ export function History({ s, act }: { s: State; act: Act }) {
         <h2>{t("위험 기록", "Incident history")}</h2>
         {!s.records.length && (
           <p>
-            {t(
-              "기준에 도달하면 여기서 변화와 발신 결과를 볼 수 있어요.",
-              "Threshold events and call outcomes will appear here.",
-            )}
+            {t("아직 없어요", "None yet")}
           </p>
         )}
         {s.records.slice(0, detail ? 200 : 5).map((r) => (
@@ -244,7 +241,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
           <h2>
             {t("나의 야간 패턴", "Your nights")}
           </h2>
-          <p>{t("최근 30일 · 최대 200건", "Last 30 days · up to 200 incidents")}</p>
+          <p>{t("최근 30일", "Last 30 days")}</p>
           {s.records.some((r) => r.example) && (
             <p>
               {t(
@@ -318,7 +315,7 @@ export function Insights({ s, act }: { s: State; act: Act }) {
                 </p>
               )}
               {!s.records.length ? (
-                <p>{t("아직 비교할 감시 기록이 없어요. 전화가 유용했는지 평가해 주시면 대기 시간을 비교해요.", "No alerts to compare yet. Rate calls to review your delay.")}</p>
+                <p>{t("아직 없어요", "None yet")}</p>
               ) : p.suggest ? (
                 <>
                   <h3>{t("15초에서 30초로 바꿀까요?", "Wait 30s instead of 15s?")}</h3>
@@ -359,12 +356,6 @@ export function Insights({ s, act }: { s: State; act: Act }) {
         <h2>{t("검증 데이터", "Validation data")}</h2>
         {simulated(s.mode) && (
           <>
-            <p>
-              {t(
-                "60초 이내에 변한 값과 현재 기준 도달 여부를 모두 맞힌 횟수예요. 미응답도 분모에 포함해요.",
-                "Correct answers about the change and current status within 60s. All incidents count.",
-              )}
-            </p>
             {metrics(s).map((m) => (
               <div key={m.arm}>
                 <div className="nw-pair">
@@ -389,22 +380,14 @@ export function Insights({ s, act }: { s: State; act: Act }) {
             ))}
           </>
         )}
-        <p>
-          {t(
-            "개별 가격과 계좌 번호를 제외한 집계 및 사건별 결과를 내보내요.",
-            "Export outcomes without account IDs or prices.",
-          )}
-        </p>
         <button className="btn wide is-ghost" onClick={() => download(s)}>
           {t("결과 내려받기", "Export results")} · JSON
         </button>
         <div className="nw-divider" />
-        <p>
-          {t(
+        {confirm && <p>{t(
             "감시·발신·확인 기록, 최저 거리, 브리핑과 푸시 등록을 지워요. 발신 한도, 대화와 별도 백업은 남아요.",
             "Clear watch, call and acknowledgment history, lows, briefs and push registration. Quotas, chats and separate backups remain.",
-          )}
-        </p>
+          )}</p>}
         <button
           disabled={s.active}
           className="nw-delete"

@@ -8,9 +8,9 @@ export const TALK_FIRST = () =>
   t("지금 고민 중인 매매를 같이 짚어 줘.", "Help me think through a trade.");
 
 /** One face, one line, one button. Anything else has to earn its place here. */
-export function Home({ due, hello, review, isPrivate, startVoice, signedIn, live, ready, connect }: {
+export function Home({ due, hello, review, isPrivate, startVoice, signedIn, ready, connect }: {
   due: number; hello: { text: string; due: boolean }; review: () => void; isPrivate: boolean;
-  startVoice: () => void; signedIn: boolean; live?: boolean; ready: boolean | null; connect: () => void;
+  startVoice: () => void; signedIn: boolean; ready: boolean | null; connect: () => void;
 }) {
   if (isPrivate) return <div className="home"><div className="private-hero">
     <IconGhost size={30} /><h1>{t("비공개 채팅", "Private chat")}</h1>
@@ -26,7 +26,6 @@ export function Home({ due, hello, review, isPrivate, startVoice, signedIn, live
       {join ? t("시작하기", "Get started") : <IconWave size={30}/>}
     </button>
     {due > 0 && <button className="review-due" onClick={review}>{t(`다시 볼 판단 ${due}건`, `${due} decisions to revisit`)}</button>}
-    {live && ready && <small>{t("통화 음성 처리 · ElevenLabs", "Call audio by ElevenLabs")}</small>}
     {signedIn && !ready && <small role="status">{ready === null ? t("연결 확인 중", "Connecting") : t("지금은 AI에 연결할 수 없어요.", "AI is unavailable right now.")}</small>}
   </div>;
 }

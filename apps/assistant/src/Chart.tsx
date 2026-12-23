@@ -103,8 +103,6 @@ export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
   const when = (b: Candle, full = false) => new Date(b.at).toLocaleString(locale(), full
     ? daily ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
     : f.interval === "15m" ? { hour: "2-digit", minute: "2-digit" } : { month: "numeric", day: "numeric" });
-  const hours = (bars.length * intervals[f.interval as Interval]) / 3600_000;
-  const during = hours < 36 ? t(`${Math.round(hours)}시간 동안`, `in ${Math.round(hours)} hours`) : t(`${Math.round(hours / 24)}일 동안`, `in ${Math.round(hours / 24)} days`);
   const seen = at === null ? undefined : bars[at];
   const shown = seen ?? last;
   const change = seen ? (seen.close / seen.open - 1) * 100 : (last.close / bars[0].open - 1) * 100;
@@ -145,7 +143,7 @@ export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
       <span>{coin}{seen && <small> · {when(seen, true)}</small>}</span>
       <b>${price(shown.close)}</b>
       {seen ? <small className="chart-ohlc">{t("시", "O")} {price(seen.open)} · {t("고", "H")} {price(seen.high)} · {t("저", "L")} {price(seen.low)}</small>
-        : <small><Change value={change}/> · {during}</small>}
+        : <small><Change value={change}/></small>}
     </figcaption>
     <div className={"chart-plot" + (onPick ? " is-pick" : "")} ref={box} tabIndex={0} role="img" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)} onKeyDown={keys} onBlur={() => setAt(null)}
       aria-label={t(`${coin} 봉 차트. 지금 ${price(last.close)}달러, 보이는 구간 고점 ${price(Math.max(...bars.map((b) => b.high)))}, 저점 ${price(Math.min(...bars.map((b) => b.low)))}.`,

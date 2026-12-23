@@ -43,11 +43,8 @@ export function NoteEditor({ seed, save, close }: {
       try { await save(body.trim(), seed.id); close(); }
       catch { fail(true); wait(false); }
     }}>
-      <p>{multiUser ? t("다음 대화부터 AI에 함께 전달돼요.", "Shared with the AI in future chats.") :
-        t("이 브라우저에 저장돼요.", "Saved in this browser.")}</p>
       <textarea value={body} rows={4} autoFocus aria-label={t("나의 투자 기준", "My principle")} maxLength={300}
         placeholder={t("예: 돌파를 판단할 때는 종가를 확인한다", "e.g. Check the close before calling a breakout")} onChange={e => change(e.target.value)}/>
-      <small>{body.length}/300</small>
       {error && <p role="alert">{t("저장하지 못했어요.", "Could not save.")}</p>}
       <button className="btn is-yellow wide" disabled={busy || body.trim().length < 2 || body.length > 300}>{t("저장", "Save")}</button>
     </form>
@@ -66,8 +63,8 @@ export function Records({ book, notes, edit, remove, chats, open, canSave }: {
   const { talk } = useApp();
   const { funded } = useWallet();
   // An empty shelf says what it is for, and offers the first one.
-  const none = (what: string, label: string, first: () => void) => <div className="records-none">
-    <p>{what}</p><button className="btn is-yellow" onClick={first}>{label}</button>
+  const none = (label: string, first: () => void) => <div className="records-none">
+    <button className="btn is-yellow" onClick={first}>{label}</button>
   </div>;
   return <div className="page records">
     <div className="records-head">
@@ -80,7 +77,6 @@ export function Records({ book, notes, edit, remove, chats, open, canSave }: {
     <section key={shelf}>
       {shelf === "trades" && <TradeList />}
       {shelf === "decisions" && (book.items.length || book.error ? <ReviewList book={book}/> : none(
-        t("들어가기 전에 이유를 적어 두면, 나중에 제가 어떻게 됐는지 물어볼게요.", "Write down why before you go in, and I'll ask you later how it went."),
         t("판단 적기", "Log a decision"), () => book.edit({ thesis: "" })))}
       {shelf === "notes" && (notes.length ? notes.slice().reverse().map(n => <div className="my-rule" key={n.id}>
         <button onClick={() => edit(n)}>{n.body}</button>
@@ -88,13 +84,11 @@ export function Records({ book, notes, edit, remove, chats, open, canSave }: {
           if (window.confirm(t("이 기준을 지울까요?", "Delete this principle?"))) remove(n.id);
         }}><IconTrash size={18}/></button>
       </div>) : none(
-        t("지키고 싶은 기준을 적어 두면, 얘기할 때 제가 기억하고 있을게요.", "Write down a rule you want to keep, and I'll remember it when we talk."),
         t("기준 적기", "Add a rule"), () => edit({})))}
       {shelf === "chats" && <>
         {remote && !multiUser && <p>{t("이 창을 닫으면 사라져요.", "Gone when this window closes.")}</p>}
         {chats.length ? chats.map(c => <button className="record-row" key={c.id} onClick={() => open(c.id)}>
-          <b>{tx(c.title)}</b><small>{new Date(c.at).toLocaleDateString(locale(), { month: "short", day: "numeric" })}</small></button>) : none(
-          t("반스와 나눈 얘기가 여기 남아요.", "What you talk about with Banns stays here."), t("얘기하기", "Talk"), talk)}
+          <b>{tx(c.title)}</b><small>{new Date(c.at).toLocaleDateString(locale(), { month: "short", day: "numeric" })}</small></button>) : none(t("얘기하기", "Talk"), talk)}
       </>}
     </section>
   </div>;

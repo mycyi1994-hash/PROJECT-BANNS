@@ -408,7 +408,6 @@ function Briefing() {
       <Segmented label={t("코인", "Coin")} value={coin} onChange={setCoin} options={brief.market.map((m) => [m.symbol, <>{m.symbol} <Change value={m.changePct} /></>])}/>
       <Chart symbol={coin + "USDT"} interval="4h"/>
     </div>}
-    <small className="briefing-at">{new Date(brief.at).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })}{brief.market?.length ? " · Binance" : ""}</small>
   </div>;
 }
 

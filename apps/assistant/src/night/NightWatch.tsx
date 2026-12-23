@@ -749,7 +749,6 @@ function Locked() {
         <>
           <Character plain size={96} color="#fcd535" />
           <h2>{t("밤에는 제가 볼게요", "I'll keep watch at night")}</h2>
-          <p>{t("바이낸스를 읽기 전용으로 연결하면 자는 동안 포지션을 지켜봐요. 주문은 할 수 없어요.", "Connect Binance read-only and I'll watch your position while you sleep. I can't place orders.")}</p>
           <button className="btn is-yellow wide" onClick={() => { linking.open = true; go("connect"); }}>
             {t("연결하기", "Connect")}
           </button>

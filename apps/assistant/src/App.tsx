@@ -675,8 +675,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               <span className="round-spacer" />
             )}
           </header>
-          {view === "chat" ? <div className="chat-mode" role="status">
-            {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화 · 30일 보관", "Local AI chat · Kept 30 days") : t("AI 대화 · 30일 보관", "AI chat · Kept 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
+          {view === "chat" ? <div className={"chat-mode" + (multiUser && signedIn && ready ? " sr-only" : "")} role="status">
+            {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화", "Local AI chat") : t("AI 대화", "AI chat") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
               : isPrivate ? t("비공개 · 예시 답변", "Private · Sample replies")
               : t("예시 답변", "Sample replies")}
           </div> : view !== "records" && view !== "overview" && view !== "trade" && <DataSource />}
@@ -708,7 +708,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <>
               <div className="scroll">
                 {empty ? (
-                  <Home due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} live={features.live} ready={ready} connect={() => go("connect")}/>
+                  <Home due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
                     messages={messages}

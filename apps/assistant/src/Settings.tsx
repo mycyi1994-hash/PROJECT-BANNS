@@ -69,7 +69,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
           />
         )}
         <Row label={t("둘러보기", "Tour")} onClick={startTour} />
-        <Row label={t("Banns 정보", "About Banns")} onClick={() => setSheet("about")} value="0.9.0" />
+        <Row label={t("Banns 정보", "About Banns")} onClick={() => setSheet("about")} />
       </Group>
 
       <Group>
