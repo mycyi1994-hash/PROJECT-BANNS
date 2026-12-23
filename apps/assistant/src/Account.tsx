@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react";
-import { getLang, t } from "./i18n";
+import { useEffect, useRef, useState } from "react";
+import { getLang, locale, t, usd } from "./i18n";
 import { useApp } from "./app-context";
 import { Toggle } from "./ui";
 import { useWatch } from "./night/WatchContext";
-import { IconCheck, IconSpeaker } from "./icons";
+import { Change } from "./cards";
+import { IconCheck, IconRefresh, IconSpeaker } from "./icons";
 import { Character } from "./Character";
 import { invited } from "./invite";
 import { addPasskey, canPasskey, signIn, start } from "./passkey";
@@ -202,6 +203,9 @@ function steps(me: Me, linked: boolean): Step[] {
 
 const READY = "banns.setup.ready";
 
+/** Set by the night watch: the account page then opens on the connection itself. */
+export const linking = { open: false };
+
 /** What is left before the server can watch and act for this user, as numbered steps. */
 function Setup({ me, reload }: { me: Me; reload: () => void }) {
   const app = useApp();
@@ -340,31 +344,70 @@ function Setup({ me, reload }: { me: Me; reload: () => void }) {
 }
 
 /** The latest morning brief. Seen once = opened, for the pilot's read rate. */
-function BriefCard({ brief }: { brief: Brief }) {
+const FRESH = 12 * 3600_000;
+
+/** Banns' note for today. It is written when the page opens, not when someone finds a button for it. */
+function Briefing() {
+  const app = useApp();
+  const [brief, setBrief] = useState<Brief | null>(null);
+  const [state, setState] = useState<"busy" | "ready" | "failed">("busy");
+  const [reading, setReading] = useState(false);
+  const asked = useRef(false);
+  const latest = async () => (await call<{ briefs: Brief[] }>("brief")).briefs[0] ?? null;
+  async function write() {
+    setState("busy");
+    try {
+      await call("brief/now", {});
+      setBrief(await latest());
+      setState("ready");
+    } catch (e) {
+      const last = await latest().catch(() => null);
+      setBrief(last);
+      setState(last ? "ready" : "failed");
+      app.toast((e as Error).message === "rate" ? t("새 브리핑은 하루 세 번까지예요", "Three new briefings a day") : t("브리핑을 만들지 못했어요", "Could not write the briefing"));
+    }
+  }
   useEffect(() => {
-    if (!brief.opened) void call("brief/open", { id: brief.id }).catch(() => undefined);
-  }, [brief.id, brief.opened]);
-  const when = new Date(brief.at).toLocaleTimeString(getLang() === "ko" ? "ko-KR" : "en-US", { hour: "2-digit", minute: "2-digit" });
-  return (
-    <section className="section">
-      <div className="card brief">
-        <div className="card-head">
-          <span>{t("아침 브리핑", "Morning brief")}</span>
-          <button className="icon-btn" aria-label={t("읽어 주기", "Read aloud")} onClick={() => {
-            if (!("speechSynthesis" in window)) return;
-            const u = new SpeechSynthesisUtterance(brief.text);
-            u.lang = getLang() === "ko" ? "ko-KR" : "en-US";
-            speechSynthesis.cancel();
-            speechSynthesis.speak(u);
-          }}>
-            <IconSpeaker size={18} />
-          </button>
-        </div>
-        <p>{brief.text}</p>
-        <small className="card-note">{when}</small>
-      </div>
-    </section>
-  );
+    if (asked.current) return;
+    asked.current = true;
+    void latest().then((last) => {
+      if (!last || Date.now() - last.at > FRESH) return write();
+      setBrief(last);
+      setState("ready");
+    }, () => setState("failed"));
+    return () => window.speechSynthesis?.cancel();
+  }, []);
+  useEffect(() => {
+    if (brief && !brief.opened) void call("brief/open", { id: brief.id }).catch(() => undefined);
+  }, [brief?.id]);
+  function read() {
+    if (!brief || !window.speechSynthesis) return;
+    speechSynthesis.cancel();
+    if (reading) return setReading(false);
+    const u = new SpeechSynthesisUtterance(brief.text);
+    u.lang = getLang() === "ko" ? "ko-KR" : "en-US";
+    u.onend = u.onerror = () => setReading(false);
+    setReading(true);
+    speechSynthesis.speak(u);
+  }
+  if (state === "failed") return <button className="btn is-soft wide" onClick={() => void write()}>{t("다시 시도", "Try again")}</button>;
+  if (state === "busy" || !brief) return <div className="briefing is-busy" role="status">
+    <Character plain size={72} color="#fcd535" />
+    <p>{t("오늘 이야기를 정리하고 있어요", "Putting today together")}</p>
+  </div>;
+  return <div className="briefing">
+    <p className="briefing-text">{brief.text}</p>
+    <div className="briefing-keys">
+      <button className="btn is-yellow" onClick={app.talk}>{t("반스와 얘기하기", "Talk it over")}</button>
+      <button className={"round-btn" + (reading ? " is-on" : "")} aria-pressed={reading} aria-label={t("읽어 주기", "Read aloud")} onClick={read}><IconSpeaker size={20} /></button>
+      <button className="round-btn" aria-label={t("새로 쓰기", "Write a new one")} onClick={() => void write()}><IconRefresh size={20} /></button>
+    </div>
+    {!!brief.market?.length && <ul className="rows">{brief.market.map((m) => <li key={m.symbol}><div className="row">
+      <span className="row-text"><b>{m.symbol}</b></span>
+      <span className="row-end"><b>{usd(m.price)}</b><Change value={m.changePct} /></span>
+    </div></li>)}</ul>}
+    <small className="briefing-at">{new Date(brief.at).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })}{brief.market?.length ? " · Binance" : ""}</small>
+  </div>;
 }
 
 /** Account and brief, on the Today page when the app runs on an assistant server. */
@@ -373,25 +416,9 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
   const watch = useWatch();
   const token = useSession();
   const { me, reload } = useMe();
-  const [brief, setBrief] = useState<Brief | null>(null);
-  const [generating, generate] = useState(false);
-  async function requestBrief() {
-    generate(true);
-    try {
-      await call("brief/now", {});
-      const history = await call<{briefs: Brief[]}>("brief");
-      setBrief(history.briefs[0] ?? null);
-    } catch (err) {
-      app.toast((err as Error).message === "rate" ? t("직접 요청은 하루 3회까지예요.", "Three requests allowed per day.")
-        : t("브리핑을 만들지 못했어요.", "Could not create the brief."));
-    } finally { generate(false); }
-  }
-  useEffect(() => {
-    if (!token || connection) return;
-    call<{ briefs: Brief[] }>("brief")
-      .then((r) => setBrief(r.briefs[0] ?? null))
-      .catch(() => setBrief(null));
-  }, [token, connection]);
+  // Talking needs no exchange, so the key is asked for only when someone wants the watch.
+  const [connecting, setConnecting] = useState(() => linking.open);
+  useEffect(() => { linking.open = false; }, []);
   if (!token)
     return (
       <section className="section">
@@ -401,11 +428,13 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
   return (
     <>
       {!connection ? <>
-        {brief ? <BriefCard brief={brief} /> : <p>{t("아직 받은 브리핑이 없어요.", "No briefs yet.")}</p>}
-        <button className="btn wide is-yellow" onClick={requestBrief} disabled={generating}>{generating ? "…" : t("지금 브리핑 받기", "Get a briefing now")}</button>
+        <Briefing />
         <BriefSettings />
       </> : <section className="section">
-        {me && <Setup me={me} reload={reload} />}
+        {me && (connecting || !me.missing.includes("binance") ? <Setup me={me} reload={reload} /> : <button className="set-row" onClick={() => setConnecting(true)}>
+          <span className="set-label">{t("바이낸스 연결", "Connect Binance")}</span>
+          <span className="set-value">{t("선택", "Optional")}</span>
+        </button>)}
         {me && !me.missing.length && <div className="card acct">
           <b>{me.vault ? t("테스트넷 금고 계정", "Testnet vault account") : t("반스 계정", "Banns account")}</b>
           {me.phone && <p>{t("인증된 전화", "Verified phone")} · •••• {me.phone}</p>}
@@ -491,7 +520,7 @@ export function BriefSettings() {
   }
   return <div className="brief-daily">
     <div className="set-row">
-      <span className="set-label">{t("매일 아침 브리핑", "Daily morning briefing")} <small className="muted">{me?.tz}</small></span>
+      <span className="set-label">{t("매일 아침 브리핑", "Daily morning briefing")}{me?.tz && me.tz !== Intl.DateTimeFormat().resolvedOptions().timeZone && <small className="muted"> {me.tz}</small>}</span>
       <input aria-label={t("브리핑 시각", "Briefing time")} type="time" value={at} disabled={busy} onChange={e => setAt(e.target.value)}
         onBlur={() => { if (scheduled && at && at !== scheduled) void save(at); }} />
       {scheduled !== undefined && <Toggle on={!!scheduled} label={t("매일 아침 브리핑", "Daily morning briefing")} onChange={() => { if (!busy && at) void save(scheduled ? null : at); }} />}

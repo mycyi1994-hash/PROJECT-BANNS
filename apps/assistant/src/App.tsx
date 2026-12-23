@@ -205,6 +205,14 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     else if (!messages.length && speech.speakerOn && !features.koreanTts) speech.say("hello", hello.text);
     setVoice(true);
   }
+  const talk = useRef(() => {});
+  talk.current = () => {
+    go("chat");
+    if (!features.live || isPrivate) return startVoice();
+    setActiveId(null);
+    setLiveThread(crypto.randomUUID());
+    setVoice(true);
+  };
   /** What was said on the call is in the server's history by now: show it as the conversation it was. */
   async function endLive(failed?: boolean) {
     const thread = liveThread;
@@ -488,6 +496,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       name: profile.name,
       explain: profile.experience !== "pro",
       startTour: () => setTour(0),
+      talk: () => talk.current(),
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [view, profile.name, profile.experience, streamingId, activeId, isPrivate, voice, ready, notes],

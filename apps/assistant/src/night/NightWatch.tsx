@@ -9,7 +9,8 @@ import {
 import { getLang, setLang, t } from "../i18n";
 import { isDark, setTheme, useTheme } from "../theme";
 import { useApp } from "../app-context";
-import { Join } from "../Account";
+import { Join, linking } from "../Account";
+import { Character } from "../Character";
 import { modeName } from "../NightLink";
 import { Segmented, Sheet, SheetHead, Toggle } from "../ui";
 import { RiskTrace } from "./RiskTrace";
@@ -746,9 +747,11 @@ function Locked() {
         <p role="status">{t("연결 상태를 확인하는 중이에요…", "Checking your connections…")}</p>
       ) : setup ? (
         <>
-          <p>{t("감시를 켜기 전에 남은 연결이 있어요.", "A few connections are left before the watch can run.")}</p>
-          <button className="btn is-yellow wide" onClick={() => go("connect")}>
-            {t("남은 연결 마치러 가기", "Finish the remaining steps")}
+          <Character plain size={96} color="#fcd535" />
+          <h2>{t("밤에는 제가 볼게요", "I'll keep watch at night")}</h2>
+          <p>{t("바이낸스를 읽기 전용으로 연결하면 자는 동안 포지션을 지켜봐요. 주문은 할 수 없어요.", "Connect Binance read-only and I'll watch your position while you sleep. I can't place orders.")}</p>
+          <button className="btn is-yellow wide" onClick={() => { linking.open = true; go("connect"); }}>
+            {t("연결하기", "Connect")}
           </button>
         </>
       ) : locked ? (

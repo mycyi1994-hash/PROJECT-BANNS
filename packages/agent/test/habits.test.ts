@@ -272,6 +272,6 @@ test("the brief carries one habit with its counts and a question, after the watc
   };
   assert.equal(
     template(f, s),
-    "어젯밤에는 감시가 켜져 있지 않았어요. 손실 직후 30분 안에 다시 들어간 매매 2건이 모두 또 손실이었어요. 다음에 비슷한 상황이 오면 들어가기 전에 저랑 한 번 얘기해 볼까요?",
+    "손실 직후 30분 안에 다시 들어간 매매 2건이 모두 또 손실이었어요. 다음에 비슷한 상황이 오면 들어가기 전에 저랑 한 번 얘기해 볼까요?",
   );
 });

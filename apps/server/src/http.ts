@@ -433,6 +433,7 @@ function serve(r: Router) {
                 kind: b.kind,
                 text: b.text,
                 opened: b.opened,
+                market: b.facts?.market?.map(({ symbol, price, changePct }) => ({ symbol, price, changePct })),
                 suggestions: (b.suggestions ?? []).map((x) => ({
                   id: x.id,
                   change: x.change,

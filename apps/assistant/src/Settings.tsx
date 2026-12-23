@@ -257,8 +257,8 @@ function Memories() {
   useEffect(() => {
     call("me/memories").then(r => setItems(r.memories)).catch(() => setError(true));
   }, []);
+  if (!items?.length && !error) return null;
   return <Group title={t("별도로 저장한 기억", "Saved memories")}>
-    {!items?.length && <p>{error ? t("읽기 실패", "Unavailable") : items ? t("저장된 기억이 없어요", "No saved memories") : "…"}</p>}
     {items?.map(m => <Row key={m.id} label={m.body}
       value={t("삭제", "Delete")} onClick={async () => {
         if (!window.confirm(t("이 기억을 삭제할까요?", "Delete this memory?"))) return;

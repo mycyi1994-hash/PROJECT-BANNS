@@ -204,8 +204,7 @@ def check(base, invite):
         expect(page.locator(".decision")).to_have_count(0)
         click("에이전트")
         page.locator(".agent-jobs button").filter(has_text="아침 브리핑").click()
-        click("지금 브리핑 받기")
-        expect(page.locator(".card.brief")).to_contain_text("생각을 바꾸시겠어요")
+        expect(page.locator(".briefing-text")).to_contain_text("생각을 바꾸시겠어요")
         daily = page.get_by_role("switch", name="매일 아침 브리핑", exact=True)
         for on in ("false", "true"):
             daily.click()

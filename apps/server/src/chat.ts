@@ -196,6 +196,10 @@ export function chat(o: {
             (m) => ({ id: Number(m.id), kind: String(m.kind), text: String(m.body), at: Number(m.created) }) as Memory,
           ),
       decisions: () => decisionLines(scope.reflections(), now()),
+      brief: () => {
+        const b = scope.briefs(1)[0];
+        return b && b.at > now() - 86400000 ? b.text : undefined;
+      },
       heard: () => history.filter((t) => t.role === "user").map((t) => t.text),
       offer: (quote) => void offers.set(slot, { quote, until: now() + OFFER_TTL }),
       remember: (kind, body) => scope.remember(kind, body, "user", now()),

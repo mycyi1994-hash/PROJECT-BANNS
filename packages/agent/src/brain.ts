@@ -246,10 +246,12 @@ export class Assistant {
       }
     }
     const note = [live.note, mood.plan && NOTE.plan, mood.heated && NOTE.heated].filter(Boolean).join(" ");
+    const brief = desk.brief?.();
     const context = [
       `<now>${moment(desk.now(), desk.tz?.())}</now>`,
       memories.length && `<memories>${memories.map((m) => `\n- (${m.kind}) ${m.text}`).join("")}\n</memories>`,
       decisions.length && `<decisions>${decisions.map((d) => `\n- ${d}`).join("")}\n</decisions>`,
+      brief && `<brief>You wrote them this earlier; its figures may be out of date.\n${brief}</brief>`,
       desk.account === false && "<account>No exchange account is connected.</account>",
       ready.length &&
         `<account>These tools were just called for this message. Use the results; do not call them again.${ready.join("")}\n</account>`,

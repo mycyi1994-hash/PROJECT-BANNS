@@ -38,7 +38,7 @@ export function Overview({ book, canSave }: { book: ReturnType<typeof useDecisio
       title: t("판단 다시 보기", "Look back"), Icon: IconClock, on: book.due.length > 0 || !!next,
       status: book.due.length ? t(`지금 ${book.due.length}건`, `${book.due.length} ready`)
         : next ? new Date(next.due).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : t("없음", "None"),
+        : canSave ? t("적어 두기", "Log one") : t("없음", "None"),
       open: () => (book.due.length || next || !canSave ? go("records") : book.edit({ thesis: "" })),
     },
     {

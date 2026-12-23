@@ -1,7 +1,8 @@
 import { nextLocal } from "@banns/agent/clock";
 import type Anthropic from "@anthropic-ai/sdk";
 import { attempts, distance, learn, type State } from "@banns/watch/engine";
-import { suggest, writeBrief, type BriefFacts, type BriefIncident } from "@banns/agent/brief";
+import { suggest, writeBrief, type BriefFacts, type BriefIncident, type MarketLine } from "@banns/agent/brief";
+import { moment } from "@banns/agent/brain";
 import { habits } from "@banns/agent/habits";
 import type { VaultClient } from "@banns/agent/chain";
 import type { Db, Scope, User } from "./db";
@@ -71,6 +72,8 @@ export class Scheduler {
     private o: {
       db: Db;
       registry: Registry;
+      /** Prices for the brief. Absent in tests. */
+      market?: () => Promise<MarketLine[]>;
       /** The user's vault through their own agent key. Absent without an agent seed. */
       vault?: (u: User) => VaultReader;
       client?: Anthropic;
@@ -342,6 +345,25 @@ export class Scheduler {
       facts.closed = trades
         .filter((x) => x.closedAt >= from && x.closedAt < to)
         .map((x) => ({ side: x.side, holdMinutes: Math.round((x.closedAt - x.openedAt) / 60000), pnl: x.pnl }));
+    const market = await this.o.market?.();
+    if (market?.length) facts.market = market;
+    facts.moment = moment(to, u.tz);
+    facts.due = scope
+      .reflections()
+      .filter((r) => r.reviewed === null && r.due <= to)
+      .sort((a, b) => b.due - a.due)
+      .slice(0, 2)
+      .map(({ thesis, test }) => ({ thesis, test }));
+    facts.principles = scope
+      .memories()
+      .filter((m) => m.kind === "decision")
+      .slice(-3)
+      .map((m) => String(m.body));
+    facts.said = scope
+      .history(40)
+      .filter((m) => m.role === "user" && m.at > to - 3 * DAY)
+      .slice(-8)
+      .map((m) => m.body.slice(0, 200));
     return { facts, history: { ...history, habits: found }, told };
   }
 }

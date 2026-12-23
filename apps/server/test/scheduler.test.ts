@@ -144,7 +144,25 @@ test("the template brief states only the night's facts", () => {
     { ...facts, watch: undefined, vault: undefined, actions: { done: [], refused: [], blocked: 0 } },
     [],
   );
-  assert.equal(idle, "어젯밤에는 감시가 켜져 있지 않았어요.");
+  assert.equal(idle, "오늘 마음이 가는 자리가 있어요? 뭐가 보이면 생각을 바꿀지부터 같이 정해 봐요.");
+  const mine = template(
+    {
+      ...facts,
+      watch: undefined,
+      vault: undefined,
+      actions: { done: [], refused: [], blocked: 0 },
+      due: [{ thesis: "돌파가 유지된다", test: "종가가 내려온다" }],
+      market: [
+        { symbol: "BTC", price: 97420.4, changePct: -1.24, day: { range: "inside", volumeVs20Average: 0.8 } },
+        { symbol: "ETH", price: 3300, changePct: 2 },
+      ],
+    },
+    [],
+  );
+  assert.equal(
+    mine,
+    '다시 보기로 한 판단이 있어요. "돌파가 유지된다" 그 뒤로 어떻게 됐어요? 비트코인은 하루 동안 1.2% 내려 97,420달러예요. 어제 일봉은 그 전 20일 범위 안에서 마감했어요.',
+  );
 });
 
 test("Claude writes the brief only if every number is in the facts; otherwise the template is sent", async () => {
@@ -281,7 +299,16 @@ test("asking in chat for a new brief time replaces the old one; a night watch st
   assert.equal(registry.get(u.id)!.view.state.active, false);
   // After one night armed in the app, chat can start the next ones with the same settings.
   const watch = registry.get(u.id)!;
-  watch.command({ type: "arm", threshold: 3, end: "07:00", delay: 30, consent: true, backup: true, lang: "ko", arm: "dialog" });
+  watch.command({
+    type: "arm",
+    threshold: 3,
+    end: "07:00",
+    delay: 30,
+    consent: true,
+    backup: true,
+    lang: "ko",
+    arm: "dialog",
+  });
   watch.command({ type: "stop" });
   scope.addTask("night_watch", { end: "06:30", threshold: 2 }, now);
   await scheduler.tick();
@@ -401,7 +428,8 @@ test("the app reads its briefs, marks one opened once, and can ask for a few on 
   assert.equal(first.status, 200);
   const list = await call("GET", "/api/brief");
   assert.equal(list.json.briefs.length, 1);
-  assert.equal(list.json.briefs[0].text, "어젯밤에는 감시가 켜져 있지 않았어요.");
+  assert.doesNotMatch(list.json.briefs[0].text, /감시|연결/, "what is switched off is not news");
+  assert.match(list.json.briefs[0].text, /\?/);
   assert.equal(list.json.briefs[0].facts, undefined, "the app gets the text, not the raw facts");
   assert.deepEqual(
     list.json.tasks.map((x: any) => x.kind),

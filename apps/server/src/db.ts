@@ -127,7 +127,7 @@ export type BriefBody = {
   kind: string;
   text: string;
   by: string;
-  facts?: unknown;
+  facts?: { market?: { symbol: string; price: number; changePct: number }[] };
   suggestions?: { id: string; change?: unknown; text: Record<string, string> }[];
 };
 

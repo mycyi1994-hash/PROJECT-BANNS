@@ -54,6 +54,8 @@ export interface Desk {
   decisions?(): string[];
   /** Shows the user a button to keep their own sentence as a principle. Saves nothing by itself. */
   offer?(quote: string): void;
+  /** The brief they read lately, so they can bring it up. */
+  brief?(): string | undefined;
   /** What the user said earlier in this conversation, for quoting it back to them. */
   heard?(): string[];
   remember(kind: string, text: string): void;

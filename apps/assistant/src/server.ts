@@ -115,6 +115,7 @@ export type Brief = {
   kind: string;
   text: string;
   opened?: number;
+  market?: { symbol: string; price: number; changePct: number }[];
   suggestions: { id: string; change?: { delay: 30 }; text: string }[];
 };
 

@@ -18,6 +18,7 @@ import { classifier } from "./intent";
 import { chat } from "./chat";
 import { LiveVoice } from "./live";
 import { Scheduler } from "./scheduler";
+import { marketLines } from "./market";
 import { heartbeat, selfCheck } from "./heartbeat";
 import { purgeLater } from "./backup";
 import { VaultClient } from "@banns/agent/chain";
@@ -129,6 +130,7 @@ if (users) {
     registry,
     vault: keys && ((u) => new VaultClient(u.vault, keys.account(u.id, 97), rpc)),
     client: anthropic,
+    market: marketLines(),
     discussionOnly: partner,
   });
   const talk =

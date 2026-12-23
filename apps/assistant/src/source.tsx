@@ -39,6 +39,8 @@ export function DataSource() {
         ? t("내 계정 · 조회 전용", "Your account · Read-only")
         : t("로그인 전", "Not signed in");
   if (kind === "locked" && view === "connect") return null;
+  // On a real account the label matters where account figures are: the watch.
+  if (kind === "mine" && !view.startsWith("watch")) return null;
   return (
     <div className={`source is-${kind === "sample" ? "demo" : kind}`} role="status">
       {text}

@@ -11,6 +11,8 @@ export type AppApi = {
   toast: (text: string) => void;
   /** Send a message to the assistant from anywhere and jump to the chat. */
   ask: (text: string) => void;
+  /** Opens the voice conversation from anywhere, as a new conversation. */
+  talk: () => void;
   name: string;
   /** Underline terms in answers and explain them on tap. Off for experienced traders. */
   explain: boolean;
