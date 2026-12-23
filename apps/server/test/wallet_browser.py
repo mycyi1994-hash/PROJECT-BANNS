@@ -1,0 +1,137 @@
+"""Build the app first. The wallet from nothing to a finished trade, against a stand-in for Aster's testnet."""
+from call_browser import Static, ThreadingHTTPServer, Thread, partial, sync_playwright, expect, dist, os, Path
+from urllib.parse import urlsplit, parse_qs
+import re
+import time
+
+shots = os.getenv("PARTNER_SCREENSHOTS")
+
+class Exchange:
+    """Enough of the exchange to hold one position."""
+    def __init__(self):
+        self.ready = False
+        self.position = 0
+        self.stop = None
+        self.fills = []
+        self.leverage = 1
+        self.price = 50000
+        self.refuse_stop = False
+        self.agent = None
+    def answer(self, route):
+        r, url = route.request, urlsplit(route.request.url)
+        q = {k: v[0] for k, v in parse_qs(r.post_data if r.post_data and r.method != "GET" and "faucet" not in url.path else url.query, keep_blank_values=True).items()}
+        path = url.path.rsplit("/", 1)[-1]
+        ok = lambda x, status=200: route.fulfill(json=x, status=status, headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"})
+        if r.method == "OPTIONS":
+            return ok({})
+        now = int(time.time() * 1000)
+        if path == "time": return ok(dict(serverTime=now))
+        if path == "klines": return ok([[now, "0", "0", "0", str(self.price + (i * 37) % 400), "1"] for i in range(97)])
+        if path == "premiumIndex": return ok(dict(markPrice="0.4" if "ASTER" in url.query else str(self.price)))
+        if path == "exchangeInfo":
+            return ok(dict(symbols=[dict(symbol="BTCUSDT", filters=[dict(filterType="LOT_SIZE", stepSize="0.001"), dict(filterType="PRICE_FILTER", tickSize="0.10"), dict(filterType="MIN_NOTIONAL", notional="5")])]))
+        if path == "registerAndApproveAgent":
+            self.agent = q
+            return ok(dict(code=200, msg="success"))
+        if path == "info": return ok(dict(data=dict(enable=True, claimInfoList=[dict(asset=a, maxAvailable=1000) for a in ("USDT", "ASTER")])))
+        if path == "claim":
+            self.ready = True
+            return ok(dict(code="000000", success=True, data={}))
+        if not self.ready: return ok(dict(code=-5050, msg="This function can only be used after deposit"), 400)
+        assert q.get("signature"), path
+        if path == "account": return ok(dict(assets=[dict(asset="USDT", walletBalance="1000", marginBalance="1000", availableBalance="1000")]))
+        if path == "positionRisk":
+            return ok([dict(symbol="BTCUSDT", positionAmt=str(self.position), entryPrice="50000", markPrice=str(self.price), leverage=str(self.leverage), unRealizedProfit="0", liquidationPrice="0")])
+        if path == "openOrders": return ok([dict(symbol="BTCUSDT", type="STOP_MARKET", stopPrice=self.stop)] if self.stop else [])
+        if path == "income": return ok([])
+        if path == "userTrades": return ok(self.fills if q["symbol"] == "BTCUSDT" else [])
+        if path == "leverage": self.leverage = int(q["leverage"])
+        if path == "allOpenOrders": self.stop = None
+        if path == "order":
+            if q["type"] == "STOP_MARKET":
+                if self.refuse_stop: return ok(dict(code=-2021, msg="Order would immediately trigger."), 400)
+                self.stop = q["stopPrice"]
+            else:
+                size = float(q["quantity"])
+                self.position = round(self.position + (size if q["side"] == "BUY" else -size), 6)
+                self.fills.append(dict(symbol="BTCUSDT", id=len(self.fills), side=q["side"], price=str(self.price), qty=q["quantity"],
+                                       realizedPnl="12.5" if len(self.fills) % 2 else "0", commission="0", commissionAsset="ASTER", time=now))
+            return ok(dict(executedQty=q.get("quantity", "0"), avgPrice=str(self.price), updateTime=now))
+        return ok(dict(code=200))
+
+def exercise(browser, base, width, height):
+    page = browser.new_page(viewport=dict(width=width, height=height), locale="ko-KR", reduced_motion="reduce", service_workers="block")
+    page.set_default_timeout(15000)
+    aster, errors = Exchange(), []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else aster.answer(r) if "asterdex-testnet.com" in r.request.url else r.abort())
+    page.route_web_socket("wss://fstream.asterdex-testnet.com/**", lambda ws: ws.close())
+    def key(label):
+        return page.locator("main").get_by_role("button", name=label, exact=True).first
+    def shot(name):
+        page.wait_for_timeout(200)
+        assert page.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
+        for box in page.locator("main button:visible").evaluate_all("es=>es.map(e=>[e.innerText,e.getBoundingClientRect().height])"):
+            assert box[1] >= 43.9, box
+        if shots:
+            page.screenshot(path=str(Path(shots) / f"wallet-{width}-{name}.png"))
+    page.goto(base + "/")
+    expect(page.locator(".scene-head strong")).to_have_text("$0")
+    shot("new")
+    key("연습 달러 $1,000 받기").click()
+    expect(page.locator(".scene-head strong")).to_have_text("$1,000")
+    assert (aster.agent["canPerpTrade"], aster.agent["canSpotTrade"], aster.agent["canWithdraw"]) == ("true", "false", "false")
+
+    # The amount, the leverage and the price of being wrong come before the order.
+    key("매매").click()
+    expect(page.locator(".trade-form [role=status]")).to_contain_text("약 $12")
+    wrong = page.get_by_role("slider", name="틀렸다고 볼 가격")
+    at = float(wrong.get_attribute("aria-valuenow"))
+    wrong.press("ArrowDown")
+    expect(wrong).not_to_have_attribute("aria-valuenow", re.compile(f"^{at:g}$"))
+    page.get_by_label("넣을 금액").fill("5000")
+    expect(page.locator(".trade-form [role=status]")).to_contain_text("쓸 수 있는 돈")
+    expect(key("롱 넣기")).to_be_disabled()
+    page.get_by_label("넣을 금액").fill("200")
+    page.get_by_label("들어가는 이유").fill("종가 확인하고 들어감")
+    shot("trade")
+    key("롱 넣기").click()
+    expect(page.locator(".scene-pill")).to_contain_text("BTC 롱")
+    assert aster.position == 0.012 and aster.stop, "in, and with a stop"
+    shot("holding")
+    page.locator(".scene-pill").click()
+    shot("held")
+    key("정리하기").click()
+    expect(key("롱 넣기")).to_be_visible()
+    assert aster.position == 0 and not aster.stop
+
+    # When the stop is refused there is no trade either.
+    aster.refuse_stop = True
+    key("롱 넣기").click()
+    expect(page.locator(".toast")).to_contain_text("손절이 걸리지 않아")
+    assert aster.position == 0
+
+    key("뒤로").click()
+    key("내 매매").click()
+    expect(page.locator(".trades li").last).to_contain_text("“종가 확인하고 들어감”")
+    expect(page.locator(".trades li").last).to_contain_text("+$12.50")
+    shot("trades")
+    # The wallet is still here after a reload.
+    page.reload()
+    expect(page.locator(".scene-head strong")).to_have_text("$1,000")
+    key("입금").click()
+    shot("deposit")
+    assert not errors, errors
+    page.close()
+    print("PASS wallet", width, flush=True)
+
+if __name__ == "__main__":
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(Static, directory=str(dist))) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH"))
+        try:
+            for size in [(390, 844), (320, 568), (1440, 900)]:
+                exercise(browser, f"http://127.0.0.1:{server.server_port}", *size)
+        finally:
+            browser.close()
+            server.shutdown()

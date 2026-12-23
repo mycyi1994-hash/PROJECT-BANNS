@@ -30,7 +30,15 @@ def exercise(browser, base, width, height, lang, dark=False):
         assert page.locator(".main").evaluate("e=>e.scrollWidth<=e.clientWidth")
         if shots:
             page.screenshot(path=str(Path(shots) / f"{width}-{name}.png"))
+    def visit(label):
+        # The first screen has no tabs: everything else is behind its menu.
+        if page.locator(".partner-home").count():
+            button("메뉴").click()
+            return page.locator(".sidebar.is-open").get_by_role("button", name=label, exact=True).click()
+        button(label).click()
     def send(line, reply):
+        if page.locator(".partner-home").count() and not page.locator(".dock").count():
+            button("글로 쓰기" if ko else "Write").click()
         box = page.get_by_label("메시지" if ko else "Message", exact=True)
         box.fill(line)
         box.press("Enter")
@@ -51,8 +59,9 @@ def exercise(browser, base, width, height, lang, dark=False):
         """)
     page.goto(base + "/")
     expect(page.locator(".partner-home")).to_be_visible()
-    # The first screen stays one line and one button, whatever is added elsewhere.
-    expect(page.locator(".partner-home > *")).to_have_count(3)
+    # The first screen is the wallet with three keys, whatever is added elsewhere.
+    expect(page.locator(".scene-keys button")).to_have_count(3)
+    expect(page.locator(".scene-head strong")).to_have_text("$0")
     expect(page.locator(".dock button")).to_have_count(0)
     shot("home")
     if width == 390:
@@ -65,7 +74,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         button("기준으로 남기기").click()
         expect(page.locator(".offer")).to_have_count(0)
         field = page.get_by_label("나의 투자 기준")
-        button("내 기록").click()
+        visit("내 기록")
         expect(page.locator(".my-rule")).to_contain_text("종가")
         shot("records")
         page.get_by_role("radio", name="판단", exact=True).click()
@@ -85,19 +94,19 @@ def exercise(browser, base, width, height, lang, dark=False):
         button("반스와 복기 대화 시작").click()
         expect(page.locator(".msg-ai").last).to_contain_text("추격하지 않고 종가를 확인한다")
         expect(page.locator(".msg-actions")).to_be_visible()
-        button("내 기록").click()
+        visit("내 기록")
         page.once("dialog", lambda dialog: dialog.accept())
         button("판단 삭제").click()
         expect(page.locator(".decision")).to_have_count(0)
         page.reload()
-        button("내 기록").click()
+        visit("내 기록")
         page.get_by_role("radio", name="대화", exact=True).click()
         page.locator(".record-row").filter(has_text="거래량도 터졌고").first.click()
         expect(page.locator(".msg-user")).to_have_count(4)
         send("아직 마감하진 않았어", "돌파한 가격대")
         button("새 대화").click()
         send("다시 추격하고 싶어", "추격하지 않고 종가를 확인한다")
-        button("내 기록").click()
+        visit("내 기록")
         page.locator(".my-rule button").first.click()
         field.fill("하루 한 번만 복기한다")
         button("저장").click()
@@ -105,7 +114,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         page.once("dialog", lambda dialog: dialog.accept())
         button("기준 삭제").click()
         expect(page.locator(".my-rule")).to_have_count(0)
-        button("에이전트").click()
+        visit("에이전트")
         shot("agent-jobs")
         page.get_by_text("돌파 확인").click()
         expect(page.locator(".market-result")).to_contain_text("종가 $11")

@@ -15,6 +15,7 @@
     "./brief": "./src/brief.ts",
     "./habits": "./src/habits.ts",
     "./market": "./src/market.ts",
+    "./aster": "./src/aster.ts",
     "./talk": "./src/talk.ts",
     "./sentences": "./src/sentences.ts",
     "./record": "./src/record.ts"

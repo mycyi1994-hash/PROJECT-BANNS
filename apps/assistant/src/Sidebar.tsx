@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { View } from "./app-context";
 import {
+  IconGrid,
+  IconList,
   IconLink,
   IconSun,
   IconChevron,
@@ -82,6 +84,9 @@ export function Sidebar(p: Props) {
   // Talk, Agent (with the night watch) and Records are the main tabs.
   // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
+    ["trades", <IconList key="i" />, t("내 매매", "My trades")],
+    ["overview", <IconGrid key="i" />, t("에이전트", "Agent")],
+    ["records", <IconList key="i" />, t("내 기록", "Records")],
     ...(remote ? ([["today", <IconSun key="i" />, t("브리핑", "Briefing")]] as Nav[]) : []),
     ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("거래소 연결", "Exchange")],
   ];

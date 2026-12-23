@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { Character } from "./Character";
 import { t } from "./i18n";
 import { IconMic, IconMicOff, IconRefresh, IconStop, IconX } from "./icons";
 import { openCall, type LiveCall } from "./liveCall";
@@ -9,6 +8,22 @@ import { Chart } from "./Chart";
 import { chartAsk, type ChartView } from "@banns/agent/market";
 
 type Phase = "opening" | "listening" | "thinking" | "speaking" | "muted" | "error";
+
+/** On a call Banns is the screen: only a face, close up. What it does says whose turn it is. */
+function Face() {
+  return <svg className="stage-face" viewBox="0 0 390 250" aria-hidden="true">
+    <g className="face-eyes">
+      {[118, 272].map((x) => <g key={x} className="face-eye">
+        <ellipse className="face-open" cx={x} cy="86" rx="31" ry="42"/>
+        <circle className="face-light" cx={x + 12} cy="69" r="11"/>
+        <path className="face-shut" d={`M${x - 30} 88q30 26 60 0`}/>
+      </g>)}
+    </g>
+    <ellipse className="face-cheek" cx="62" cy="166" rx="36" ry="21"/><ellipse className="face-cheek" cx="328" cy="166" rx="36" ry="21"/>
+    <path className="face-smile" d="M158 176q37 34 74 0"/>
+    <ellipse className="face-mouth" cx="195" cy="190" rx="27" ry="24"/>
+  </svg>;
+}
 
 /** One voice screen for both ways of talking: the face, the words being said, and two buttons.
     The face and the microphone button show whose turn it is; the status is written out only when they cannot. */
@@ -20,7 +35,7 @@ function Stage(p: {
   chart?: ChartView;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  useLeave(box, 240);
+  useLeave(box, 460);
   const level = useRef(p.level);
   level.current = p.level;
   const live = !!p.level;
@@ -46,10 +61,9 @@ function Stage(p: {
   return <div className={"voice-stage is-" + p.phase + (live ? " is-live" : "") + (p.chart ? " has-chart" : "")} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
     <p className={"stage-status" + (plain ? "" : " is-quiet")} role="status">{p.status}</p>
     <div className="stage-figure" aria-hidden="true">
-      <Character plain color="#fcd535" size={190} talking={p.phase === "speaking"}/>
-      <span className="stage-dots"><i/><i/><i/></span>
+      <Face/>
     </div>
-    {p.chart && <Chart key={p.chart.symbol + p.chart.interval} {...p.chart}/>}
+    {p.chart && <div className="stage-chart"><Chart key={p.chart.symbol + p.chart.interval} {...p.chart}/></div>}
     <div className="stage-words">
       {p.mine && <p className="stage-mine">{p.mine}</p>}
       {p.banns && <p className="stage-banns" aria-live="polite">{p.banns}</p>}

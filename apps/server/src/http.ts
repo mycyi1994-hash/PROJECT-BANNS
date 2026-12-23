@@ -92,6 +92,10 @@ const CONNECT = [
   "https://bsc-testnet.bnbchain.org",
   "https://bsc-testnet-rpc.publicnode.com",
   "https://data-api.binance.vision",
+  // The testnet exchange is asked from the device: the wallet's keys are there and never come here.
+  "https://fapi.asterdex-testnet.com",
+  "wss://fstream.asterdex-testnet.com",
+  "https://www.asterdex-testnet.com",
 ];
 /** Where a live voice call connects. */
 const VOICE = ["wss://api.elevenlabs.io", "https://api.elevenlabs.io"];

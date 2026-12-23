@@ -19,6 +19,14 @@ On x86-64 Linux, run `npm ci` and `npm run partner:local` to download the local 
 
 The static app and the offline file use limited practice responses. Open-ended AI conversation requires the [personal server](docs/PARTNER.md). Long conversations with real users and a live model still need validation.
 
+## Banns Wallet (testnet)
+
+The first screen is a wallet. Get play money and open and close BTC, ETH, SOL and BNB perpetuals on [Aster](https://github.com/asterdex/api-docs)'s testnet. **No real money is involved.**
+
+- An order goes out only with the price at which you would be wrong. If the stop is refused, the position is closed at once.
+- The line you wrote going in stays beside the finished trade.
+- The wallet key and the order key are made on this device and never sent to the server. The order key cannot withdraw. They sit in browser storage, which is why this is not for real money.
+
 ## Optional tools
 
 **Night watch.** Before bed you say "Wake me if BTC gets within 3% until 7 am" and confirm the rule. The server keeps reading your position. When the rule is crossed it waits the delay you chose (15 or 30 seconds), reads the account again, and calls if the position is still inside the rule. On the call you can ask:

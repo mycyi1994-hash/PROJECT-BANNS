@@ -14,7 +14,8 @@ function initial(): Theme {
   } catch {
     /* storage unavailable */
   }
-  return "system";
+  // Banns lives on a dark screen; light is there for whoever prefers it.
+  return "dark";
 }
 
 let theme: Theme = initial();
@@ -26,7 +27,7 @@ function apply() {
   if (typeof document === "undefined") return;
   const dark = isDark();
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#121317" : "#ffffff");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#08080a" : "#ffffff");
 }
 
 apply();

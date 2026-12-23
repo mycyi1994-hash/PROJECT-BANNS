@@ -110,7 +110,7 @@ def check(base, invite):
         base = page.url.split("/?")[0]
         def click(label):
             page.locator("main, .sheet").get_by_role("button", name=label, exact=True).first.click()
-        click("시작하기")
+        click("말하기")
         expect(page.get_by_placeholder("초대 코드")).to_be_visible()
         page.goto("about:blank")
         # An invite link fills the code in and leaves the address clean.
@@ -146,7 +146,15 @@ def check(base, invite):
               Authorization: 'Bearer ' + localStorage.getItem('banns.server.v1') } })).json()).lang === l""", arg=lang)
         speaks("en")
         speaks("ko")
+        def visit(label):
+            # The first screen has no tabs: everything else is behind its menu.
+            if not page.locator(".partner-home").count():
+                return click(label)
+            click("메뉴")
+            page.locator(".sidebar.is-open").get_by_role("button", name=label, exact=True).click()
         def send(prompt, phrase):
+            if page.locator(".partner-home").count() and not page.locator(".dock").count():
+                click("글로 쓰기")
             box = page.get_by_label("메시지", exact=True)
             box.fill(prompt)
             box.press("Enter")
@@ -159,7 +167,7 @@ def check(base, invite):
         expect(page.locator(".offer")).to_have_count(0)
         requests[1:] = []
         page.reload()
-        click("내 기록")
+        visit("내 기록")
         page.get_by_role("radio", name="대화", exact=True).click()
         page.locator(".record-row").first.click()
         send("다른 해석도 찾아줘", "시나리오")
@@ -170,7 +178,7 @@ def check(base, invite):
         send("어떤 기준을 저장했지?", "시나리오")
         assert len(requests[2]["messages"]) == 1
         assert "종가를 확인한다" in requests[2]["messages"][0]["content"]
-        click("내 기록")
+        visit("내 기록")
         page.once("dialog", lambda d: d.accept())
         click("기준 삭제")
         expect(page.locator(".my-rule")).to_have_count(0)
@@ -198,7 +206,7 @@ def check(base, invite):
         assert len(requests[4]["messages"]) == 1
         assert "윗꼬리가 생겼다" in requests[4]["messages"][0]["content"]
         assert "장중 거래량" not in page.evaluate("() => JSON.stringify(localStorage)")
-        click("내 기록")
+        visit("내 기록")
         page.once("dialog", lambda d: d.accept())
         click("판단 삭제")
         expect(page.locator(".decision")).to_have_count(0)
