@@ -1,27 +1,43 @@
 #!/usr/bin/env bash
 # One small Ubuntu 24.04 VPS for the Banns pilot. Run as root; safe to run again.
 #
-#   sudo BANNS_DOMAIN=banns.example.com bash setup.sh
+#   sudo bash setup.sh                                  a free address made from this server's IP (sslip.io)
+#   sudo BANNS_DOMAIN=banns.example.com bash setup.sh   your own domain, its A record pointing here
 #
-# Before: point the domain's A record at this server, and pick a region where Binance's API is
-# available to you (not the US; Seoul, Tokyo or Singapore). The server reads futures positions there.
-# After: fill the empty values in /etc/banns/server.env, then `systemctl restart banns`.
+# Pick a region where Binance's API is available to you (not the US; Seoul, Tokyo or Singapore).
+# The server reads futures positions there. After: `sudo bash /opt/banns/app/deploy/keys.sh`.
 set -euo pipefail
-DOMAIN="${BANNS_DOMAIN:?Set BANNS_DOMAIN to the domain name of this server}"
 BRANCH="${BANNS_BRANCH:-claude/bold-cori-1zsa47}"
 REPO="${BANNS_REPO:-https://github.com/mycyi1994-hash/PROJECT-BANNS.git}"
 APP=/opt/banns/app
 ENV=/etc/banns/server.env
 
 [[ $EUID -eq 0 ]] || { echo "Run as root (sudo)."; exit 1; }
+# Without a domain: the address already in use, or a free name that resolves to this server's IP.
+DOMAIN="${BANNS_DOMAIN:-}"
+if [[ -z $DOMAIN && -f $ENV ]]; then DOMAIN=$(sed -n 's|^WATCH_ORIGIN=https://||p' "$ENV"); fi
+if [[ -z $DOMAIN ]]; then
+  IP=$(curl -fsS4 --max-time 10 https://api.ipify.org || true)
+  [[ $IP =~ ^[0-9]+(\.[0-9]+){3}$ ]] || { echo "Could not find this server's IPv4 address. Set BANNS_DOMAIN."; exit 1; }
+  DOMAIN="${IP//./-}.sslip.io"
+fi
 [[ "$DOMAIN" =~ ^[a-z0-9.-]+\.[a-z]{2,}$ ]] || { echo "BANNS_DOMAIN must be a plain domain name."; exit 1; }
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get install -y -q ca-certificates curl git caddy ufw
+# A new server is often still installing its own updates: wait for them instead of failing.
+APT=(apt-get -o DPkg::Lock::Timeout=600)
+"${APT[@]}" update -q
+"${APT[@]}" install -y -q ca-certificates curl git caddy ufw
 if ! node -v 2>/dev/null | grep -Eq '^v(2[2-9]|[3-9][0-9])\.'; then
   curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-  apt-get install -y -q nodejs
+  "${APT[@]}" install -y -q nodejs
+fi
+
+# The app build does not fit comfortably in 1 GB.
+if [[ -z $(swapon --noheadings --show) && $(awk '/^MemTotal/{print $2}' /proc/meminfo) -lt 2000000 ]]; then
+  [[ -f /swapfile ]] || { fallocate -l 2G /swapfile; chmod 600 /swapfile; mkswap /swapfile >/dev/null; }
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 
 id banns >/dev/null 2>&1 || useradd --system --home-dir /var/lib/banns --shell /usr/sbin/nologin banns
@@ -85,8 +101,14 @@ BANNS_SERVER_IP=$(curl -fsS4 --max-time 5 https://api.ipify.org || true)
 # BANNS_KO_SPEECH_MODEL=telephony
 # Assistant replies a day for the whole server (each user also has 30 an hour, 200 a day).
 BANNS_CHAT_PER_DAY=1000
+# Live voice (docs/PARTNER.md). Filled in by deploy/keys.sh.
+ELEVENLABS_API_KEY=
+ELEVENLABS_AGENT_ID=
+BANNS_VOICE_SECRET=$(openssl rand -hex 32)
 CONF
 fi
+# A later run with another domain moves the server to it.
+sed -i -e "s|^WATCH_ORIGIN=.*|WATCH_ORIGIN=https://$DOMAIN|" -e "s|^VAPID_SUBJECT=.*|VAPID_SUBJECT=https://$DOMAIN|" "$ENV"
 chown root:banns "$ENV"
 chmod 640 "$ENV"
 
@@ -102,12 +124,25 @@ ufw allow 443/tcp >/dev/null
 ufw --force enable >/dev/null
 
 systemctl daemon-reload
-systemctl enable --now banns banns-backup.timer
+systemctl enable --now banns-backup.timer
+systemctl enable banns
+systemctl restart banns
 systemctl reload-or-restart caddy
-sleep 3
-systemctl --no-pager --lines=5 status banns || true
+echo "Starting, and getting the HTTPS certificate (up to two minutes)..."
+UP=
+for _ in {1..40}; do
+  if curl -fsS --max-time 5 "https://$DOMAIN/healthz" >/dev/null 2>&1; then UP=1; break; fi
+  sleep 3
+done
 echo
-echo "Health: curl -s https://$DOMAIN/healthz"
+if [[ $UP ]]; then
+  echo "READY  https://$DOMAIN"
+else
+  echo "NOT READY  https://$DOMAIN did not answer. The last lines of both logs:"
+  journalctl -u banns -n 15 --no-pager || true
+  journalctl -u caddy -n 15 --no-pager || true
+fi
+echo "Keys:    sudo bash $APP/deploy/keys.sh"
 echo "Invites: sudo bash $APP/deploy/invite.sh 5"
 if ! grep -q '^BANNS_HEARTBEAT_URL=https://' "$ENV"; then
   echo

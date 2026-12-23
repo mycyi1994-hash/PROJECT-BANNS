@@ -6,14 +6,16 @@
 
 - Ubuntu 24.04 VPS, 1 vCPU / 1 GB면 충분하다.
 - 지역은 바이낸스 API를 쓸 수 있는 곳으로 고른다(서울, 도쿄, 싱가포르). 미국 지역은 바이낸스가 막는다.
-- 도메인 A 레코드를 VPS 주소로 지정한다.
+- 도메인은 없어도 된다. 그러면 서버 IP로 만든 무료 주소(`1-2-3-4.sslip.io`)를 쓴다. 자기 도메인을 쓰려면 A 레코드를 VPS 주소로 지정한다.
 
 ## 설치
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/mycyi1994-hash/PROJECT-BANNS/claude/bold-cori-1zsa47/deploy/setup.sh
-sudo BANNS_DOMAIN=banns.example.com bash setup.sh
+sudo bash setup.sh
 ```
+
+자기 도메인이 있으면 `sudo BANNS_DOMAIN=banns.example.com bash setup.sh`로 실행한다. 나중에 도메인을 붙여 다시 실행해도 된다.
 
 스크립트가 하는 일:
 
@@ -22,11 +24,25 @@ sudo BANNS_DOMAIN=banns.example.com bash setup.sh
 - `/etc/banns/server.env`를 만든다. 데이터 키, 에이전트 시드, 푸시 키는 서버에서 새로 만들고 밖으로 내보내지 않는다.
 - `banns` 서비스와 매일 백업 타이머를 켠다.
 
-다시 실행해도 기존 설정과 데이터는 그대로 남는다.
+- 메모리가 2GB보다 작고 스왑이 없으면 2GB 스왑을 만든다.
+
+끝에 `READY https://...`가 나오면 된 것이다. 다시 실행하면 최신 코드를 받아 재시작하고, 기존 설정과 데이터는 그대로 남는다.
 
 ## 설치 후
 
-`/etc/banns/server.env`의 빈 값을 채운 뒤 `sudo systemctl restart banns`로 다시 시작한다.
+Anthropic과 ElevenLabs 키를 넣는다. 입력은 화면에 보이지 않고, 각 서비스에 확인한 뒤 이 서버에만 저장하고 재시작한다.
+
+```bash
+sudo bash /opt/banns/app/deploy/keys.sh
+```
+
+진짜 모델과의 대화 열 가지를 본다. 모델 사용료가 조금 든다.
+
+```bash
+sudo bash /opt/banns/app/deploy/talk.sh
+```
+
+나머지 값은 `/etc/banns/server.env`에서 고치고 `sudo systemctl restart banns`로 다시 시작한다.
 
 | 값 | 없으면 |
 |---|---|
