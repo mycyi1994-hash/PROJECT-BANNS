@@ -230,6 +230,7 @@ def exercise(browser, base, width, height):
 
     page.goto(base + "/?view=records")
     page.get_by_role("radio", name="매매", exact=True).click()
+    expect(page.locator(".records")).to_contain_text("“비트 롱 치고 싶어”")
     page.locator("button.trade-row").first.click()
     expect(page.locator(".records .chart-mark")).to_have_count(2)
     expect(page.locator(".trade-row").filter(has_text="쉼").last).to_contain_text("“놓칠까 봐”")

@@ -201,7 +201,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [activeId, setActiveId] = useState<string | null>(null);
   const { held, funded, account, words: said } = useWallet();
   /** An order being put together over several messages: what is known, and what was just asked. */
-  const asking = useRef<{ thread: string | null; draft: Draft; slot: Slot } | undefined>(undefined);
+  const asking = useRef<{ thread: string | null; draft: Draft; slot: Slot; words: string } | undefined>(undefined);
   // Banns should know the wallet before the first word, whichever screen that is said on.
   useEffect(() => { if (funded && !described()) void refreshWallet().then(() => readTrades()).catch(() => undefined); }, [funded]);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
@@ -404,11 +404,12 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         if (opts.voice && speakReplies.current && !inCall.current) speech.say(replyId, text);
       };
       if (slot) {
-        asking.current = { thread: convId, draft, slot };
+        // What they said when they first wanted in is what is kept beside the trade.
+        asking.current = { thread: convId, draft, slot, words: was?.words ?? trimmed };
         return answer(question(slot, draft, getLang()));
       }
       if (whole && (COINS as readonly string[]).includes(whole.coin)) {
-        const card = { type: "order" as const, order: whole, words: trimmed.slice(0, 120) };
+        const card = { type: "order" as const, order: whole, words: (was?.words ?? trimmed).slice(0, 120) };
         // The card has to be seen to be sent: a voice turn steps back to the conversation.
         if (voice) { setVoice(false); speech.stop(); }
         if (!signedIn) return answer(t("이렇게 정리했어요.", "Here it is, laid out."), [card]);
