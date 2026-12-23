@@ -71,7 +71,7 @@ def check(browser, base, width, height, lang, path, scenario):
         shot("call")
         click("Confirm & end")
         expect(dialog).to_have_count(0)
-        page.get_by_role("button", name="Back", exact=True).first.click()
+        page.locator(".desk-rail").get_by_text("Agent", exact=True).first.click()
         expect(page.locator(".current-watch")).to_contain_text("Liquidation risk alert")
         expect(page.locator(".current-watch")).to_contain_text("Alert at 3% or less")
         shot("home")

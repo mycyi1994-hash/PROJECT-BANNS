@@ -70,17 +70,17 @@
 
 :root[data-theme="dark"] {
   --seg-thumb: #5a5c66;
-  --bg: #08080a;
+  --bg: #121317;
   --control: #737682;
-  --tint: #101013;
-  --soft: #1a1a1e;
-  --soft-2: #2a2a30;
-  --line: #232328;
+  --tint: #17181d;
+  --soft: #1f2127;
+  --soft-2: #2b2e36;
+  --line: #262830;
   --ink: #f2f2f4;
   --ink-2: #c9cad1;
   --muted: #8f929b;
   --faint: #5f626b;
-  --on-ink: #08080a;
+  --on-ink: #121317;
   --night: #262932;
 
   --y-soft: #30290f;
@@ -98,7 +98,7 @@
   --warn-soft: #2d2112;
   --alert: #e0481a;
 
-  --glass: rgba(8, 8, 10, 0.78);
+  --glass: rgba(18, 19, 23, 0.78);
   --scrim: rgba(0, 0, 0, 0.58);
   --code-bg: #0b0c0f;
 

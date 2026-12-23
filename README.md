@@ -13,20 +13,11 @@ Bring a thesis to Banns. Separate your observations from your interpretation, lo
 On x86-64 Linux, run `npm ci` and `npm run partner:local` to download the local model, install voice support and start the server. Use the invite printed in the terminal. No paid model key is required. See [setup and alternatives](docs/PARTNER.md).
 
 1. **Talk** by voice or text. If a logged decision is ready to look back on, Banns brings it up first. Ask for the strongest counterargument or revisit a trade using only the information available at the time.
-2. The menu lets you resume a conversation, and **Records** lets you add, edit or remove personal principles. A saved principle provides context and grants no trading authority.
-3. **Log a decision** before the outcome is known. Record what could change your mind, set a review time and revisit the result from Home. Open a new discussion about the reasoning behind it.
+2. **Agent** shows what Banns is looking after and where each stands: decisions to revisit, principles to remember, the morning briefing and the night watch. A tool there compares the last closed Binance spot candle with the previous 20 bars.
+3. **Records** lets you resume a conversation and add, edit or remove personal principles. A saved principle provides context and grants no trading authority.
+4. **Log a decision** before the outcome is known. Record what could change your mind, set a review time and revisit the result from Home. Open a new discussion about the reasoning behind it.
 
 The static app and the offline file use limited practice responses. Open-ended AI conversation requires the [personal server](docs/PARTNER.md). Long conversations with real users and a live model still need validation.
-
-## Banns Wallet (testnet)
-
-The first screen is a wallet. Get play money and open and close BTC, ETH, SOL and BNB perpetuals on [Aster](https://github.com/asterdex/api-docs)'s testnet. **No real money is involved.**
-
-- An order goes out only with the price at which you would be wrong. If the stop is refused, the position is closed at once.
-- The line you wrote going in stays beside the finished trade.
-- **Banns steps in front when you are rushing.** Within 30 minutes of a loss, when your own note sounds like nerves, on the fifth order in an hour, or at twice your usual size after a loss. It says why out loud and offers ten minutes' rest, a talk, or sending it anyway. Fixed rules decide when; you decide what.
-- In chat and on calls Banns knows this wallet's position and past trades. The device reads them and sends them for that conversation only; the server does not store them.
-- The wallet key and the order key are made on this device and never sent to the server. The order key cannot withdraw. They sit in browser storage, which is why this is not for real money.
 
 ## Optional tools
 

@@ -47,10 +47,6 @@ type ComposerProps = {
   onVoice?: () => void;
   /** Text put in the box for the user to read, edit and send themselves (`n` changes on every new draft). */
   draft?: { text: string; n: number };
-  /** Opened on purpose: ready to type in. */
-  focus?: boolean;
-  /** Left again with nothing written. */
-  onLeave?: () => void;
 };
 
 export function Composer(p: ComposerProps) {
@@ -58,7 +54,6 @@ export function Composer(p: ComposerProps) {
   // A suggestion was put in the box: say so, since nothing is sent until the user sends it.
   const [hint, setHint] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => { if (p.focus) ref.current?.focus(); }, []);
   useEffect(() => {
     if (!p.draft) return;
     setText(p.draft.text);
@@ -109,7 +104,6 @@ export function Composer(p: ComposerProps) {
               submit();
             }
           }}
-          onBlur={() => { if (!text.trim() && p.onLeave) window.setTimeout(p.onLeave, 160); }}
           aria-label={t("메시지", "Message")}
         />
         {p.busy ? (
