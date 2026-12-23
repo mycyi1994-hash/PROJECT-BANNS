@@ -1,33 +1,65 @@
 # Banns · EASY Residency S6
 
+Closes Dec 28, 23:59 GMT-8 (Dec 29, 16:59 in Korea). [Program page](https://www.yzilabs.com/easy-residency). English is the version to paste; the Korean says the same. Founder details do not belong in this file.
+
+마감은 12월 28일 23:59 GMT-8, 한국 시간 12월 29일 16:59입니다. 영어가 붙여 넣을 글이고, 한국어는 같은 내용입니다. 창업자 정보는 이 파일에 쓰지 않습니다.
+
 ## One-liner
 
-**EN.** Banns is an AI trading partner that helps people who trade alone talk through a decision, challenge their assumptions and build their own investing principles.
+**EN.** Banns is the trading teammate you never had: a wallet you trade from, and an AI that stops you out loud when you are about to act on nerves.
 
-**KO.** Banns는 혼자 투자하는 사람이 생각을 말로 풀고, 반대 근거를 검토하고, 자기만의 투자 원칙을 쌓도록 돕는 AI 트레이딩 파트너입니다.
+**KO.** Banns는 혼자 매매하는 사람에게 없던 팀원입니다. 매매하는 지갑이 있고, 마음이 급해서 실수하려는 순간 AI가 소리로 말을 겁니다.
 
-## What are you building?
+## Problem
 
-**EN.** “Volume spiked when we broke resistance. I’m worried I’ll miss it.” Banns starts with what you know and what you fear: did the candle actually close above resistance, or is it the fear of missing out talking? What would you expect to see if you were wrong? If the trader saved a principle to wait for the close, Banns can bring it back into the discussion. The decision stays with the trader.
+**EN.** On a trading desk, someone next to you says "wait". People who trade alone do not have that. They rarely talk about their trades with anyone, so nobody notices when a plan turns into chasing. More charts and signals do not fix this. A voice at the right moment might.
 
-**KO.** “저항선을 넘을 때 거래량이 터졌어. 지금 놓칠까 봐 불안해.” 반스는 본 것과 두려운 것을 나눠 묻습니다. 실제로 저항선 위에서 마감했나요, 아니면 놓칠까 봐 급한 걸까요? 틀렸다면 뭐가 보일까요? 그리고 사용자가 남긴 원칙과 비교합니다. 판단은 사용자가 내립니다.
+**KO.** 트레이딩 팀에서는 옆 사람이 "잠깐만"이라고 말해 줍니다. 혼자 매매하는 사람에게는 그 사람이 없습니다. 투자 이야기는 남에게 잘 꺼내지 않으니, 계획이 추격으로 바뀌어도 아무도 모릅니다. 차트와 신호를 더 준다고 풀리지 않습니다. 필요한 순간에 들리는 목소리가 답일 수 있습니다.
 
-## What can we demonstrate?
+## Product
 
-**EN.** [The conversation server](PARTNER.md) supports voice and text, conversation history, user-managed principles and a public spot data tool. Traders can write down what would change their minds and revisit the outcome in a separate conversation. A Linux edition supports local inference and Korean speech. The browser demo uses scripted practice replies. An optional night watch monitors a position and can call. Live model quality, carrier delivery, real exchange accounts and user outcomes still need field validation.
+**EN.**
+1. **Trade.** Set the price where you would be wrong, write one line on why, and go. Orders are filled on Aster's testnet. No order stands without a stop.
+2. **Banns steps in.** Right after a loss, when your own note sounds like nerves, on the fifth order in an hour, or at twice your usual size after a loss, it fills the screen and says why. Rest ten minutes, talk, or send it anyway.
+3. **Talk.** A voice call about that very order. Banns knows your position, your past trades and the words you wrote going in. Then you choose.
+4. **Look back.** Every trade sits beside your own sentence. So do the ones you let go.
 
-**KO.** [대화 서버](PARTNER.md)는 음성과 문자, 대화 이어가기, 투자 원칙 관리, 공개 현물 데이터 조회를 지원합니다. 미리 판단을 바꿀 조건을 적고, 나중에 실제 결과를 기록해 반스와 복기할 수 있습니다. Linux에서는 로컬 모델과 한국어 음성을 지원합니다. 브라우저 데모는 예시 응답으로 연습하는 용도입니다. 야간 감시와 전화는 선택 기능입니다. 실제 모델의 대화 품질, 전화망, 실계좌, 사용자 효과는 아직 현장 검증 전입니다.
+**KO.**
+1. **매매.** 틀렸다고 볼 가격을 정하고, 이유를 한 줄 적고 들어갑니다. 주문은 Aster 테스트넷에서 체결됩니다. 손절 없는 포지션은 두지 않습니다.
+2. **막아서기.** 손절 직후, 이유에 급한 마음이 보일 때, 한 시간에 다섯 번째 주문일 때, 손실 뒤 평소의 두 배로 넣을 때 화면을 채우고 이유를 말합니다. 10분 쉬거나, 얘기하거나, 그래도 넣을 수 있습니다.
+3. **대화.** 바로 그 주문을 두고 음성으로 통화합니다. 반스는 포지션과 지난 매매, 들어갈 때 적은 말을 압니다. 결정은 사용자가 합니다.
+4. **돌아보기.** 매매마다 그때의 내 말이 붙어 있습니다. 참은 주문도 남습니다.
 
-## What will you test?
+## Why it gets better with use
 
-**EN.** Compare a solo review with a conversation about the same kind of decision. Can traders name a plausible alternative, identify what would change their view and explain the principle they chose? Track unprompted return to the conversation and whether a saved principle proved useful later. The [night alert study](NIGHT_WATCH_S6.md) tests a separate feature.
+**EN.** Exchanges have fills. Chat apps have words. Banns has both, tied together: what you said, what you did next, and how it went. That record is what lets it say "you went in like this twice and lost both", and it grows with every decision.
 
-**KO.** 혼자 복기할 때와 반스와 함께 비슷한 결정을 검토할 때를 비교할 계획입니다. 다른 해석과 생각을 바꿀 증거를 스스로 설명할 수 있는지, 다시 대화를 열고 저장한 기준을 실제로 활용하는지 확인합니다. [야간 경보 실험](NIGHT_WATCH_S6.md)은 별도 과제입니다.
+**KO.** 거래소에는 체결 기록이, 채팅 앱에는 말이 있습니다. Banns에는 둘이 이어져 있습니다. 무슨 말을 했고, 그다음 무엇을 했고, 어떻게 됐는지. 그래서 "이럴 때 들어간 두 번, 모두 잃었어요"라고 말할 수 있고, 결정할 때마다 기록이 쌓입니다.
 
-## Separate experiment · 별도 실험
+## Trust
 
-**EN.** [BannsVault](VAULT.md) is a BNB Smart Chain testnet experiment in enforcing spending rules. The voice teammate and night watch work without a wallet or vault.
+**EN.** Fixed rules decide when Banns steps in, so it can always say why. The AI cannot place an order or withdraw. The wallet keys stay on the user's device, and the order key has no withdrawal right. Every figure Banns says is checked against its source before it is spoken.
 
-**KO.** [BannsVault](VAULT.ko.md)는 지출 규칙을 검증하는 BNB 스마트 체인 테스트넷 실험입니다. 음성 대화와 야간 감시는 지갑이나 금고 없이 이용할 수 있습니다.
+**KO.** 언제 막아설지는 정해진 규칙이 판단하므로 항상 이유를 말할 수 있습니다. AI는 주문도 출금도 하지 못합니다. 지갑 키는 사용자 기기에만 있고, 주문 키에는 출금 권한이 없습니다. 반스가 말하는 숫자는 출처와 대조한 뒤에 나갑니다.
 
-[Original submission notes · 제출 당시 설명과 변경 이력](APPLICATION_SUBMITTED.md)
+## Why BNB Chain and Aster
+
+**EN.** A trader's teammate needs a venue where the user keeps the keys and an app can place orders without holding funds. Aster's agent keys allow exactly that, and deposits settle on BNB Chain.
+
+**KO.** 사용자가 키를 쥐고, 앱은 돈을 맡지 않은 채 주문만 낼 수 있는 거래소가 필요합니다. Aster의 에이전트 키가 그렇게 동작하고, 입금은 BNB 체인에서 이뤄집니다.
+
+## Where we are
+
+**EN.** Live on testnet with play money: [try it](https://mycyi1994-hash.github.io/PROJECT-BANNS/). On that page Banns' replies are samples; AI conversation and calls run on our server by invite. No real money and no outside users yet.
+
+**KO.** 연습 돈으로 테스트넷에서 동작합니다: [써 보기](https://mycyi1994-hash.github.io/PROJECT-BANNS/). 이 페이지의 대답은 예시이고, AI 대화와 통화는 초대받은 사람이 우리 서버에서 씁니다. 실제 돈과 외부 사용자는 아직 없습니다.
+
+## Next ten weeks
+
+**EN.** One question: when Banns steps in, do people change their mind, and are they glad later? We count rests, talks and orders sent anyway, and ask again a week later. Real money comes only after a wallet that survives a lost phone and a legal review by country.
+
+**KO.** 질문은 하나입니다. 반스가 막아섰을 때 생각을 바꾸는가, 나중에 잘했다고 느끼는가. 쉰 횟수, 얘기한 횟수, 그래도 넣은 횟수를 세고 일주일 뒤 다시 묻습니다. 실제 돈은 폰을 잃어버려도 되찾을 수 있는 지갑과 나라별 법률 검토가 끝난 뒤에 붙입니다.
+
+---
+
+[Earlier submission notes · 이전 제출 설명과 변경 이력](APPLICATION_SUBMITTED.md) · [Night watch study · 야간 감시 실험](NIGHT_WATCH_S6.md) · [Vault experiment · 금고 실험](VAULT.md)
