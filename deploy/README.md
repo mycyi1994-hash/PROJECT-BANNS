@@ -94,7 +94,7 @@ journalctl -u banns -f
 - 다른 Origin은 거절됐다.
 - 백업 사본이 열렸다.
 
-**실제 VPS에서 확인한 것 (2026-12-23, 서울, Ubuntu 26.10)**
+**실제 VPS에서 확인한 것 (2026-12-23, Vultr, Ubuntu 26.10)**
 
 - `setup.sh` 한 번으로 설치됐고, 무료 주소에 HTTPS 인증서가 발급됐고, `/healthz`가 외부에서 응답했다.
 - `keys.sh`로 넣은 Anthropic 키로 진짜 모델이 답했다.
