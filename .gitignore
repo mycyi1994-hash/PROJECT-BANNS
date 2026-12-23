@@ -17,3 +17,4 @@ apps/server/data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+__pycache__/
