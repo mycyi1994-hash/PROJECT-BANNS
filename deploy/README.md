@@ -67,6 +67,7 @@ journalctl -u banns -f
 ```
 
 - 초대 링크: 한 번만 쓸 수 있고, 서버에는 코드의 해시만 남는다.
+- 마스터 링크: `sudo bash /opt/banns/app/deploy/invite.sh master`는 50명까지 들어올 수 있는 링크 하나를 만든다(사람마다 계정은 따로). 새로 만들면 이전 것은 닫힌다. `invite.sh off`로 닫는다. 링크를 아는 사람은 모두 모델과 음성 요금을 쓰게 되므로 공개된 곳에 올리지 않는다.
 - 업데이트: 먼저 백업하고, 같은 브랜치를 다시 받아 빌드한 뒤 재시작한다.
 - 백업: 매일 05:10 UTC에 `/var/lib/banns/backups`로 암호화한 7일치(`banns-YYYYMMDD.sqlite.enc`)를 남긴다. `BANNS_DATA_KEY` 없이는 열리지 않으니 그 키를 서버 밖 안전한 곳에 따로 보관한다. 계정을 지우면 백업에서도 지운다.
 - 외부 감시: healthchecks.io 같은 곳에 1분 주기 체크를 만들고 ping 주소를 `BANNS_HEARTBEAT_URL`에 넣는다. 서버가 죽으면 그쪽이 알린다.

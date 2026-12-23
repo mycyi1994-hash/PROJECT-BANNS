@@ -140,3 +140,24 @@ test("an invite alone opens an account, and only its own passkey can open it aga
   assert.equal((await enter(windows.login(await start()))).error, "passkey", "a deleted account is gone");
   assert.equal(db.byToken(back.token, at + 31 * 86400000), undefined);
 });
+
+test("a master invite lets several people in, each to their own account, until it runs out or is closed", () => {
+  const db = new Db(":memory:", new Sealer("ab".repeat(32)));
+  const now = Date.now();
+  const enter = (invite: string) => db.guest({ invite, lang: "ko", tz: "Asia/Seoul" }, now).user.id;
+  const code = db.sharedInvite(2);
+  const single = db.invite();
+  assert.notEqual(enter(code), enter(code));
+  assert.equal(db.inviteOpen(code), false);
+  assert.throws(() => enter(code), /invite/);
+  const next = db.sharedInvite(50);
+  enter(next);
+  const latest = db.sharedInvite(50);
+  assert.throws(() => enter(next), /invite/, "a new master link closes the last one");
+  db.closeShared();
+  assert.throws(() => enter(latest), /invite/);
+  enter(single);
+  assert.throws(() => enter(single), /invite/, "ordinary invites still work once");
+  assert.throws(() => db.sharedInvite(0), /invite/);
+  db.close();
+});

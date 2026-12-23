@@ -162,6 +162,9 @@ export class Db {
       this.sql.exec("ALTER TABLE users ADD COLUMN token_at INTEGER");
       this.sql.prepare("UPDATE users SET token_at=?").run(Date.now());
     }
+    const inviteCols = this.sql.prepare("PRAGMA table_info(invites)").all();
+    if (!inviteCols.some((c) => c.name === "uses_left"))
+      this.sql.exec("ALTER TABLE invites ADD COLUMN uses_left INTEGER");
     this.reseal();
   }
   /**
@@ -200,6 +203,18 @@ export class Db {
     this.sql.prepare("INSERT INTO invites(code_hash, created) VALUES(?, ?)").run(hash(code), now);
     return code;
   }
+  /** One invite for several people, each with an account of their own. Making a new one closes the last. */
+  sharedInvite(uses: number, now = Date.now()) {
+    if (!Number.isInteger(uses) || uses < 1 || uses > 500) throw Error("invite");
+    this.closeShared();
+    const code = this.invite(now);
+    this.sql.prepare("UPDATE invites SET uses_left=? WHERE code_hash=?").run(uses, hash(code));
+    return code;
+  }
+  /** Nobody new can join with a shared invite any more. Accounts already made with it stay. */
+  closeShared() {
+    this.sql.prepare("UPDATE invites SET uses_left=0 WHERE uses_left IS NOT NULL").run();
+  }
   /** Watch-only identities live outside the address namespace. No route takes these keys: people join with a passkey. */
   watchAccount(key: unknown, now: number, signup?: { invite: string; lang: "ko" | "en"; tz: string }) {
     if (typeof key !== "string" || !/^bw_[0-9a-f]{64}$/.test(key)) throw Error("owner");
@@ -233,8 +248,8 @@ export class Db {
     return { user: this.user(Number(row.user_id))!, token: this.rotate(Number(row.user_id), now) };
   }
   inviteOpen(code: string) {
-    const row = this.sql.prepare("SELECT used_by FROM invites WHERE code_hash=?").get(hash(code));
-    return !!row && row.used_by === null;
+    const row = this.sql.prepare("SELECT used_by, uses_left FROM invites WHERE code_hash=?").get(hash(code));
+    return !!row && row.used_by === null && row.uses_left !== 0;
   }
   /** Spends the invite and creates the user in one transaction. Returns the user and a session token. */
   join(code: string, owner: string, vault: string, lang: "ko" | "en", tz: string, now = Date.now()) {
@@ -242,9 +257,12 @@ export class Db {
     this.sql.exec("BEGIN IMMEDIATE");
     try {
       const spent = this.sql
-        .prepare("UPDATE invites SET used_by=-1 WHERE code_hash=? AND used_by IS NULL")
+        .prepare("UPDATE invites SET used_by=-1 WHERE code_hash=? AND used_by IS NULL AND uses_left IS NULL")
         .run(hash(code));
-      if (spent.changes !== 1) throw Error("invite");
+      const shared =
+        spent.changes !== 1 &&
+        this.sql.prepare("UPDATE invites SET uses_left=uses_left-1 WHERE code_hash=? AND uses_left>0").run(hash(code));
+      if (shared && shared.changes !== 1) throw Error("invite");
       const taken = this.sql
         .prepare("SELECT 1 FROM users WHERE owner=? OR vault=?")
         .get(owner.toLowerCase(), vault.toLowerCase());
@@ -253,7 +271,7 @@ export class Db {
         .prepare("INSERT INTO users(created, owner, vault, lang, tz, token_hash, token_at) VALUES(?,?,?,?,?,?,?)")
         .run(now, owner.toLowerCase(), vault.toLowerCase(), lang, tz, hash(token), now);
       const id = Number(r.lastInsertRowid);
-      this.sql.prepare("UPDATE invites SET used_by=? WHERE code_hash=?").run(id, hash(code));
+      this.sql.prepare("UPDATE invites SET used_by=? WHERE code_hash=? AND used_by=-1").run(id, hash(code));
       // Every user starts with a morning brief at 07:30 their time; they can move or cancel it in chat.
       this.sql
         .prepare("INSERT INTO tasks(user_id, kind, args, status, next_at) VALUES(?,?,?,?,?)")
