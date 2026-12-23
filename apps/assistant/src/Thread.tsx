@@ -30,11 +30,9 @@ type Props = {
   streamingId: string | null;
   speakingId: string | null;
   onSpeak: (m: Msg) => void;
-  onReflect?: (prompt: string) => void;
   onPlan?: (text: string) => void;
   /** Keeps the offered sentence as a principle, or drops the offer. */
   onOffer?: (m: Msg, keep: boolean) => void;
-  onCopy: (m: Msg) => void;
   onRetry: (m: Msg) => void;
   onApprove: (msgId: string, card: number) => void;
   onObject: (msgId: string, card: number) => void;
@@ -93,7 +91,7 @@ function Thinking({ expert }: { expert: boolean }) {
   </div>;
 }
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApprove, onObject, onAsk, onReflect, isLast, messages, onPlan, onOffer }: Props & { m: Msg; isLast: boolean }) {
+function Assistant({ m, streamingId, speakingId, onSpeak, onRetry, onApprove, onObject, onAsk, isLast, messages, onPlan, onOffer }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
   // Nothing to show and nothing on the way: the answer failed, or was stopped before its first word.
@@ -127,28 +125,14 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onCopy, onRetry, onApp
       </details>}
       {!streaming && m.text && isLast && (
         <div className="msg-actions">
-          <button aria-label={t("복사", "Copy")} onClick={() => onCopy(m)}>
-            <IconCopy size={17} />
-          </button>
           <button aria-label={t("읽어주기", "Read aloud")} className={speakingId === m.id ? "is-on" : ""} onClick={() => onSpeak(m)}>
             <IconSpeaker size={17} />
           </button>
-          <button aria-label={t("다시 생성", "Regenerate")} onClick={() => onRetry(m)}>
-            <IconRefresh size={17} />
-          </button>
+          {onPlan && !m.cards?.length && <button className="log-it" onClick={() => onPlan(messages.filter(x => x.role === "user")[0]?.text ?? "")}>
+            {t("판단 기록", "Log a decision")}
+          </button>}
         </div>
       )}
-      {isLast && !streaming && m.text && onReflect && !m.cards?.length && <div className="reflect">
-        <button onClick={() => onReflect(t("지금 내 생각에 대한 가장 강한 반론은 뭐야?", "Give me the strongest counterargument to my thesis."))}>
-          {t("반론 듣기", "Other side")}
-        </button>
-        <button onClick={() => onReflect(t("지금까지의 근거와 아직 불확실한 점을 요약해 줘.", "Summarize my evidence and remaining uncertainties."))}>
-          {t("논점 정리", "Recap")}
-        </button>
-        {onPlan && <button onClick={() => onPlan(messages.filter(x => x.role === "user")[0]?.text ?? "")}>
-          {t("판단 기록", "Log a decision")}
-        </button>}
-      </div>}
     </article>
   );
 }

@@ -122,7 +122,8 @@ def check(base, invite):
         expect(page.locator(".offer")).to_have_count(0)
         requests[1:] = []
         page.reload()
-        page.locator(".pick-up").click()
+        click("내 기록")
+        page.locator(".record-row").first.click()
         send("다른 해석도 찾아줘", "시나리오")
         assert len(requests[1]["messages"]) == 5
         assert "저항선" in requests[1]["messages"][0]["content"]
@@ -171,7 +172,7 @@ def check(base, invite):
         click("대화")
         click("새 대화")
         at = len(requests)
-        click("반스와 음성 대화")
+        click("말하기")
         expect(page.locator(".stage-mine")).to_have_text("지금 안 사면 놓칠 것 같아", timeout=20000)
         expect(page.locator(".stage-banns")).to_contain_text("다른 시나리오도 함께 검토해요.")
         assert voice.sent["conversation_config_override"]["agent"]["language"] == "ko"

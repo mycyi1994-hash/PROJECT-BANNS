@@ -43,7 +43,8 @@ type ComposerProps = {
   speech: Speech;
   onSend: (text: string) => void;
   onStop: () => void;
-  onVoice: () => void;
+  /** Left out where the screen already has a voice button. */
+  onVoice?: () => void;
   /** Text put in the box for the user to read, edit and send themselves (`n` changes on every new draft). */
   draft?: { text: string; n: number };
 };
@@ -83,7 +84,7 @@ export function Composer(p: ComposerProps) {
       {hint && (
         <div className="draft-hint" role="status">
           <IconInfo size={15} />
-          <span>{t("제안을 입력창에 넣었어요. 고칠 곳이 있으면 고치고 보내세요.", "Suggestion added below. Edit it if needed, then send.")}</span>
+          <span>{t("고쳐서 보내세요.", "Edit, then send.")}</span>
           <button aria-label={t("안내 닫기", "Dismiss")} onClick={() => setHint(false)}>
             <IconX size={14} />
           </button>
@@ -95,7 +96,7 @@ export function Composer(p: ComposerProps) {
           rows={1}
           value={text}
           maxLength={2000}
-          placeholder={t("반스에게 편하게 이야기해 보세요", "Share what you’re thinking…")}
+          placeholder={t("메시지", "Message")}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -105,10 +106,7 @@ export function Composer(p: ComposerProps) {
           }}
           aria-label={t("메시지", "Message")}
         />
-        <div className="composer-row">
-          <span className="brand-sign"><i/> Banns</span>
-          <span className="grow" />
-          {p.busy ? (
+        {p.busy ? (
             <button className="send-btn" aria-label={t("중지", "Stop")} onClick={p.onStop}>
               <IconStop size={16} />
             </button>
@@ -116,12 +114,11 @@ export function Composer(p: ComposerProps) {
             <button className="send-btn" aria-label={t("보내기", "Send")} onClick={submit}>
               <IconArrowUp size={18} />
             </button>
-          ) : (
+          ) : p.onVoice && (
             <button className="send-btn" aria-label={t("말하기", "Talk")} onClick={p.onVoice}>
               <IconWave size={19} />
             </button>
           )}
-        </div>
       </div>
     </div>
   );

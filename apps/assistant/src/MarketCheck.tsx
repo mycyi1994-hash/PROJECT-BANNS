@@ -34,7 +34,6 @@ export function MarketCheck() {
   }
   const f = data?.facts;
   return <section className="market-check">
-    <h2>{t("돌파 근거 확인", "Test a breakout")}</h2>
     <p>{t("마지막 종가와 거래량을 직전 20개 봉과 비교해요.", "Compare the last close and volume with the previous 20 candles.")}</p>
     <div className="market-input">
       <select disabled={state==="busy"} aria-label={t("마켓", "Market")} value={symbol} onChange={e => { setSymbol(e.target.value); show(undefined); set("idle"); }}>

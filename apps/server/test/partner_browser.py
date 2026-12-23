@@ -51,6 +51,9 @@ def exercise(browser, base, width, height, lang, dark=False):
         """)
     page.goto(base + "/")
     expect(page.locator(".partner-home")).to_be_visible()
+    # The first screen stays one line and one button, whatever is added elsewhere.
+    expect(page.locator(".partner-home > *")).to_have_count(3)
+    expect(page.locator(".dock button")).to_have_count(0)
     shot("home")
     if width == 390:
         send("거래량도 터졌고 저항선을 돌파했어.", "종가")
@@ -102,7 +105,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         expect(page.locator(".my-rule")).to_have_count(0)
         button("에이전트").click()
         shot("agent-jobs")
-        page.get_by_text("돌파 근거 확인 도구").click()
+        page.get_by_text("돌파 확인").click()
         button("조회").click()
         expect(page.locator(".market-result")).to_contain_text("11 USDT")
         shot("agent")
@@ -111,11 +114,12 @@ def exercise(browser, base, width, height, lang, dark=False):
         button("뒤로").click()
         button("대화").click()
         button("새 대화").click()
-        button("비공개 채팅").click()
+        button("메뉴").click()
+        page.locator(".sidebar").get_by_role("button", name="비공개 채팅", exact=True).click()
         send("나만의 비밀 가설을 반박해 줘", "확신하는")
         assert "나만의 비밀" not in page.evaluate("() => JSON.stringify(localStorage)")
     if width == 430:
-        button("반스와 음성 대화").click()
+        button("말하기").click()
         # Banns opens, and the mic waits until it has finished.
         expect(page.locator(".stage-banns")).to_contain_text("오늘은 뭐가")
         assert page.evaluate("!window.activeMic && window.spoken.text.includes('왔어요')")
@@ -141,9 +145,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         expect(page.locator(".msg-user")).to_have_count(1)
         expect(page.get_by_label("메시지", exact=True)).to_be_visible()
     if width == 1440:
-        button("Challenge me").click()
-        expect(page.locator(".msg-ai").last).to_contain_text("thesis")
-        expect(page.locator(".msg-actions")).to_be_visible()
+        send("Challenge my investment thesis.", "thesis")
         send("Volume climbed on the breakout", "sellers")
         shot("talk")
     assert not errors, errors

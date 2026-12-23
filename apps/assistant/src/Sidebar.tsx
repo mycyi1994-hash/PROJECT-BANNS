@@ -12,7 +12,7 @@ import {
   IconCompose,
   IconGear,
   IconList,
-  IconMoon,
+  IconGhost,
   IconMore,
   IconPie,
   IconPin,
@@ -38,6 +38,7 @@ type Props = {
   onOpen: (id: string) => void;
   onNew: () => void;
   onGo: (v: View) => void;
+  onPrivate?: () => void;
   onDelete: (id: string) => void;
   onPin: (id: string) => void;
 };
@@ -87,10 +88,9 @@ export function Sidebar(p: Props) {
   );
 
   type Nav = [View, React.ReactNode, string, string?];
-  // The conversation, evidence and records are the main tabs.
+  // Talk, Agent (with the night watch) and Records are the main tabs.
   // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
-    ["watch", <IconMoon key="i" />, t("야간 감시", "Night watch")],
     ...(remote ? ([["today", <IconSun key="i" />, t("브리핑", "Briefing")]] as Nav[]) : []),
     ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections")],
   ];
@@ -136,6 +136,7 @@ export function Sidebar(p: Props) {
       <div className="side-scroll">
         <nav className="side-nav">
           {nav.map(button)}
+          {p.onPrivate && <button onClick={p.onPrivate}><IconGhost /><span>{t("비공개 채팅", "Private chat")}</span></button>}
           <button className="side-more" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen || inMore}>
             <IconMore />
             <span>{t("금고 · 실험 기능", "Vault · labs")}</span>
@@ -165,10 +166,10 @@ export function Sidebar(p: Props) {
       </div>
 
       <div className="side-foot">
-        <label className="search">
+        {p.conversations.length > 5 ? <label className="search">
           <IconSearch size={18} />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("검색", "Search")} aria-label={t("대화 검색", "Search chats")} />
-        </label>
+        </label> : <span className="grow" />}
         <button className="round-btn" aria-label={t("설정", "Settings")} onClick={() => p.onGo("settings")}>
           <IconGear />
         </button>

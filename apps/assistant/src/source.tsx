@@ -32,12 +32,12 @@ export function DataSource() {
   const kind = !remote ? "demo" : !multiUser && !view.startsWith("watch") ? "sample" : !token ? "locked" : sampleScreen(view) ? "sample" : "mine";
   const text =
     kind === "demo"
-      ? t("데모 · 예시 데이터예요. 실제 계좌가 아니에요", "Demo · Sample data, not a real account")
+      ? t("예시 데이터 · 실제 계좌 아님", "Sample data · Not a real account")
       : kind === "sample"
-        ? t("예시 화면 · 이 화면은 아직 내 계좌와 연결되지 않았어요", "Sample screen · Not connected to your account yet")
+        ? t("예시 데이터 · 내 계좌 아님", "Sample data · Not your account")
         : kind === "mine"
-        ? t("내 계정 · 주문 권한 없는 감시", "Your account · Read-only monitoring")
-        : t("로그인 전 · 아직 내 데이터가 없어요", "Not signed in · No data of yours yet");
+        ? t("내 계정 · 조회 전용", "Your account · Read-only")
+        : t("로그인 전", "Not signed in");
   return (
     <div className={`source is-${kind === "sample" ? "demo" : kind}`} role="status">
       <span className="source-dot" aria-hidden="true" />

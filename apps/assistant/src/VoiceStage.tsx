@@ -22,7 +22,7 @@ function Stage(p: {
     <p className="stage-status" role="status">{p.status}</p>
     <div className="stage-figure" aria-hidden="true">
       <span/><span/>
-      <Character color="#fcd535" size={230} talking={p.phase === "speaking"} listening={p.phase === "listening"}/>
+      <Character plain color="#fcd535" size={230} talking={p.phase === "speaking"} listening={p.phase === "listening"}/>
     </div>
     <div className="stage-words">
       {p.mine && <p className="stage-mine">{p.mine}</p>}

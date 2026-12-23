@@ -3,7 +3,7 @@ import { multiUser, remote } from "./night/client";
 import { useApp } from "./app-context";
 import { useEffect, useState } from "react";
 import type { useDecisions } from "./DecisionReview";
-import { IconBulb, IconChevronRight, IconClock, IconMoon, IconSun } from "./icons";
+import { IconChevronRight, IconMoon } from "./icons";
 import { locale, t } from "./i18n";
 import { call, sessionToken } from "./server";
 import { callStatus, distanceText, latest } from "@banns/watch/engine";
@@ -30,49 +30,36 @@ export function Overview({ book, notes, canSave }: { book: ReturnType<typeof use
   }, []);
   const next = book.items.filter((d) => !d.reviewed && d.due > book.now)[0];
   const watching = !!view?.state.active;
-  const jobs: { Icon: typeof IconMoon; title: string; status: string; on: boolean; act: string; open: () => void }[] = [
+  const off = t("꺼짐", "Off");
+  const jobs: { title: string; status: string; on: boolean; open: () => void }[] = [
     {
-      Icon: IconClock, title: t("판단 다시 보기", "Look back on decisions"), on: book.due.length > 0 || !!next,
-      status: book.due.length ? t(`지금 볼 판단 ${book.due.length}건`, `${book.due.length} ready now`)
-        : next ? t("다음 ", "Next: ") + new Date(next.due).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
-        : t("기록한 판단이 없어요", "Nothing logged yet"),
-      act: book.due.length ? t("보기", "Open") : next ? t("기록", "Records") : t("맡기기", "Set up"),
+      title: t("판단 다시 보기", "Look back on decisions"), on: book.due.length > 0 || !!next,
+      status: book.due.length ? t(`지금 ${book.due.length}건`, `${book.due.length} ready`)
+        : next ? new Date(next.due).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+        : t("없음", "None"),
       open: () => (book.due.length || next || !canSave ? go("records") : book.edit({ thesis: "" })),
     },
+    { title: t("내 기준 기억하기", "Remember my principles"), on: notes > 0, status: notes ? t(`${notes}개`, `${notes}`) : t("없음", "None"), open: () => go("records") },
     {
-      Icon: IconBulb, title: t("내 기준 기억하기", "Remember my principles"), on: notes > 0,
-      status: notes ? t(`${notes}개를 대화마다 참고해요`, `${notes} kept in mind in every chat`) : t("아직 남긴 기준이 없어요", "None saved yet"),
-      act: notes ? t("보기", "Open") : t("맡기기", "Set up"), open: () => go("records"),
+      title: t("아침 브리핑", "Morning briefing"), on: !!brief,
+      status: !multiUser ? t("예시", "Sample") : brief ? t(`매일 ${brief}`, `Daily ${brief}`) : brief === null ? off : t("확인 중", "Checking"),
+      open: () => go("today"),
     },
-    {
-      Icon: IconSun, title: multiUser ? t("아침 브리핑", "Morning briefing") : t("아침 브리핑 예시", "Sample briefing"), on: !!brief,
-      status: !multiUser ? t("연습 모드에서는 예시 일정만 보여요", "Practice mode shows a sample only") : brief ? t(`매일 ${brief}`, `Daily at ${brief}`)
-        : brief === null ? t("꺼져 있어요", "Off") : t("확인 중", "Checking"),
-      act: multiUser && !brief ? t("맡기기", "Set up") : t("보기", "Open"), open: () => go("today"),
-    },
-    {
-      Icon: IconMoon, title: t("야간 감시", "Night watch"), on: watching,
-      status: watching ? t("지금 지켜보는 중", "On watch now") : t("꺼져 있어요", "Off"),
-      act: watching ? t("보기", "Open") : t("맡기기", "Set up"), open: () => go("watch"),
-    },
+    { title: t("야간 감시", "Night watch"), on: watching, status: watching ? t("켜짐", "On") : off, open: () => go("watch") },
   ];
   return (
     <div className="page overview partner-agent">
       <section className="agent-jobs">
-        <h2>{t("반스에게 맡긴 일", "What Banns is looking after")}</h2>
-        {jobs.map(({ Icon, title, status, on, act, open }) => <button key={title} className={on ? "is-on" : ""} onClick={open}>
-          <i><Icon size={20}/></i>
-          <span><b>{title}</b><small>{status}</small></span>
-          <em>{act}</em>
+        {jobs.map(({ title, status, on, open }) => <button key={title} className={on ? "is-on" : ""} onClick={open}>
+          <b>{title}</b><span>{status}</span><IconChevronRight size={17}/>
         </button>)}
-        <p>{t("반스는 주문을 대신 넣지 않아요. 결정은 늘 직접 해요.", "Banns never places orders. The decision is always yours.")}</p>
+        <details className="agent-tool">
+          <summary><b>{t("돌파 확인", "Breakout check")}</b><IconChevronRight size={17}/></summary>
+          <MarketCheck />
+        </details>
       </section>
       {watching && <CurrentWatch />}
       <LastNight />
-      <details className="agent-tool">
-        <summary>{t("돌파 근거 확인 도구", "Breakout check tool")}<IconChevronRight size={18}/></summary>
-        <MarketCheck />
-      </details>
     </div>
   );
 }

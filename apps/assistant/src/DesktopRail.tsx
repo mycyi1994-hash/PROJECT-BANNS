@@ -1,7 +1,6 @@
 import { useApp, type View } from "./app-context";
 import { t, tx } from "./i18n";
-import { IconGear, IconCompose, IconList, IconLink, IconMenu, IconGrid, IconPlus, IconWave } from "./icons";
-import { remote } from "./night/client";
+import { IconGear, IconList, IconMenu, IconGrid, IconPlus, IconWave } from "./icons";
 import type { Conversation } from "./model";
 
 export function DesktopRail({ menu, recent, resume, start, active }: {
@@ -19,15 +18,13 @@ export function DesktopRail({ menu, recent, resume, start, active }: {
     <nav>{items.map(([id, label, Icon]) =>
       <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}><Icon size={20}/>{label}</button>
     )}</nav>
-    <div className="rail-history">
+    {recent.length > 0 && <div className="rail-history">
       <h2>{t("최근 대화", "Recent chats")}</h2>
       {recent.slice(0,5).map(c => <button key={c.id} aria-current={active === c.id && view === "chat" || undefined} onClick={() => resume(c.id)}>
-        <IconCompose size={16}/><span>{tx(c.title)}</span>
+        <span>{tx(c.title)}</span>
       </button>)}
-      {!recent.length && <p>{t("시작한 대화가 여기에 남아요.", "Your chats will appear here.")}</p>}
-    </div>
+    </div>}
     <div className="rail-foot">
-      <button onClick={() => go("connect")}><IconLink size={18}/>{remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections")}</button>
       <button onClick={() => go("settings")}><IconGear size={18}/>{t("설정", "Settings")}</button>
       <button onClick={menu}><IconMenu size={18}/>{t("전체 메뉴", "All tools")}</button>
     </div>

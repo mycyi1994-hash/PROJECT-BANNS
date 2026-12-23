@@ -1,7 +1,6 @@
 import { DECISION_KEY, ReviewSheet, ReviewList, useDecisions } from "./DecisionReview";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
-import { copyAnd } from "./clipboard";
 import { flushSync } from "react-dom";
 import { opener } from "@banns/agent/record";
 import { ask, describeEffect } from "./api";
@@ -15,7 +14,7 @@ import { CompanionsPage } from "./Companions";
 import { Composer } from "./Composer";
 import { LiveStage, TurnStage } from "./VoiceStage";
 import { ConnectPage } from "./Connect";
-import { Home, Proposals } from "./Home";
+import { Home } from "./Home";
 import { BellButton, Inbox } from "./Inbox";
 import { resetInbox } from "./inbox";
 import { Journal } from "./Journal";
@@ -533,6 +532,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           onOpen={openConversation}
           onNew={newChat}
           onGo={go}
+          onPrivate={remote ? undefined : () => { setSidebarOpen(false); go("chat"); if (!isPrivate) togglePrivate(); }}
           onDelete={async (id) => {
             if (multiUser) {
               try { await call("me/chats/clear", { thread: id }); }
@@ -565,7 +565,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             )}
             {tab ? (
               <>
-              <h1 className="desk-title">{view === "records" ? t("내 기록", "Records") : view === "chat" ? t("트레이딩 파트너", "Trading partner") : t("에이전트", "Agent")}</h1>
+              {view !== "chat" && <h1 className="desk-title">{view === "records" ? t("내 기록", "Records") : t("에이전트", "Agent")}</h1>}
               <nav className="seg" aria-label={t("화면", "Screens")}>
                 {(
                   [
@@ -585,18 +585,17 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             )}
             {view.startsWith("watch") ? (
               <WatchTools />
-            ) : !remote && view === "chat" && (empty || isPrivate) ? (
+            ) : isPrivate && view === "chat" ? (
               <button
-                className={`round-btn${isPrivate ? " is-on" : ""}`}
-                aria-label={isPrivate ? t("비공개 채팅 끄기", "Leave private chat") : t("비공개 채팅", "Private chat")}
-                aria-pressed={isPrivate}
+                className="round-btn is-on"
+                aria-label={t("비공개 채팅 끄기", "Leave private chat")}
                 onClick={togglePrivate}
               >
                 <IconGhost />
               </button>
-            ) : view === "today" || view === "overview" ? (
+            ) : view === "today" ? (
               multiUser ? <button className="round-btn" aria-label={t("연결", "Account")} onClick={() => go("connect")}><IconMenu /></button> : <BellButton />
-            ) : tab ? (
+            ) : tab && !empty ? (
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
                 <IconCompose />
               </button>
@@ -605,9 +604,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             )}
           </header>
           {view === "chat" ? <div className="chat-mode" role="status">
-            {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화 · 최대 30일 보관", "Local AI chat · Stored up to 30 days") : t("AI 대화 · 서버에 최대 30일 보관", "AI chat · Stored up to 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
+            {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화 · 30일 보관", "Local AI chat · Kept 30 days") : t("AI 대화 · 30일 보관", "AI chat · Kept 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
               : isPrivate ? t("비공개 · 연습 모드", "Private · Practice")
-              : t("연습 모드 · 예시 응답과 모의 계좌", "Practice · Scripted replies and sample account")}
+              : t("연습 모드 · 예시 답변", "Practice · Scripted replies")}
           </div> : view !== "records" && view !== "overview" && <DataSource />}
           {!view.startsWith("watch") && view !== "overview" && view !== "connect" && view !== "rules" && (
             <NightLink alertOnly />
@@ -637,11 +636,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <>
               <div className="scroll">
                 {empty ? (
-                  <Home due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} recent={recent[0]} resume={openConversation} startVoice={startVoice} signedIn={signedIn} live={features.live} ready={ready} connect={() => go("connect")}/>
+                  <Home due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} live={features.live} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
                     messages={messages}
-                    onReflect={(signedIn && !ready) ? undefined : prompt => void send(prompt)}
                     onPlan={isPrivate || !canSave ? undefined : thesis => book.edit({thesis})}
                     onOffer={isPrivate || !canSave ? undefined : async (m, keep) => {
                       try { if (keep && m.offer) await saveNote(m.offer); }
@@ -651,9 +649,6 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     streamingId={streamingId}
                     speakingId={speech.currentId}
                     onSpeak={(m) => speech.say(m.id, m.text)}
-                    onCopy={(m) => {
-                      copyAnd(m.text, setToast);
-                    }}
                     onRetry={(m) => {
                       const idx = messages.findIndex((x) => x.id === m.id);
                       const prev = messages[idx - 1];
@@ -671,14 +666,13 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                 )}
               </div>
               {(!multiUser || (signedIn && ready)) && <div className="dock">
-                {empty && !isPrivate && <Proposals onPick={(q) => void send(q)} />}
                 <Composer key={isPrivate ? "private" : activeId ?? "fresh"}
                   dark={isPrivate}
                   busy={!!streamingId}
                   speech={speech}
                   onSend={(x) => void send(x)}
                   onStop={stop}
-                  onVoice={startVoice}
+                  onVoice={empty && !isPrivate ? undefined : startVoice}
                   draft={draft}
                 />
               </div>}
@@ -689,7 +683,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view.startsWith("watch") && <NightWatch />}
               {view === "overview" && <Overview book={book} notes={notes.length} canSave={canSave}/>}
-              {view === "records" && <Records decisions={canSave && <ReviewList book={book}/>} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} start={newChat} canSave={canSave}/>}
+              {view === "records" && <Records decisions={canSave && <ReviewList book={book}/>} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} canSave={canSave}/>}
               {view === "today" && <Today />}
               {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}
               {view === "portfolio" && <Portfolio />}

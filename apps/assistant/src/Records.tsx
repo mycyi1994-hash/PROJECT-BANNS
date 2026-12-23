@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { t, tx, locale } from "./i18n";
 import type { Conversation } from "./model";
-import { IconChevronRight, IconPlus, IconTrash } from "./icons";
+import { IconPlus, IconTrash } from "./icons";
 import { Sheet, SheetHead } from "./ui";
 import { multiUser, remote } from "./night/client";
 
@@ -48,32 +48,29 @@ export function NoteEditor({ seed, save, close }: {
   </Sheet>;
 }
 
-export function Records({ decisions, notes, edit, remove, chats, open, start, canSave }: {
+export function Records({ decisions, notes, edit, remove, chats, open, canSave }: {
   decisions: React.ReactNode; notes: Principle[]; edit: (n: Partial<Principle>) => void; remove: (id: number) => void;
-  chats: Conversation[]; open: (id: string) => void; start: () => void; canSave: boolean;
+  chats: Conversation[]; open: (id: string) => void; canSave: boolean;
 }) {
   return <div className="page records">
     {decisions}
     <section>
-      <div className="records-head"><h2>{t("나의 투자 기준", "My principles")}</h2>
-        {canSave && <button onClick={() => edit({})}><IconPlus size={17}/>{t("기준 추가", "Add principle")}</button>}</div>
-      {!notes.length && <p>{t("대화 중에 다음에도 지키고 싶은 원칙을 직접 남겨 보세요.", "Save a principle from your own words to revisit it in a future conversation.")}</p>}
+      <div className="records-head"><h2>{t("기준", "Principles")}</h2>
+        {canSave && <button aria-label={t("기준 추가", "Add principle")} onClick={() => edit({})}><IconPlus size={20}/></button>}</div>
+      {!notes.length && <p>{t("없음", "None")}</p>}
       {notes.slice().reverse().map(n => <div className="my-rule" key={n.id}>
-        <button onClick={() => edit(n)}>{n.body}<small>{t("수정", "Edit")}</small></button>
+        <button onClick={() => edit(n)}>{n.body}</button>
         <button aria-label={t("기준 삭제", "Delete principle")} onClick={() => {
           if (window.confirm(t("이 기준을 지울까요?", "Delete this principle?"))) remove(n.id);
         }}><IconTrash size={18}/></button>
       </div>)}
     </section>
     <section>
-      <h2>{t("지난 대화", "Conversations")}</h2>
-      <p>{multiUser ? t("최근 메시지 200개 · 서버에 최대 30일 보관", "Last 200 messages · Kept up to 30 days") :
-        remote ? t("이 창을 닫으면 대화가 사라져요.", "Chats are temporary in this session.") :
-        t("이 브라우저에 보관해요. 비공개 대화는 제외돼요.", "Stored in this browser, except private chats.")}</p>
-      {!chats.length && <button className="btn wide is-yellow" onClick={start}>{t("대화 시작하기", "Start a conversation")}</button>}
+      <h2>{t("대화", "Chats")}</h2>
+      {remote && !multiUser && <p>{t("이 창을 닫으면 사라져요.", "Gone when this window closes.")}</p>}
+      {!chats.length && <p>{t("없음", "None")}</p>}
       {chats.map(c => <button className="record-row" key={c.id} onClick={() => open(c.id)}>
-        <span><b>{tx(c.title)}</b><small>{new Date(c.at).toLocaleDateString(locale())} · {c.messages.filter(m => m.role==="user").at(-1)?.text}</small></span>
-        <IconChevronRight size={18}/></button>)}
+        <b>{tx(c.title)}</b><small>{new Date(c.at).toLocaleDateString(locale(), { month: "short", day: "numeric" })}</small></button>)}
     </section>
   </div>;
 }

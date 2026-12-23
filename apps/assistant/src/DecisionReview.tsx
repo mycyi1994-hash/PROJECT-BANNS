@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "./app-context";
 import { locale, t } from "./i18n";
-import { IconClock, IconPlus, IconTrash } from "./icons";
+import { IconPlus, IconTrash } from "./icons";
 import { multiUser, remote } from "./night/client";
 import { call } from "./server";
 import { Sheet, SheetHead } from "./ui";
@@ -96,7 +96,7 @@ export function ReviewSheet({ book, close, saved }: { book: Book; close: () => v
         <p>{t("생각을 바꿀 조건", "Reconsider if")} · {item.test}</p>
         <label>{t("실제로 어떤 일이 있었나요?", "What actually happened?")}
           <textarea autoFocus required value={outcome} onChange={e => result(e.target.value)} rows={3} maxLength={400}
-            placeholder={t("당시 알 수 있었던 사실과 나중에 알게 된 점을 나눠 보세요.", "Separate what you knew then from what you learned later.")}/></label>
+            placeholder={t("예: 윗꼬리를 남기고 되돌아왔다", "e.g. It wicked above and fell back")}/></label>
       </> : <>
         <label>{t("지금의 판단과 근거", "My thesis and evidence")}
           <textarea required value={thesis} onChange={e => write(e.target.value)} rows={3} maxLength={400}/></label>
@@ -109,7 +109,6 @@ export function ReviewSheet({ book, close, saved }: { book: Book; close: () => v
               t("지금", "Now"), t("10분 뒤","10 minutes"), t("1시간 뒤","1 hour"),t("하루 뒤","1 day"),t("일주일 뒤","1 week")][i]}</option>)}
           </select></label>
       </>}
-      <p>{t("내 기록에 대화와 별도로 저장해요. 복기할 때가 되면 앱 홈에 표시해요.", "Stored separately in Records. A reminder appears on Home when due.")}</p>
       {failed && <p role="alert">{t("저장하지 못했어요. 연결과 기록 개수(최대 200개)를 확인해 주세요.", "Could not save. Check your connection and the 200 entry limit.")}</p>}
       <button className="btn is-yellow wide" disabled={busy || !(item ? outcome.trim() : thesis.trim() && test.trim())}>{item ? t("복기 저장","Save review") : t("기록하기","Save decision")}</button>
     </form>
@@ -119,13 +118,13 @@ export function ReviewSheet({ book, close, saved }: { book: Book; close: () => v
 export function ReviewList({ book }: { book: Book }) {
   const { ask, toast } = useApp();
   return <section>
-    <div className="records-head"><h2>{t("판단과 복기", "Decisions")}</h2>
-      <button onClick={() => book.edit({thesis:""})}><IconPlus size={17}/>{t("판단 기록","Log a decision")}</button>
+    <div className="records-head"><h2>{t("판단", "Decisions")}</h2>
+      <button aria-label={t("판단 기록","Log a decision")} onClick={() => book.edit({thesis:""})}><IconPlus size={20}/></button>
     </div>
     {book.error ? <button onClick={() => void book.update()}>{t("기록 다시 불러오기","Reload decisions")}</button> :
-      !book.items.length && <p>{t("지금의 근거와 생각을 바꿀 조건을 적어 두고, 나중에 실제 결과와 비교해 보세요.", "Capture your reasoning and what would change your mind. Compare it with the outcome later.")}</p>}
+      !book.items.length && <p>{t("없음", "None")}</p>}
     {book.items.map(d => <article className="decision" key={d.id}>
-      <header><IconClock size={16}/>{d.reviewed ? t("복기 완료","Reviewed") : d.due <= book.now ? t("복기할 시간","Review due") : t("복기 예정","Revisit")} · {date(d.reviewed || d.due)}
+      <header>{d.reviewed ? t("복기 완료","Reviewed") : d.due <= book.now ? t("복기할 시간","Review due") : t("복기 예정","Revisit")} · {date(d.reviewed || d.due)}
         <button aria-label={t("판단 삭제","Delete decision")} onClick={async () => {
           if (!confirm(t("이 판단과 복기 기록을 지울까요?", "Delete this decision and review?"))) return;
           try { await book.update({action:"delete",id:d.id}); }
