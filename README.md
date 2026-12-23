@@ -25,6 +25,8 @@ The first screen is a wallet. Get play money and open and close BTC, ETH, SOL an
 
 - An order goes out only with the price at which you would be wrong. If the stop is refused, the position is closed at once.
 - The line you wrote going in stays beside the finished trade.
+- **Banns steps in front when you are rushing.** Within 30 minutes of a loss, when your own note sounds like nerves, on the fifth order in an hour, or at twice your usual size after a loss. It says why out loud and offers ten minutes' rest, a talk, or sending it anyway. Fixed rules decide when; you decide what.
+- In chat and on calls Banns knows this wallet's position and past trades. The device reads them and sends them for that conversation only; the server does not store them.
 - The wallet key and the order key are made on this device and never sent to the server. The order key cannot withdraw. They sit in browser storage, which is why this is not for real money.
 
 ## Optional tools

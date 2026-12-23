@@ -16,6 +16,7 @@ class Exchange:
         self.leverage = 1
         self.price = 50000
         self.refuse_stop = False
+        self.result = "12.5"
         self.agent = None
     def answer(self, route):
         r, url = route.request, urlsplit(route.request.url)
@@ -55,7 +56,7 @@ class Exchange:
                 size = float(q["quantity"])
                 self.position = round(self.position + (size if q["side"] == "BUY" else -size), 6)
                 self.fills.append(dict(symbol="BTCUSDT", id=len(self.fills), side=q["side"], price=str(self.price), qty=q["quantity"],
-                                       realizedPnl="12.5" if len(self.fills) % 2 else "0", commission="0", commissionAsset="ASTER", time=now))
+                                       realizedPnl=self.result if len(self.fills) % 2 else "0", commission="0", commissionAsset="ASTER", time=now))
             return ok(dict(executedQty=q.get("quantity", "0"), avgPrice=str(self.price), updateTime=now))
         return ok(dict(code=200))
 
@@ -75,6 +76,10 @@ def exercise(browser, base, width, height):
             assert box[1] >= 43.9, box
         if shots:
             page.screenshot(path=str(Path(shots) / f"wallet-{width}-{name}.png"))
+    page.add_init_script("""
+      window.SpeechRecognition = class { start() { this.onaudiostart(); } abort() {} };
+      Object.defineProperty(window, "speechSynthesis", {value: { speak(u) { window.spoken = u; this.speaking = true; setTimeout(() => u.onend?.(), 600); }, cancel() { this.speaking = false; } }});
+    """)
     page.goto(base + "/")
     expect(page.locator(".scene-head strong")).to_have_text("$0")
     shot("new")
@@ -111,8 +116,53 @@ def exercise(browser, base, width, height):
     expect(page.locator(".toast")).to_contain_text("손절이 걸리지 않아")
     assert aster.position == 0
 
+    aster.refuse_stop = False
+
+    # A line that sounds like nerves: Banns steps in front, says why, and the order waits.
+    page.get_by_label("들어가는 이유").fill("놓칠까 봐")
+    key("롱 넣기").dblclick()
+    stage = page.locator(".is-holding")
+    expect(stage).to_contain_text("놓칠까 봐")
+    assert "잠깐만요" in page.evaluate("window.spoken.text") and aster.position == 0, "said aloud, nothing sent"
+    shot("hold-words")
+    # Talking it over opens the call with that very order, and comes back to the choice.
+    key("반스랑 얘기하기").click()
+    expect(page.locator(".stage-banns")).to_contain_text("지금 어떤 마음이에요?")
+    shot("hold-talk")
+    key("끝내기").click()
+    expect(stage).to_contain_text("얘기해 보니 어때요?")
+    page.wait_for_timeout(500)
+    shot("hold-after")
+    key("10분 쉴게").click()
+    expect(page.locator("[role=timer]")).to_contain_text(re.compile(r"^(10:00|9:5\d)$"))
+    expect(key("롱 넣기")).to_have_count(0)
+    shot("rest")
+    key("뒤로").click()
+    expect(page.locator(".scene-pill")).to_contain_text("쉬는 중")
+    shot("rest-home")
+    page.locator(".scene-pill").click()
+    key("그만 쉬기").click()
+
+    # Right after a loss it says so. The user still decides.
+    aster.result = "-9"
+    key("롱 넣기").click()
+    page.locator(".scene-pill").click()
+    key("정리하기").click()
+    key("롱 넣기").click()
+    expect(stage).to_contain_text("방금 손절했어요.")
+    shot("hold-loss")
+    expect(key("그래도 넣기")).to_be_disabled()
+    key("그래도 넣기").click()
+    expect(page.locator(".scene-pill")).to_contain_text("BTC 롱")
+    assert aster.position == 0.012 and aster.stop
+    page.locator(".scene-pill").click()
+    key("정리하기").click()
+
+    expect(key("롱 넣기")).to_be_visible()
     key("뒤로").click()
     key("내 매매").click()
+    expect(page.locator(".trades .is-rest")).to_contain_text("“놓칠까 봐”")
+    expect(page.locator(".trades")).to_contain_text("그래도 넣음")
     expect(page.locator(".trades li").last).to_contain_text("“종가 확인하고 들어감”")
     expect(page.locator(".trades li").last).to_contain_text("+$12.50")
     shot("trades")

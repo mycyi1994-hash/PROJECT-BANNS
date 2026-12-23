@@ -161,6 +161,24 @@
 .is-speaking .face-mouth {opacity:1;animation:face-talk .34s ease-in-out infinite alternate}
 .is-live.is-speaking .face-mouth {animation:none;transition:opacity .16s;transform:scale(calc(.86 + var(--level)*.3),calc(.22 + var(--level)*1.25))}
 @keyframes face-talk {from {transform:scale(.9,.3)} to {transform:scale(1.05,1)}}
+/* In front of an order: brows up, no smile. After talking it over the face is soft again. */
+.face-brow,.face-frown {fill:none;stroke:#181a20;stroke-width:13;stroke-linecap:round;opacity:0;transition:opacity .2s}
+.is-holding:not(.is-talked) :is(.face-brow,.face-frown) {opacity:1} .is-holding:not(.is-talked) .face-smile,.is-holding.is-speaking .face-frown {opacity:0}
+.is-holding .face-brow {animation:brow .5s var(--spring) .25s both}
+@keyframes brow {from {transform:translateY(22px)}}
+.voice-stage.is-holding {z-index:8;grid-template-rows:minmax(0,1.15fr) minmax(120px,1fr) auto}
+.is-holding .stage-words {font-size:clamp(1.7rem,4.2dvh,2.5rem);line-height:1.32}
+.is-holding .hold-line {margin-top:16px;font-size:1.1rem;font-weight:500;letter-spacing:-.01em;color:#181a20b8}
+.app:has(.is-holding) .toast {display:none}
+.hold-keys {grid-row:3;display:grid;grid-template-columns:1fr auto;gap:12px;width:100%;max-width:440px}
+.hold-keys button {min-height:66px;border-radius:33px;font-size:1.2rem;font-weight:700;text-align:center;transition:opacity .4s,transform var(--t-2) var(--out)}
+.hold-keys button:active {transform:scale(.97)} .hold-keys button:focus-visible {outline:3px solid #181a20;outline-offset:3px}
+.hold-rest {background:#181a20;color:#fcd535} .hold-rest:last-of-type,.hold-rest:has(+.hold-go) {grid-column:1/-1}
+.hold-keys .hold-talk {display:grid;place-items:center;width:66px;background:#181a20;color:#fcd535}
+.hold-go {grid-column:1/-1;border:2px solid #181a2059;color:#181a20} .hold-go:disabled {opacity:.35}
+.is-resting .scene-banns .character-eyes {animation:none;transform:scaleY(.12);transform-box:view-box;transform-origin:100px 102px}
+.wallet .character svg {overflow:visible}
+.is-rest em {color:#fcd535}
 /* Muted or no microphone: eyes shut. */
 .is-muted :is(.face-open,.face-light),.is-error :is(.face-open,.face-light) {opacity:0}
 .is-muted .face-shut,.is-error .face-shut {opacity:1}

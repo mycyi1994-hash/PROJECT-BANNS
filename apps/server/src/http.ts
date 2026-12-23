@@ -1,4 +1,5 @@
 import { Passkeys } from "./passkey";
+import { walletView } from "@banns/agent/walletview";
 import type { Voice } from "./speech";
 import { nextLocal } from "@banns/agent/clock";
 import { Visitors } from "./visitors";
@@ -204,7 +205,9 @@ function serve(r: Router) {
         if (req.method !== "POST") return json(405, { error: "method" });
         const input = JSON.parse((await bytesOf(req, 1_000_000)).toString("utf8"));
         const pending = new AbortController();
-        res.once("close", () => { if (!res.writableEnded) pending.abort(); });
+        res.once("close", () => {
+          if (!res.writableEnded) pending.abort();
+        });
         return await live.answer(input, res, pending.signal);
       }
       if (path.startsWith("/api/")) {
@@ -224,7 +227,8 @@ function serve(r: Router) {
             return json(405, { error: "method" });
           const input = JSON.parse(await body(req));
           if (path === "/api/guest") {
-            if (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite)) return json(403, { error: "invite" });
+            if (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite))
+              return json(403, { error: "invite" });
             const lang = input.lang === "en" ? "en" : "ko";
             const { user, token } = a.db.guest({ invite: input.invite, lang, tz: "Asia/Seoul" }, now());
             return json(200, { token, me: me(user) });
@@ -323,18 +327,21 @@ function serve(r: Router) {
           a.db.spend("settings", id, now(), { hour: SETTINGS_PER_HOUR });
           const input = JSON.parse(await body(req));
           if (path === "/api/me/chats/clear") {
-            if (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread))) throw Error("chat");
+            if (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)))
+              throw Error("chat");
             scope.clearChat(input.thread);
             return json(200, { cleared: true });
           }
           if (path === "/api/me/memories/save") {
             const note = typeof input.body === "string" ? input.body.trim() : "";
-            if (note.length < 2 || note.length > 300 || (input.id !== undefined && !Number.isSafeInteger(input.id))) throw Error("chat");
+            if (note.length < 2 || note.length > 300 || (input.id !== undefined && !Number.isSafeInteger(input.id)))
+              throw Error("chat");
             if (input.id === undefined) scope.remember("decision", note, "user", now());
             else if (!scope.editMemory(input.id, note)) return json(404, { error: "memory" });
             return json(200, { memories: scope.memories() });
           }
-          if (path === "/api/me/memories/delete") return json(200, { deleted: scope.forgetMemory(Number(input.id), now()) });
+          if (path === "/api/me/memories/delete")
+            return json(200, { deleted: scope.forgetMemory(Number(input.id), now()) });
           if (path === "/api/me/briefing") {
             if (input.at === null) scope.cancelKind("morning_brief");
             else {
@@ -343,7 +350,9 @@ function serve(r: Router) {
             }
             return json(200, { at: input.at });
           }
-          const checkIdle = () => { if (a.registry.get(id)?.active) throw Error("active"); };
+          const checkIdle = () => {
+            if (a.registry.get(id)?.active) throw Error("active");
+          };
           if (path !== "/api/me/forget") checkIdle();
           if (path === "/api/me/phone") {
             const phone = String(input.phone ?? "");
@@ -380,13 +389,25 @@ function serve(r: Router) {
           a.registry.connectionChanged(id);
           return json(200, me(a.db.user(id)!));
         }
-        if (a?.live && who.user && (path === "/api/voice/open" || path === "/api/voice/end")) {
+        if (
+          a?.live &&
+          who.user &&
+          ["/api/voice/open", "/api/voice/end", "/api/voice/wallet", "/api/voice/line"].includes(path)
+        ) {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
           const input = JSON.parse(await body(req));
           if (path.endsWith("/end")) return json(200, { ended: a.live.end(String(input.ticket ?? ""), who.user.id) });
+          if (path.endsWith("/line")) {
+            const sound = await a.live.line(who.user, input.text);
+            res.writeHead(200, { "Content-Type": "audio/mpeg" });
+            return res.end(sound);
+          }
+          const wallet = walletView(input.wallet, now());
+          if (path.endsWith("/wallet"))
+            return json(200, { live: a.live.wallet(String(input.ticket ?? ""), who.user.id, wallet) });
           if (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)) throw Error("chat");
-          return json(200, await a.live.open(who.user, input.thread));
+          return json(200, await a.live.open(who.user, input.thread, wallet));
         }
         if (a?.voice && who.user && (path === "/api/voice/listen" || path === "/api/voice/speak")) {
           const mode = path.endsWith("listen") ? "listen" : "speak";
@@ -402,24 +423,43 @@ function serve(r: Router) {
         }
         if (a && who.user && path === "/api/chat") {
           if (req.method === "GET")
-            return json(200, { messages: a.db.scope(who.user.id).history(200), ready: !!a.chat, ...(a.live ? { live: true } : {}), ...(a.localModel ? { local: true } : {}), ...(a.voice ? { voice: true, koreanTts: !!a.koreanTts } : {}) });
+            return json(200, {
+              messages: a.db.scope(who.user.id).history(200),
+              ready: !!a.chat,
+              ...(a.live ? { live: true, line: a.live.speaks } : {}),
+              ...(a.localModel ? { local: true } : {}),
+              ...(a.voice ? { voice: true, koreanTts: !!a.koreanTts } : {}),
+            });
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
           if (!a.chat) return json(503, { error: "chat" });
           const input = JSON.parse(await body(req));
-          if (input.private || (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)))) throw Error("chat");
+          if (
+            input.private ||
+            (input.thread !== undefined && (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)))
+          )
+            throw Error("chat");
           const pending = new AbortController();
-          res.once("close", () => { if (!res.writableEnded) pending.abort(); });
+          res.once("close", () => {
+            if (!res.writableEnded) pending.abort();
+          });
           const text = String(input.text ?? "");
+          const wallet = walletView(input.wallet, now());
           if (!String(req.headers.accept ?? "").includes("text/event-stream"))
-            return json(200, await a.chat(who.user, text, input.thread, pending.signal));
+            return json(200, await a.chat(who.user, text, input.thread, pending.signal, { wallet }));
           // Each sentence is sent once it has passed the checks; the last event is the whole reply.
           const event = (value: object) => {
-            if (!res.headersSent) res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
+            if (!res.headersSent)
+              res.writeHead(200, { "Content-Type": "text/event-stream", "X-Accel-Buffering": "no" });
             res.write("data: " + JSON.stringify(value) + "\n\n");
           };
           try {
-            event({ reply: await a.chat(who.user, text, input.thread, pending.signal, { onText: (t) => event({ text: t }) }) });
+            event({
+              reply: await a.chat(who.user, text, input.thread, pending.signal, {
+                wallet,
+                onText: (t) => event({ text: t }),
+              }),
+            });
           } catch (e) {
             if (!res.headersSent) throw e;
             event({ error: "chat" });
@@ -488,7 +528,10 @@ function serve(r: Router) {
         // Passkeys belong to a name, never to a bare IP address.
         const named = r.account && req.headers.host?.startsWith("127.0.0.1:");
         res.writeHead(302, {
-          Location: (named ? "http://localhost:" + new URL(origin).port : "") + "/?view=chat&server=1" + (url.searchParams.get("ref") === "nano" ? "&ref=nano" : ""),
+          Location:
+            (named ? "http://localhost:" + new URL(origin).port : "") +
+            "/?view=chat&server=1" +
+            (url.searchParams.get("ref") === "nano" ? "&ref=nano" : ""),
         });
         return res.end();
       }
@@ -498,7 +541,9 @@ function serve(r: Router) {
       if (!data) return json(404, { error: "missing" });
       const head: Record<string, string> = { "Content-Type": types[extname(file)] };
       if (extname(file) === ".html") {
-        data = Buffer.from(data.toString("utf8").replace(/<html\b/i, '<html data-server="1"' + (r.account ? ' data-multi="1"' : '')));
+        data = Buffer.from(
+          data.toString("utf8").replace(/<html\b/i, '<html data-server="1"' + (r.account ? ' data-multi="1"' : "")),
+        );
         head["Cache-Control"] = "no-cache";
         head["Content-Security-Policy"] = csp(data.toString("utf8"), !!r.account?.live);
       }

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { Aster, type Account, type Coin, type Order } from "@banns/agent/aster";
 import type { ClosedTrade } from "@banns/agent/habits";
+import { pause, type Pause } from "@banns/agent/pause";
+import { getLang } from "./i18n";
 
 /* ------------------------------------------------------------------ *
  * The Banns wallet, on Aster's testnet: play money on a real exchange. *
@@ -8,10 +10,15 @@ import type { ClosedTrade } from "@banns/agent/habits";
  * sees them. Good enough for play money only: before real money the    *
  * wallet has to live somewhere that survives a lost phone.             *
  * ------------------------------------------------------------------ */
-const KEY = "banns.wallet.testnet.v1", WORDS = "banns.wallet.words.v1";
+const KEY = "banns.wallet.testnet.v1", WORDS = "banns.wallet.words.v1", RESTS = "banns.wallet.rests.v1";
+export const REST = 10 * 60_000;
 type Saved = { wallet: `0x${string}`; agent: `0x${string}`; address: string; ready?: boolean };
 /** What someone said when they went in, kept beside the trade it belongs to. */
-export type Word = { coin: Coin; at: number; text: string; leverage: number };
+export type Word = { coin: Coin; at: number; text: string; leverage: number; against?: boolean };
+/** An order Banns has stepped in front of. It waits for the user's choice. */
+export type Held = { order: Order; words: string; pause: Pause; talked?: boolean };
+/** An order that was let go for a short break. */
+export type Rest = { coin: Coin; side: "long" | "short"; words: string; at: number; until: number };
 export type Wallet = {
   address?: string;
   /** Money has arrived at least once. */
@@ -19,6 +26,8 @@ export type Wallet = {
   account?: Account;
   trades?: ClosedTrade[];
   words: Word[];
+  held?: Held;
+  rests: Rest[];
   busy?: "wallet" | "money" | "open" | "close";
   stale: boolean;
 };
@@ -26,7 +35,7 @@ const load = <T,>(key: string): T | undefined => { try { return JSON.parse(local
 const store = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* this visit only */ } };
 
 let saved = load<Saved>(KEY);
-let state: Wallet = { address: saved?.address, funded: !!saved?.ready, words: load<Word[]>(WORDS) ?? [], stale: false };
+let state: Wallet = { address: saved?.address, funded: !!saved?.ready, words: load<Word[]>(WORDS) ?? [], rests: load<Rest[]>(RESTS) ?? [], stale: false };
 const subs = new Set<() => void>();
 const set = (change: Partial<Wallet>) => { state = { ...state, ...change }; subs.forEach((f) => f()); };
 export const useWallet = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state, () => state);
@@ -77,14 +86,54 @@ export async function fund() {
   } finally { set({ busy: undefined }); }
 }
 
-export async function enter(order: Order, words: string) {
+/** Looks at an order the way Banns does. True when Banns has stepped in front of it. */
+export async function check(order: Order, words: string) {
+  // Reading the trades must not hold up an order for long: without them only the words are weighed.
+  if (!state.trades) await Promise.race([readTrades().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))]);
+  const why = pause({ notional: order.usd * order.leverage, words }, state.trades ?? [], Date.now());
+  if (why) set({ held: { order, words, pause: why } });
+  return !!why;
+}
+export const talkedOver = () => state.held && set({ held: { ...state.held, talked: true } });
+export function letGo() {
+  const h = state.held;
+  if (!h) return;
+  const at = Date.now(), rests = [...state.rests, { coin: h.order.coin, side: h.order.side, words: h.words, at, until: at + REST }].slice(-100);
+  store(RESTS, rests);
+  set({ held: undefined, rests });
+}
+export function wake() {
+  const now = Date.now(), rests = state.rests.map((r) => (r.until > now ? { ...r, until: now } : r));
+  store(RESTS, rests);
+  set({ rests });
+}
+export const dropHeld = () => set({ held: undefined });
+
+/** What Banns is told when they talk: read from the exchange by this device, without any key. */
+export function described() {
+  if (!state.funded || !state.account) return undefined;
+  const h = state.held, now = Date.now();
+  return {
+    holdings: state.account.holdings.map(({ coin, side, size, entry, mark, leverage, pnl, stop }) => ({ coin, side, size, entry, mark, leverage, pnl, stop })),
+    trades: (state.trades ?? []).slice(0, 40).map((x) => ({ ...x, words: wordFor(state.words, x.symbol.replace("USDT", ""), x.openedAt)?.text || undefined })),
+    ...(h ? { held: { coin: h.order.coin, side: h.order.side, why: spokenPause(h.pause), words: h.words.trim() || undefined } } : {}),
+    resting: state.rests.some((r) => r.until > now),
+  };
+}
+/** The words Banns steps in with. */
+export function spokenPause(p: Pause) {
+  const lang = getLang();
+  return ((lang === "ko" ? "잠깐만요. " : "Hold on. ") + p.title[lang] + (p.line ? " " + p.line[lang] + "." : "")).replace(/\s+/g, " ").slice(0, 190);
+}
+
+export async function enter(order: Order, words: string, against = false) {
   if (state.busy) return;
   set({ busy: "open" });
   try {
     const done = await (await open()).open(order);
-    const all = [...state.words, { coin: order.coin, at: done.at, text: words.trim().slice(0, 120), leverage: order.leverage }].slice(-300);
+    const all = [...state.words, { coin: order.coin, at: done.at, text: words.trim().slice(0, 120), leverage: order.leverage, ...(against ? { against } : {}) }].slice(-300);
     store(WORDS, all);
-    set({ words: all });
+    set({ words: all, held: undefined });
     await refresh();
     return done;
   } finally { set({ busy: undefined }); }

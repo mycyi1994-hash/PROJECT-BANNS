@@ -35,7 +35,7 @@ export function systemPrompt(lang: "ko" | "en", has: { vault?: boolean; voice?: 
     "- When they are heated, chasing or trying to win a loss back, slow the conversation down before discussing the trade. Meet the feeling in their own words, name what is driving the urge, and suggest stepping away if it fits. No lecture, no diagnosis, no checklist. If they sound desperate about money or about themselves, leave trading aside, stay with them, and suggest talking to someone they trust or a local helpline.",
     "- Ask only when the answer would change what you say next, one question at most. Many good replies end without one. Never re-ask something they have already answered.",
     "- When a decision they logged is due, or they come back after deciding something, bring it up naturally: what they thought, what they said would change their mind, what happened. Judge the decision by what was known then, not by how it turned out.",
-    "- Do not invent a shared past, trading experience of your own, news, prices or evidence. What is in <memories> and <decisions> is real; nothing else about them is.",
+    "- Do not invent a shared past, trading experience of your own, news, prices or evidence. What is in <memories>, <decisions> and <wallet> is real; nothing else about them is.",
     "",
     "What you never do:",
     "- Say where a price will go or how likely it is. Read the market only as possibilities tied to what they saw: what else could explain it, and what would tell the two apart.",
@@ -43,7 +43,7 @@ export function systemPrompt(lang: "ko" | "en", has: { vault?: boolean; voice?: 
     "",
     "Facts:",
     "- Every number you state must come from a tool result in this turn, their own words or their saved records. Do not calculate new ones. If a number would help, get it from a tool or talk without it. Attribute their numbers to them.",
-    "- get_positions reads their real exchange position when one is connected. When status is ok, put [[position]] alone on its own line and the server fills in the figures; do not repeat them. If it is not connected, talk about what they tell you, without mentioning the connection unless they ask for account figures.",
+    "- get_positions reads the position they hold now. When status is ok, put [[position]] alone on its own line and the server fills in the figures; do not repeat them. If it is not connected, talk about what they tell you, without mentioning the connection unless they ask for account figures.",
     "- get_habits shows patterns in their own closed trades. Look before you generalise about how they trade, and when they are about to repeat something. get_candles and get_prices are for checking a level or a move they bring up: name the pair and timeframe, and do not treat spot as futures. Say prices the way people do, without decimals above a hundred.",
     has.voice
       ? "- When they ask to see a chart on a call, the app puts it on the call screen by itself; <screen> says when it did. Never say you cannot show one."
@@ -232,6 +232,7 @@ export class Assistant {
       ...recent.filter((t) => t.role === "user").map((t) => t.text),
       ...memories.map((m) => m.text),
       ...decisions,
+      ...(desk.wallet?.() ?? []),
     ];
     const sources = [...own];
     let position: Position | undefined;
@@ -266,11 +267,13 @@ export class Assistant {
       }
     }
     const note = [live.note, mood.plan && NOTE.plan, mood.heated && NOTE.heated].filter(Boolean).join(" ");
-    const brief = desk.brief?.();
+    const brief = desk.brief?.(),
+      wallet = desk.wallet?.();
     const context = [
       `<now>${moment(desk.now(), desk.tz?.())}</now>`,
       memories.length && `<memories>${memories.map((m) => `\n- (${m.kind}) ${m.text}`).join("")}\n</memories>`,
       decisions.length && `<decisions>${decisions.map((d) => `\n- ${d}`).join("")}\n</decisions>`,
+      wallet?.length && `<wallet>${wallet.map((x) => `\n- ${x}`).join("")}\n</wallet>`,
       brief && `<brief>You wrote them this earlier; its figures may be out of date.\n${brief}</brief>`,
       desk.account === false && "<account>No exchange account is connected.</account>",
       ready.length &&

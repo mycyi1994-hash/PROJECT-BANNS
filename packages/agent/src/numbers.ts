@@ -78,11 +78,12 @@ export function positionBlock(p: Reading, lang: "ko" | "en") {
   const price = (n: number) => fmt(n) + " USDT";
   return [
     [p.symbol, p.side, p.time].filter(Boolean).join(" · "),
-    (ko ? "예상 청산가 " : "Est. liquidation ") + price(p.liquidation),
-    (ko ? "청산까지 거리 " : "Gap to liquidation ") + fmt(p.distancePct) + "%",
+    p.liquidation !== undefined && (ko ? "예상 청산가 " : "Est. liquidation ") + price(p.liquidation),
+    p.distancePct !== undefined && (ko ? "청산까지 거리 " : "Gap to liquidation ") + fmt(p.distancePct) + "%",
+    p.stop !== undefined && (ko ? "손절 " : "Stop ") + price(p.stop),
     (ko ? "표시가격 " : "Mark price ") + price(p.mark),
     p.entry !== undefined && (ko ? "진입가 " : "Entry price ") + price(p.entry),
-    p.size !== undefined && (ko ? "수량 " : "Size ") + fmt(p.size) + " BTC",
+    p.size !== undefined && (ko ? "수량 " : "Size ") + fmt(p.size) + " " + p.symbol.replace(/USDT$/, ""),
     p.leverage !== undefined && (ko ? "레버리지 " : "Leverage ") + fmt(p.leverage) + (ko ? "배" : "×"),
     p.unrealizedPnl !== undefined && (ko ? "미실현 손익 " : "Unrealized PnL ") + price(p.unrealizedPnl),
   ]
@@ -117,6 +118,7 @@ function exactClaim(line: string, p: Reading) {
   if (!label) return false;
   if (/^(예상)?청산가{1,2}$|^(estimated)?liquidationprice$/.test(label)) return n === p.liquidation;
   if (/^진입가{1,2}$|^entryprice$/.test(label)) return n === p.entry;
+  if (/^손절(가{1,2}|선)?$|^stop(price)?$/.test(label)) return n === p.stop;
   if (/^표시가{1,2}$|^표시가격$|^markprice$/.test(label)) return n === p.mark;
   if (/^(미실현)?손익$|^(unrealized)?p[&]?nl$/.test(label)) return n === p.unrealizedPnl;
   if (/^(미실현)?이익$|^(unrealized)?profit$/.test(label)) return n >= 0 && n === p.unrealizedPnl;
@@ -137,6 +139,17 @@ export function positionSpeech(p: Reading, lang: "ko" | "en") {
   const coin = p.symbol.replace(/USDT$/, "") === "BTC" ? (ko ? "비트코인" : "Bitcoin") : p.symbol.replace(/USDT$/, "");
   const side = p.side === "LONG" ? (ko ? "롱" : "long") : ko ? "숏" : "short";
   const pnl = p.unrealizedPnl;
+  // From the wallet there is a stop instead of a liquidation price: that is the plan, so that is what is said.
+  if (p.distancePct === undefined) {
+    const now = pnl === undefined ? "" : fmt(Math.abs(pnl));
+    return ko
+      ? `${coin} ${side}, ${fmt(p.entry ?? p.mark)}에 들어가서` +
+          (now ? ` 지금 ${now} USDT ${pnl! < 0 ? "손실" : "이익"}이에요.` : " 들고 있어요.") +
+          (p.stop === undefined ? " 손절은 없어요." : ` 손절은 ${fmt(p.stop)}에 걸려 있어요.`)
+      : `Your ${coin} ${side} from ${fmt(p.entry ?? p.mark)}` +
+          (now ? ` is ${pnl! < 0 ? "down" : "up"} ${now} USDT.` : " is open.") +
+          (p.stop === undefined ? " It has no stop." : ` The stop is at ${fmt(p.stop)}.`);
+  }
   return ko
     ? `방금 조회한 ${coin} ${side}은 청산가까지 ${fmt(p.distancePct)}퍼센트 남았어요.` +
         (pnl === undefined ? "" : ` 지금 ${pnl < 0 ? "손실" : "이익"}은 ${fmt(Math.abs(pnl))} USDT예요.`)
@@ -164,7 +177,7 @@ export function positionErrors(reply: string, position?: Position, own: string[]
     const values = numbers(line);
     if (!values.length) continue;
     const money = /\d\s*(?:usdt?|usdc|btc|달러|배|x\b|×)|\$/i.test(line);
-    const quotesPrice = p && values.some((n) => [p.mark, p.liquidation, p.entry].includes(n));
+    const quotesPrice = p && values.some((n) => [p.mark, p.liquidation, p.entry, p.stop].includes(n));
     const accountAmount = money && (p || risk.test(normalized) || /이익|손실|profit|loss/i.test(line));
     const percentage = (p || risk.test(normalized)) && /%|퍼센트|프로/.test(line);
     if (!risk.test(line) && !quotesPrice && !accountAmount && !percentage) continue;

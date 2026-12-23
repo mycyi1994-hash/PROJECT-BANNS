@@ -16,6 +16,8 @@
     "./habits": "./src/habits.ts",
     "./market": "./src/market.ts",
     "./aster": "./src/aster.ts",
+    "./pause": "./src/pause.ts",
+    "./walletview": "./src/walletview.ts",
     "./talk": "./src/talk.ts",
     "./sentences": "./src/sentences.ts",
     "./record": "./src/record.ts"

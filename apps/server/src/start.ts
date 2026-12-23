@@ -157,6 +157,7 @@ if (users) {
             agent: env.ELEVENLABS_AGENT_ID,
             secret: required("BANNS_VOICE_SECRET"),
             minutes: Number(env.BANNS_VOICE_MINUTES || 30),
+            voice: env.ELEVENLABS_VOICE_ID || undefined,
           },
         })
       : undefined;

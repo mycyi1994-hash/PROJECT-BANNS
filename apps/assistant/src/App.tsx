@@ -18,6 +18,8 @@ import { ConnectPage } from "./Connect";
 import { Home } from "./Home";
 import { openFrom } from "./Scene";
 import { Deposit, Desk, Trade, Trades } from "./Wallet";
+import { described, refresh as refreshWallet, readTrades, talkedOver, useWallet } from "./wallet-aster";
+import { heldOpening } from "@banns/agent/walletview";
 import { BellButton, Inbox } from "./Inbox";
 import { resetInbox } from "./inbox";
 import { Journal } from "./Journal";
@@ -158,7 +160,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     // Banns answers in the language this app is set to.
     void call<Me>("me").then((m) => m.lang !== lang && call("me/lang", { lang })).catch(() => undefined);
   }, [signedIn, lang]);
-  const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean}>({});
+  const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean; line?: boolean}>({});
   const [ready, setReady] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);
   const [notes, setNotes] = useState<Principle[]>(() => remote ? [] : read<Principle[]>(NOTE_KEY) ?? []);
@@ -178,10 +180,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    call<{ messages: HistoryRow[]; ready: boolean; local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean }>("chat").then(data => {
+    call<{ messages: HistoryRow[]; ready: boolean; local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean; line?: boolean }>("chat").then(data => {
       if (!live) return;
       setConversations(conversationsFrom(data.messages));
-      setFeatures({local: data.local, voice: data.voice, koreanTts: data.koreanTts, live: data.live});
+      setFeatures({local: data.local, voice: data.voice, koreanTts: data.koreanTts, live: data.live, line: data.line});
       setReady(data.ready);
     }).catch(() => { if (live) setReady(false); });
     return () => { live = false; };
@@ -207,6 +209,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       persistNotes(notes.filter(n => n.id !== id));
     } catch { setToast(t("삭제하지 못했어요.", "Could not delete.")); }
   }
+  const { held, funded } = useWallet();
+  // Banns should know the wallet before the first word, whichever screen that is said on.
+  useEffect(() => { if (funded && !described()) void refreshWallet().then(() => readTrades()).catch(() => undefined); }, [funded]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
   const [companionId, setCompanionId] = useState(companions[0].id);
@@ -223,27 +228,37 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setWriting(false);
     if (features.live && !isPrivate) setLiveThread(activeId ?? crypto.randomUUID());
     // The local voice takes seconds to prepare: there the greeting is only shown.
-    else if (!messages.length && speech.speakerOn && !features.koreanTts) speech.say("hello", hello.text);
+    else if ((!messages.length || held) && speech.speakerOn && !features.koreanTts) speech.say("hello", hello.text);
     setVoice(true);
   }
   const talk = useRef(() => {});
   talk.current = () => {
     go("chat");
+    if (held) { setPrivateMsgs(null); setActiveId(null); }
     if (!features.live || isPrivate) return startVoice();
     setActiveId(null);
     setLiveThread(crypto.randomUUID());
     setVoice(true);
   };
+  /** The talk was about an order that is still waiting: back to the choice, not to the transcript. */
+  function decide() {
+    if (!held) return false;
+    talkedOver();
+    setActiveId(null);
+    go("trade");
+    return true;
+  }
   /** What was said on the call is in the server's history by now: show it as the conversation it was. */
   async function endLive(failed?: boolean) {
     const thread = liveThread;
     setVoice(false);
+    const back = decide();
     if (failed) setToast(t("통화가 끊겼어요. 여기서 이어서 얘기해요.", "The call dropped. Let’s carry on here."));
     try {
       const { messages } = await call<{ messages: HistoryRow[] }>("chat");
       const all = conversationsFrom(messages);
       setConversations(all);
-      if (all.some(c => c.id === thread)) setActiveId(thread!);
+      if (!back && all.some(c => c.id === thread)) setActiveId(thread!);
       void refreshNotes();
     } catch { setToast(t("통화 내용을 불러오지 못했어요.", "Could not load the call.")); }
   }
@@ -286,7 +301,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
   const isPrivate = privateMsgs !== null;
   /** What Banns says first: about a decision that is ready to look back on, or simply hello. */
-  const hello = opener(isPrivate ? [] : book.items, book.now, getLang());
+  const hello = held ? { due: false, text: heldOpening(getLang()) } : opener(isPrivate ? [] : book.items, book.now, getLang());
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = isPrivate ? privateMsgs : active?.messages ?? [];
 
@@ -677,7 +692,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             : <TurnStage speech={speech} busy={!!streamingId}
                 mine={messages.filter(m => m.role === "user").at(-1)?.text ?? ""} banns={messages.length ? messages.at(-1)!.role === "assistant" ? messages.at(-1)!.text : "" : hello.text}
                 onSay={(x) => void send(x, { voice: true })}
-                onExit={() => { setVoice(false); speech.stop(); stop(); }}/>)}
+                onExit={() => { setVoice(false); speech.stop(); stop(); decide(); }}/>)}
           {view === "chat" && empty && (isPrivate ? !voice : true) && (
                   <Home behind={voice} writing={writing} write={() => setWriting(true)} menu={() => setSidebarOpen(true)} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} live={features.live} ready={ready} connect={() => go("connect")}/>)}
           {view === "chat" && !voice && (
@@ -725,7 +740,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             </>
           )}
 
-          {view === "trade" && <Trade/>}
+          {view === "trade" && <Trade speech={speech} ownVoice={signedIn && !!features.line} onTalk={!multiUser || (signedIn && ready) ? () => talk.current() : undefined}/>}
           {view === "deposit" && <Deposit/>}
           {view === "trades" && <Trades/>}
           {view !== "chat" && !wallet && (

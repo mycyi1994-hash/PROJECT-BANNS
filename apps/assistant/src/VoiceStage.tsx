@@ -20,7 +20,9 @@ function Face() {
       </g>)}
     </g>
     <ellipse className="face-cheek" cx="62" cy="166" rx="36" ry="21"/><ellipse className="face-cheek" cx="328" cy="166" rx="36" ry="21"/>
+    <path className="face-brow" d="M84 18q26 -24 64 -14"/><path className="face-brow" d="M242 4q38 -10 64 14"/>
     <path className="face-smile" d="M158 176q37 34 74 0"/>
+    <path className="face-frown" d="M168 190q27 -10 54 0"/>
     <ellipse className="face-mouth" cx="195" cy="190" rx="27" ry="24"/>
   </svg>;
 }
@@ -74,6 +76,37 @@ function Stage(p: {
         : p.onInterrupt ? <button aria-label={t("말 끊기", "Interrupt")} onClick={p.onInterrupt}><IconStop size={22}/></button>
         : <button className="stage-mic" aria-label={p.muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")} onClick={p.onMute}>{p.muted ? <IconMicOff/> : <IconMic/>}</button>}
       <button className="stage-end" aria-label={t("끝내기", "End")} onClick={p.onEnd}><IconX/></button>
+    </div>
+  </div>;
+}
+
+/** Banns in front of an order: why, and three ways on. The choice is always the user's. */
+export function HoldStage({ title, line, talked, speaking, level, busy, onRest, onTalk, onGo }: {
+  title: string; line?: string; talked?: boolean; speaking: boolean; level?: () => number; busy: boolean;
+  onRest: () => void; onTalk?: () => void; onGo: () => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLeave(box, 460);
+  const [open, setOpen] = useState(false);
+  // The order button was right here a moment ago: a second tap of the same finger must not go through.
+  useEffect(() => { const id = window.setTimeout(() => setOpen(true), 1400); box.current?.focus(); return () => window.clearTimeout(id); }, []);
+  const now = useRef(level);
+  now.current = level;
+  useEffect(() => {
+    if (!level) return;
+    let id = requestAnimationFrame(function draw() {
+      box.current?.style.setProperty("--level", (now.current?.() ?? 0).toFixed(3));
+      id = requestAnimationFrame(draw);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [!level]);
+  return <div className={"voice-stage is-holding" + (talked ? " is-talked" : "") + (speaking ? " is-speaking" : "") + (level ? " is-live" : "")} role="alertdialog" aria-label={title} tabIndex={-1} ref={box}>
+    <div className="stage-figure" aria-hidden="true"><Face/></div>
+    <div className="stage-words"><p>{title}</p>{line && <p className="hold-line">{line}</p>}</div>
+    <div className="hold-keys">
+      <button className="hold-rest" onClick={onRest} disabled={busy}>{t("10분 쉴게", "Rest 10 min")}</button>
+      {onTalk && <button className="hold-talk" aria-label={t("반스랑 얘기하기", "Talk it over")} onClick={onTalk} disabled={busy}><IconMic size={26}/></button>}
+      <button className="hold-go" onClick={onGo} disabled={busy || !open}>{busy ? t("넣는 중", "Sending") : t("그래도 넣기", "Send it anyway")}</button>
     </div>
   </div>;
 }

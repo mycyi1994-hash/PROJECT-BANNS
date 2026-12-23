@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import type { Turn } from "@banns/agent/brain";
 import { opener } from "@banns/agent/record";
+import { heldOpening, type WalletView } from "@banns/agent/walletview";
 import { unpackCharts } from "@banns/agent/market";
 import type { Chat } from "./chat";
 import type { Db, User } from "./db";
@@ -18,9 +19,12 @@ export type LiveConfig = {
   /** ElevenLabs sends this back as the custom LLM's API key. Nobody else may ask for replies. */
   secret: string;
   minutes?: number;
+  /** The voice for a single line spoken outside a call. Without it the browser speaks. */
+  voice?: string;
 };
 /** Calls opened per user. Replies on a call have their own allowance in chat.ts. */
 export const CALLS = { hour: 12, day: 40, serverDay: 1000 };
+export const LINES = { hour: 40, day: 150, serverDay: 4000 };
 const IDLE = 60_000;
 
 type Call = {
@@ -35,6 +39,8 @@ type Call = {
   /** The newest finished exchange. ElevenLabs' next request says what was really heard of it. */
   last?: { at: number; user: string; text: string };
   timer?: NodeJS.Timeout;
+  /** What they hold, kept current by their own app while the call lasts. */
+  wallet?: WalletView;
 };
 
 /** The spoken messages in an OpenAI-style request, without its system prompt. */
@@ -63,7 +69,7 @@ export class LiveVoice {
     return a.length === b.length && timingSafeEqual(a, b);
   }
   /** Opens a call for a signed-in user: where the browser connects, and what Banns says first. */
-  async open(user: User, thread: string) {
+  async open(user: User, thread: string, wallet?: WalletView) {
     const { db, config } = this.o;
     const now = this.now();
     db.spend("call_open", user.id, now, CALLS);
@@ -79,8 +85,13 @@ export class LiveVoice {
     const before = scope.history(32, thread).map((m) => ({ role: m.role, text: unpackCharts(m.body).text }));
     const lang = user.lang === "en" ? "en" : "ko";
     const hello = opener(scope.reflections(), now, lang);
-    const first =
-      before.length && !hello.due ? (lang === "ko" ? "네, 이어서 얘기해요." : "Okay, let’s pick it up.") : hello.text;
+    const first = wallet?.held
+      ? heldOpening(lang)
+      : before.length && !hello.due
+        ? lang === "ko"
+          ? "네, 이어서 얘기해요."
+          : "Okay, let’s pick it up."
+        : hello.text;
     const ticket = randomBytes(24).toString("base64url");
     const minutes = config.minutes ?? 30;
     this.calls.set(ticket, {
@@ -90,8 +101,41 @@ export class LiveVoice {
       epoch: scope.epochs.chat,
       before,
       saved: 0,
+      wallet,
     });
     return { url, ticket, first, lang, minutes };
+  }
+  wallet(ticket: string, user: number, wallet?: WalletView) {
+    const c = this.calls.get(ticket);
+    if (!c || c.user !== user) return false;
+    // What the call is about stays what it was when it began.
+    if (wallet) c.wallet = { ...wallet, held: c.wallet?.held };
+    return true;
+  }
+  /** One line in Banns' own voice, for the moment it steps in. */
+  async line(user: User, text: unknown) {
+    const { db, config } = this.o;
+    if (!config.voice || typeof text !== "string" || !text.trim() || text.length > 200) throw Error("voice");
+    db.spend("line", user.id, this.now(), LINES);
+    const r = await (this.o.fetcher ?? fetch)(
+      `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.voice)}?output_format=mp3_44100_64`,
+      {
+        method: "POST",
+        headers: { "xi-api-key": config.key, "content-type": "application/json" },
+        body: JSON.stringify({
+          text,
+          model_id: "eleven_flash_v2_5",
+          language_code: /[가-힣]/.test(text) ? "ko" : "en",
+        }),
+        redirect: "error",
+        signal: AbortSignal.timeout(6000),
+      },
+    ).catch(() => undefined);
+    if (!r?.ok) throw Error("voice");
+    return Buffer.from(await r.arrayBuffer());
+  }
+  get speaks() {
+    return !!this.o.config.voice;
   }
   /** Puts what was said on the call, up to `end`, into the user's history. */
   private keep(c: Call, turns: Turn[], end: number) {
@@ -169,6 +213,7 @@ export class LiveVoice {
     try {
       const reply = await this.o.chat(user, said.text.slice(0, 2000) || "…", c.thread, signal, {
         voice: true,
+        wallet: c.wallet,
         // The model takes no empty messages: a turn without words is a pause.
         history: [...c.before, ...turns.slice(0, at)].map((t) => ({ ...t, text: t.text || "…" })),
         onText: (content) => void send({ content }),

@@ -3,6 +3,7 @@ import rawAudio from "@elevenlabs/client/worklets/rawAudioProcessor.js?url&no-in
 import playback from "@elevenlabs/client/worklets/audioConcatProcessor.js?url&no-inline";
 import resampler from "@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js?url&no-inline";
 import { call } from "./server";
+import { described, refresh } from "./wallet-aster";
 
 /** A live voice call: ElevenLabs hears and speaks, this app's own server decides what Banns says. */
 export type LiveEvents = {
@@ -16,12 +17,15 @@ export type LiveCall = { mute: (on: boolean) => void; level: (banns: boolean) =>
 type Opened = { url: string; ticket: string; first: string; lang: "ko" | "en"; minutes: number };
 
 export async function openCall(thread: string, on: LiveEvents, cancel: AbortSignal): Promise<LiveCall> {
-  const o = await call<Opened>("voice/open", { thread }, cancel);
+  const o = await call<Opened>("voice/open", { thread, wallet: described() }, cancel);
   let session: Conversation | undefined;
   let over = false;
+  // Banns keeps up with the position while they talk.
+  const tell = window.setInterval(() => void refresh().then(() => call("voice/wallet", { ticket: o.ticket, wallet: described() })).catch(() => undefined), 15_000);
   const end = async () => {
     if (over) return;
     over = true;
+    window.clearInterval(tell);
     await session?.endSession().catch(() => undefined);
     // Tells the server the last exchange is final, so it is in the history before the app reads it back.
     await call("voice/end", { ticket: o.ticket }).catch(() => undefined);

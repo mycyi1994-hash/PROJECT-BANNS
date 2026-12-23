@@ -4,6 +4,7 @@ import { distance, valid } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
 import { fetchEvidence, packCharts, unpackCharts, type ChartView } from "@banns/agent/market";
 import { Assistant, type Turn } from "@banns/agent/brain";
+import { walletLines, walletPosition, type WalletView } from "@banns/agent/walletview";
 import { decisionLines } from "@banns/agent/record";
 import { VaultClient } from "@banns/agent/chain";
 import type { Desk, Memory, Position, Task } from "@banns/agent/tools";
@@ -27,6 +28,8 @@ export type ChatOptions = {
   /** A voice call: the caller supplies what was said so far and stores the exchange itself. */
   voice?: boolean;
   history?: Turn[];
+  /** Their own wallet, as the app they are using reads it. */
+  wallet?: WalletView;
 };
 export type Chat = (
   user: User,
@@ -146,6 +149,7 @@ export function chat(o: {
       lang: u.lang === "en" && !/[가-힣]/.test(text) ? "en" : "ko",
       now,
       async position(): Promise<Position> {
+        if (how.wallet) return { ...walletPosition(how.wallet), time: kstTime(how.wallet.at) + " KST" } as Position;
         if (!service) return { status: "not_connected" };
         const r = await service.fresh();
         if (typeof r === "string") return { status: r };
@@ -169,7 +173,8 @@ export function chat(o: {
           time: kstTime(r.at) + " KST",
         };
       },
-      account: !!service,
+      account: !!service || !!how.wallet,
+      wallet: how.wallet ? () => walletLines(how.wallet!) : undefined,
       watch() {
         if (!service) return { status: "not_connected" };
         const v = service.view,
@@ -191,7 +196,7 @@ export function chat(o: {
       },
       candles: async (symbol, interval) => (await fetchEvidence(symbol, interval, fetcher, now)).facts,
       prices: (symbols) => tickers(symbols, fetcher, now),
-      trades: service ? () => service.trades() : undefined,
+      trades: how.wallet ? async () => how.wallet!.trades : service ? () => service.trades() : undefined,
       vault:
         o.keys && !u.vault.startsWith("watch:")
           ? new VaultClient(u.vault, o.keys.account(u.id, 97), o.rpc, fetcher)

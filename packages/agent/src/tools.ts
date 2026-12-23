@@ -13,8 +13,10 @@ export type Position =
       symbol: string;
       side: "LONG" | "SHORT";
       mark: number;
-      liquidation: number;
-      distancePct: number;
+      /** Left out for the Banns wallet: there the stop is what matters. */
+      liquidation?: number;
+      distancePct?: number;
+      stop?: number;
       size?: number;
       entry?: number;
       leverage?: number;
@@ -40,6 +42,8 @@ export interface Desk {
   position(): Promise<Position>;
   /** False when no exchange is connected: the account tools are left out instead of being called to say so. */
   account?: boolean;
+  /** What Banns knows about their own wallet, already worded. */
+  wallet?(): string[];
   watch(): unknown;
   candles?(symbol: string, interval: import("./market").Interval): Promise<import("./market").Evidence["facts"]>;
   /** Draws a candle chart on the user's screen. */
@@ -145,7 +149,7 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
   const tools: ToolSpec[] = [
     read(
       "get_positions",
-      "Read the user's Binance USDT-M futures position with a read-only key: side, size, entry, mark, estimated liquidation, distance to it, leverage and unrealized PnL. Every number you state about the position must come from this result.",
+      "Read the user's futures position, from their Banns wallet or their exchange: side, size, entry, mark, stop or estimated liquidation, leverage and unrealized PnL. Every number you state about the position must come from this result.",
       obj({}),
       async () => {
         const p = await desk.position();

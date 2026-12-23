@@ -62,9 +62,10 @@ async function setup(t: TestContext, steps: Step[]) {
     db,
     chat: talk,
     now: () => at,
-    config: { key: "el-key", agent: "agent_1", secret },
+    config: { key: "el-key", agent: "agent_1", secret, voice: "v1" },
     fetcher: async (url, init) => {
       asked.push({ url: String(url), key: String((init?.headers as Record<string, string>)["xi-api-key"]) });
+      if (String(url).includes("/text-to-speech/")) return new Response("mp3");
       return Response.json({ signed_url: "wss://api.elevenlabs.io/v1/convai/conversation?token=x" });
     },
   });
@@ -270,6 +271,44 @@ test("on a call, a yes the user talks over saves nothing, and a later yes still 
   await k.say(call.ticket, next);
   assert.deepEqual(memories(), ["손실 난 날은 더 안 한다"]);
   assert.ok(!JSON.stringify(k.m.seen).includes('"content":""'), "no empty message reaches the model");
+});
+
+test("Banns talks about the wallet the app describes, and opens with the order it stopped", async (t) => {
+  const k = await setup(t, ["[[position]]\n아까 그 마음 얘기부터 해요.", "[[position]]"]);
+  const holding = {
+    coin: "BTC",
+    side: "long",
+    size: 0.012,
+    entry: 46957,
+    mark: 47200,
+    leverage: 3,
+    pnl: 2.9,
+    stop: 46060,
+  };
+  const held = { coin: "ETH", side: "short", why: "잠깐만요. 손절한 지 3분 됐어요.", words: "만회해야 해" };
+  const wallet = { holdings: [holding], trades: [], held };
+  const open = JSON.parse((await k.post("/api/voice/open", k.a.token, { thread: "w1", wallet })).body);
+  assert.equal(open.first, "네, 얘기해요. 지금 어떤 마음이에요?");
+  const said = (
+    await k.say(open.ticket, [
+      { role: "assistant", content: open.first },
+      { role: "user", content: "내 포지션 어때" },
+    ])
+  ).body;
+  assert.match(heard(said), /비트코인 롱, 46,957에 들어가서 지금 2.9 USDT 이익이에요. 손절은 46,060에/);
+  const asked = JSON.stringify(k.m.seen[0]);
+  assert.ok(asked.includes("만회해야 해") && asked.includes("ETH, short"));
+  // It follows the position during the call, and only for the person on it.
+  const moved = { holdings: [{ ...holding, mark: 46500, pnl: -5.5 }], trades: [] };
+  const follow = (token: string) => k.post("/api/voice/wallet", token, { ticket: open.ticket, wallet: moved });
+  assert.deepEqual(JSON.parse((await follow(k.b.token)).body), { live: false });
+  assert.deepEqual(JSON.parse((await follow(k.a.token)).body), { live: true });
+  assert.match(heard((await k.say(open.ticket, [{ role: "user", content: "지금 포지션은" }])).body), /5.5 USDT 손실/);
+  assert.equal((await k.post("/api/chat", k.a.token, { text: "안녕", wallet: { holdings: 1 } })).status, 400);
+  const line = await k.post("/api/voice/line", k.a.token, { text: "잠깐만요." });
+  assert.deepEqual([line.type, line.body], ["audio/mpeg", "mp3"]);
+  assert.equal((await k.post("/api/voice/line", k.a.token, { text: "x".repeat(201) })).status, 400);
+  assert.equal((await k.post("/api/voice/line", "bad", { text: "x" })).status, 401);
 });
 
 test("voice settings: a short secret is refused and the page may reach ElevenLabs only when calls are on", () => {

@@ -66,7 +66,7 @@ export async function call<T = any>(path: string, body?: unknown, cancel?: Abort
 }
 
 /** A chat reply as it is written: each checked sentence goes to `onText`, then the whole reply comes back. */
-export async function converse(body: { text: string; thread?: string }, onText: (text: string) => void, cancel?: AbortSignal): Promise<ChatReply> {
+export async function converse(body: { text: string; thread?: string; wallet?: object }, onText: (text: string) => void, cancel?: AbortSignal): Promise<ChatReply> {
   const token = sessionToken();
   const r = await fetch("/api/chat", {
     method: "POST",

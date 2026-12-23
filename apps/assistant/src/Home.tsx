@@ -5,8 +5,9 @@ import { IconCompose, IconGhost, IconMenu, IconWave } from "./icons";
 import { Scene, useFeed, usePrice } from "./Scene";
 import { cents, dollars, shortPrice, signed, trouble } from "./money";
 import { fund, refresh, useWallet } from "./wallet-aster";
+import { useRest } from "./Wallet";
 import { multiUser } from "./night/client";
-import { t } from "./i18n";
+import { mmss, t } from "./i18n";
 
 export const TALK_FIRST = () =>
   t("지금 고민 중인 매매를 같이 짚어 줘.", "Help me think through a trade.");
@@ -53,7 +54,7 @@ function Wallet({ due, hello, review, write, writing, behind, menu, talk, able, 
   talk: () => void; able: boolean; join: boolean; live?: boolean; status: string;
 }) {
   const app = useApp(), wallet = useWallet();
-  const holding = wallet.account?.holdings[0];
+  const holding = wallet.account?.holdings[0], rest = useRest();
   const coin: Coin = holding?.coin ?? "BTC";
   const feed = useFeed(coin), price = usePrice(feed);
   const pull = useRef<number | undefined>(undefined);
@@ -69,7 +70,7 @@ function Wallet({ due, hello, review, write, writing, behind, menu, talk, able, 
   const equity = useCount((wallet.account?.equity ?? 0) + moved), today = (wallet.account?.today ?? 0) + moved;
   const known = !!wallet.account || !wallet.funded;
   const start = () => fund().then((n) => n && app.toast(t(`연습 달러 ${dollars(n)}가 들어왔어요`, `${dollars(n)} of play money arrived`)), (e) => app.toast(trouble(e)));
-  return <div className="partner-home" inert={behind} onTouchStart={(e) => { pull.current = e.touches[0].clientY; }}
+  return <div className={"partner-home" + (rest ? " is-resting" : "")} inert={behind} onTouchStart={(e) => { pull.current = e.touches[0].clientY; }}
     onTouchEnd={(e) => { if (able && !join && pull.current !== undefined && pull.current - e.changedTouches[0].clientY > 70) write(); }}>
     <Scene feed={feed} onTouch={able ? talk : undefined} lines={holding ? [{ kind: "entry", price: holding.entry, label: t("진입", "Entry") }] : []}>
       <header className="scene-head">
@@ -91,7 +92,7 @@ function Wallet({ due, hello, review, write, writing, behind, menu, talk, able, 
           {holding ? <button className="scene-pill" onClick={() => app.go("trade")}>
             <b>{holding.coin} {holding.side === "long" ? t("롱", "long") : t("숏", "short")}</b><span>{holding.leverage}x</span>
             <em className={holding.pnl + moved < 0 ? "down" : "up"}>{signed(holding.pnl + moved)}</em>
-          </button> : !wallet.funded && <button className="scene-pill is-start" onClick={start} disabled={!!wallet.busy}>
+          </button> : rest ? <button className="scene-pill" onClick={() => app.go("trade")}><b>{t("쉬는 중", "On a break")}</b><em>{mmss(rest.left)}</em></button> : !wallet.funded && <button className="scene-pill is-start" onClick={start} disabled={!!wallet.busy}>
             {wallet.busy === "wallet" ? t("지갑 만드는 중", "Making your wallet") : wallet.busy ? t("연습 달러 받는 중", "Getting play money") : t("연습 달러 $1,000 받기", "Get $1,000 of play money")}
           </button>}
           <div className="scene-keys">
