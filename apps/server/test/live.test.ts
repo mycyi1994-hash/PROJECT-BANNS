@@ -363,3 +363,14 @@ test("the ElevenLabs agent is made to use only this server's words, or pointed a
   const refused = (async () => new Response("no " + setup.secret, { status: 422 })) as typeof fetch;
   await assert.rejects(voiceAgent(setup, refused), (e: Error) => /422/.test(e.message) && !e.message.includes("ssss"));
 });
+
+test("Korean is answered in Korean even when the app is set to English", async (t) => {
+  const k = await setup(t, ["네.", "Okay.", "네."]);
+  k.db.setLang(k.a.user.id, "en");
+  const asked = () => /Reply in (Korean|English)/.exec(JSON.stringify(k.m.seen.at(-1)!.system))?.[1];
+  const say = (text: string) => k.post("/api/chat", k.a.token, { text, thread: "l" }, { accept: "text/event-stream" });
+  await say("지금 들어가도 될까?");
+  assert.equal(asked(), "Korean");
+  await say("Should I wait for the close?");
+  assert.equal(asked(), "English");
+});

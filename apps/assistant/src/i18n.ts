@@ -14,7 +14,13 @@ function initial(): Lang {
   } catch {
     /* storage unavailable */
   }
-  return typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("ko") ? "ko" : "en";
+  if (typeof navigator === "undefined") return "en";
+  return guess(navigator.languages ?? [navigator.language], Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+
+/** Many people in Korea keep their computer in English: Korean anywhere in their list, or Korean time, is enough. */
+export function guess(languages: readonly string[], zone?: string): Lang {
+  return zone === "Asia/Seoul" || languages.some((x) => x?.toLowerCase().startsWith("ko")) ? "ko" : "en";
 }
 
 let lang: Lang = initial();

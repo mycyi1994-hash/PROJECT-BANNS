@@ -133,7 +133,8 @@ export function chat(o: {
     const kept =
       offered && offered.until > at && /\p{L}/u.test(text) && YES.test(text.trim()) ? offered.quote : undefined;
     const desk: Desk = {
-      lang: u.lang === "en" ? "en" : "ko",
+      // Someone who speaks Korean is answered in Korean, whatever language the app is set to.
+      lang: u.lang === "en" && !/[가-힣]/.test(text) ? "en" : "ko",
       now,
       async position(): Promise<Position> {
         if (!service) return { status: "not_connected" };

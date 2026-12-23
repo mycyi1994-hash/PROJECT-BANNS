@@ -1,3 +1,4 @@
+import { guess } from "../src/i18n";
 import { expect, it } from "vitest";
 import { reflection } from "../src/reflection";
 import type { Msg } from "../src/model";
@@ -28,4 +29,11 @@ it("never asks the same prepared question twice, and says when it has run out", 
   }
   expect(new Set(asked.slice(0, 5)).size).toBe(5);
   expect(asked[4]).toMatch(/Practice mode|연습 모드/);
+});
+
+it("the app opens in Korean for anyone who reads Korean or is in Korea, and in English otherwise", () => {
+  expect(guess(["en-US", "ko-KR"])).toBe("ko");
+  expect(guess(["en-US"], "Asia/Seoul")).toBe("ko");
+  expect(guess(["en-US", "ja"], "America/New_York")).toBe("en");
+  expect(guess([])).toBe("en");
 });
