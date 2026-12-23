@@ -7,6 +7,8 @@ import { Segmented, Sheet, SheetHead } from "./ui";
 import { ReviewList, type Book } from "./DecisionReview";
 import { multiUser, remote } from "./night/client";
 import { useApp } from "./app-context";
+import { TradeList } from "./Wallet";
+import { useWallet } from "./wallet-aster";
 
 export type Principle = { id: number; body: string; created: number };
 export const NOTE_KEY = "banns.principles.v1";
@@ -52,7 +54,7 @@ export function NoteEditor({ seed, save, close }: {
   </Sheet>;
 }
 
-type Shelf = "decisions" | "notes" | "chats";
+type Shelf = "trades" | "decisions" | "notes" | "chats";
 
 export function Records({ book, notes, edit, remove, chats, open, canSave }: {
   book: Book; notes: Principle[]; edit: (n: Partial<Principle>) => void; remove: (id: number) => void;
@@ -62,6 +64,7 @@ export function Records({ book, notes, edit, remove, chats, open, canSave }: {
   // Opens on what needs a look, then on whatever has something in it.
   const shelf = picked ?? (canSave && book.items.length ? "decisions" : notes.length ? "notes" : chats.length || !canSave ? "chats" : "decisions");
   const { talk } = useApp();
+  const { funded } = useWallet();
   // An empty shelf says what it is for, and offers the first one.
   const none = (what: string, label: string, first: () => void) => <div className="records-none">
     <p>{what}</p><button className="btn is-yellow" onClick={first}>{label}</button>
@@ -69,11 +72,13 @@ export function Records({ book, notes, edit, remove, chats, open, canSave }: {
   return <div className="page records">
     <div className="records-head">
       <Segmented<Shelf> label={t("기록 종류", "Records")} value={shelf} onChange={pick} options={[
+        ...(funded ? [["trades", t("매매", "Trades")] as [Shelf, string]] : []),
         ...(canSave ? [["decisions", t("판단", "Decisions")] as [Shelf, string]] : []), ["notes", t("기준", "Principles")], ["chats", t("대화", "Chats")]]}/>
-      {canSave && shelf !== "chats" && <button onClick={() => (shelf === "notes" ? edit({}) : book.edit({ thesis: "" }))}
+      {canSave && shelf !== "chats" && shelf !== "trades" && <button onClick={() => (shelf === "notes" ? edit({}) : book.edit({ thesis: "" }))}
         aria-label={shelf === "notes" ? t("기준 추가", "Add principle") : t("판단 기록", "Log a decision")}><IconPlus size={22}/></button>}
     </div>
     <section key={shelf}>
+      {shelf === "trades" && <TradeList />}
       {shelf === "decisions" && (book.items.length || book.error ? <ReviewList book={book}/> : none(
         t("들어가기 전에 이유를 적어 두면, 나중에 제가 어떻게 됐는지 물어볼게요.", "Write down why before you go in, and I'll ask you later how it went."),
         t("판단 적기", "Log a decision"), () => book.edit({ thesis: "" })))}

@@ -419,3 +419,51 @@
 .voice-stage.has-chart .stage-figure .character {width:84px!important;height:84px!important}
 .voice-stage.has-chart .stage-words {font-size:1.1rem}
 .voice-stage .chart {max-width:560px;margin-inline:auto;--ink:#fff;--ink-2:#c7c7cc;--muted:#98989f;--line:#2c2c2e;--bg:#000;--soft:#1c1c1e;--seg-thumb:#48484a}
+
+/* Banns Wallet, made from the parts above: soft cards, the segmented switch, the candle chart, the yellow button. */
+.up {color:var(--up-ink)} .down {color:var(--down-ink)} .gold {color:var(--gold-text)}
+.wallet-row {position:absolute;top:0;left:16px;right:16px;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 12px 0 16px;border-radius:18px;background:var(--soft);font-size:.97rem;font-variant-numeric:tabular-nums;text-align:left}
+.wallet-row b {font-weight:600} .wallet-row span {font-weight:700} .wallet-row em {margin-left:auto;font-style:normal;font-weight:600;white-space:nowrap} .wallet-row svg {flex:none;color:var(--muted)} .wallet-row span+svg {margin-left:auto}
+.wallet-row.is-start {justify-content:center;font-weight:700} .wallet-row:disabled {color:var(--muted)}
+.partner-home {position:relative}
+.wallet-card {display:grid;gap:4px;font-variant-numeric:tabular-nums}
+.wallet-name {font-weight:600} .wallet-name em {margin-left:4px;font-style:normal;color:var(--gold-text)}
+.wallet-card>strong {font-size:3.2rem;font-weight:700;letter-spacing:-.05em;line-height:1.1}
+.wallet-today {font-weight:600}
+.wallet-pos {display:flex;align-items:center;gap:8px;min-height:52px;margin-top:12px;text-align:left} .wallet-pos b {flex:1;font-weight:600} .wallet-pos em {font-style:normal;font-weight:700} .wallet-pos svg {color:var(--muted)}
+.wallet-keys {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.wallet-card .set-row {margin-top:8px;border-bottom:0}
+.fund {display:grid;justify-items:center;gap:6px;padding:12px 0 4px} .fund span {font-weight:600} .fund strong {font-size:3.6rem;font-weight:700;letter-spacing:-.05em;line-height:1.1;margin-bottom:18px}
+.trade {display:grid;gap:14px;align-content:start;font-variant-numeric:tabular-nums}
+.trade-form,.trade-held {display:grid;gap:12px;justify-items:center}
+.trade-form .segmented {width:100%}
+.amount {display:flex;align-items:baseline;justify-content:center;font-size:3.4rem;font-weight:700;letter-spacing:-.05em;line-height:1.1;cursor:text}
+.amount input {min-width:0;max-width:60vw;padding:0;border:0;background:none;color:inherit;font:inherit;letter-spacing:inherit;caret-color:var(--y-deep);outline:0}
+.lever {position:relative;width:100%;height:48px}
+.lever::before {content:"";position:absolute;inset:21px 0;border-radius:3px;background:linear-gradient(90deg,var(--y) calc(30px + (100% - 60px)*var(--p)),var(--soft-2,#e9e9e7) 0)}
+.lever input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;touch-action:pan-y}
+.lever output {position:absolute;top:4px;left:calc((100% - 60px)*var(--p));width:60px;border-radius:20px;background:var(--y);color:var(--y-ink);font-weight:700;line-height:40px;text-align:center;pointer-events:none}
+.lever input:focus-visible+output {outline:3px solid var(--ink);outline-offset:2px}
+.risk {min-height:1.5em;font-weight:700}
+.why {width:100%;min-height:52px;padding:0 18px;border:0;border-radius:26px;background:var(--soft);color:var(--ink);font:inherit;text-align:center} .why::placeholder {color:var(--muted)}
+.trade-held>span {font-weight:600} .trade-held>strong {font-size:3.4rem;font-weight:700;letter-spacing:-.05em;line-height:1.1;margin-bottom:8px}
+.chart-plot.is-pick {touch-action:none;cursor:ns-resize}
+.chart-line path {stroke-width:1.5} .chart-line.is-level path {stroke:var(--y-deep,#d9a400)}
+.chart-line.is-entry path {stroke:var(--ink);stroke-dasharray:3 4} .chart-line.is-stop path {stroke:var(--down)}
+.chart .chart-line text {font-size:12px;font-weight:700;fill:var(--ink)} .chart .chart-line.is-stop text {fill:var(--down-ink)}
+.chart-tag.is-entry rect {fill:var(--ink)} .chart-tag.is-stop rect {fill:var(--down)} .chart-tag.is-stop text {fill:#fff}
+.trade-sum {display:grid;gap:2px;margin-bottom:8px} .trade-sum strong {font-size:2.6rem;font-weight:700;letter-spacing:-.05em;line-height:1.1} .trade-sum span {font-weight:600}
+.trade-row {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:68px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.trade-row div {display:grid;gap:2px;min-width:0} .trade-row b {font-weight:600} .trade-row span {color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .trade-row em {font-style:normal;font-weight:700;white-space:nowrap}
+.trade-say {display:flex;align-items:center;gap:12px;margin-top:24px;font-weight:600;line-height:1.45;word-break:keep-all}
+/* The one new screen: Banns in front of an order. Yellow in both themes. */
+.hold {position:fixed;inset:0;z-index:80;display:grid;grid-template-rows:minmax(0,1.15fr) minmax(110px,1fr) auto;justify-items:center;gap:12px;padding:max(28px,env(safe-area-inset-top)) 24px max(28px,env(safe-area-inset-bottom));background:linear-gradient(165deg,#ffe88a,#fcd535 46%,#e3a800);color:#181a20;animation:fade var(--t-3) var(--out)}
+.hold-face {align-self:end;width:min(100%,52dvh);max-width:440px;overflow:visible;fill:#181a20}
+.hold-brow,.hold-mouth {fill:none;stroke:#181a20;stroke-width:13;stroke-linecap:round} .hold-light {fill:#fff} .hold-cheek {fill:#ff7a59;opacity:.38}
+.is-talked .hold-brow {opacity:0}
+.hold-words {align-self:center;text-align:center} .hold-words h1 {font-size:clamp(1.7rem,4.2dvh,2.4rem);font-weight:700;line-height:1.32;letter-spacing:-.04em;white-space:pre-line;word-break:keep-all} .hold-words p {margin-top:14px;font-size:1.15rem;font-weight:600}
+.hold-keys {display:grid;grid-template-columns:1fr auto;gap:12px;width:100%;max-width:440px}
+.hold-keys button {min-height:64px;border-radius:32px;font-size:1.15rem;font-weight:700;text-align:center;transition:opacity .4s,transform var(--t-2) var(--out)} .hold-keys button:active {transform:scale(.97)} .hold-keys button:focus-visible {outline:3px solid #181a20;outline-offset:3px}
+.hold-rest {background:#181a20;color:#fcd535} .hold-rest:has(+.hold-go) {grid-column:1/-1}
+.hold-keys .hold-talk {display:grid;place-items:center;width:64px;background:#181a20;color:#fcd535}
+.hold-go {grid-column:1/-1;border:2px solid #181a2059;color:#181a20} .hold-go:disabled {opacity:.35}

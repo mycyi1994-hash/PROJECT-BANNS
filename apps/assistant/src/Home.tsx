@@ -2,6 +2,7 @@ import { Character } from "./Character";
 import { IconGhost, IconWave } from "./icons";
 import { multiUser } from "./night/client";
 import { t } from "./i18n";
+import { WalletRow } from "./Wallet";
 
 export const TALK_FIRST = () =>
   t("지금 고민 중인 매매를 같이 짚어 줘.", "Help me think through a trade.");
@@ -17,6 +18,7 @@ export function Home({ due, hello, review, isPrivate, startVoice, signedIn, live
   </div></div>;
   const join = multiUser && !signedIn;
   return <div className="home partner-home">
+    {!join && <WalletRow />}
     <Character plain size={136} color="#fcd535" />
     <h1>{hello.due ? t("그 판단, 어떻게 됐어요?", "How did that call turn out?") : t("뭐가 마음에 걸려요?", "What’s on your mind?")}</h1>
     {hello.due && <p>{hello.text}</p>}

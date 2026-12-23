@@ -61,10 +61,14 @@ export async function fetchEvidence(
   fetcher: typeof fetch = fetch,
   now = Date.now,
   keep = 21,
+  /** Where the candles come from: Binance spot, or the Aster test exchange that the wallet's orders go to. */
+  from: "binance" | "aster" = "binance",
 ) {
   if (!/^[A-Z0-9]{2,12}USDT$/.test(symbol) || !Object.hasOwn(intervals, interval)) throw Error("market");
   const query = new URLSearchParams({ symbol, interval, limit: String(keep + 1) });
-  const r = await fetcher("https://data-api.binance.vision/api/v3/klines?" + query, {
+  const klines =
+    from === "aster" ? "https://fapi.asterdex-testnet.com/fapi/v3/klines?" : "https://data-api.binance.vision/api/v3/klines?";
+  const r = await fetcher(klines + query, {
     signal: AbortSignal.timeout(6000),
     redirect: "error",
     cache: "no-store",

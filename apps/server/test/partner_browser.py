@@ -52,7 +52,8 @@ def exercise(browser, base, width, height, lang, dark=False):
     page.goto(base + "/")
     expect(page.locator(".partner-home")).to_be_visible()
     # The first screen stays one line and one button, whatever is added elsewhere.
-    expect(page.locator(".partner-home > *")).to_have_count(3)
+    # With the one line for the wallet above them.
+    expect(page.locator(".partner-home > *")).to_have_count(4)
     expect(page.locator(".dock button")).to_have_count(0)
     shot("home")
     if width == 390:

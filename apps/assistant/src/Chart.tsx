@@ -11,7 +11,18 @@ const HEIGHT = TOP + PRICE + GAP + VOLUME + FOOT;
 export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 0 : n >= 10 ? 2 : 4 });
 
 /** Real Binance spot candles: price, volume, the last 20-bar range, and a line at a price that was named. */
-export function Chart({ symbol, interval: first, level }: ChartView) {
+/** A price drawn across the chart. */
+export type Line = { price: number; kind: "entry" | "stop" | "level"; label?: string };
+type Extra = {
+  /** Candles from the test exchange the wallet trades on, so a line sits where the order is. */
+  source?: "aster";
+  lines?: Line[];
+  /** Dragging up and down on the chart names a price. */
+  onPick?: (price: number) => void;
+  /** Without the timeframe switch. */
+  plain?: boolean;
+};
+export function Chart({ symbol, interval: first, level, source, lines, onPick, plain }: ChartView & Extra) {
   const [interval, setInterval] = useState<Interval>(first);
   const [data, setData] = useState<Evidence>();
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -20,23 +31,30 @@ export function Chart({ symbol, interval: first, level }: ChartView) {
     if (standalone) return setState("failed");
     let live = true;
     setState("loading");
-    fetchEvidence(symbol, interval, fetch, Date.now, COUNT).then(
+    fetchEvidence(symbol, interval, fetch, Date.now, COUNT, source).then(
       (x) => { if (live) { setData(x); setState("ready"); } },
       () => live && setState("failed"));
     return () => { live = false; };
-  }, [symbol, interval, round]);
+  }, [symbol, interval, round, source]);
+  // A chart that orders are placed against keeps up with the price.
+  useEffect(() => {
+    if (!source) return;
+    const id = window.setInterval(() => !document.hidden && again((n) => n + 1), 30_000);
+    return () => window.clearInterval(id);
+  }, [source]);
+  const all = [...(level === undefined ? [] : [{ price: level, kind: "level" as const }]), ...(lines ?? [])];
   const coin = symbol.replace(/USDT$/, "");
   return <figure className={"chart" + (state === "loading" && data ? " is-loading" : "")}>
-    {data ? <Plot key={symbol} coin={coin} data={data} level={level}/> : state === "failed" ? <p role="alert" className="chart-lost">
+    {data ? <Plot key={symbol} coin={coin} data={data} lines={all} onPick={onPick}/> : state === "failed" ? <p role="alert" className="chart-lost">
       {standalone ? t("차트는 온라인 앱에서 볼 수 있어요.", "Charts are available in the online app.") : t("시세를 불러오지 못했어요.", "Could not load prices.")}
       {!standalone && <button className="link" onClick={() => again((n) => n + 1)}>{t("다시 시도", "Retry")}</button>}
     </p> : <div className="chart-wait" role="status" aria-label={t("차트를 그리는 중", "Drawing the chart")}/>}
-    <Segmented<Interval> label={t("봉 간격", "Timeframe")} value={interval} onChange={setInterval}
-      options={[["15m", t("15분", "15m")], ["1h", t("1시간", "1h")], ["4h", t("4시간", "4h")], ["1d", t("일", "1D")]]}/>
+    {!plain && <Segmented<Interval> label={t("봉 간격", "Timeframe")} value={interval} onChange={setInterval}
+      options={[["15m", t("15분", "15m")], ["1h", t("1시간", "1h")], ["4h", t("4시간", "4h")], ["1d", t("일", "1D")]]}/>}
   </figure>;
 }
 
-export function Plot({ coin, data, level }: { coin: string; data: Evidence; level?: number }) {
+export function Plot({ coin, data, lines = [], onPick }: { coin: string; data: Evidence; lines?: Line[]; onPick?: (price: number) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -57,15 +75,16 @@ export function Plot({ coin, data, level }: { coin: string; data: Evidence; leve
   let high = Math.max(...bars.map((b) => b.high)), low = Math.min(...bars.map((b) => b.low));
   // A named price is drawn when it is near enough not to flatten the candles.
   const span = high - low || high * 0.01;
-  const drawn = level !== undefined && level < high + span && level > low - span ? level : undefined;
-  if (drawn !== undefined) { high = Math.max(high, drawn); low = Math.min(low, drawn); }
+  // An entry or a stop is always in view: it is what the chart is being looked at for.
+  const drawn = lines.filter((l) => l.kind !== "level" || (l.price < high + span && l.price > low - span));
+  for (const l of drawn) { high = Math.max(high, l.price); low = Math.min(low, l.price); }
   const pad = (high - low || high * 0.01) * 0.05;
   high += pad; low -= pad;
   const y = (n: number) => TOP + ((high - n) / (high - low)) * PRICE;
   const x = (i: number) => (i + 0.5) * step;
   const most = Math.max(1, ...bars.map((b) => b.volume));
   const base = TOP + PRICE + GAP + VOLUME;
-  const ticks = niceTicks(low, high, 4).filter((n) => [last.close, drawn].every((p) => p === undefined || Math.abs(y(p) - y(n)) > 15));
+  const ticks = niceTicks(low, high, 4).filter((n) => [last.close, ...drawn.map((l) => l.price)].every((p) => Math.abs(y(p) - y(n)) > 15));
   const when = (b: Candle, full = false) => new Date(b.at).toLocaleString(locale(), full
     ? daily ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
     : f.interval === "15m" ? { hour: "2-digit", minute: "2-digit" } : { month: "numeric", day: "numeric" });
@@ -76,18 +95,36 @@ export function Plot({ coin, data, level }: { coin: string; data: Evidence; leve
   const change = seen ? (seen.close / seen.open - 1) * 100 : (last.close / bars[0].open - 1) * 100;
   const point = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
+    if (onPick) {
+      if (e.buttons || e.type === "pointerdown") onPick(high - ((e.clientY - r.top - TOP) / PRICE) * (high - low));
+      return;
+    }
     setAt(Math.max(0, Math.min(bars.length - 1, Math.floor((e.clientX - r.left) / step))));
   };
   const keys = (e: KeyboardEvent) => {
     const by = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
+    const stop = onPick && lines.find((l) => l.kind === "stop");
+    if (stop && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      return onPick(stop.price + (e.key === "ArrowUp" ? 1 : -1) * last.close * 0.001);
+    }
     if (e.key === "Escape") return setAt(null);
     if (!by) return;
     e.preventDefault();
     setAt((n) => Math.max(0, Math.min(bars.length - 1, (n ?? bars.length) + by)));
   };
-  const tag = (n: number, className: string, at = y(n)) => <g className={"chart-tag " + className} transform={`translate(${inner + 4},${Math.max(9, Math.min(TOP + PRICE, at))})`}>
+  const tag = (n: number, className: string, at = y(n)) => <g key={className + n} className={"chart-tag " + className} transform={`translate(${inner + 4},${Math.max(9, Math.min(TOP + PRICE, at))})`}>
     <rect x="0" y="-9" width={AXIS - 4} height="18" rx="5"/><text x={(AXIS - 4) / 2} y="4" textAnchor="middle">{price(n)}</text>
   </g>;
+  // Tags that would sit on each other step apart, the nearest to the price first.
+  const placed: number[] = [y(last.close)];
+  const tagAt = (n: number) => {
+    let at = y(n);
+    for (const p of [...placed].sort((a, b) => Math.abs(a - at) - Math.abs(b - at)))
+      if (Math.abs(at - p) < 20) at = at >= p ? p + 20 : p - 20;
+    placed.push(at);
+    return at;
+  };
   return <>
     <figcaption>
       <span>{coin}{seen && <small> · {when(seen, true)}</small>}</span>
@@ -95,7 +132,7 @@ export function Plot({ coin, data, level }: { coin: string; data: Evidence; leve
       {seen ? <small className="chart-ohlc">{t("시", "O")} {price(seen.open)} · {t("고", "H")} {price(seen.high)} · {t("저", "L")} {price(seen.low)}</small>
         : <small><Change value={change}/> · {during}</small>}
     </figcaption>
-    <div className="chart-plot" ref={box} tabIndex={0} role="img" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)} onKeyDown={keys} onBlur={() => setAt(null)}
+    <div className={"chart-plot" + (onPick ? " is-pick" : "")} ref={box} tabIndex={0} role="img" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)} onKeyDown={keys} onBlur={() => setAt(null)}
       aria-label={t(`${coin} 봉 차트. 지금 ${price(last.close)}달러, 보이는 구간 고점 ${price(Math.max(...bars.map((b) => b.high)))}, 저점 ${price(Math.min(...bars.map((b) => b.low)))}.`,
         `${coin} candles. Now $${price(last.close)}, high ${price(Math.max(...bars.map((b) => b.high)))}, low ${price(Math.min(...bars.map((b) => b.low)))}.`)} aria-describedby={help}>
       <span id={help} className="sr-only">{t("좌우 화살표로 봉을 하나씩 볼 수 있어요.", "Use the left and right arrows to read each candle.")}</span>
@@ -111,11 +148,11 @@ export function Plot({ coin, data, level }: { coin: string; data: Evidence; leve
           </g>;
         })}
         <path className="chart-now" d={`M0 ${y(last.close)}H${inner}`}/>
-        {drawn !== undefined && <path className="chart-level" d={`M0 ${y(drawn)}H${inner}`}/>}
+        {drawn.map((l) => <g key={l.kind + l.price} className={"chart-line is-" + l.kind}><path d={`M0 ${y(l.price)}H${inner}`}/>{l.label && <text x="4" y={y(l.price) - 6}>{l.label}</text>}</g>)}
         {at !== null && <path className="chart-cross" d={`M${x(at)} ${TOP}V${base}`}/>}
         {tag(last.close, "is-now")}
         {/* Two prices close together: the named one steps aside, but is never left out. */}
-        {drawn !== undefined && tag(drawn, "is-level", drawn >= last.close ? Math.min(y(drawn), y(last.close) - 20) : Math.max(y(drawn), y(last.close) + 20))}
+        {drawn.map((l) => tag(l.price, "is-" + l.kind, tagAt(l.price)))}
       </svg>}
     </div>
   </>;

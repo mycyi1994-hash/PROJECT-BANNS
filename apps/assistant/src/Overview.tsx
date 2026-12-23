@@ -11,6 +11,7 @@ import { callStatus, distanceText, latest } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
 import { useWatch } from "./night/WatchContext";
 import { MarketCheck } from "./MarketCheck";
+import { WalletCard } from "./Wallet";
 
 import { nightLine } from "./night/summary";
 export { nightLine } from "./night/summary";
@@ -51,6 +52,7 @@ export function Overview({ book, canSave }: { book: ReturnType<typeof useDecisio
   ];
   return (
     <div className="page overview partner-agent">
+      <WalletCard />
       <section className="agent-jobs">
         {jobs.map(({ title, status, on, Icon, open }) => <button key={title} className={on ? "is-on" : ""} onClick={open}>
           <i><Icon size={20}/></i><b>{title}</b><span>{status}</span>

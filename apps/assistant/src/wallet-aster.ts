@@ -10,7 +10,7 @@ import { getLang } from "./i18n";
  * sees them. Good enough for play money only: before real money the    *
  * wallet has to live somewhere that survives a lost phone.             *
  * ------------------------------------------------------------------ */
-const KEY = "banns.wallet.testnet.v1", WORDS = "banns.wallet.words.v1", RESTS = "banns.wallet.rests.v1";
+const KEY = "banns.wallet.testnet.v1", WORDS = "banns.wallet.words.v1", RESTS = "banns.wallet.rests.v1", GUARD = "banns.wallet.guard.v1";
 export const REST = 10 * 60_000;
 type Saved = { wallet: `0x${string}`; agent: `0x${string}`; address: string; ready?: boolean };
 /** What someone said when they went in, kept beside the trade it belongs to. */
@@ -28,6 +28,8 @@ export type Wallet = {
   words: Word[];
   held?: Held;
   rests: Rest[];
+  /** Banns may step in front of a rushed order. */
+  guard: boolean;
   busy?: "wallet" | "money" | "open" | "close";
   stale: boolean;
 };
@@ -35,7 +37,7 @@ const load = <T,>(key: string): T | undefined => { try { return JSON.parse(local
 const store = (key: string, value: unknown) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* this visit only */ } };
 
 let saved = load<Saved>(KEY);
-let state: Wallet = { address: saved?.address, funded: !!saved?.ready, words: load<Word[]>(WORDS) ?? [], rests: load<Rest[]>(RESTS) ?? [], stale: false };
+let state: Wallet = { address: saved?.address, funded: !!saved?.ready, words: load<Word[]>(WORDS) ?? [], rests: load<Rest[]>(RESTS) ?? [], guard: load<boolean>(GUARD) ?? true, stale: false };
 const subs = new Set<() => void>();
 const set = (change: Partial<Wallet>) => { state = { ...state, ...change }; subs.forEach((f) => f()); };
 export const useWallet = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => state, () => state);
@@ -92,7 +94,9 @@ export async function fund() {
 }
 
 /** Looks at an order the way Banns does. True when Banns has stepped in front of it. */
+export const setGuard = (on: boolean) => { store(GUARD, on); set({ guard: on }); };
 export async function check(order: Order, words: string) {
+  if (!state.guard) return false;
   // Reading the trades must not hold up an order for long: without them only the words are weighed.
   if (!state.trades) await Promise.race([readTrades().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))]);
   const why = pause({ notional: order.usd * order.leverage, words }, state.trades ?? [], Date.now());
