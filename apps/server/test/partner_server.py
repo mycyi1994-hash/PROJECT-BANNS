@@ -94,14 +94,20 @@ def check(base, invite):
         page = browser.new_page(viewport={"width": 390, "height": 844}, locale="ko-KR",
                                 reduced_motion="reduce", service_workers="block")
         page.set_default_timeout(20000)
-        page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort())
+        page.route("**/*", lambda r: r.continue_() if r.request.url.startswith((base + "/", base.replace("127.0.0.1", "localhost") + "/")) else r.abort())
         voice = Voice(base)
         page.route_web_socket("wss://api.elevenlabs.io/**", voice.connect)
         problems = []
         page.on("pageerror", lambda e: problems.append(str(e)))
         page.on("console", lambda m: "Content Security Policy" in m.text and problems.append(m.text))
+        # A phone with Face ID: makes passkeys and approves them.
+        phone = page.context.new_cdp_session(page)
+        phone.send("WebAuthn.enable")
+        phone.send("WebAuthn.addVirtualAuthenticator", dict(options=dict(protocol="ctap2", transport="internal",
+            hasResidentKey=True, hasUserVerification=True, isUserVerified=True, automaticPresenceSimulation=True)))
         page.goto(base)
-        assert "view=chat" in page.url
+        assert page.url.startswith("http://localhost:") and "view=chat" in page.url, "a passkey needs a name, not an IP"
+        base = page.url.split("/?")[0]
         def click(label):
             page.locator("main, .sheet").get_by_role("button", name=label, exact=True).first.click()
         click("시작하기")
@@ -109,11 +115,22 @@ def check(base, invite):
         page.goto("about:blank")
         # An invite link fills the code in and leaves the address clean.
         page.goto(base + "/#invite=" + invite)
-        expect(page.get_by_role("button", name="로그인 키 복사하고 시작", exact=True)).to_be_visible()
+        expect(page.get_by_role("button", name="시작하기", exact=True)).to_be_visible()
+        assert page.locator("input").count() == 0, "nothing to type, and never a key"
         expect(page.get_by_placeholder("초대 코드")).to_have_count(0)
         assert invite not in page.url
         if os.environ.get("SHOT"): page.screenshot(path=os.environ["SHOT"])
-        click("로그인 키 복사하고 시작")
+        click("시작하기")
+        expect(page.locator(".chat-mode")).to_contain_text("AI 대화", timeout=20000)
+        # Signed out on this phone: one tap brings the same account back.
+        who = "async () => (await (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('banns.server.v1') } })).json()).id"
+        account = page.evaluate(who)
+        page.evaluate("localStorage.removeItem('banns.server.v1')")
+        page.goto(base + "/?view=connect&server=1")
+        click("로그인")
+        expect(page.locator(".join-panel")).to_have_count(0)
+        assert page.evaluate(who) == account
+        page.goto(base)
         expect(page.locator(".chat-mode")).to_contain_text("AI 대화", timeout=20000)
         # Banns speaks the language the app is set to, also when it changes after joining.
         def speaks(lang):

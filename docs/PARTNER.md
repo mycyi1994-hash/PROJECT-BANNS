@@ -10,7 +10,7 @@ npm run partner:local
 ```
 
 1. 첫 실행은 모델과 프로그램 약 1.4GB에 더해 Python 패키지를 받습니다. 압축 해제와 패키지 설치를 위해 디스크 4GB 이상을 권장합니다. 설치한 파일은 다음 실행에 재사용합니다. 모델과 실행 파일 압축본은 SHA-256으로 확인합니다.
-2. 터미널에 개인용 서버 주소와 최초 가입용 초대 코드가 표시됩니다. [내 컴퓨터에서 열기](http://127.0.0.1:8788/)를 눌러 **시작하기**를 선택합니다. 초대 코드를 넣고 **로그인 키 복사하고 시작**을 누른 뒤, 복사된 키를 비밀번호 관리자에 보관합니다. 다음 로그인에는 개인 로그인 키만 사용합니다.
+2. 터미널에 개인용 서버 주소와 최초 가입용 초대 코드가 표시됩니다. [내 컴퓨터에서 열기](http://127.0.0.1:8788/)를 눌러 **시작하기**를 선택합니다. 초대 코드를 넣고 **시작하기**를 누른 뒤 Face ID, 지문이나 기기 잠금으로 확인합니다(패스키). 다음부터는 **로그인**만 누르면 됩니다.
 3. **말하기**를 누르고 브라우저에서 마이크를 허용합니다. 문장을 말한 후 잠시 쉬면 인식과 답변이 시작됩니다. 말 끊기와 마이크 끄기가 있고, **끝내기**를 누르면 같은 대화를 문자로 이어갑니다.
 4. 터미널에서 Ctrl+C로 종료합니다. 서버가 켜져 있는 동안만 예약 브리핑을 만듭니다. 첫 가입 시 기본 브리핑 시각은 한국 시간 오전 7시 30분입니다. **에이전트 → 아침 브리핑**에서 즉시 생성하거나 시간을 바꾸고 끌 수 있습니다.
 
@@ -93,4 +93,4 @@ npm run partner:local
 
 ## Local setup in English
 
-On x86-64 Linux with Node 24, Python 3.11.4+ with venv, libcurl and curl, run `npm ci` then `npm run partner:local`. Initial setup downloads the model and speech packages. Use the terminal invite at [Banns](http://127.0.0.1:8788/) and save your private sign-in key. Back up the generated local.key separately from the database. Chat and Korean speech run locally. The public candle check sends symbols and intervals to Binance. CPU response times vary. On other platforms, set a persistent `BANNS_DATA_KEY` and either `ANTHROPIC_API_KEY` or a loopback `BANNS_LOCAL_PORT` and `BANNS_LOCAL_MODEL` in apps/server/.env. Run `npm run partner:invite` and `npm run partner`. Cloud model charges may apply. For live voice, create an ElevenLabs agent with a custom LLM at `https://your-host/v1`, the key from `BANNS_VOICE_SECRET`, authentication on and first-message and language overrides allowed, then set `ELEVENLABS_API_KEY` and `ELEVENLABS_AGENT_ID`. This has not yet been tried with a real ElevenLabs account.
+On x86-64 Linux with Node 24, Python 3.11.4+ with venv, libcurl and curl, run `npm ci` then `npm run partner:local`. Initial setup downloads the model and speech packages. Use the terminal invite at [Banns](http://127.0.0.1:8788/) and confirm with your device's own lock (a passkey). Back up the generated local.key separately from the database. Chat and Korean speech run locally. The public candle check sends symbols and intervals to Binance. CPU response times vary. On other platforms, set a persistent `BANNS_DATA_KEY` and either `ANTHROPIC_API_KEY` or a loopback `BANNS_LOCAL_PORT` and `BANNS_LOCAL_MODEL` in apps/server/.env. Run `npm run partner:invite` and `npm run partner`. Cloud model charges may apply. For live voice, create an ElevenLabs agent with a custom LLM at `https://your-host/v1`, the key from `BANNS_VOICE_SECRET`, authentication on and first-message and language overrides allowed, then set `ELEVENLABS_API_KEY` and `ELEVENLABS_AGENT_ID`. This has not yet been tried with a real ElevenLabs account.

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS users(
   id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL,
   owner TEXT NOT NULL UNIQUE, vault TEXT NOT NULL UNIQUE, lang TEXT NOT NULL, tz TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE, phone TEXT, binance TEXT);
+CREATE TABLE IF NOT EXISTS passkeys(id_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invites(code_hash TEXT PRIMARY KEY, created INTEGER NOT NULL, used_by INTEGER);
 CREATE TABLE IF NOT EXISTS memories(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, body TEXT NOT NULL, source TEXT NOT NULL, created INTEGER NOT NULL, deleted INTEGER);
@@ -137,7 +139,12 @@ export class Db {
   ) {
     this.sql = new DatabaseSync(path);
     this.sql.exec(schema);
-    if (!this.sql.prepare("PRAGMA table_info(messages)").all().some(c => c.name === "thread"))
+    if (
+      !this.sql
+        .prepare("PRAGMA table_info(messages)")
+        .all()
+        .some((c) => c.name === "thread")
+    )
       this.sql.exec("ALTER TABLE messages ADD COLUMN thread TEXT NOT NULL DEFAULT ''");
     // Added after the first pilot build: when each task last ran and how it went.
     const cols = this.sql
@@ -193,19 +200,46 @@ export class Db {
     this.sql.prepare("INSERT INTO invites(code_hash, created) VALUES(?, ?)").run(hash(code), now);
     return code;
   }
-  /** Watch-only identities live outside the address namespace. Store only a digest of the 256-bit credential. */
+  /** Watch-only identities live outside the address namespace. No route takes these keys: people join with a passkey. */
   watchAccount(key: unknown, now: number, signup?: { invite: string; lang: "ko" | "en"; tz: string }) {
     if (typeof key !== "string" || !/^bw_[0-9a-f]{64}$/.test(key)) throw Error("owner");
     const identity = "watch:" + hash(key);
-    return signup ? this.join(signup.invite, identity, identity, signup.lang, signup.tz, now)
+    return signup
+      ? this.join(signup.invite, identity, identity, signup.lang, signup.tz, now)
       : this.login(identity, identity, now);
+  }
+  /** An account opened by a passkey: its public key is stored, and its name only as a digest. */
+  passkeyJoin(p: { id: string; key: string }, signup: { invite: string; lang: "ko" | "en"; tz: string }, now: number) {
+    const identity = "watch:" + hash("passkey:" + p.id);
+    return this.join(signup.invite, identity, identity, signup.lang, signup.tz, now, (id) =>
+      this.sql
+        .prepare("INSERT INTO passkeys(id_hash, user_id, key, created) VALUES(?,?,?,?)")
+        .run(hash(p.id), id, p.key, now),
+    );
+  }
+  passkey(id: unknown) {
+    const row = typeof id === "string" && this.sql.prepare("SELECT key FROM passkeys WHERE id_hash=?").get(hash(id));
+    return row ? String(row.key) : undefined;
+  }
+  /** Only after the passkey's signature was checked. */
+  passkeyLogin(id: string, now: number) {
+    const identity = "watch:" + hash("passkey:" + id);
+    return this.login(identity, identity, now);
   }
   inviteOpen(code: string) {
     const row = this.sql.prepare("SELECT used_by FROM invites WHERE code_hash=?").get(hash(code));
     return !!row && row.used_by === null;
   }
   /** Spends the invite and creates the user in one transaction. Returns the user and a session token. */
-  join(code: string, owner: string, vault: string, lang: "ko" | "en", tz: string, now = Date.now()) {
+  join(
+    code: string,
+    owner: string,
+    vault: string,
+    lang: "ko" | "en",
+    tz: string,
+    now = Date.now(),
+    also?: (id: number) => unknown,
+  ) {
     const token = randomBytes(32).toString("base64url");
     this.sql.exec("BEGIN IMMEDIATE");
     try {
@@ -222,6 +256,7 @@ export class Db {
         .run(now, owner.toLowerCase(), vault.toLowerCase(), lang, tz, hash(token), now);
       const id = Number(r.lastInsertRowid);
       this.sql.prepare("UPDATE invites SET used_by=? WHERE code_hash=?").run(id, hash(code));
+      also?.(id);
       // Every user starts with a morning brief at 07:30 their time; they can move or cancel it in chat.
       this.sql
         .prepare("INSERT INTO tasks(user_id, kind, args, status, next_at) VALUES(?,?,?,?,?)")
@@ -420,11 +455,14 @@ export class Db {
       try {
         d = JSON.parse(String(row.payload));
         pruneWatch(d.book.state, now);
-        if (d.lows) d.lows = d.lows.filter(l => now - l.at < 3 * 86400000);
-        d.calls = d.calls.filter(at => now - at < 86400000);
-      } catch { continue; } // Preserve unreadable rows for recovery.
+        if (d.lows) d.lows = d.lows.filter((l) => now - l.at < 3 * 86400000);
+        d.calls = d.calls.filter((at) => now - at < 86400000);
+      } catch {
+        continue;
+      } // Preserve unreadable rows for recovery.
       const payload = JSON.stringify(d);
-      if (payload !== row.payload) this.sql.prepare("UPDATE watch SET payload=? WHERE user_id=?").run(payload, row.user_id);
+      if (payload !== row.payload)
+        this.sql.prepare("UPDATE watch SET payload=? WHERE user_id=?").run(payload, row.user_id);
     }
     this.sql.prepare("DELETE FROM messages WHERE at<?").run(cut);
     this.sql.prepare("DELETE FROM memories WHERE deleted IS NOT NULL AND deleted<?").run(cut);
@@ -446,7 +484,8 @@ export class Scope {
   ) {}
   clearChat(thread?: string) {
     this.epochs.chat++;
-    this.sql.prepare("DELETE FROM messages WHERE user_id=? AND role IN ('user','assistant') AND (? IS NULL OR thread=?)")
+    this.sql
+      .prepare("DELETE FROM messages WHERE user_id=? AND role IN ('user','assistant') AND (? IS NULL OR thread=?)")
       .run(this.user, thread ?? null, thread ?? null);
   }
   clearWatchHistory() {
@@ -455,7 +494,9 @@ export class Scope {
       this.sql.prepare("DELETE FROM " + table + " WHERE user_id=?").run(this.user);
   }
   cancelKind(kind: string) {
-    this.sql.prepare("UPDATE tasks SET status='canceled' WHERE user_id=? AND kind=? AND status IN ('scheduled','running')").run(this.user, kind);
+    this.sql
+      .prepare("UPDATE tasks SET status='canceled' WHERE user_id=? AND kind=? AND status IN ('scheduled','running')")
+      .run(this.user, kind);
   }
   private seal(text: string) {
     return this.sealer.sealText(text, this.user);
@@ -471,24 +512,33 @@ export class Scope {
     this.sql.prepare("INSERT OR REPLACE INTO watch(user_id, payload) VALUES(?,?)").run(this.user, payload);
   }
   reflections() {
-    return this.open(this.sql.prepare(
-      "SELECT id, created, due, reviewed, body FROM reflections WHERE user_id=? ORDER BY reviewed IS NOT NULL, due, id"
-    ).all(this.user)).map(row => ({ id: Number(row.id), created: Number(row.created), due: Number(row.due),
+    return this.open(
+      this.sql
+        .prepare(
+          "SELECT id, created, due, reviewed, body FROM reflections WHERE user_id=? ORDER BY reviewed IS NOT NULL, due, id",
+        )
+        .all(this.user),
+    ).map((row) => ({
+      id: Number(row.id),
+      created: Number(row.created),
+      due: Number(row.due),
       reviewed: row.reviewed === null ? null : Number(row.reviewed),
-      ...JSON.parse(String(row.body)) as { thesis: string; test: string; outcome: string },
+      ...(JSON.parse(String(row.body)) as { thesis: string; test: string; outcome: string }),
     }));
   }
   planReflection(thesis: string, test: string, due: number, now: number) {
     if (Number(this.sql.prepare("SELECT COUNT(*) AS n FROM reflections WHERE user_id=?").get(this.user)!.n) >= 200)
       throw Error("rate");
-    this.sql.prepare("INSERT INTO reflections(user_id,created,due,body) VALUES(?,?,?,?)")
+    this.sql
+      .prepare("INSERT INTO reflections(user_id,created,due,body) VALUES(?,?,?,?)")
       .run(this.user, now, due, this.seal(JSON.stringify({ thesis, test, outcome: "" })));
   }
   finishReflection(id: number, outcome: string, now: number) {
-    const row = this.reflections().find(row => row.id === id && row.reviewed === null);
+    const row = this.reflections().find((row) => row.id === id && row.reviewed === null);
     if (!row) return false;
-    this.sql.prepare("UPDATE reflections SET body=?, reviewed=? WHERE user_id=? AND id=? AND reviewed IS NULL")
-      .run(this.seal(JSON.stringify({thesis: row.thesis, test: row.test, outcome})), now, this.user, id);
+    this.sql
+      .prepare("UPDATE reflections SET body=?, reviewed=? WHERE user_id=? AND id=? AND reviewed IS NULL")
+      .run(this.seal(JSON.stringify({ thesis: row.thesis, test: row.test, outcome })), now, this.user, id);
     return true;
   }
   deleteReflection(id: number) {
@@ -500,8 +550,11 @@ export class Scope {
       .run(this.user, kind, this.seal(body), source, now);
   }
   editMemory(id: number, body: string) {
-    return this.sql.prepare("UPDATE memories SET body=? WHERE user_id=? AND id=? AND deleted IS NULL")
-      .run(this.seal(body), this.user, id).changes === 1;
+    return (
+      this.sql
+        .prepare("UPDATE memories SET body=? WHERE user_id=? AND id=? AND deleted IS NULL")
+        .run(this.seal(body), this.user, id).changes === 1
+    );
   }
   memories() {
     return this.open(

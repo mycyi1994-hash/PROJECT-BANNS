@@ -40,7 +40,6 @@
 .nw-gate .join-panel>.character {display:none}
 .join-switch {min-height:44px;color:var(--muted);font-size:.93rem}
 .join-panel summary {padding:16px 0;color:var(--muted);cursor:pointer;text-align:center}
-.acct .login-key {font-family:var(--mono);margin-top:6px}
 .nw .nw-gate {padding-top:4px}
 .nw .nw-gate>.character {width:84px!important;height:84px!important}
 .acct.card {padding:20px;margin:14px 0}

@@ -1,3 +1,4 @@
+import { Passkeys } from "./passkey";
 import type { Voice } from "./speech";
 import { nextLocal } from "@banns/agent/clock";
 import { Visitors } from "./visitors";
@@ -170,6 +171,7 @@ export function multi(account: Accounts, dist: string, origin: string, board?: S
 function serve(r: Router) {
   const { dist, origin } = r;
   const now = () => r.account?.now?.() ?? Date.now();
+  const passkeys = new Passkeys();
   return createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -213,15 +215,31 @@ function serve(r: Router) {
           return json(403, { error: "origin" });
         const a = r.account;
         const sites = allowed.map((x) => new URL(x).host);
-        if (a && (path === "/api/watch/join" || path === "/api/watch/login")) {
-          if (req.method !== "POST" || req.headers["content-type"] !== "application/json") return json(405, { error: "method" });
+        if (a && path.startsWith("/api/passkey/")) {
+          if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
+            return json(405, { error: "method" });
           const input = JSON.parse(await body(req));
-          const joining = path.endsWith("/join");
-          if (joining && (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite))) return json(403, { error: "invite" });
-          const { user, token } = a.db.watchAccount(input.key, now(), joining ? {
-            invite: input.invite, lang: input.lang === "en" ? "en" : "ko", tz: "Asia/Seoul",
-          } : undefined);
-          return json(200, { token, me: me(user) });
+          const invited = typeof input.invite === "string" && a.db.inviteOpen(input.invite);
+          if (path === "/api/passkey/start") {
+            // The invite is checked before the device makes a passkey that would then open nothing.
+            if (input.invite !== undefined && !invited) return json(403, { error: "invite" });
+            return json(200, { challenge: passkeys.challenge(now()) });
+          }
+          if (path === "/api/passkey/join") {
+            if (!invited) return json(403, { error: "invite" });
+            const made = passkeys.register(input, allowed, now());
+            const lang = input.lang === "en" ? "en" : "ko";
+            const { user, token } = a.db.passkeyJoin(made, { invite: input.invite, lang, tz: "Asia/Seoul" }, now());
+            return json(200, { token, me: me(user) });
+          }
+          if (path === "/api/passkey/login") {
+            const stored = a.db.passkey(input.id);
+            if (!stored) throw Error("passkey");
+            passkeys.confirm(input, stored, allowed, now());
+            const { user, token } = a.db.passkeyLogin(input.id, now());
+            return json(200, { token, me: me(user) });
+          }
+          return json(404, { error: "route" });
         }
         if (a && path === "/api/login") {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
@@ -462,8 +480,10 @@ function serve(r: Router) {
       }
       if (req.method !== "GET" && req.method !== "HEAD") return json(405, { error: "method" });
       if (path === "/" && !url.searchParams.has("view")) {
+        // Passkeys belong to a name, never to a bare IP address.
+        const named = r.account && req.headers.host?.startsWith("127.0.0.1:");
         res.writeHead(302, {
-          Location: "/?view=chat&server=1" + (url.searchParams.get("ref") === "nano" ? "&ref=nano" : ""),
+          Location: (named ? "http://localhost:" + new URL(origin).port : "") + "/?view=chat&server=1" + (url.searchParams.get("ref") === "nano" ? "&ref=nano" : ""),
         });
         return res.end();
       }
@@ -499,6 +519,7 @@ function serve(r: Router) {
         "score",
         "join",
         "signature",
+        "passkey",
         "owner",
         "invite",
         "taken",

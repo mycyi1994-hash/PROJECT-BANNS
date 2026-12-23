@@ -105,7 +105,7 @@ test("inactive feed gets a single read without arming, and an idle account canno
   assert.equal(registry.get(1), service);
 });
 
-test("HTTP watch login masks credentials, validates briefing time and blocks changing a connection mid-watch", async t => {
+test("HTTP takes no sign-in keys, validates briefing time and blocks changing a connection mid-watch", async t => {
   const db = open();
   const registry = new Registry(db, { mode: "demo" });
   const server = multi({ db, registry, vaultOwner: async () => "", agentAddress: () => "agent" }, "/unused", "http://127.0.0.1:4198");
@@ -124,18 +124,15 @@ test("HTTP watch login masks credentials, validates briefing time and blocks cha
     req.on("error", reject);
     req.end(JSON.stringify(input));
   });
-  const result = await post("watch/join", { key: credential, invite: db.invite() });
-  assert.ok(result.token);
-  assert.equal(result.me.owner, "");
-  assert.equal(result.me.vault, "");
-  assert.equal(result.me.agent, undefined);
-  const { token } = await post("watch/login", { key: credential });
+  const { user, token } = db.watchAccount(credential, Date.now(), { ...signup, invite: db.invite() });
+  for (const path of ["watch/join", "watch/login"])
+    assert.equal((await post(path, { key: credential, invite: db.invite() })).error, "locked", "no key opens a session");
   assert.equal((await post("me/briefing", { at: "25:00" }, token)).error, "time");
   assert.equal((await post("me/briefing", { at: "09:30" }, token)).at, "09:30");
-  const service = registry.get(result.me.id)!;
+  const service = registry.get(user.id)!;
   service.command(arm);
   for (const path of ["me/phone", "me/phone/verify", "me/binance"])
     assert.equal((await post(path, {}, token)).error, "active");
   assert.equal(service.active, true);
-  assert.equal(registry.get(result.me.id), service);
+  assert.equal(registry.get(user.id), service);
 });

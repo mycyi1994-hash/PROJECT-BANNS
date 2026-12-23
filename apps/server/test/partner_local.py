@@ -34,11 +34,16 @@ def exercise(port, invite, folder):
                                 service_workers="block")
         page.set_default_timeout(45000)
         base = f"http://127.0.0.1:{port}"
-        page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else r.abort())
+        page.route("**/*", lambda r: r.continue_() if r.request.url.startswith((base + "/", base.replace("127.0.0.1", "localhost") + "/")) else r.abort())
+        # A phone with Face ID: makes passkeys and approves them.
+        phone = page.context.new_cdp_session(page)
+        phone.send("WebAuthn.enable")
+        phone.send("WebAuthn.addVirtualAuthenticator", dict(options=dict(protocol="ctap2", transport="internal",
+            hasResidentKey=True, hasUserVerification=True, isUserVerified=True, automaticPresenceSimulation=True)))
         page.goto(base)
         page.locator(".talk-live").click()
         page.get_by_placeholder("초대 코드").first.fill(invite)
-        page.get_by_role("button",name="로그인 키 복사하고 시작",exact=True).first.click()
+        page.get_by_role("button",name="시작하기",exact=True).first.click()
         expect(page.locator(".chat-mode")).to_contain_text("로컬 AI")
         began = time.monotonic()
         with page.expect_response("**/api/voice/listen*", timeout=130000) as recognition:

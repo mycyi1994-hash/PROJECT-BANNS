@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 /* ------------------------------------------------------------------ *
  * The multi-user assistant server, when the app is served from one.   *
- * A private sign-in key or a wallet signature opens a session.        *
+ * A passkey or a wallet signature opens a session.                    *
  * Only the session token is retained on this device.                  *
  * ------------------------------------------------------------------ */
 
