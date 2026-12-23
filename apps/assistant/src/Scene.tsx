@@ -89,7 +89,7 @@ export function Scene({ feed, lines = [], tag, children, onTouch, onPick, band =
     const draw = () => {
       const { w, h } = size.current;
       if (!w || !line.current) return;
-      const top = h * band[0], bottom = h * band[1], end = w * (w > 700 ? 0.78 : 0.76);
+      const top = h * band[0], bottom = h * band[1], end = w * (w > 700 ? 0.86 : 0.76);
       const values = [...past.slice(0, -1), s.shown], n = values.length;
       const x = (i: number) => -4 + ((end + 4) * i) / (n - 1), y = (v: number) => top + ((s.hi - v) / (s.hi - s.lo)) * (bottom - top);
       const upTo = s.progress * (n - 1), whole = Math.floor(upTo), part = upTo - whole;
@@ -139,11 +139,11 @@ export function Scene({ feed, lines = [], tag, children, onTouch, onPick, band =
     onPick(s.hi - Math.max(-0.12, Math.min(1.12, at)) * (s.hi - s.lo));
   };
   return <div className={"scene" + (bars ? " has-line" : "")} ref={box}>
-    <svg className="scene-line" width="100%" height="100%" aria-hidden="true">
-      <defs>
-        <linearGradient id="scene-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0.3" stopColor="#fcd535" stopOpacity="0.26"/><stop offset="0.86" stopColor="#fcd535" stopOpacity="0"/></linearGradient>
-      </defs>
+    <svg className="scene-line scene-light" width="100%" height="100%" aria-hidden="true">
+      <defs><linearGradient id="scene-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fcd535" stopOpacity="0.2"/><stop offset="0.62" stopColor="#fcd535" stopOpacity="0"/></linearGradient></defs>
       <path ref={fill} fill="url(#scene-fill)"/>
+    </svg>
+    <svg className="scene-line" width="100%" height="100%" aria-hidden="true">
       <path ref={glow} className="scene-glow"/>
       <path ref={line} className="scene-stroke"/>
     </svg>

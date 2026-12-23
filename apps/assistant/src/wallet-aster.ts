@@ -72,7 +72,12 @@ export async function fund() {
     const d = await open();
     if (!saved!.ready) await d.register();
     set({ busy: "money" });
-    const usd = await d.claim();
+    const usd = await d.claim().catch(async (e) => {
+      // Asked for earlier and shown only now.
+      const there = (e as Error).message === "wait" && !saved!.ready ? (await d.account().catch(() => undefined))?.equity : 0;
+      if (there) return there;
+      throw e;
+    });
     saved = { ...saved!, ready: true };
     store(KEY, saved);
     // The faucet answers a moment before the money shows.

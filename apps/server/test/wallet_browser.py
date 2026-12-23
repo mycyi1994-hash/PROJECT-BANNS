@@ -180,13 +180,66 @@ def exercise(browser, base, width, height):
     page.close()
     print("PASS wallet", width, flush=True)
 
+def desk(browser, base, width, height):
+    """With room there is one screen: the chart, and the order beside it. The exchange drops the first try."""
+    page = browser.new_page(viewport=dict(width=width, height=height), locale="ko-KR", reduced_motion="reduce", service_workers="block")
+    page.set_default_timeout(15000)
+    aster, errors, dropped = Exchange(), [], []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    def answer(route):
+        if "registerAndApprove" in route.request.url and route.request.method == "POST" and len(dropped) < 2:
+            dropped.append(1)
+            return route.fulfill(status=400, json=dict(msg="The request has timed out."), headers={"access-control-allow-origin": "*"})
+        aster.answer(route)
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base + "/") else answer(r) if "asterdex-testnet.com" in r.request.url else r.abort())
+    page.route_web_socket("wss://fstream.asterdex-testnet.com/**", lambda ws: ws.close())
+    page.add_init_script("window.SpeechRecognition = class { start() { this.onaudiostart(); } abort() {} };")
+    panel = page.locator(".desk-panel")
+    def key(label, where=page.locator("main")):
+        return where.get_by_role("button", name=label, exact=True).first
+    page.goto(base + "/")
+    key("받기", panel).click()
+    expect(page.locator(".scene-head strong")).to_have_text("$1,000")
+    assert len(dropped) == 2, "a dropped answer is asked for again"
+    # Nothing is off the screen or small, and the order is in reach without a page of its own.
+    assert page.locator("body").evaluate("e=>e.scrollWidth<=innerWidth && e.scrollHeight<=innerHeight")
+    assert panel.evaluate("e=>e.scrollHeight<=e.clientHeight+1")
+    page.get_by_label("들어가는 이유").fill("놓칠까 봐")
+    key("롱 넣기", panel).click()
+    expect(page.locator(".is-holding")).to_contain_text("놓칠까 봐")
+    key("반스랑 얘기하기").click()
+    expect(page.locator(".stage-banns")).to_contain_text("지금 어떤 마음이에요?")
+    key("끝내기").click()
+    expect(page.locator(".is-holding")).to_contain_text("얘기해 보니 어때요?")
+    key("그래도 넣기").click()
+    expect(panel.locator(".held-name")).to_have_text("BTC 롱 3x")
+    assert aster.stop
+    if shots:
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(Path(shots) / f"wallet-{width}-desk.png"))
+    key("정리하기", panel).click()
+    expect(key("롱 넣기", panel)).to_be_visible()
+    key("글로 쓰기").click()
+    page.get_by_label("메시지", exact=True).fill("돌파했어")
+    page.keyboard.press("Enter")
+    expect(page.locator(".msg-ai")).to_be_visible()
+    key("뒤로").click()
+    expect(panel).to_be_visible()
+    key("내 매매").click()
+    expect(page.locator(".trades")).to_contain_text("그래도 넣음")
+    assert not errors, errors
+    page.close()
+    print("PASS desk", width, flush=True)
+
 if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(Static, directory=str(dist))) as server, sync_playwright() as pw:
         Thread(target=server.serve_forever, daemon=True).start()
         browser = pw.chromium.launch(executable_path=os.environ.get("CHROME_PATH"))
         try:
-            for size in [(390, 844), (320, 568), (1440, 900)]:
+            for size in [(390, 844), (320, 568), (820, 1180)]:
                 exercise(browser, f"http://127.0.0.1:{server.server_port}", *size)
+            for size in [(2560, 1316), (1440, 860), (1024, 700)]:
+                desk(browser, f"http://127.0.0.1:{server.server_port}", *size)
         finally:
             browser.close()
             server.shutdown()

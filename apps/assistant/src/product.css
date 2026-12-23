@@ -297,11 +297,30 @@
 .trades aside {display:flex;align-items:center;gap:16px;margin-top:auto;padding:28px 0 8px;font-size:1.05rem;font-weight:600;line-height:1.45;word-break:keep-all} .trades aside .character {flex:none}
 .wallet-empty {display:grid;justify-items:center;align-content:center;gap:24px;flex:1} .wallet-empty h2 {font-size:1.4rem;letter-spacing:-.03em}
 
-/* A big screen gets the chart on the left and the order on the right. */
+/* With room, the chart is on the left and the order on the right, and everything grows with the screen. */
+:root {--z:1}
+@media (min-width:1500px) and (min-height:760px) {:root {--z:1.18}}
+@media (min-width:2100px) and (min-height:1000px) {:root {--z:1.42}}
+.scene-light {mask-image:linear-gradient(90deg,transparent,#000 22%,#000 52%,transparent 76%)}
 @media (min-width:1000px) {
+  .on-home,.has-desk {--panel:calc(var(--z)*432px)}
   .wallet {padding-inline:48px} .wallet>header {margin-top:28px}
-  .trade {display:grid;grid-template:auto 1fr/1fr 400px;gap:0 56px;align-items:center}
-  .trade>header {grid-column:1/-1} .trade .trade-scene {height:100%;margin-left:-48px}
+  .wallet.is-desk {display:grid;grid-template:100%/minmax(0,1fr) var(--panel);padding:0;overflow:hidden}
+  .is-desk .trade-scene {height:100%;margin:0} .is-desk .scene-light {mask-image:linear-gradient(90deg,transparent,#000 22%,#000 62%,transparent 86%)}
+  .desk-panel {zoom:var(--z);display:flex;flex-direction:column;justify-content:safe center;gap:28px;height:calc(100% - 32px);margin:16px 16px 16px 0;padding:28px;border-radius:32px;background:#121214;overflow:auto}
+  .desk-panel .coins {justify-content:space-between;width:100%} .desk-panel .coins button {flex:1;padding:0;text-align:center;border-radius:14px;font-size:1.05rem} .desk-panel .coins button[aria-pressed=true] {background:#242427}
+  .desk-panel .trade-form {gap:22px} .desk-panel .why {background:#1f1f22} .desk-panel .note {width:100%}
+  .is-desk :is(.scene-head,.scene-tools,.scene-foot,.scene-tag,.scene-mark span) {zoom:var(--z)}
+  .is-desk .scene-head {left:40px;top:32px} .is-desk .scene-head strong {font-size:6.4rem} .is-desk .scene-head span {font-size:1.3rem}
+  .is-desk .scene-tools {right:20px;top:32px;align-items:center;gap:4px} .is-desk .scene-tools button:not(.round-btn) {min-height:44px;padding:0 16px;color:#fff;font-size:1.05rem;font-weight:600}
+  .is-desk .scene-foot {bottom:36px}
+  .is-desk .scene-tag {font-size:1.15rem}
+  .desk-keys {display:flex;align-items:center;gap:12px}
+  .desk-talk {display:flex;align-items:center;gap:14px;min-height:68px;padding:0 34px 0 28px;border-radius:34px;background:#fcd535;color:#181a20;font-size:1.25rem;font-weight:700;transition:transform var(--t-2) var(--out)} .desk-talk:active {transform:scale(.97)}
+  .desk-keys .round-btn {width:68px;height:68px;background:#1c1c1f;color:#fff}
+  .main.on-home>.dock {right:var(--panel);max-width:680px;zoom:var(--z);right:432px}
+  .main:not(.on-home,.has-desk)>.scroll>.page,.trades>:not(header),.deposit>:not(header),.main:not(.on-home)>.topbar,.wallet:not(.is-desk)>header {zoom:var(--z)}
+  .voice-stage :is(.stage-status,.stage-words,.stage-controls,.hold-keys) {zoom:var(--z)} .stage-figure {max-width:calc(520px*var(--z))}
 }
 .on-home {background:#050506}
 .on-home>:is(.topbar,.chat-mode,.source,.night-link) {display:none}
@@ -314,8 +333,8 @@
 }
 /* On a wide screen the words sit beside Banns, not on top. */
 @media (min-width:1000px) {
-  .main.has-desk {padding-left:calc(100% - 480px)}
-  .main.has-desk>.scene {right:480px}
+  .main.has-desk {padding-left:calc(100% - var(--panel))}
+  .main.has-desk>.scene {right:var(--panel)} .main.has-desk>:is(.scroll,.dock,.chat-mode) {zoom:var(--z)}
   .main.has-desk .topbar {padding-inline:16px} .main.has-desk .desk-title {display:none}
   .main.has-desk>.voice-stage {inset:0}
 }

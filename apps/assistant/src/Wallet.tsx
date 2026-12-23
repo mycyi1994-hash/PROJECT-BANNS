@@ -30,22 +30,28 @@ export function Desk({ onTouch }: { onTouch: () => void }) {
   return <Scene feed={feed} onTouch={onTouch} lines={h ? [{ kind: "entry", price: h.entry, label: t("진입", "Entry") }] : []}/>;
 }
 
-export function Deposit() {
+/** Play money on a note, and the button that brings it. */
+function Fund({ after }: { after?: () => void }) {
   const app = useApp(), wallet = useWallet();
   const [got, setGot] = useState<number>();
   const claim = () => fund().then((n) => n && setGot(n), (e) => app.toast(trouble(e)));
-  return <Sheet className="deposit" title={<h1>{t("입금", "Deposit")}</h1>}>
+  return <>
     <div className={"note" + (wallet.busy ? " is-busy" : got ? " is-in" : "")}>
       <span>{got ? t("들어왔어요", "It’s in") : t("연습 달러", "Play money")}</span><strong>{dollars(got ?? 1000)}</strong><Character plain size={88} color="#fcd535"/>
     </div>
-    {got ? <button className="btn is-yellow" onClick={() => app.go("trade")}>{t("매매하기", "Trade")}</button>
+    {got && after ? <button className="btn is-yellow" onClick={after}>{t("매매하기", "Trade")}</button>
       : <button className="btn is-yellow" onClick={claim} disabled={!!wallet.busy}>{wallet.busy ? t("받는 중", "Getting it") : t("받기", "Get it")}</button>}
-  </Sheet>;
+  </>;
+}
+export function Deposit() {
+  const app = useApp();
+  return <Sheet className="deposit" title={<h1>{t("입금", "Deposit")}</h1>}><Fund after={() => app.go("trade")}/></Sheet>;
 }
 
 /** Two decimals on a cheap coin, whole dollars on a dear one. */
 const tidy = (n: number) => { const step = n >= 10_000 ? 10 : n >= 1000 ? 1 : n >= 100 ? 0.1 : 0.01; return Number((Math.round(n / step) * step).toFixed(2)); };
 
+const DESK: [number, number] = [0.36, 0.72], PHONE: [number, number] = [0.2, 0.78];
 /** The break that is running, and how long it still has. */
 export function useRest(): { rest: Rest; left: number } | undefined {
   const { rests } = useWallet(), rest = rests.at(-1);
@@ -60,7 +66,13 @@ export function useRest(): { rest: Rest; left: number } | undefined {
   return on ? { rest, left: rest.until - now } : undefined;
 }
 
-export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: boolean; onTalk?: () => void }) {
+export function Trade({ speech, ownVoice, onTalk, desk, behind }: {
+  speech: Speech; ownVoice: boolean; onTalk?: () => void;
+  /** On a wide screen this is the first screen: what stands over the chart, given the live price. */
+  desk?: (coin: Coin, price?: number) => ReactNode;
+  /** A call is open in front of it. */
+  behind?: boolean;
+}) {
   const rest = useRest(), line = useLine(speech, ownVoice);
   const app = useApp(), wallet = useWallet();
   const [coin, setCoin] = useState<Coin>(wallet.account?.holdings[0]?.coin ?? "BTC");
@@ -102,7 +114,7 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
   const send = (o: Order, said: string, against = false) => enter(o, said, against).then((done) => {
     if (!done) return;
     app.toast(t(`${o.coin} ${sideName(o.side)} · ${shortPrice(done.price)}에 들어갔어요`, `${o.coin} ${o.side} opened at ${shortPrice(done.price)}`));
-    app.back();
+    if (!desk) app.back();
   }, (e) => { dropHeld(); app.toast(trouble(e)); void refresh(); });
   const [looking, setLooking] = useState(false);
   const go = async () => {
@@ -123,14 +135,15 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
   const problem = !wallet.funded ? "" : p?.problem === "small" ? t("금액이 너무 작아요", "The amount is too small")
     : p?.problem ? t("틀린 가격을 다시 정해 주세요", "Set the wrong price again")
     : usd > free * 0.99 ? t(`쓸 수 있는 돈은 ${dollars(Math.floor(free * 0.99))}`, `You have ${dollars(Math.floor(free * 0.99))} free`) : "";
-  return <>
-  <Sheet className={"trade" + (rest ? " is-resting" : "")} title={<nav className="coins" aria-label={t("코인", "Coin")}>{COINS.map((c) =>
-    <button key={c} aria-pressed={c === coin} onClick={() => setCoin(c)}>{c}{c === coin && price ? <span>{shortPrice(price)}</span> : null}</button>)}</nav>}>
-    <div className="trade-scene">
-      <Scene feed={feed} lines={rest && !held ? [] : lines} band={[0.2, 0.78]} size={62} onPick={held || rest ? undefined : choose}/>
+  const coins = <nav className="coins" aria-label={t("코인", "Coin")}>{COINS.map((c) =>
+    <button key={c} aria-pressed={c === coin} onClick={() => setCoin(c)}>{c}{c === coin && price && !desk ? <span>{shortPrice(price)}</span> : null}</button>)}</nav>;
+  const chart = <div className="trade-scene">
+      <Scene feed={feed} lines={(rest && !held) || (desk && !wallet.funded) ? [] : lines} band={desk ? DESK : PHONE} size={desk ? 92 : 62}
+        tag={desk && price ? `${coin} ${shortPrice(price)}` : undefined} onTouch={desk && onTalk} onPick={held || rest || !wallet.funded ? undefined : choose}/>
       {!held && !rest && price && <div className="stop-key" role="slider" tabIndex={0} aria-label={t("틀렸다고 볼 가격", "Price where I am wrong")} aria-valuenow={stop} aria-valuemin={0} aria-valuemax={price * 2} aria-valuetext={shortPrice(stop)} onKeyDown={nudge}/>}
-    </div>
-    {held ? <div className="trade-form is-held">
+      {desk?.(coin, price)}
+    </div>;
+  const form = held ? <div className="trade-form is-held">
       <span className="held-name">{coin} {sideName(held.side)} {held.leverage}x</span>
       <strong className={pnl < 0 ? "down" : "up"}>{signed(pnl)}</strong>
       {!held.stop && <p className="down">{t("손절이 걸려 있지 않아요", "There is no stop on this")}</p>}
@@ -138,7 +151,7 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
     </div> : rest ? <div className="trade-form is-held">
       <span className="held-name">{t("쉬는 중", "Taking a break")}</span>
       <strong role="timer">{mmss(rest.left)}</strong>
-      {onTalk && <button className="btn is-yellow" onClick={onTalk}>{t("반스랑 얘기하기", "Talk to Banns")}</button>}
+      {onTalk && !desk && <button className="btn is-yellow" onClick={onTalk}>{t("반스랑 얘기하기", "Talk to Banns")}</button>}
       <button className="address" onClick={wake}>{t("그만 쉬기", "End the break")}</button>
     </div> : <div className="trade-form">
       <div className={"sides is-" + side} role="group" aria-label={t("방향", "Direction")}>
@@ -155,9 +168,13 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
       {wallet.funded
         ? <button className="btn is-yellow" onClick={go} disabled={!!wallet.busy || looking || !p || !!problem}>{wallet.busy === "open" || looking ? t("넣는 중", "Sending") : t(`${sideName(side)} 넣기`, `Go ${side}`)}</button>
         : <button className="btn is-yellow" onClick={() => app.go("deposit")}>{t("먼저 입금하기", "Deposit first")}</button>}
-    </div>}
-  </Sheet>
-  {hold && <HoldStage key={hold.talked ? "talked" : "first"} talked={hold.talked} speaking={line.speaking} level={line.level} busy={!!wallet.busy}
+    </div>;
+  return <>
+  {desk ? <section className={"wallet trade is-desk" + (rest ? " is-resting" : "")} inert={behind}>
+    {chart}
+    <div className="desk-panel">{wallet.funded ? <>{coins}{form}</> : <Fund/>}</div>
+  </section> : <Sheet className={"trade" + (rest ? " is-resting" : "")} title={coins}>{chart}{form}</Sheet>}
+  {hold && !behind && <HoldStage key={hold.talked ? "talked" : "first"} talked={hold.talked} speaking={line.speaking} level={line.level} busy={!!wallet.busy}
     title={hold.talked ? t("얘기해 보니 어때요?", "How does it look now?") : t("잠깐만요.\n", "Hold on.\n") + hold.pause.title[getLang()]}
     line={hold.talked ? undefined : hold.pause.line?.[getLang()]}
     onRest={() => { line.stop(); letGo(); }} onTalk={onTalk && (() => { talking.current = true; line.stop(); onTalk(); })}

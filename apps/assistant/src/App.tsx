@@ -237,7 +237,8 @@ function Main({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile
     if (!held) return false;
     talkedOver();
     setActiveId(null);
-    go("trade");
+    // With room, the first screen already has the order on it.
+    if (!wide) go("trade");
     return true;
   }
   /** What was said on the call is in the server's history by now: show it as the conversation it was. */
@@ -568,7 +569,8 @@ function Main({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile
   const tab = isTab(view);
   // Banns and the price stay in sight: they are the first screen, and on a wide one they sit beside the words.
   const wallet = WALLET.includes(view);
-  const home = view === "chat" && empty && !isPrivate, desk = view === "chat" && !empty && wide;
+  const roomy = wide && view === "trade";
+  const home = roomy || view === "chat" && empty && !isPrivate, desk = view === "chat" && !empty && wide;
 
   return (
     <AppCtx.Provider value={app}>
@@ -599,7 +601,7 @@ function Main({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile
           setToast(t("내 기록에 저장했어요.", "Saved to Records."));
         }}/>}
         {editor && <NoteEditor seed={editor} close={() => setEditor(null)} save={saveNote}/>}
-        <main className={"main" + (view === "chat" ? " is-chat" : "") + (home ? " on-home" : "") + (wallet ? " on-wallet" : "") + (desk ? " has-desk" : "") + (voice && view === "chat" ? " on-voice" : "")}>
+        <main className={"main" + (view === "chat" ? " is-chat" : "") + (home ? " on-home" : "") + (wallet && !roomy ? " on-wallet" : "") + (desk ? " has-desk" : "") + (voice && view === "chat" ? " on-voice" : "")}>
           {desk && <Desk onTouch={startVoice}/>}
           <header className="topbar">
             <button className="round-btn" aria-label={t("뒤로", "Back")} onClick={view === "chat" ? newChat : back}><IconChevronLeft /></button>
@@ -647,8 +649,8 @@ function Main({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile
                 mine={messages.filter(m => m.role === "user").at(-1)?.text ?? ""} banns={messages.length ? messages.at(-1)!.role === "assistant" ? messages.at(-1)!.text : "" : hello.text}
                 onSay={(x) => void send(x, { voice: true })}
                 onExit={() => { setVoice(false); speech.stop(); stop(); decide(); }}/>)}
-          {view === "chat" && empty && (isPrivate ? !voice : true) && (
-                  <Home behind={voice} writing={writing} write={() => setWriting(true)} menu={() => setSidebarOpen(true)} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>)}
+          {(roomy || (view === "chat" && empty && (isPrivate ? !voice : true))) && (
+                  <Home wide={wide ? { speech, ownVoice: signedIn && !!features.line, onTalk: !multiUser || (signedIn && ready) ? () => talk.current() : undefined } : undefined} behind={voice && view === "chat"} writing={writing} write={() => { if (roomy) setStack(["chat"]); setWriting(true); }} menu={() => setSidebarOpen(true)} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={roomy ? () => talk.current() : startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>)}
           {view === "chat" && !voice && (
             <>
               {!empty && <div className="scroll">
@@ -694,7 +696,7 @@ function Main({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile
             </>
           )}
 
-          {view === "trade" && <Trade speech={speech} ownVoice={signedIn && !!features.line} onTalk={!multiUser || (signedIn && ready) ? () => talk.current() : undefined}/>}
+          {view === "trade" && !wide && <Trade speech={speech} ownVoice={signedIn && !!features.line} onTalk={!multiUser || (signedIn && ready) ? () => talk.current() : undefined}/>}
           {view === "deposit" && <Deposit/>}
           {view === "trades" && <Trades/>}
           {view !== "chat" && !wallet && (

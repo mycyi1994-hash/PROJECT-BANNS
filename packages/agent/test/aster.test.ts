@@ -114,6 +114,26 @@ test("an order whose answer was lost still gets its stop", async () => {
   assert.equal(x.seen.at(-1)!.q.get("type"), "STOP_MARKET");
 });
 
+test("an exchange that cuts itself off is asked again, and never twice for what it already did", async () => {
+  let tries = 0,
+    known = false;
+  const x = exchange();
+  const flaky = (after: number, silently: boolean) =>
+    (async (url: string, init: RequestInit = {}) => {
+      if (url.includes("registerAndApprove") && ++tries <= after) {
+        known = silently;
+        return Response.json({ msg: "The request has timed out." }, { status: 400 });
+      }
+      if (url.includes("/v3/agent")) return Response.json(known ? [{ agentAddress: agent.address }] : []);
+      return x.fetcher(url, init);
+    }) as typeof fetch;
+  await new Aster({ wallet, agent, fetcher: flaky(2, false) }).register();
+  assert.equal(tries, 3);
+  tries = 0;
+  await new Aster({ wallet, agent, fetcher: flaky(9, true) }).register();
+  assert.equal(tries, 1, "it had been done after all");
+});
+
 test("the wallet signs one thing: that the agent may trade, and may not withdraw", async () => {
   const x = exchange();
   await new Aster({ wallet, agent, fetcher: x.fetcher }).register();

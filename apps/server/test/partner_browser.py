@@ -37,7 +37,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         button("메뉴").click()
         page.locator(".sidebar.is-open").get_by_role("button", name=label, exact=True).click()
     def send(line, reply):
-        if page.locator(".partner-home").count() and not page.locator(".dock").count():
+        if page.locator(".on-home").count() and not page.locator(".dock").count():
             button("글로 쓰기" if ko else "Write").click()
         box = page.get_by_label("메시지" if ko else "Message", exact=True)
         box.fill(line)
@@ -58,9 +58,8 @@ def exercise(browser, base, width, height, lang, dark=False):
           }});
         """)
     page.goto(base + "/")
-    expect(page.locator(".partner-home")).to_be_visible()
-    # The first screen is the wallet with three keys, whatever is added elsewhere.
-    expect(page.locator(".scene-keys button")).to_have_count(3)
+    # The first screen is the wallet: three keys on a phone, the order beside the chart with room.
+    expect(page.locator(".desk-panel" if width >= 1000 else ".scene-keys")).to_be_visible()
     expect(page.locator(".scene-head strong")).to_have_text("$0")
     expect(page.locator(".dock button")).to_have_count(0)
     shot("home")

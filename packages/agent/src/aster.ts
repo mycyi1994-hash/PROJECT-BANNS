@@ -96,7 +96,9 @@ export class Aster {
   private async nonce() {
     const now = this.o.now ?? Date.now;
     if (this.drift === undefined) {
-      const { serverTime } = await this.read(await this.fetch(API + "/fapi/v3/time"));
+      const { serverTime } = await this.read(
+        await this.fetch(API + "/fapi/v3/time", { signal: AbortSignal.timeout(8000) }),
+      );
       this.drift = Number(serverTime) - now();
     }
     return (this.last = Math.max(this.last + 1, Math.round((now() + this.drift) * 1000)));
@@ -119,8 +121,36 @@ export class Aster {
     );
   }
 
+  /**
+   * The test exchange cuts itself off after three seconds, often enough that one try is not enough. An answer
+   * that never came is not a no: look whether it was done, and only then ask again.
+   */
+  private async sure<T>(act: () => Promise<T>, done: () => Promise<T | undefined>, tries = 4): Promise<T> {
+    for (let i = 1; ; i++) {
+      try {
+        return await act();
+      } catch (e) {
+        if (e instanceof AsterError && (e.code < 0 || !e.code)) throw e;
+        const found = await done().catch(() => undefined);
+        if (found !== undefined) return found;
+        if (i >= tries) throw e;
+        await new Promise((r) => setTimeout(r, 400));
+      }
+    }
+  }
+
   /** One signature from the wallet: opens the account and lets the agent key trade perpetuals. Nothing more. */
-  async register(days = 90) {
+  async register(days = 90): Promise<true> {
+    const mine = this.o.agent.address.toLowerCase();
+    return this.sure(
+      () => this.approve(days),
+      async () => {
+        const rows = await this.call("GET", "/fapi/v3/agent");
+        return rows.some((x: any) => String(x.agentAddress).toLowerCase() === mine) || undefined;
+      },
+    );
+  }
+  private async approve(days: number): Promise<true> {
     const nonce = await this.nonce();
     const p = {
       user: this.o.wallet.address,
@@ -146,21 +176,31 @@ export class Aster {
       signal: AbortSignal.timeout(20_000),
     });
     await this.read(r);
+    return true;
   }
   /** Aster's own testnet faucet, once an hour for each wallet. Returns the play dollars that came. */
-  async claim() {
-    const get = async () => {
-      const r = await this.fetch(FAUCET + "info?address=" + this.o.wallet.address, {
-        signal: AbortSignal.timeout(15_000),
-      });
-      const { data } = await this.read(r);
-      if (!data?.enable) throw new AsterError(0, "faucet closed");
-      return (a: string) => Number(data.claimInfoList.find((x: any) => x.asset === a)?.maxAvailable ?? 0);
-    };
-    const can = await get();
+  async claim(): Promise<number> {
+    let asked = 0;
+    return this.sure(
+      () => this.ask((n) => (asked = n)),
+      // Asked for and no longer on offer: it is on its way.
+      async () => ((await this.onOffer())("USDT") === 0 && asked ? asked : undefined),
+    );
+  }
+  private async onOffer() {
+    const r = await this.fetch(FAUCET + "info?address=" + this.o.wallet.address, {
+      signal: AbortSignal.timeout(15_000),
+    });
+    const { data } = await this.read(r);
+    if (!data?.enable) throw new AsterError(0, "faucet closed");
+    return (a: string) => Number(data.claimInfoList.find((x: any) => x.asset === a)?.maxAvailable ?? 0);
+  }
+  private async ask(asking: (usdt: number) => void) {
+    const can = await this.onOffer();
     const usdt = can("USDT"),
       aster = can("ASTER");
     if (!usdt) throw new AsterError(0, "wait");
+    asking(usdt);
     const nonce = Math.round((await this.nonce()) / 1000);
     const signature = await this.o.wallet.signTypedData({
       domain: { name: "Aster", version: "1", chainId: 97, verifyingContract: ZERO },
@@ -300,8 +340,12 @@ export class Aster {
     }).catch(async (e) => {
       if (e instanceof AsterError && e.code < 0) throw e;
       // No answer does not mean no order: look, so that a position never stays without its stop.
-      const rows = await this.call("GET", "/fapi/v3/positionRisk", { symbol });
-      const now = rows.find((x: any) => Number(x.positionAmt));
+      let now: any;
+      for (let i = 0; i < 3 && !now; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 700));
+        const rows = await this.call("GET", "/fapi/v3/positionRisk", { symbol });
+        now = rows.find((x: any) => Number(x.positionAmt));
+      }
       if (!now) throw e;
       return { executedQty: Math.abs(Number(now.positionAmt)), avgPrice: now.entryPrice, updateTime: now.updateTime };
     });
