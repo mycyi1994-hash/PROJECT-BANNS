@@ -17,8 +17,8 @@
     { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Talk", "url": ".?view=chat" },
+    { "name": "Trade", "url": ".?view=trade" },
     { "name": "Records", "url": ".?view=records" },
-    { "name": "Night watch", "url": ".?view=watch" }
+    { "name": "My trades", "url": ".?view=trades" }
   ]
 }

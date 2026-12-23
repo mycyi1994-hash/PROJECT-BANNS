@@ -147,9 +147,9 @@ def check(base, invite):
         speaks("en")
         speaks("ko")
         def visit(label):
-            # The first screen has no tabs: everything else is behind its menu.
-            if not page.locator(".partner-home").count():
-                return click(label)
+            # Everything but the wallet is behind the menu, and the menu is on the wallet and on a talk.
+            if not page.locator("main").get_by_role("button", name="메뉴", exact=True).is_visible():
+                click("뒤로")
             click("메뉴")
             page.locator(".sidebar.is-open").get_by_role("button", name=label, exact=True).click()
         def send(prompt, phrase):
@@ -167,14 +167,13 @@ def check(base, invite):
         expect(page.locator(".offer")).to_have_count(0)
         requests[1:] = []
         page.reload()
-        visit("내 기록")
-        page.get_by_role("radio", name="대화", exact=True).click()
-        page.locator(".record-row").first.click()
+        click("메뉴")
+        page.locator(".sidebar .conv-main").first.click()
         send("다른 해석도 찾아줘", "시나리오")
         assert len(requests[1]["messages"]) == 5
         assert "저항선" in requests[1]["messages"][0]["content"]
         assert "종가를 확인한다" in requests[1]["messages"][-1]["content"]
-        click("새 대화")
+        click("뒤로")
         send("어떤 기준을 저장했지?", "시나리오")
         assert len(requests[2]["messages"]) == 1
         assert "종가를 확인한다" in requests[2]["messages"][0]["content"]
@@ -182,7 +181,7 @@ def check(base, invite):
         page.once("dialog", lambda d: d.accept())
         click("기준 삭제")
         expect(page.locator(".my-rule")).to_have_count(0)
-        click("새 대화")
+        page.goto(base)
         send("내 기록을 확인해 줘", "시나리오")
         assert "종가를 확인한다" not in requests[3]["messages"][0]["content"]
         assert "저항선" not in page.evaluate("() => JSON.stringify(localStorage)")
@@ -210,21 +209,18 @@ def check(base, invite):
         page.once("dialog", lambda d: d.accept())
         click("판단 삭제")
         expect(page.locator(".decision")).to_have_count(0)
-        click("에이전트")
-        page.locator(".agent-jobs button").filter(has_text="아침 브리핑").click()
+        visit("브리핑")
         expect(page.locator(".briefing-text")).to_contain_text("생각을 바꾸시겠어요")
         daily = page.get_by_role("switch", name="매일 아침 브리핑", exact=True)
         for on in ("false", "true"):
             daily.click()
             expect(daily).to_have_attribute("aria-checked", on)
             click("뒤로")
-            page.locator(".agent-jobs button").filter(has_text="아침 브리핑").click()
+            visit("브리핑")
             expect(daily).to_have_attribute("aria-checked", on)
         print("PASS decision log, due reminder, review handoff, removal and personal briefing")
         # A live call: opened by the app, heard and spoken by the stand-in, answered by this server.
-        click("뒤로")
-        click("대화")
-        click("새 대화")
+        page.goto(base)
         at = len(requests)
         click("말하기")
         expect(page.locator(".stage-mine")).to_have_text("지금 안 사면 놓칠 것 같아", timeout=20000)

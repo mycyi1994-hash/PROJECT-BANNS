@@ -13,9 +13,8 @@ Bring a thesis to Banns. Separate your observations from your interpretation, lo
 On x86-64 Linux, run `npm ci` and `npm run partner:local` to download the local model, install voice support and start the server. Use the invite printed in the terminal. No paid model key is required. See [setup and alternatives](docs/PARTNER.md).
 
 1. **Talk** by voice or text. If a logged decision is ready to look back on, Banns brings it up first. Ask for the strongest counterargument or revisit a trade using only the information available at the time.
-2. **Agent** shows what Banns is looking after and where each stands: decisions to revisit, principles to remember, the morning briefing and the night watch. A tool there compares the last closed Binance spot candle with the previous 20 bars.
-3. **Records** lets you resume a conversation and add, edit or remove personal principles. A saved principle provides context and grants no trading authority.
-4. **Log a decision** before the outcome is known. Record what could change your mind, set a review time and revisit the result from Home. Open a new discussion about the reasoning behind it.
+2. The menu lets you resume a conversation, and **Records** lets you add, edit or remove personal principles. A saved principle provides context and grants no trading authority.
+3. **Log a decision** before the outcome is known. Record what could change your mind, set a review time and revisit the result from Home. Open a new discussion about the reasoning behind it.
 
 The static app and the offline file use limited practice responses. Open-ended AI conversation requires the [personal server](docs/PARTNER.md). Long conversations with real users and a live model still need validation.
 

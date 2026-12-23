@@ -408,7 +408,6 @@ function Briefing() {
       <Segmented label={t("코인", "Coin")} value={coin} onChange={setCoin} options={brief.market.map((m) => [m.symbol, <>{m.symbol} <Change value={m.changePct} /></>])}/>
       <Chart symbol={coin + "USDT"} interval="4h"/>
     </div>}
-    <small className="briefing-at">{new Date(brief.at).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" })}{brief.market?.length ? " · Binance" : ""}</small>
   </div>;
 }
 
@@ -419,7 +418,7 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
   const token = useSession();
   const { me, reload } = useMe();
   // Talking needs no exchange, so the key is asked for only when someone wants the watch.
-  const [connecting, setConnecting] = useState(() => linking.open);
+  const [connecting] = useState(() => linking.open);
   useEffect(() => { linking.open = false; }, []);
   if (!token)
     return (
@@ -433,10 +432,7 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
         <Briefing />
         <BriefSettings />
       </> : <section className="section">
-        {me && (connecting || !me.missing.includes("binance") ? <Setup me={me} reload={reload} /> : <button className="set-row" onClick={() => setConnecting(true)}>
-          <span className="set-label">{t("바이낸스 연결", "Connect Binance")}</span>
-          <span className="set-value">{t("선택", "Optional")}</span>
-        </button>)}
+        {me && (connecting || !me.missing.includes("binance")) && <Setup me={me} reload={reload} />}
         {me && !me.missing.length && <div className="card acct">
           <b>{me.vault ? t("테스트넷 금고 계정", "Testnet vault account") : t("반스 계정", "Banns account")}</b>
           {me.phone && <p>{t("인증된 전화", "Verified phone")} · •••• {me.phone}</p>}

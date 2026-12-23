@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { COINS, MAX_LEVERAGE, plan, type Coin, type Order } from "@banns/agent/aster";
-import { habits, MIN_TRADES } from "@banns/agent/habits";
+import { habits } from "@banns/agent/habits";
 import { useApp } from "./app-context";
 import { Character } from "./Character";
 import { IconChevronLeft } from "./icons";
@@ -34,21 +34,12 @@ export function Deposit() {
   const app = useApp(), wallet = useWallet();
   const [got, setGot] = useState<number>();
   const claim = () => fund().then((n) => n && setGot(n), (e) => app.toast(trouble(e)));
-  const copy = () => navigator.clipboard.writeText(wallet.address!).then(() => app.toast(t("주소를 복사했어요", "Address copied")), () => undefined);
   return <Sheet className="deposit" title={<h1>{t("입금", "Deposit")}</h1>}>
     <div className={"note" + (wallet.busy ? " is-busy" : got ? " is-in" : "")}>
-      <span>{t("연습 달러", "Play money")}</span><strong>{dollars(got ?? 1000)}</strong><Character plain size={88} color="#fcd535"/>
-      <small>Aster testnet</small>
+      <span>{got ? t("들어왔어요", "It’s in") : t("연습 달러", "Play money")}</span><strong>{dollars(got ?? 1000)}</strong><Character plain size={88} color="#fcd535"/>
     </div>
-    <h2>{got ? t("들어왔어요", "It’s in") : t("받으면 바로 매매할 수 있어요", "Get it and you can trade right away")}</h2>
-    <p>{t("진짜 돈이 아니에요. 주문은 Aster 테스트 거래소에서 체결돼요.", "Not real money. Orders are filled on Aster’s test exchange.")}</p>
-    <div className="wallet-foot">
-      {wallet.address && <button className="address" onClick={copy}>{t("내 지갑", "My wallet")} {wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</button>}
-      {got ? <button className="btn is-yellow" onClick={() => app.go("trade")}>{t("매매하기", "Trade")}</button>
-        : <button className="btn is-yellow" onClick={claim} disabled={!!wallet.busy}>
-          {wallet.busy === "wallet" ? t("지갑 만드는 중", "Making your wallet") : wallet.busy ? t("받는 중", "Getting it") : t("$1,000 받기", "Get $1,000")}</button>}
-      <small>{t("이 주소로 진짜 코인을 보내지 마세요.", "Do not send real coins to this address.")}</small>
-    </div>
+    {got ? <button className="btn is-yellow" onClick={() => app.go("trade")}>{t("매매하기", "Trade")}</button>
+      : <button className="btn is-yellow" onClick={claim} disabled={!!wallet.busy}>{wallet.busy ? t("받는 중", "Getting it") : t("받기", "Get it")}</button>}
   </Sheet>;
 }
 
@@ -142,12 +133,11 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
     {held ? <div className="trade-form is-held">
       <span className="held-name">{coin} {sideName(held.side)} {held.leverage}x</span>
       <strong className={pnl < 0 ? "down" : "up"}>{signed(pnl)}</strong>
-      <p className={held.stop ? "" : "down"}>{!held.stop ? t("손절이 걸려 있지 않아요", "There is no stop on this") : t(`${shortPrice(held.entry)}에 ${cents(held.margin)}로 들어갔어요`, `In at ${shortPrice(held.entry)} with ${cents(held.margin)}`)}</p>
+      {!held.stop && <p className="down">{t("손절이 걸려 있지 않아요", "There is no stop on this")}</p>}
       <button className="btn is-yellow" onClick={out} disabled={!!wallet.busy}>{wallet.busy === "close" ? t("정리하는 중", "Closing") : t("정리하기", "Close it")}</button>
     </div> : rest ? <div className="trade-form is-held">
       <span className="held-name">{t("쉬는 중", "Taking a break")}</span>
       <strong role="timer">{mmss(rest.left)}</strong>
-      <p>{t(`${rest.rest.coin} ${sideName(rest.rest.side)}은 안 넣었어요`, `${rest.rest.coin} ${rest.rest.side} was not sent`)}</p>
       {onTalk && <button className="btn is-yellow" onClick={onTalk}>{t("반스랑 얘기하기", "Talk to Banns")}</button>}
       <button className="address" onClick={wake}>{t("그만 쉬기", "End the break")}</button>
     </div> : <div className="trade-form">
@@ -160,8 +150,8 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
         <input type="range" min={1} max={MAX_LEVERAGE} value={leverage} aria-label={t("배율", "Leverage")} aria-valuetext={leverage + "x"} onChange={(e) => setLeverage(Number(e.target.value))}/>
         <output aria-hidden="true">{leverage}x</output>
       </div>
-      <p role="status" className={problem ? "down" : ""}>{problem || (p ? t(`틀리면 잃는 돈 약 ${dollars(p.loss)}`, `If wrong, you lose about ${dollars(p.loss)}`) : t("가격을 읽는 중", "Reading the price"))}</p>
-      <input className="why" value={words} maxLength={120} onChange={(e) => setWords(e.target.value)} placeholder={t("왜 지금이에요? 한마디", "Why now? One line")} aria-label={t("들어가는 이유", "Why I am going in")}/>
+      <p role="status" className={problem ? "down" : ""}>{problem || (p ? t(`틀리면 −${dollars(p.loss)}`, `If wrong −${dollars(p.loss)}`) : "")}</p>
+      <input className="why" value={words} maxLength={120} onChange={(e) => setWords(e.target.value)} placeholder={t("왜 지금이에요?", "Why now?")} aria-label={t("들어가는 이유", "Why I am going in")}/>
       {wallet.funded
         ? <button className="btn is-yellow" onClick={go} disabled={!!wallet.busy || looking || !p || !!problem}>{wallet.busy === "open" || looking ? t("넣는 중", "Sending") : t(`${sideName(side)} 넣기`, `Go ${side}`)}</button>
         : <button className="btn is-yellow" onClick={() => app.go("deposit")}>{t("먼저 입금하기", "Deposit first")}</button>}
@@ -169,7 +159,7 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
   </Sheet>
   {hold && <HoldStage key={hold.talked ? "talked" : "first"} talked={hold.talked} speaking={line.speaking} level={line.level} busy={!!wallet.busy}
     title={hold.talked ? t("얘기해 보니 어때요?", "How does it look now?") : t("잠깐만요.\n", "Hold on.\n") + hold.pause.title[getLang()]}
-    line={hold.talked ? `${hold.order.coin} ${sideName(hold.order.side)} ${hold.order.leverage}x · ${dollars(hold.order.usd)}` : hold.pause.line?.[getLang()]}
+    line={hold.talked ? undefined : hold.pause.line?.[getLang()]}
     onRest={() => { line.stop(); letGo(); }} onTalk={onTalk && (() => { talking.current = true; line.stop(); onTalk(); })}
     onGo={() => { line.stop(); void send(hold.order, hold.words, true); }}/>}
   </>;
@@ -186,25 +176,24 @@ export function Trades() {
   const seen = all ? habits(all).habits[0]?.text : undefined;
   // Orders that were let go stand among the trades: not going in is a decision too.
   const rows = [...(all ?? []).slice(0, 60).map((x) => ({ at: x.closedAt, x })), ...wallet.rests.map((r) => ({ at: r.at, r }))].sort((a, b) => b.at - a.at);
-  const kept = wallet.rests.filter((r) => r.at >= since).length;
   return <Sheet className="trades" title={<h1>{t("내 매매", "My trades")}</h1>}>
     {all && rows.length ? <>
       <strong className="week">{(Math.abs(net) < 100 ? cents : dollars)(net)}</strong>
-      <p>{t(`최근 7일 ${week.length}번, 수수료까지`, `${week.length} in the last 7 days, after fees`)}{kept > 0 && t(` · 안 넣고 쉰 것 ${kept}번`, ` · ${kept} let go`)}</p>
+      <p>{t("최근 7일", "Last 7 days")}</p>
       <ul>{rows.map((row) => {
         if ("r" in row) return <li key={"r" + row.at} className="is-rest">
-          <div><b>{row.r.coin} {sideName(row.r.side)}</b><span>{row.r.words ? `“${row.r.words}”` : t("안 넣고 쉬었어요", "Took a break instead")}</span></div>
+          <div><b>{row.r.coin} {sideName(row.r.side)}</b>{row.r.words && <span>“{row.r.words}”</span>}</div>
           <em>{t("쉼", "Let go")}</em>
         </li>;
         const x = row.x;
         const coin = x.symbol.replace("USDT", ""), said = wordFor(wallet.words, coin, x.openedAt);
         return <li key={x.symbol + x.openedAt}>
           <div><b>{coin} {sideName(x.side)}{said ? ` ${said.leverage}x` : ""}</b>
-            <span>{said?.text ? `“${said.text}”` : `${shortPrice(x.entry)} → ${shortPrice(x.exit)}`}{said?.against && t(" · 그래도 넣음", " · sent anyway")}</span></div>
+            {(said?.text || said?.against) && <span>{said.text && `“${said.text}” `}{said.against && t("그래도 넣음", "sent anyway")}</span>}</div>
           <em className={x.pnl < 0 ? "down" : "up"}>{signed(x.pnl)}</em>
         </li>;
       })}</ul>
-      {(seen || all.length < MIN_TRADES) && <aside><Character plain size={76} color="#fcd535"/><p>{seen ? t(seen.ko, seen.en) : t(`${MIN_TRADES - all.length}번 더 하면 내 버릇을 짚어 줄게요`, `${MIN_TRADES - all.length} more and I can show you your habits`)}</p></aside>}
+      {seen && <aside><Character plain size={76} color="#fcd535"/><p>{t(seen.ko, seen.en)}</p></aside>}
     </> : <div className="wallet-empty"><Character plain size={110} color="#fcd535"/>
       <h2>{failed ? t("매매를 읽지 못했어요", "Could not read your trades") : all ? t("아직 끝난 매매가 없어요", "No finished trades yet") : t("읽는 중", "Reading")}</h2>
       {failed ? <button className="btn is-yellow" onClick={read}>{t("다시 읽기", "Try again")}</button>

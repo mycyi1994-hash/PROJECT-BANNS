@@ -168,7 +168,7 @@
 @keyframes brow {from {transform:translateY(22px)}}
 .voice-stage.is-holding {z-index:8;grid-template-rows:minmax(0,1.15fr) minmax(120px,1fr) auto}
 .is-holding .stage-words {font-size:clamp(1.7rem,4.2dvh,2.5rem);line-height:1.32}
-.is-holding .hold-line {margin-top:16px;font-size:1.1rem;font-weight:500;letter-spacing:-.01em;color:#181a20b8}
+.is-holding .hold-line {margin-top:16px;font-size:1.25rem;font-weight:600;letter-spacing:-.02em;color:#181a20}
 .app:has(.is-holding) .toast {display:none}
 .hold-keys {grid-row:3;display:grid;grid-template-columns:1fr auto;gap:12px;width:100%;max-width:440px}
 .hold-keys button {min-height:66px;border-radius:33px;font-size:1.2rem;font-weight:700;text-align:center;transition:opacity .4s,transform var(--t-2) var(--out)}
@@ -177,7 +177,7 @@
 .hold-keys .hold-talk {display:grid;place-items:center;width:66px;background:#181a20;color:#fcd535}
 .hold-go {grid-column:1/-1;border:2px solid #181a2059;color:#181a20} .hold-go:disabled {opacity:.35}
 .is-resting .scene-banns .character-eyes {animation:none;transform:scaleY(.12);transform-box:view-box;transform-origin:100px 102px}
-.wallet .character svg {overflow:visible}
+.character svg {overflow:visible}
 .is-rest em {color:#fcd535}
 /* Muted or no microphone: eyes shut. */
 .is-muted :is(.face-open,.face-light),.is-error :is(.face-open,.face-light) {opacity:0}
@@ -212,7 +212,7 @@
 .scene-glow {stroke-width:9;opacity:.42;filter:blur(8px)}
 .scene-head {position:absolute;z-index:1;left:28px;top:max(26px,env(safe-area-inset-top));font-variant-numeric:tabular-nums}
 .partner-home .scene-head h1 {display:flex;align-items:center;gap:8px;min-height:44px;font-size:1.1rem;font-weight:700;letter-spacing:-.02em}
-.scene-head em {padding:3px 8px;border-radius:8px;background:#1c1c1f;color:#a5a5ab;font-size:.75rem;font-style:normal;font-weight:500;letter-spacing:0}
+.scene-head em {color:#fcd535;font-size:1rem;font-style:normal;font-weight:600}
 .scene-head button {display:grid;justify-items:start;gap:8px;text-align:left}
 .scene-head strong {margin-left:-4px;font-size:clamp(4rem,min(23cqw,15cqh),8.5rem);font-weight:700;line-height:1;letter-spacing:-.065em}
 .scene-head span {font-size:1.15rem;font-weight:600;color:var(--muted)}
@@ -226,11 +226,12 @@
 .scene-banns:active .character {scale:.92} .scene-banns .character {transition:scale .4s var(--spring)}
 .scene-banns .character-body {animation:none}
 .scene-banns:disabled {cursor:default}
+.scene-tag {position:absolute;top:calc(100% + 6px);left:50%;transform:translateX(-50%);color:#fff;font-size:1rem;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}
+.scene:not(.has-line) .scene-tag {display:none}
 .scene-tools {position:absolute;z-index:1;right:16px;top:max(24px,env(safe-area-inset-top));display:flex} .scene-tools .round-btn {color:#fff;background:none;box-shadow:none}
 .scene-foot {position:absolute;left:0;right:0;bottom:max(26px,env(safe-area-inset-bottom));display:grid;justify-items:center;gap:16px;padding:0 28px;text-align:center}
 .scene-foot p {max-width:22em;color:var(--muted);font-size:.95rem;line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.scene-foot small {min-height:1.2em;color:#7c7c82;font-size:.8rem}
-.scene-foot.is-writing {bottom:104px} .scene-foot.is-writing small {display:none}
+.scene-foot.is-writing {bottom:104px} 
 .scene-keys {display:grid;grid-template-columns:1fr 88px 1fr;align-items:center;gap:28px;width:min(100%,342px)}
 .scene-keys button:not(.talk-live) {min-height:62px;border-radius:31px;background:#1c1c1f;color:#fff;font-size:1.05rem;font-weight:600}
 .scene-keys .talk-live {width:88px;height:88px}
@@ -248,19 +249,16 @@
 .on-wallet>:is(.topbar,.source,.night-link) {display:none}
 .app:has(.main.on-wallet) .desk-rail {display:none}
 
-.deposit h2 {margin-top:36px;font-size:1.6rem;font-weight:700;letter-spacing:-.04em;text-align:center;text-wrap:balance}
-.deposit>p {margin-top:12px;max-width:21em;color:var(--muted);line-height:1.55;text-align:center;word-break:keep-all}
-.note {position:relative;display:grid;align-content:space-between;width:min(100%,380px);aspect-ratio:1.18;margin-top:28px;padding:26px 28px;border-radius:32px;background:linear-gradient(150deg,#ffe57a,#fcd535 45%,#e3a906);color:#181a20;overflow:hidden}
-.note span,.note small {font-size:1rem;font-weight:600}
+.deposit .note {margin-block:auto}
+.note {position:relative;display:flex;flex-direction:column;justify-content:space-between;width:min(100%,400px);aspect-ratio:1.18;margin-top:28px;padding:26px 28px;border-radius:32px;background:linear-gradient(150deg,#ffe57a,#fcd535 45%,#e3a906);color:#181a20;overflow:hidden}
+.note span {font-size:1.2rem;font-weight:700}
 .note strong {white-space:nowrap;font-size:clamp(3.6rem,20vw,5.6rem);font-weight:700;letter-spacing:-.065em;line-height:1}
 .note .character {position:absolute;right:18px;top:14px;filter:drop-shadow(0 8px 16px #8a620066)}
 .note.is-busy .character {animation:nod .7s ease-in-out infinite alternate}
 .note.is-in {animation:land .6s var(--spring)}
 @keyframes nod {to {transform:translateY(-10px) rotate(8deg)}}
 @keyframes land {from {transform:translateY(-46px) scale(.94)}}
-.wallet-foot {display:grid;justify-items:center;gap:14px;width:100%;margin-top:auto;padding-top:28px}
-.wallet-foot small {color:var(--muted);font-size:.85rem}
-.address {min-height:44px;color:var(--ink-2);font-size:.95rem}
+.address {min-height:44px;color:#fff;font-size:1.05rem;font-weight:600}
 
 .trade {overflow:hidden auto}
 .coins {display:flex;gap:2px;overflow:auto;scrollbar-width:none}
@@ -282,7 +280,7 @@
 .lever input {position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;touch-action:pan-y}
 .lever output {position:absolute;top:2px;left:calc((100% - 64px)*var(--p));width:64px;border-radius:22px;background:#fcd535;color:#181a20;font-size:1.05rem;font-weight:700;line-height:44px;text-align:center;pointer-events:none}
 .lever input:focus-visible+output {outline:3px solid #fff;outline-offset:2px}
-.trade-form p {color:var(--muted);min-height:1.4em}
+.trade-form p {min-height:1.4em;font-size:1.15rem;font-weight:600}
 .why {width:100%;min-height:48px;padding:0 20px;border:0;border-radius:24px;background:#17171a;color:#fff;font-size:1rem;text-align:center} .why::placeholder {color:#98989f}
 .is-held {gap:10px} .is-held .btn {margin-top:28px}
 .held-name {font-size:1.15rem;font-weight:600;color:var(--ink-2)}
@@ -294,7 +292,7 @@
 .trades ul {margin-top:32px}
 .trades li {display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:82px;border-bottom:1px solid var(--line)}
 .trades li div {display:grid;gap:4px;min-width:0} .trades li b {font-size:1.12rem;font-weight:700}
-.trades li span {color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trades li span {color:var(--ink-2);font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trades li em {font-style:normal;font-size:1.12rem;font-weight:600}
 .trades aside {display:flex;align-items:center;gap:16px;margin-top:auto;padding:28px 0 8px;font-size:1.05rem;font-weight:600;line-height:1.45;word-break:keep-all} .trades aside .character {flex:none}
 .wallet-empty {display:grid;justify-items:center;align-content:center;gap:24px;flex:1} .wallet-empty h2 {font-size:1.4rem;letter-spacing:-.03em}
@@ -529,9 +527,6 @@
 .briefing-keys .round-btn.is-on {background:var(--y);color:var(--y-ink)}
 .briefing-at {color:var(--muted)}
 .briefing.is-busy {justify-items:center;padding:8vh 0;color:var(--muted)}
-.records-none {display:grid;justify-items:center;gap:20px;padding:14vh 12px 0;text-align:center}
-.records-none p {max-width:17em;font-size:1.1rem;line-height:1.55;color:var(--ink-2);text-wrap:balance;word-break:keep-all}
-.records-none .btn {min-height:50px;padding-inline:28px}
 .nw .nw-gate {justify-items:center;text-align:center}
 .nw .nw-gate h2 {font-size:1.55rem;letter-spacing:-.035em}
 .nw .nw-gate>p {max-width:19em;line-height:1.6;color:var(--ink-2);text-wrap:balance;word-break:keep-all}
@@ -567,3 +562,15 @@
 .voice-stage.has-chart .stage-words {font-size:1.15rem}
 .stage-chart {--ink:#fff;--ink-2:#c7c7cc;--muted:#98989f;--line:#2c2c2e;--bg:#08080a;--soft:#1c1c1e;--seg-thumb:#48484a}
 @media (max-height:760px) {.voice-stage.has-chart>.stage-figure,.stage-chart .segmented {display:none} .voice-stage.has-chart .stage-controls button {width:60px;height:60px}}
+
+/* The menu: a few big words. */
+.side-head {justify-content:flex-end}
+.side-nav button {min-height:56px;gap:16px;font-size:1.2rem;font-weight:600;color:var(--ink)}
+.side-list {margin-top:20px;padding-top:12px;border-top:1px solid var(--line)}
+.side-list .conv-title {font-size:1rem;color:var(--ink)}
+.records-none {display:grid;justify-items:center;gap:24px;padding-top:16dvh;text-align:center} .records-none h2 {font-size:1.4rem;font-weight:700;letter-spacing:-.03em;color:var(--ink)} .records-none .btn {min-width:200px}
+.credits p {display:flex;align-items:center;min-height:52px;font-size:1.05rem}
+.chat-mode {color:var(--gold-text);font-size:1rem;font-weight:600}
+.msg-actions .log-it {font-size:1rem;color:var(--ink-2)}
+.trades>p {color:#fff}
+.records-head:not(:has(>button)) {justify-content:center}

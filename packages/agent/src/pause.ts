@@ -57,7 +57,6 @@ export function pause(o: Intent, trades: ClosedTrade[], now: number): Pause | un
     return {
       reason: "words",
       title: { ko: `“${clip(words)}”\n이렇게 쓰셨어요.`, en: `“${clip(words, 34)}”\nThat is what you wrote.` },
-      line: { ko: "차트보다 마음이 먼저 간 것 같아요", en: "That sounds like nerves, not the chart" },
     };
   const hour = done.filter((x) => now - x.openedAt <= 60 * MIN).length;
   if (hour >= 4)
@@ -72,7 +71,6 @@ export function pause(o: Intent, trades: ClosedTrade[], now: number): Pause | un
       return {
         reason: "size",
         title: { ko: `평소보다 ${ratio}배 커요.`, en: `That is ${ratio} times your usual size.` },
-        line: { ko: "마지막 매매는 손실이었어요", en: "Your last trade was a loss" },
       };
   }
   return undefined;

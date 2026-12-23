@@ -6,7 +6,7 @@ import { opener } from "@banns/agent/record";
 import { ask, describeEffect } from "./api";
 import { call, sessionToken, useSession, type Me } from "./server";
 import { invited } from "./invite";
-import { DataSource } from "./source";
+import { DataSource, sampleScreen } from "./source";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
 import { useBack, useBackDepth } from "./back";
 import { Activity } from "./Activity";
@@ -40,7 +40,6 @@ import { DEFAULT, type Profile } from "./Onboarding";
 import { ServerHome } from "./Account";
 import { chartAsk } from "@banns/agent/market";
 import { myVault } from "./wallet";
-import { DesktopRail } from "./DesktopRail";
 import { Overview } from "./Overview";
 import { Portfolio } from "./Portfolio";
 import { Rules } from "./Rules";
@@ -89,13 +88,6 @@ export default function App() {
             if (!remote) write(PROFILE_KEY, p);
             setProfile(p);
           }}
-          onRestart={() => {
-            write(PROFILE_KEY, null);
-            write(CHATS_KEY, null);
-            write(NOTE_KEY, null);
-            write(DECISION_KEY, null);
-            setProfile(guest());
-          }}
         />
       </WatchProvider>
     </StoreProvider>
@@ -139,7 +131,7 @@ function useWide() {
   return wide;
 }
 
-function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void }) {
+function Main({ profile, onProfile }: { profile: Profile; onProfile: (p: Profile) => void }) {
   const store = useStore();
   const storeRef = useRef(store);
   storeRef.current = store;
@@ -549,7 +541,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     trades: t("내 매매", "My trades"),
     watch: t("야간 감시", "Night watch"),
     today: remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today"),
-    connect: remote ? t("계정 및 연결", "Account") : t("거래소 연결", "Exchange"),
+    connect: remote ? t("계정", "Account") : t("거래소 연결", "Exchange"),
     watchHistory: t("감시 기록", "Watch history"),
     watchInsights: t("개인화", "Insights"),
     portfolio: t("자산", "Assets"),
@@ -582,17 +574,13 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     <AppCtx.Provider value={app}>
       <div className={`app${sidebarOpen ? " sidebar-open" : ""}${isPrivate ? " is-private" : ""}`}>
         <Sidebar
-          name={profile.name}
-          email={profile.email}
           open={sidebarOpen}
           onClose={() => setSidebarOpen(false)}
           conversations={conversations}
           activeId={isPrivate ? null : activeId}
           view={view}
           onOpen={openConversation}
-          onNew={newChat}
           onGo={go}
-          onPrivate={remote ? undefined : () => { setSidebarOpen(false); go("chat"); if (!isPrivate) togglePrivate(); }}
           onDelete={async (id) => {
             if (multiUser) {
               try { await call("me/chats/clear", { thread: id }); }
@@ -606,7 +594,6 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         />
         {sidebarOpen && <Scrim onClick={() => setSidebarOpen(false)} />}
 
-        <DesktopRail menu={() => setSidebarOpen(true)} recent={isPrivate ? [] : recent} active={activeId} resume={openConversation} start={newChat}/>
         {book.seed && <ReviewSheet book={book} close={() => book.edit(undefined)} saved={() => {
           book.edit(undefined);
           setToast(t("내 기록에 저장했어요.", "Saved to Records."));
@@ -615,35 +602,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         <main className={"main" + (view === "chat" ? " is-chat" : "") + (home ? " on-home" : "") + (wallet ? " on-wallet" : "") + (desk ? " has-desk" : "") + (voice && view === "chat" ? " on-voice" : "")}>
           {desk && <Desk onTouch={startVoice}/>}
           <header className="topbar">
-            {tab ? (
-              <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
-                <IconMenu />
-              </button>
-            ) : (
-              <button className="round-btn" aria-label={t("뒤로", "Back")} onClick={back}>
-                <IconChevronLeft />
-              </button>
-            )}
-            {tab ? (
-              <>
-              {view !== "chat" && <h1 className="desk-title">{view === "records" ? t("내 기록", "Records") : t("에이전트", "Agent")}</h1>}
-              <nav className="tabs" aria-label={t("화면", "Screens")}>
-                {(
-                  [
-                    ["chat", t("대화", "Talk")],
-                    ["overview", t("에이전트", "Agent")],
-                    ["records", t("내 기록", "Records")],
-                  ] as [Tab, string][]
-                ).map(([v, label]) => (
-                  <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>
-                    {label}
-                  </button>
-                ))}
-              </nav>
-              </>
-            ) : (
-              <div className="topbar-title">{pageTitle[view as Page]}</div>
-            )}
+            <button className="round-btn" aria-label={t("뒤로", "Back")} onClick={view === "chat" ? newChat : back}><IconChevronLeft /></button>
+            {view !== "chat" && <div className="topbar-title">{view === "records" ? t("내 기록", "Records") : view === "overview" ? t("에이전트", "Agent") : pageTitle[view as Page]}</div>}
             {view.startsWith("watch") ? (
               <WatchTools />
             ) : isPrivate && view === "chat" ? (
@@ -654,21 +614,15 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               >
                 <IconGhost />
               </button>
-            ) : view === "today" ? (
-              multiUser ? <button className="round-btn" aria-label={t("연결", "Account")} onClick={() => go("connect")}><IconMenu /></button> : <BellButton />
-            ) : tab && !empty ? (
-              <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
-                <IconCompose />
-              </button>
+            ) : view === "chat" ? (
+              <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen(true)}><IconMenu /></button>
             ) : (
               <span className="round-spacer" />
             )}
           </header>
-          {view === "chat" ? <div className="chat-mode" role="status">
-            {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화 · 30일 보관", "Local AI chat · Kept 30 days") : t("AI 대화 · 30일 보관", "AI chat · Kept 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
-              : isPrivate ? t("비공개 · 예시 답변", "Private · Sample replies")
-              : t("예시 답변", "Sample replies")}
-          </div> : view !== "records" && view !== "overview" && !wallet && <DataSource />}
+          {view === "chat" ? <div className={"chat-mode" + (signedIn && ready ? " sr-only" : "")} role="status">
+            {signedIn ? ready ? t("AI 대화", "AI chat") : t("AI 연결 대기", "AI pending") : t("예시 답변", "Sample replies")}
+          </div> : (sampleScreen(view) || view.startsWith("watch")) && <DataSource />}
           {!view.startsWith("watch") && view !== "overview" && !wallet && (
             <NightLink />
           )}
@@ -694,7 +648,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                 onSay={(x) => void send(x, { voice: true })}
                 onExit={() => { setVoice(false); speech.stop(); stop(); decide(); }}/>)}
           {view === "chat" && empty && (isPrivate ? !voice : true) && (
-                  <Home behind={voice} writing={writing} write={() => setWriting(true)} menu={() => setSidebarOpen(true)} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} live={features.live} ready={ready} connect={() => go("connect")}/>)}
+                  <Home behind={voice} writing={writing} write={() => setWriting(true)} menu={() => setSidebarOpen(true)} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>)}
           {view === "chat" && !voice && (
             <>
               {!empty && <div className="scroll">
@@ -747,7 +701,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view.startsWith("watch") && <NightWatch />}
               {view === "overview" && <Overview book={book} canSave={canSave}/>}
-              {view === "records" && <Records book={book} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} canSave={canSave}/>}
+              {view === "records" && <Records book={book} notes={notes} edit={setEditor} remove={removeNote} canSave={canSave}/>}
               {view === "today" && <Today />}
               {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}
               {view === "portfolio" && <Portfolio />}
@@ -771,20 +725,6 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                 <Settings
                   profile={profile}
                   onProfile={onProfile}
-                  onRestart={() => {
-                    if (watch.view?.state.active) {
-                      setToast(t("먼저 야간 감시를 종료해 주세요.", "Stop your watch first."));
-                      return;
-                    }
-                    setNotes([]);
-                    setConversations([]);
-                    newChat();
-                    store.reset();
-                    resetJournal();
-                    resetInbox();
-                    resetTour();
-                    onRestart();
-                  }}
                   onClearChats={async () => {
                     if (remote && sessionToken()) {
                       try { await call("me/chats/clear", {}); }

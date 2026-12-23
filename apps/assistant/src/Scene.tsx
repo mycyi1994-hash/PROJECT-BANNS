@@ -52,8 +52,10 @@ export function usePrice(feed: Feed) {
  * Banns lives on the live price: the last day as one line, and Banns sitting where it ends.
  * When the exchange cannot be reached, only Banns is left.
  */
-export function Scene({ feed, lines = [], children, onTouch, onPick, band = [0.38, 0.62], size: faceSize = 72 }: {
-  feed: Feed; lines?: Line[]; children?: ReactNode; onTouch?: () => void;
+export function Scene({ feed, lines = [], tag, children, onTouch, onPick, band = [0.38, 0.62], size: faceSize = 72 }: {
+  feed: Feed; lines?: Line[];
+  /** What the line is, said beside Banns. */
+  tag?: string; children?: ReactNode; onTouch?: () => void;
   /** Dragging on the picture names a price. */
   onPick?: (price: number) => void;
   band?: [number, number]; size?: number;
@@ -150,6 +152,7 @@ export function Scene({ feed, lines = [], children, onTouch, onPick, band = [0.3
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); pick(e); }} onPointerMove={(e) => e.buttons && pick(e)}/>}
     <button className="scene-banns" ref={face} aria-label={t("반스에게 말 걸기", "Talk to Banns")} onClick={onTouch} disabled={!onTouch} tabIndex={-1}>
       <Character plain size={faceSize} color="#fcd535"/>
+      {tag && bars && <span className="scene-tag">{tag}</span>}
     </button>
     {children}
   </div>;

@@ -74,6 +74,10 @@ def exercise(browser, base, width, height):
         assert page.locator("body").evaluate("e=>e.scrollWidth<=innerWidth")
         for box in page.locator("main button:visible").evaluate_all("es=>es.map(e=>[e.innerText,e.getBoundingClientRect().height])"):
             assert box[1] >= 43.9, box
+        # No fine print: what is not worth reading is not on the screen.
+        fine = page.evaluate("""() => [...document.querySelectorAll("main *")].filter(e => e.checkVisibility({visibilityProperty: true, opacityProperty: true})
+          && !e.closest(".sr-only") && [...e.childNodes].some(n => n.nodeType === 3 && n.data.trim()) && parseFloat(getComputedStyle(e).fontSize) < 15).map(e => e.textContent)""")
+        assert all(x.startswith(("진입", "틀리면", "손절")) or x == "예시 답변" for x in fine), fine
         if shots:
             page.screenshot(path=str(Path(shots) / f"wallet-{width}-{name}.png"))
     page.add_init_script("""
@@ -89,7 +93,7 @@ def exercise(browser, base, width, height):
 
     # The amount, the leverage and the price of being wrong come before the order.
     key("매매").click()
-    expect(page.locator(".trade-form [role=status]")).to_contain_text("약 $12")
+    expect(page.locator(".trade-form [role=status]")).to_contain_text("−$12")
     wrong = page.get_by_role("slider", name="틀렸다고 볼 가격")
     at = float(wrong.get_attribute("aria-valuenow"))
     wrong.press("ArrowDown")
@@ -170,6 +174,7 @@ def exercise(browser, base, width, height):
     page.reload()
     expect(page.locator(".scene-head strong")).to_have_text("$1,000")
     key("입금").click()
+    expect(key("받기")).to_be_visible()
     shot("deposit")
     assert not errors, errors
     page.close()

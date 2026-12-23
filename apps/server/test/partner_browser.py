@@ -31,11 +31,11 @@ def exercise(browser, base, width, height, lang, dark=False):
         if shots:
             page.screenshot(path=str(Path(shots) / f"{width}-{name}.png"))
     def visit(label):
-        # The first screen has no tabs: everything else is behind its menu.
-        if page.locator(".partner-home").count():
-            button("메뉴").click()
-            return page.locator(".sidebar.is-open").get_by_role("button", name=label, exact=True).click()
-        button(label).click()
+        # Everything but the wallet is behind the menu, and the menu is on the wallet and on a talk.
+        if not button("메뉴").is_visible():
+            button("뒤로").click()
+        button("메뉴").click()
+        page.locator(".sidebar.is-open").get_by_role("button", name=label, exact=True).click()
     def send(line, reply):
         if page.locator(".partner-home").count() and not page.locator(".dock").count():
             button("글로 쓰기" if ko else "Write").click()
@@ -78,7 +78,7 @@ def exercise(browser, base, width, height, lang, dark=False):
         expect(page.locator(".my-rule")).to_contain_text("종가")
         shot("records")
         page.get_by_role("radio", name="판단", exact=True).click()
-        button("판단 기록").click()
+        button("판단 적기").click()
         page.get_by_label("지금의 판단과 근거").fill("거래량을 보고 돌파라고 판단했다")
         page.get_by_label("생각을 바꿀 조건").fill("종가가 저항선 아래로 내려온다면")
         page.get_by_role("radio", name="지금", exact=True).click()
@@ -99,12 +99,11 @@ def exercise(browser, base, width, height, lang, dark=False):
         button("판단 삭제").click()
         expect(page.locator(".decision")).to_have_count(0)
         page.reload()
-        visit("내 기록")
-        page.get_by_role("radio", name="대화", exact=True).click()
-        page.locator(".record-row").filter(has_text="거래량도 터졌고").first.click()
+        button("메뉴").click()
+        page.locator(".sidebar .conv-main").filter(has_text="거래량도 터졌고").first.click()
         expect(page.locator(".msg-user")).to_have_count(4)
         send("아직 마감하진 않았어", "돌파한 가격대")
-        button("새 대화").click()
+        button("뒤로").click()
         send("다시 추격하고 싶어", "추격하지 않고 종가를 확인한다")
         visit("내 기록")
         page.locator(".my-rule button").first.click()
@@ -114,21 +113,6 @@ def exercise(browser, base, width, height, lang, dark=False):
         page.once("dialog", lambda dialog: dialog.accept())
         button("기준 삭제").click()
         expect(page.locator(".my-rule")).to_have_count(0)
-        visit("에이전트")
-        shot("agent-jobs")
-        page.get_by_text("돌파 확인").click()
-        expect(page.locator(".market-result")).to_contain_text("종가 $11")
-        shot("agent")
-        button("닫기").click()
-        page.locator(".agent-jobs button").filter(has_text="야간 감시").click()
-        expect(page.locator(".nw-try")).to_be_visible()
-        button("뒤로").click()
-        button("대화").click()
-        button("새 대화").click()
-        button("메뉴").click()
-        page.locator(".sidebar").get_by_role("button", name="비공개 채팅", exact=True).click()
-        send("나만의 비밀 가설을 반박해 줘", "확신하는")
-        assert "나만의 비밀" not in page.evaluate("() => JSON.stringify(localStorage)")
     if width == 430:
         button("말하기").click()
         # Banns opens, and the mic waits until it has finished.
