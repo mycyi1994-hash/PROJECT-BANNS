@@ -23,6 +23,19 @@ def check(browser, base, width, height, lang, path, scenario):
     page.set_default_timeout(20000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
+    # A microphone under the test's control; in English it is refused, so the call falls back to typing.
+    page.add_init_script("window.micRefused = %s;" % ("true" if lang == "en-US" else "false") + """
+        window.SpeechRecognition = class {
+          start() { window.mic = this; if (window.micRefused) setTimeout(() => this.onerror({ error: 'not-allowed' })); }
+          abort() {}
+        };""")
+
+    def ask(words):
+        click("말하기")
+        expect(page.get_by_role("button", name="말하기", exact=True)).to_have_attribute("aria-pressed", "true")
+        page.evaluate("""words => { const r = [{ transcript: words }]; r.isFinal = true;
+          mic.onresult({ results: [r] }); }""", words)
+
     page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base + "/") else route.abort())
 
     def click(label):
@@ -47,10 +60,13 @@ def check(browser, base, width, height, lang, path, scenario):
     expect(dialog).not_to_contain_text("2.00%")
     shot("verify")
     if lang == "en-US":
-        click("Yes, go ahead")
-        expect(dialog).to_contain_text("Mark unchanged")
+        click("Listen")
+        expect(dialog).to_contain_text("2.00%")
         expect(dialog.get_by_role("button", name="Close it", exact=True)).to_have_count(0)
-        click("My position?")
+        dialog.get_by_role("button", name="Talk", exact=True).click()
+        question = dialog.get_by_label("Call question", exact=True)
+        question.fill("My position?")
+        question.press("Enter")
         expect(dialog.locator(".nw-reply")).to_contain_text("BTC long")
         shot("call")
         click("Confirm & end")
@@ -66,33 +82,23 @@ def check(browser, base, width, height, lang, path, scenario):
         expect(page.get_by_role("button", name="알겠어요", exact=True)).to_be_visible()
         shot("screen")
     else:
-        click("번호 입력 연습")
-        pin = page.get_by_label("통화 번호", exact=True)
-        pin.fill("4825")
-        click("이번 통화 확인")
-        expect(dialog.get_by_role("alert")).to_contain_text("연습 번호가 달라요")
-        pin.fill("4826")
-        page.mouse.move(0, 0)
-        shot("pin")
-        click("이번 통화 확인")
-        expect(dialog.get_by_role("button", name="정리해 줘", exact=True)).to_have_count(0)
-        click("내 포지션은?")
+        click("듣기")
+        expect(dialog.locator(".nw-dist")).to_contain_text("2.00%")
+        expect(dialog.locator(".nw-reply")).to_contain_text("기준 3% 안으로 들어왔어요")
+        ask("내 포지션은?")
         expect(dialog.locator(".nw-reply")).to_contain_text("진입가")
-        question = dialog.get_by_label("통화 질문", exact=True)
-        question.fill("정리해 줘")
-        question.press("Enter")
+        ask("정리해 줘")
         expect(dialog.locator(".nw-reply")).to_contain_text("조회만")
         expect(dialog.locator(".nw-reply")).not_to_contain_text("바이낸스")
-        click("왜 전화했어?")
+        ask("왜 전화했어?")
         expect(dialog.locator(".nw-reply")).to_contain_text("원인은 이 조회로 알 수 없어요")
-        page.locator(".nw-move").click()
-        expect(dialog.locator(".nw-trace")).to_contain_text("1.01%")
-        click("지금은?")
-        expect(dialog.locator(".nw-reply")).to_contain_text("0.99%p")
+        ask("지금은?")
+        expect(dialog.locator(".nw-reply")).to_contain_text("2.00%")
         shot("call")
         click("확인하고 끊기")
+        expect(dialog).to_contain_text("다시 전화해요")
         expect(dialog).to_have_count(0)
-        expect(page.locator(".nw-big")).to_contain_text("1.01%")
+        expect(page.locator(".nw-big")).to_contain_text("2.00%")
         page.locator("header").get_by_role("button", name="뒤로", exact=True).click()
         expect(page.locator(".current-watch")).to_contain_text("청산 위험 경고")
         expect(page.locator(".current-watch")).to_contain_text("경고 기준 3% 이하")
@@ -141,7 +147,7 @@ def carrier_ui(browser, base):
     dialog = page.locator("dialog[open]")
     expect(dialog).to_be_visible()
     expect(dialog).not_to_contain_text("4826")
-    expect(dialog).not_to_contain_text("네, 들을게요")
+    expect(dialog.get_by_role("button", name="듣기")).to_have_count(0)
     expect(dialog).not_to_contain_text("2.00%")
     submit = dialog.get_by_role("button", name="이번 통화 확인")
     pin = dialog.get_by_label("통화 번호", exact=True)

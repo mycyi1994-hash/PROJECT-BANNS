@@ -18,8 +18,6 @@
 .nw .nw-options button,.nw .nw-item,.nw .nw-icon,.round-btn,.chat-row,.sheet button:not([role=radio],[role=switch]) {min-height:44px}
 .nw .nw-icon,.round-btn {min-width:44px}
 .nw .nw-tools {gap:4px}
-.nw-call.is-talk .nw-caller {gap:9px}
-.nw-call.is-talk .nw-caller h2 {font-size:1.2rem}
 .nw-call.is-talk[open] {gap:11px}
 .nw-call.is-talk .nw-actions {margin-bottom:0}
 .nw-call.is-talk .nw-phone {font-size:.93rem}
@@ -49,7 +47,6 @@
  .intro-copy h1 {font-size:1.68rem}
  .intro-copy p {font-size:.86rem;margin:0 0 4px}
  .intro-copy .btn {min-height:44px}
- .nw-call.is-talk .nw-caller .character {display:none}
  .home {gap:10px;padding:12px}
 }
 @media(min-width:600px) {

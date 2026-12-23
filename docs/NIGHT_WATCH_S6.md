@@ -16,15 +16,15 @@ In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTC
 
 ### What to show
 
-Choose **Estimate moves** or **Mark falls** before the shortcut. The table uses the estimate scenario and the offline demo price. Both scenarios are synthetic. Neither establishes frequency or a cause. The optional four-digit practice is available only in the demo. **End and read in app** closes the voice channel and shows the watch without confirming the alert. Real speech remains gated by a fresh call code.
+Choose **Estimate moves** or **Mark falls** before the shortcut. The table uses the estimate scenario and the offline demo price. Both scenarios are synthetic. Neither establishes frequency or a cause. **App** closes the voice channel and shows the watch without confirming the alert. Real speech remains gated by a fresh call code.
 
 
 
 | Step | What the reviewer can verify |
 | --- | --- |
 | Try a simulated call | The BTC mark holds at 87,400. The liquidation estimate moves from 82,156 to 85,652 (the same 0.2 BTC 15x long as the chat demo). The gap shrinks from 6% to 2%. The shortcut advances a 15-second wait. |
-| Answer and tap **Yes, go ahead** (a real phone drill instead uses the four digits heard on the phone) | The explanation uses the stored change. It does not speculate about why the estimate moved. |
-| Move sample mark, then ask “How about now?” | The mark is now 86,526. The gap to 85,652 is 874 USDT or about 1.01%. |
+| Answer and tap **Listen** (a real phone drill instead uses the four digits heard on the phone) | The explanation uses the stored change. It does not speculate about why the estimate moved. |
+| Tap **Talk** and ask “How about now?” | The account is read again and the current gap is spoken. Without a microphone, a text box opens instead. |
 | Ask “My position?” | The call reads the position details from the same snapshot. It cannot recommend or execute trades. |
 | Stop the watch. Start a simulation, select Breach and then Recovery within 15 seconds | The gap recovers to 4.5%. The pending call is canceled. |
 | Open Insights in an empty demo and try three example nights | Two interruptions might have been avoided by waiting 30 seconds. The change requires approval. The urgent 1% rule is unchanged. |
