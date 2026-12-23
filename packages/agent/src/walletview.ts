@@ -22,6 +22,8 @@ export type WalletView = {
   /** The order Banns has just stepped in front of. */
   held?: { coin: string; side: "long" | "short"; why: string; words?: string };
   resting?: boolean;
+  /** An order the app has just laid out as a card, from their own words. */
+  laid?: { coin: string; side: "long" | "short" };
 };
 
 const bad = () => Error("wallet");
@@ -87,6 +89,14 @@ export function walletView(input: unknown, now: number): WalletView | undefined 
         }
       : {}),
     ...(v.resting === true ? { resting: true } : {}),
+    ...(v.laid
+      ? {
+          laid: {
+            coin: coin((v.laid as Record<string, unknown>).coin),
+            side: side((v.laid as Record<string, unknown>).side),
+          },
+        }
+      : {}),
   };
 }
 
@@ -128,6 +138,11 @@ export function walletLines(w: WalletView): string[] {
         ]
       : []),
     ...(w.resting ? ["They are taking the short break you suggested."] : []),
+    ...(w.laid
+      ? [
+          `From what they just said, the app has put an order on their screen as a card with a chart: ${w.laid.coin}, ${w.laid.side}. Its figures are there, so do not repeat them. Give your view of the decision in a sentence or two. Sending it is theirs to do.`,
+        ]
+      : []),
   ];
 }
 

@@ -17,6 +17,7 @@
     "./market": "./src/market.ts",
     "./aster": "./src/aster.ts",
     "./pause": "./src/pause.ts",
+    "./order": "./src/order.ts",
     "./walletview": "./src/walletview.ts",
     "./talk": "./src/talk.ts",
     "./sentences": "./src/sentences.ts",

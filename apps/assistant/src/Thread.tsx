@@ -1,3 +1,4 @@
+import { OrderCard } from "./Wallet";
 import { Chart } from "./Chart";
 import { useEffect, useRef, useState } from "react";
 import { WatchCard } from "./NightLink";
@@ -159,6 +160,8 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
       return <BlockedCard b={card.blocked} />;
     case "chart":
       return <Chart symbol={card.symbol} interval={card.interval} level={card.level} />;
+    case "order":
+      return <OrderCard order={card.order} words={card.words} />;
     case "quote":
       return <QuoteCard token={card.token} />;
     case "portfolio":

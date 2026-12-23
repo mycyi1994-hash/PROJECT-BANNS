@@ -467,3 +467,13 @@
 .hold-rest {background:#181a20;color:#fcd535} .hold-rest:has(+.hold-go) {grid-column:1/-1}
 .hold-keys .hold-talk {display:grid;place-items:center;width:64px;background:#181a20;color:#fcd535}
 .hold-go {grid-column:1/-1;border:2px solid #181a2059;color:#181a20} .hold-go:disabled {opacity:.35}
+
+/* What Banns draws on a chart, and the order it lays out in the conversation. */
+.chart-zone {fill:var(--down);opacity:.1}
+.chart-mark path {fill:var(--ink)} .chart .chart-mark text {font-size:12px;font-weight:700;fill:var(--ink)}
+.order {display:grid;gap:12px;margin-top:14px;min-width:0}
+.order-card {display:flex;align-items:center;gap:10px;padding:12px 12px 12px 18px;border-radius:24px;background:var(--soft);font-variant-numeric:tabular-nums}
+.order-card>button:first-child {flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;min-height:52px;text-align:left;min-width:0}
+.order-card span {display:grid;align-content:center;gap:2px;min-width:0} .order-card b {font-weight:700} .order-card i {font-style:normal;font-weight:500}
+.order-card .btn {flex:none;min-width:84px}
+button.trade-row {width:100%;text-align:left}

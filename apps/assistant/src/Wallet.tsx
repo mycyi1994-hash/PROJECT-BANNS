@@ -5,7 +5,9 @@ import { habits } from "@banns/agent/habits";
 import { useApp } from "./app-context";
 import { useBack } from "./back";
 import { unlock, useLine } from "./bannsVoice";
-import { Chart, type Line } from "./Chart";
+import { Chart, type Line, type Mark } from "./Chart";
+import type { Interval } from "@banns/agent/market";
+import type { ClosedTrade } from "@banns/agent/habits";
 import { Character } from "./Character";
 import { IconChevronRight, IconMic } from "./icons";
 import { getLang, mmss, t } from "./i18n";
@@ -13,7 +15,7 @@ import { cents, dollars, shortPrice, signed, trouble } from "./money";
 import { standalone } from "./night/client";
 import type { Speech } from "./speech";
 import { Segmented, Sheet, SheetHead, Toggle } from "./ui";
-import { check, dropHeld, enter, fund, leave, letGo, readTrades, refresh, setGuard, spokenPause, useWallet, wake, wordFor, type Rest } from "./wallet-aster";
+import { setDraft, check, dropHeld, enter, fund, leave, letGo, readTrades, refresh, setGuard, spokenPause, useWallet, wake, wordFor, type Rest } from "./wallet-aster";
 
 const sideName = (side: "long" | "short") => (side === "long" ? t("롱", "Long") : t("숏", "Short"));
 const tone = (n: number) => (n < -0.005 ? "down" : n > 0.005 ? "up" : "");
@@ -116,12 +118,15 @@ const STEP = { BTC: 0.001, ETH: 0.001, SOL: 0.01, BNB: 0.01 };
 
 export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: boolean; onTalk?: () => void }) {
   const app = useApp(), wallet = useWallet(), money = useFund(), rest = useRest(), line = useLine(speech, ownVoice);
-  const [coin, setCoin] = useState<Coin>(wallet.held?.order.coin ?? wallet.account?.holdings[0]?.coin ?? "BTC");
+  // An order laid out in the conversation arrives here to be looked at and changed.
+  const [from] = useState(() => wallet.draft);
+  useEffect(() => setDraft(), []);
+  const [coin, setCoin] = useState<Coin>(wallet.held?.order.coin ?? from?.order.coin ?? wallet.account?.holdings[0]?.coin ?? "BTC");
   const price = useMark(coin);
   const held = wallet.account?.holdings.find((h) => h.coin === coin);
-  const [side, setSide] = useState<"long" | "short">("long");
-  const [usd, setUsd] = useState(200), [leverage, setLeverage] = useState(3), [words, setWords] = useState("");
-  const [mark, setStop] = useState<{ coin: Coin; at: number }>();
+  const [side, setSide] = useState<"long" | "short">(from?.order.side ?? "long");
+  const [usd, setUsd] = useState(from?.order.usd ?? 200), [leverage, setLeverage] = useState(from?.order.leverage ?? 3), [words, setWords] = useState(from?.words ?? "");
+  const [mark, setStop] = useState<{ coin: Coin; at: number } | undefined>(from && { coin: from.order.coin, at: from.order.stop });
   useAccount();
   useEffect(() => void readTrades().catch(() => undefined), []);
   const over = useRef(!!rest);
@@ -168,7 +173,7 @@ export function Trade({ speech, ownVoice, onTalk }: { speech: Speech; ownVoice: 
     : free !== undefined && usd > free * 0.99 ? t(`쓸 수 있는 돈은 ${dollars(Math.floor(free * 0.99))}`, `You have ${dollars(Math.floor(free * 0.99))} free`) : "";
   return <div className="page trade">
     <Segmented<Coin> label={t("코인", "Coin")} value={coin} onChange={setCoin} options={COINS.map((c) => [c, c])}/>
-    <Chart symbol={coin + "USDT"} interval="15m" source="aster" plain lines={lines} onPick={held || rest || !wallet.funded ? undefined : choose}/>
+    <Chart symbol={coin + "USDT"} interval="15m" source="aster" plain lines={lines} zone={!held && !rest && wallet.funded && price ? [price, stop] : undefined} onPick={held || rest || !wallet.funded ? undefined : choose}/>
     {!wallet.funded ? <button className="btn is-yellow wide" onClick={() => void money.get()} disabled={money.busy}>{money.label}</button>
     : held ? <div className="trade-held">
       <span>{coin} {sideName(held.side)} {held.leverage}x</span>
@@ -225,6 +230,53 @@ function Hold({ title, line, talked, speaking, busy, onRest, onTalk, onGo }: {
   </div>;
 }
 
+/** An order decoded from the user's own sentence: drawn on the chart, read, and sent by them. */
+export function OrderCard({ order, words }: { order: Order; words: string }) {
+  const app = useApp(), wallet = useWallet(), price = useMark(order.coin);
+  const [sent, setSent] = useState<number>();
+  const [busy, setBusy] = useState(false);
+  useAccount(15_000);
+  const held = wallet.account?.holdings.find((h) => h.coin === order.coin);
+  const p = price ? plan(order, price, { step: STEP[order.coin], tick: 0.01, least: 5 }) : undefined;
+  const free = wallet.account?.free;
+  const problem = p?.problem === "small" ? t("금액이 너무 작아요", "The amount is too small")
+    : p?.problem ? t("틀릴 가격을 다시 정해 주세요", "Set the wrong price again")
+    : free !== undefined && order.usd > free * 0.99 ? t(`쓸 수 있는 돈은 ${dollars(Math.floor(free * 0.99))}`, `You have ${dollars(Math.floor(free * 0.99))} free`) : "";
+  const change = () => { setDraft({ order, words }); app.go("trade"); };
+  const go = async () => {
+    unlock();
+    setBusy(true);
+    try {
+      // A rushed order is taken to the trade page, where Banns steps in front of it.
+      if (await check(order, words)) return app.go("trade");
+      const done = await enter(order, words);
+      if (done) setSent(done.price);
+    } catch (e) { app.toast(trouble(e)); void refresh(); } finally { setBusy(false); }
+  };
+  const lines: Line[] = held ? [{ kind: "entry", price: held.entry, label: t("진입", "Entry") }, ...(held.stop ? [{ kind: "stop" as const, price: held.stop, label: t("손절", "Stop") }] : [])]
+    : [...(price ? [{ kind: "entry" as const, price, label: t("진입", "Entry") }] : []), { kind: "stop", price: order.stop, label: t("틀리면", "Wrong at") }];
+  return <div className="order">
+    <Chart symbol={order.coin + "USDT"} interval="15m" source="aster" plain lines={lines} zone={!held && price ? [price, order.stop] : undefined}/>
+    <div className="order-card">
+      <button onClick={held ? () => app.go("trade") : change} aria-label={t("주문 고치기", "Change the order")}>
+        <span><b>{order.coin} {sideName(order.side)} {order.leverage}x</b><i>{dollars(order.usd)}</i></span>
+        {held ? <span><b className={tone(held.pnl)}>{signed(held.pnl)}</b><i>{shortPrice(held.entry)}</i></span>
+          : <span><b className="down">{problem || (p ? t(`틀리면 −${dollars(p.loss)}`, `If wrong −${dollars(p.loss)}`) : "")}</b><i>{shortPrice(order.stop)}</i></span>}
+      </button>
+      {!held && sent === undefined && <button className="btn is-yellow" onClick={go} disabled={busy || !!wallet.busy || !p || !!problem || free === undefined}>{busy ? t("넣는 중", "Sending") : t("넣기", "Send")}</button>}
+    </div>
+  </div>;
+}
+
+/** The candles around one finished trade, with where it went in and where it came out. */
+function TradeChart({ x }: { x: ClosedTrade }) {
+  const age = Date.now() - x.openedAt, hour = 3600_000;
+  const interval: Interval = age < 12 * hour ? "15m" : age < 50 * hour ? "1h" : age < 200 * hour ? "4h" : "1d";
+  const long = x.side === "long";
+  const marks: Mark[] = [{ at: x.openedAt, price: x.entry, up: long, label: sideName(x.side) }, { at: x.closedAt, price: x.exit, up: !long, label: signed(x.pnl) }];
+  return <Chart symbol={x.symbol} interval={interval} source="aster" plain marks={marks}/>;
+}
+
 /** Finished trades beside what was said going in. Orders that were let go stand among them. */
 export function TradeList() {
   const app = useApp(), wallet = useWallet();
@@ -234,6 +286,7 @@ export function TradeList() {
   const all = wallet.trades, since = Date.now() - 7 * 86_400_000;
   const net = (all ?? []).filter((x) => x.closedAt >= since).reduce((n, x) => n + x.pnl, 0);
   const seen = all ? habits(all).habits[0]?.text : undefined;
+  const [open, setOpen] = useState<string>();
   const rows = [...(all ?? []).slice(0, 60).map((x) => ({ at: x.closedAt, x })), ...wallet.rests.map((r) => ({ at: r.at, r }))].sort((a, b) => b.at - a.at);
   if (failed) return <div className="records-none"><button className="btn is-yellow" onClick={read}>{t("다시 읽기", "Try again")}</button></div>;
   if (!all || !rows.length) return <div className="records-none">
@@ -246,10 +299,14 @@ export function TradeList() {
         <div><b>{row.r.coin} {sideName(row.r.side)}</b>{row.r.words && <span>“{row.r.words}”</span>}</div><em className="gold">{t("쉼", "Let go")}</em>
       </div>;
       const x = row.x, coin = x.symbol.replace("USDT", ""), said = wordFor(wallet.words, coin, x.openedAt);
-      return <div key={x.symbol + x.openedAt} className="trade-row">
-        <div><b>{coin} {sideName(x.side)}{said ? ` ${said.leverage}x` : ""}</b>
-          {(said?.text || said?.against) && <span>{said.text && `“${said.text}” `}{said.against && t("그래도 넣음", "sent anyway")}</span>}</div>
-        <em className={tone(x.pnl)}>{signed(x.pnl)}</em>
+      const id = x.symbol + x.openedAt;
+      return <div key={id}>
+        <button className="trade-row" aria-expanded={open === id} onClick={() => setOpen(open === id ? undefined : id)}>
+          <div><b>{coin} {sideName(x.side)}{said ? ` ${said.leverage}x` : ""}</b>
+            {(said?.text || said?.against) && <span>{said.text && `“${said.text}” `}{said.against && t("그래도 넣음", "sent anyway")}</span>}</div>
+          <em className={tone(x.pnl)}>{signed(x.pnl)}</em>
+        </button>
+        {open === id && <TradeChart x={x}/>}
       </div>;
     })}
     {seen && <div className="trade-say"><Character plain size={64} color="#fcd535"/><p>{t(seen.ko, seen.en)}</p></div>}

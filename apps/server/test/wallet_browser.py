@@ -177,9 +177,62 @@ def exercise(browser, base, width, height):
     key("정리하기").click()
     expect(key("롱 넣기")).to_be_visible()
 
+    # Said in the conversation, an order is drawn on the chart and laid out as a card. Sending is the user's tap.
+    def say(line):
+        box = page.get_by_label("메시지", exact=True)
+        box.fill(line)
+        box.press("Enter")
+    page.goto(base + "/")
+    say("비트 어때?")
+    expect(page.locator(".msg-ai .msg-actions")).to_be_visible()
+    expect(page.locator(".order")).to_have_count(0)
+    say("이더 숏 치고 싶어")
+    expect(page.locator(".msg-ai").last).to_have_text(re.compile("어디까지 오르면 틀린 거예요"))
+    expect(page.locator(".order")).to_have_count(0), "no card without the price of being wrong"
+    page.goto(base + "/")
+    say("비트 롱 치고 싶어")
+    expect(page.locator(".msg-ai").last).to_have_text(re.compile("어디까지 내려오면 틀린 거예요"))
+    say("49,000")
+    expect(page.locator(".msg-ai").last).to_have_text(re.compile("얼마 넣을 거예요"))
+    say("200불 3배")
+    card = page.locator(".order").last
+    expect(card.locator(".order-card")).to_contain_text("BTC 롱 3x")
+    expect(card.locator(".order-card")).to_contain_text("$200")
+    expect(card.locator(".order-card")).to_contain_text("49,000")
+    expect(card.locator(".chart-zone")).to_have_count(1)
+    # The stop line is drawn at the price that was said: read back from the chart's own scale.
+    drawn = card.locator("svg").evaluate("""svg => {
+      const y = e => e.getBoundingClientRect().top, grid = [...svg.querySelectorAll(".chart-grid")].map(g => [Number(g.querySelector("text").textContent.replace(/,/g, "")), y(g.querySelector("path"))]);
+      const [a, b] = [grid[0], grid.at(-1)], line = y(svg.querySelector(".chart-line.is-stop path"));
+      return [a[0] + (line - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), Math.abs((b[0] - a[0]) / (b[1] - a[1]))];
+    }""")
+    assert abs(drawn[0] - 49000) <= drawn[1] * 1.5, drawn
+    shot("order")
+    card.get_by_role("button", name="넣기", exact=True).click()
+    # While it is being sent the button says so; once the position is open the button is gone.
+    expect(card.locator(".order-card .btn")).to_have_count(0)
+    assert aster.position == 0.012 and float(aster.stop) == 49000, (aster.position, aster.stop)
+    page.goto(base + "/?view=trade")
+    key("정리하기").click()
+    expect(key("롱 넣기")).to_be_visible()
+    # A rushed sentence still gets its card, and Banns steps in when it is sent.
+    page.get_by_role("button", name="뒤로", exact=True).first.click()
+    page.goto(base + "/?view=overview")
+    page.get_by_role("switch", name="급할 때 막아서기").click()
+    page.goto(base + "/")
+    say("놓칠까 봐 비트 롱 200불 3배 49,000 깨지면 손절")
+    page.locator(".order").last.get_by_role("button", name="넣기", exact=True).click()
+    # The loss a moment ago comes before the words: it is the stronger reason.
+    expect(page.locator(".hold")).to_contain_text("방금 손절했어요.")
+    assert aster.position == 0
+    key("10분 쉴게").click()
+    key("그만 쉬기").click()
+
     page.goto(base + "/?view=records")
     page.get_by_role("radio", name="매매", exact=True).click()
-    expect(page.locator(".trade-row").filter(has_text="쉼")).to_contain_text("“놓칠까 봐”")
+    page.locator("button.trade-row").first.click()
+    expect(page.locator(".records .chart-mark")).to_have_count(2)
+    expect(page.locator(".trade-row").filter(has_text="쉼").last).to_contain_text("“놓칠까 봐”")
     expect(page.locator(".records")).to_contain_text("그래도 넣음")
     shot("records")
     # The wallet is still here after a reload.

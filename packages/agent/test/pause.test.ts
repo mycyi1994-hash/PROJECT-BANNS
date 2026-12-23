@@ -69,6 +69,10 @@ test("the wallet the app describes is checked, and says no figures of its own", 
   const lines = walletLines(w).join("\n");
   assert.ok(lines.includes("놓칠까 b 봐") || !/[<>]/.test(lines), "nothing in it can close a tag");
   assert.ok(lines.includes("SOL, short") && lines.includes("ETH, short") && !lines.includes("46957"));
+  const laid = walletLines(walletView({ holdings: [], trades: [], laid: { coin: "BTC", side: "long" } }, NOW)!).join(
+    "\n",
+  );
+  assert.ok(laid.includes("as a card") && laid.includes("BTC, long"));
   assert.equal(walletView(undefined, NOW), undefined);
   for (const broken of [
     7,

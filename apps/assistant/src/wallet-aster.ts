@@ -28,6 +28,8 @@ export type Wallet = {
   words: Word[];
   held?: Held;
   rests: Rest[];
+  /** An order handed to the trade page to be looked at and changed. */
+  draft?: { order: Order; words: string };
   /** Banns may step in front of a rushed order. */
   guard: boolean;
   busy?: "wallet" | "money" | "open" | "close";
@@ -94,6 +96,10 @@ export async function fund() {
 }
 
 /** Looks at an order the way Banns does. True when Banns has stepped in front of it. */
+export const setDraft = (draft?: { order: Order; words: string }) => set({ draft });
+let laid: { coin: Coin; side: "long" | "short" } | undefined;
+/** Told to Banns with the next message only: the order card the app has just shown. */
+export const layOut = (order?: Order) => { laid = order && { coin: order.coin, side: order.side }; };
 export const setGuard = (on: boolean) => { store(GUARD, on); set({ guard: on }); };
 export async function check(order: Order, words: string) {
   if (!state.guard) return false;
@@ -127,6 +133,7 @@ export function described() {
     trades: (state.trades ?? []).slice(0, 40).map((x) => ({ ...x, words: wordFor(state.words, x.symbol.replace("USDT", ""), x.openedAt)?.text || undefined })),
     ...(h ? { held: { coin: h.order.coin, side: h.order.side, why: spokenPause(h.pause), words: h.words.trim() || undefined } } : {}),
     resting: state.rests.some((r) => r.until > now),
+    ...(laid ? { laid } : {}),
   };
 }
 /** The words Banns steps in with. */

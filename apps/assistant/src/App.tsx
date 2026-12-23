@@ -19,6 +19,9 @@ import { Home } from "./Home";
 import { Trade } from "./Wallet";
 import { described, readTrades, refresh as refreshWallet, talkedOver, useWallet } from "./wallet-aster";
 import { heldOpening } from "@banns/agent/walletview";
+import { fill, next, orderAsk, question, type Draft, type Slot } from "@banns/agent/order";
+import { COINS, MAX_LEVERAGE, type Coin } from "@banns/agent/aster";
+import { layOut } from "./wallet-aster";
 import { BellButton, Inbox } from "./Inbox";
 import { resetInbox } from "./inbox";
 import { Journal } from "./Journal";
@@ -196,7 +199,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     } catch { setToast(t("삭제하지 못했어요.", "Could not delete.")); }
   }
   const [activeId, setActiveId] = useState<string | null>(null);
-  const { held, funded } = useWallet();
+  const { held, funded, account, words: said } = useWallet();
+  /** An order being put together over several messages: what is known, and what was just asked. */
+  const asking = useRef<{ thread: string | null; draft: Draft; slot: Slot } | undefined>(undefined);
   // Banns should know the wallet before the first word, whichever screen that is said on.
   useEffect(() => { if (funded && !described()) void refreshWallet().then(() => readTrades()).catch(() => undefined); }, [funded]);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
@@ -212,6 +217,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     else if ((!messages.length || held) && speech.speakerOn && !features.koreanTts) speech.say("hello", hello.text);
     setVoice(true);
   }
+  const orderCard = useRef<Extract<NonNullable<Msg["cards"]>[number], { type: "order" }> | undefined>(undefined);
   const talk = useRef(() => {});
   talk.current = () => {
     go("chat");
@@ -384,9 +390,37 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setSidebarOpen(false);
     const replyId = uid();
     const mode = "fast";
-    const asked = chartAsk(trimmed);
+    // A sentence that is an order: decoded by fixed rules on this device, where the wallet is.
+    const was = asking.current?.thread === convId ? asking.current : undefined;
+    asking.current = undefined;
+    const draft = priv || !funded ? undefined : (was && fill(was.draft, trimmed, was.slot)) ?? orderAsk(trimmed);
+    if (draft) {
+      draft.coin ??= account?.holdings[0]?.coin;
+      const slot = next(draft);
+      const whole = !slot && { coin: draft.coin as Coin, side: draft.side!, usd: draft.usd!, stop: draft.stop!,
+        leverage: Math.max(1, Math.min(MAX_LEVERAGE, Math.round(draft.leverage ?? said.at(-1)?.leverage ?? 1))) };
+      const answer = (text: string, cards?: Msg["cards"]) => {
+        writeMessages((m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text, mode, cards }], convId, priv);
+        if (opts.voice && speakReplies.current && !inCall.current) speech.say(replyId, text);
+      };
+      if (slot) {
+        asking.current = { thread: convId, draft, slot };
+        return answer(question(slot, draft, getLang()));
+      }
+      if (whole && (COINS as readonly string[]).includes(whole.coin)) {
+        const card = { type: "order" as const, order: whole, words: trimmed.slice(0, 120) };
+        // The card has to be seen to be sent: a voice turn steps back to the conversation.
+        if (voice) { setVoice(false); speech.stop(); }
+        if (!signedIn) return answer(t("이렇게 정리했어요.", "Here it is, laid out."), [card]);
+        layOut(whole);
+        orderCard.current = card;
+      }
+    }
+    const laidCard = orderCard.current;
+    orderCard.current = undefined;
+    const asked = laidCard ? undefined : chartAsk(trimmed);
     writeMessages(
-      (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode, ...(asked ? { cards: [{ type: "chart" as const, ...asked }] } : {}) }],
+      (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode, ...(laidCard ? { cards: [laidCard] } : asked ? { cards: [{ type: "chart" as const, ...asked }] } : {}) }],
       convId,
       priv,
     );
@@ -407,6 +441,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         principles: priv ? [] : notes.map(n => n.body),
       }), sleep(150)]);
     } catch (e) {
+      layOut();
       if (run.current !== mine) return;
       writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, failed: true } : x)), convId, priv);
       setStreamingId(null);
@@ -422,7 +457,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       if (run.current !== mine) return;
     }
     const expiresAt = Date.now() + APPROVAL_WINDOW;
-    const cards = reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
+    layOut();
+    const cards = laidCard ? [laidCard] : reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
     writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
     setStreamingId(null);
     if (reply.actions?.some(a => a.startsWith("remember "))) void refreshNotes();

@@ -127,6 +127,8 @@ export type Card =
   | { type: "quote"; token: TokenId }
   /** Real candles, whatever mode the app is in. */
   | ({ type: "chart" } & ChartView)
+  /** An order decoded from the user's own sentence, for them to send. */
+  | { type: "order"; order: import("@banns/agent/aster").Order; words: string }
   | { type: "position"; positionId: string }
   | { type: "portfolio" }
   | { type: "link"; to: LinkTarget; title: Text }

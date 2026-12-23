@@ -13,16 +13,21 @@ export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionD
 /** Real Binance spot candles: price, volume, the last 20-bar range, and a line at a price that was named. */
 /** A price drawn across the chart. */
 export type Line = { price: number; kind: "entry" | "stop" | "level"; label?: string };
+export type Mark = { at: number; price: number; up: boolean; label?: string };
 type Extra = {
   /** Candles from the test exchange the wallet trades on, so a line sits where the order is. */
   source?: "aster";
   lines?: Line[];
+  /** The stretch between two prices, shaded: what is at stake. */
+  zone?: [number, number];
+  /** Where a trade went in and came out. */
+  marks?: Mark[];
   /** Dragging up and down on the chart names a price. */
   onPick?: (price: number) => void;
   /** Without the timeframe switch. */
   plain?: boolean;
 };
-export function Chart({ symbol, interval: first, level, source, lines, onPick, plain }: ChartView & Extra) {
+export function Chart({ symbol, interval: first, level, source, lines, zone, marks, onPick, plain }: ChartView & Extra) {
   const [interval, setInterval] = useState<Interval>(first);
   const [data, setData] = useState<Evidence>();
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -45,7 +50,7 @@ export function Chart({ symbol, interval: first, level, source, lines, onPick, p
   const all = [...(level === undefined ? [] : [{ price: level, kind: "level" as const }]), ...(lines ?? [])];
   const coin = symbol.replace(/USDT$/, "");
   return <figure className={"chart" + (state === "loading" && data ? " is-loading" : "")}>
-    {data ? <Plot key={symbol} coin={coin} data={data} lines={all} onPick={onPick}/> : state === "failed" ? <p role="alert" className="chart-lost">
+    {data ? <Plot key={symbol} coin={coin} data={data} lines={all} zone={zone} marks={marks} onPick={onPick}/> : state === "failed" ? <p role="alert" className="chart-lost">
       {standalone ? t("차트는 온라인 앱에서 볼 수 있어요.", "Charts are available in the online app.") : t("시세를 불러오지 못했어요.", "Could not load prices.")}
       {!standalone && <button className="link" onClick={() => again((n) => n + 1)}>{t("다시 시도", "Retry")}</button>}
     </p> : <div className="chart-wait" role="status" aria-label={t("차트를 그리는 중", "Drawing the chart")}/>}
@@ -54,7 +59,9 @@ export function Chart({ symbol, interval: first, level, source, lines, onPick, p
   </figure>;
 }
 
-export function Plot({ coin, data, lines = [], onPick }: { coin: string; data: Evidence; lines?: Line[]; onPick?: (price: number) => void }) {
+export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
+  coin: string; data: Evidence; lines?: Line[]; zone?: [number, number]; marks?: Mark[]; onPick?: (price: number) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -78,6 +85,14 @@ export function Plot({ coin, data, lines = [], onPick }: { coin: string; data: E
   // An entry or a stop is always in view: it is what the chart is being looked at for.
   const drawn = lines.filter((l) => l.kind !== "level" || (l.price < high + span && l.price > low - span));
   for (const l of drawn) { high = Math.max(high, l.price); low = Math.min(low, l.price); }
+  // A mark sits on the candle of its moment. One from before the first candle is left out.
+  const placedMarks = marks.flatMap((m) => {
+    if (m.at < bars[0].at) return [];
+    let i = bars.length - 1;
+    while (bars[i].at > m.at) i--;
+    return [{ ...m, i }];
+  });
+  for (const m of placedMarks) { high = Math.max(high, m.price); low = Math.min(low, m.price); }
   const pad = (high - low || high * 0.01) * 0.05;
   high += pad; low -= pad;
   const y = (n: number) => TOP + ((high - n) / (high - low)) * PRICE;
@@ -148,6 +163,9 @@ export function Plot({ coin, data, lines = [], onPick }: { coin: string; data: E
           </g>;
         })}
         <path className="chart-now" d={`M0 ${y(last.close)}H${inner}`}/>
+        {zone && <rect className="chart-zone" x={inner * 0.62} width={inner * 0.38} y={Math.min(y(zone[0]), y(zone[1]))} height={Math.abs(y(zone[0]) - y(zone[1]))}/>}
+        {placedMarks.map((m) => { const at = m.up ? y(bars[m.i].low) + 6 : y(bars[m.i].high) - 6, d = m.up ? 1 : -1;
+          return <g key={m.at} className="chart-mark"><path d={`M${x(m.i)} ${at}l-6 ${10 * d}h12z`}/>{m.label && <text x={Math.max(22, Math.min(inner - 22, x(m.i)))} y={at + (m.up ? 25 : -15)} textAnchor="middle">{m.label}</text>}</g>; })}
         {drawn.map((l) => <g key={l.kind + l.price} className={"chart-line is-" + l.kind}><path d={`M0 ${y(l.price)}H${inner}`}/>{l.label && <text x="4" y={y(l.price) - 6}>{l.label}</text>}</g>)}
         {at !== null && <path className="chart-cross" d={`M${x(at)} ${TOP}V${base}`}/>}
         {tag(last.close, "is-now")}

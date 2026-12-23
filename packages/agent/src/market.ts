@@ -67,7 +67,9 @@ export async function fetchEvidence(
   if (!/^[A-Z0-9]{2,12}USDT$/.test(symbol) || !Object.hasOwn(intervals, interval)) throw Error("market");
   const query = new URLSearchParams({ symbol, interval, limit: String(keep + 1) });
   const klines =
-    from === "aster" ? "https://fapi.asterdex-testnet.com/fapi/v3/klines?" : "https://data-api.binance.vision/api/v3/klines?";
+    from === "aster"
+      ? "https://fapi.asterdex-testnet.com/fapi/v3/klines?"
+      : "https://data-api.binance.vision/api/v3/klines?";
   const r = await fetcher(klines + query, {
     signal: AbortSignal.timeout(6000),
     redirect: "error",
@@ -98,16 +100,20 @@ const SPANS: [RegExp, Interval][] = [
 export function chartAsk(text: string): ChartView | undefined {
   if (text.length > 80) return undefined;
   const chart = /차트|캔들|\bcharts?\b|\bcandles?\b/i.test(text),
-    shown = /보여|띄워|열어|그려|\b(?:show|open|draw|pull up)\b/i.test(text);
+    shown = /보여|띄워|열어|그려|그어|\b(?:show|open|draw|pull up)\b/i.test(text);
+  // "46,000 선 그어 줘": a price to draw a line at.
+  const line = text.match(/(?<![\d,.])(\d{1,3}(?:,\d{3})+|\d{3,})(?:\.\d+)?\s*(?:에\s?)?(?:선|라인|\bline\b)/i);
   const bars = /(?:분|시간|일)\s?봉/.test(text);
-  if (!(chart || (bars && shown))) return undefined;
+  if (!(chart || (bars && shown) || (line && shown))) return undefined;
   // "차트만 보니까 지친다" talks about charts; it does not ask for one.
   const rest = text.replace(/차트|캔들|charts?|candles?/gi, "").trim();
-  if (!shown && !(rest.length <= 14 && !/[가-힣]{2,}(?:니까|는데|어서|아서|지만|다가)/.test(rest))) return undefined;
+  if (!shown && !line && !(rest.length <= 14 && !/[가-힣]{2,}(?:니까|는데|어서|아서|지만|다가)/.test(rest)))
+    return undefined;
   if (/(?:만|만\s?계속)\s?(?:보|쳐다)/.test(text)) return undefined;
   return {
     symbol: (COINS.find(([x]) => x.test(text))?.[1] ?? "BTC") + "USDT",
     interval: SPANS.find(([x]) => x.test(text))?.[1] ?? "4h",
+    ...(line ? { level: Number(line[0].replace(/[^\d.]/g, "")) } : {}),
   };
 }
 
