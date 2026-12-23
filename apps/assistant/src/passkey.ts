@@ -1,16 +1,16 @@
 import { call } from "./server";
 
-/** Joining and signing in with the device's own lock. The key it makes never leaves the device. */
+/** An optional way back into the account: the device's own lock. The key it makes never leaves the device. */
 const text = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const raw = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** Browsers inside other apps often have none. */
 export const canPasskey = () => typeof PublicKeyCredential !== "undefined" && !!navigator.credentials;
 
-/** A challenge to sign. With an invite, the server first says whether it is still good. */
-export const start = (invite?: string) => call<{ challenge: string }>("passkey/start", { invite });
+/** A challenge for the device to sign. */
+export const start = () => call<{ challenge: string }>("passkey/start", {});
 
-export async function join(challenge: string, invite: string, lang: "ko" | "en") {
+export async function addPasskey(challenge: string) {
   const made = (await navigator.credentials.create({
     publicKey: {
       challenge: raw(challenge),
@@ -26,8 +26,8 @@ export async function join(challenge: string, invite: string, lang: "ko" | "en")
   const r = made.response as AuthenticatorAttestationResponse;
   const key = r.getPublicKey();
   if (!key) throw Error("passkey");
-  return call<{ token: string }>("passkey/join", {
-    invite, lang, id: text(made.rawId), key: text(key), client: text(r.clientDataJSON), device: text(r.getAuthenticatorData()),
+  await call("me/passkey", {
+    id: text(made.rawId), key: text(key), client: text(r.clientDataJSON), device: text(r.getAuthenticatorData()),
   });
 }
 

@@ -100,7 +100,7 @@ def check(base, invite):
         problems = []
         page.on("pageerror", lambda e: problems.append(str(e)))
         page.on("console", lambda m: "Content Security Policy" in m.text and problems.append(m.text))
-        # A phone with Face ID: makes passkeys and approves them.
+        # A phone with Face ID.
         phone = page.context.new_cdp_session(page)
         phone.send("WebAuthn.enable")
         phone.send("WebAuthn.addVirtualAuthenticator", dict(options=dict(protocol="ctap2", transport="internal",
@@ -122,12 +122,18 @@ def check(base, invite):
         if os.environ.get("SHOT"): page.screenshot(path=os.environ["SHOT"])
         click("시작하기")
         expect(page.locator(".chat-mode")).to_contain_text("AI 대화", timeout=20000)
-        # Signed out on this phone: one tap brings the same account back.
+        # Joining asked for nothing. Face ID is turned on later, and then brings the same account back.
+        page.goto(base + "/?view=connect&server=1")
+        click("이 기기에서 로그아웃")
+        expect(page.get_by_role("alertdialog")).to_contain_text("다시 들어올 수 없어요")
+        click("취소")
+        click("Face ID 로그인 켜기")
+        expect(page.get_by_role("button", name="Face ID 로그인 켜기", exact=True)).to_have_count(0)
         who = "async () => (await (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('banns.server.v1') } })).json()).id"
         account = page.evaluate(who)
         page.evaluate("localStorage.removeItem('banns.server.v1')")
         page.goto(base + "/?view=connect&server=1")
-        click("로그인")
+        click("Face ID로 로그인")
         expect(page.locator(".join-panel")).to_have_count(0)
         assert page.evaluate(who) == account
         page.goto(base)

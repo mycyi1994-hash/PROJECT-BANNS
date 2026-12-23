@@ -61,7 +61,7 @@ const CODE_MS = 10 * 60000,
 /** Forwarded messages kept per user; older ones are dropped as new ones come in. */
 export const INBOX_KEEP = 100;
 export const DEFAULT_BRIEF = "07:30";
-/** A session token stops working this long after it was issued; signing in with the wallet issues a new one. */
+/** A session token stops working after this long without use; signing in issues a new one. */
 export const SESSION_MS = 30 * 86400000;
 /** Per-kind allowances for `spend`: per user an hour and a day, and for all users together a day. */
 /**
@@ -208,14 +208,19 @@ export class Db {
       ? this.join(signup.invite, identity, identity, signup.lang, signup.tz, now)
       : this.login(identity, identity, now);
   }
-  /** An account opened by a passkey: its public key is stored, and its name only as a digest. */
-  passkeyJoin(p: { id: string; key: string }, signup: { invite: string; lang: "ko" | "en"; tz: string }, now: number) {
-    const identity = "watch:" + hash("passkey:" + p.id);
-    return this.join(signup.invite, identity, identity, signup.lang, signup.tz, now, (id) =>
-      this.sql
-        .prepare("INSERT INTO passkeys(id_hash, user_id, key, created) VALUES(?,?,?,?)")
-        .run(hash(p.id), id, p.key, now),
-    );
+  /** An account that needs nothing but an invite. The session on this device is the only way in until a passkey is added. */
+  guest(signup: { invite: string; lang: "ko" | "en"; tz: string }, now: number) {
+    const identity = "watch:" + randomBytes(32).toString("hex");
+    return this.join(signup.invite, identity, identity, signup.lang, signup.tz, now);
+  }
+  /** A way back in, on this device or another. The public key is stored, and its name only as a digest. */
+  addPasskey(user: number, p: { id: string; key: string }, now: number) {
+    this.sql
+      .prepare("INSERT INTO passkeys(id_hash, user_id, key, created) VALUES(?,?,?,?)")
+      .run(hash(p.id), user, p.key, now);
+  }
+  hasPasskey(user: number) {
+    return !!this.sql.prepare("SELECT 1 FROM passkeys WHERE user_id=?").get(user);
   }
   passkey(id: unknown) {
     const row = typeof id === "string" && this.sql.prepare("SELECT key FROM passkeys WHERE id_hash=?").get(hash(id));
@@ -223,23 +228,16 @@ export class Db {
   }
   /** Only after the passkey's signature was checked. */
   passkeyLogin(id: string, now: number) {
-    const identity = "watch:" + hash("passkey:" + id);
-    return this.login(identity, identity, now);
+    const row = this.sql.prepare("SELECT user_id FROM passkeys WHERE id_hash=?").get(hash(id));
+    if (!row) throw Error("passkey");
+    return { user: this.user(Number(row.user_id))!, token: this.rotate(Number(row.user_id), now) };
   }
   inviteOpen(code: string) {
     const row = this.sql.prepare("SELECT used_by FROM invites WHERE code_hash=?").get(hash(code));
     return !!row && row.used_by === null;
   }
   /** Spends the invite and creates the user in one transaction. Returns the user and a session token. */
-  join(
-    code: string,
-    owner: string,
-    vault: string,
-    lang: "ko" | "en",
-    tz: string,
-    now = Date.now(),
-    also?: (id: number) => unknown,
-  ) {
+  join(code: string, owner: string, vault: string, lang: "ko" | "en", tz: string, now = Date.now()) {
     const token = randomBytes(32).toString("base64url");
     this.sql.exec("BEGIN IMMEDIATE");
     try {
@@ -256,7 +254,6 @@ export class Db {
         .run(now, owner.toLowerCase(), vault.toLowerCase(), lang, tz, hash(token), now);
       const id = Number(r.lastInsertRowid);
       this.sql.prepare("UPDATE invites SET used_by=? WHERE code_hash=?").run(id, hash(code));
-      also?.(id);
       // Every user starts with a morning brief at 07:30 their time; they can move or cancel it in chat.
       this.sql
         .prepare("INSERT INTO tasks(user_id, kind, args, status, next_at) VALUES(?,?,?,?,?)")
@@ -274,11 +271,14 @@ export class Db {
       throw e;
     }
   }
-  /** The user a bearer token belongs to, or undefined. Tokens are stored hashed and expire after SESSION_MS. */
+  /** The user a bearer token belongs to, or undefined. Tokens are stored hashed, and expire after SESSION_MS without use. */
   byToken(token: string, now = Date.now()) {
     if (!token || token.length > 128) return undefined;
     const row = this.sql.prepare("SELECT id, token_at FROM users WHERE token_hash=?").get(hash(token));
     if (!row || !(now - Number(row.token_at) < SESSION_MS)) return undefined;
+    // A guest's session is the account itself: it must not run out while it is being used.
+    if (now - Number(row.token_at) > 86400000)
+      this.sql.prepare("UPDATE users SET token_at=? WHERE id=?").run(now, Number(row.id));
     return this.user(Number(row.id));
   }
   /**

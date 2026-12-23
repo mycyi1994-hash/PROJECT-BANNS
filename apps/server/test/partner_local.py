@@ -35,11 +35,6 @@ def exercise(port, invite, folder):
         page.set_default_timeout(45000)
         base = f"http://127.0.0.1:{port}"
         page.route("**/*", lambda r: r.continue_() if r.request.url.startswith((base + "/", base.replace("127.0.0.1", "localhost") + "/")) else r.abort())
-        # A phone with Face ID: makes passkeys and approves them.
-        phone = page.context.new_cdp_session(page)
-        phone.send("WebAuthn.enable")
-        phone.send("WebAuthn.addVirtualAuthenticator", dict(options=dict(protocol="ctap2", transport="internal",
-            hasResidentKey=True, hasUserVerification=True, isUserVerified=True, automaticPresenceSimulation=True)))
         page.goto(base)
         page.locator(".talk-live").click()
         page.get_by_placeholder("초대 코드").first.fill(invite)

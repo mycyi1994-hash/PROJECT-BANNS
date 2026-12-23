@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { getLang, t } from "./i18n";
 import { useApp } from "./app-context";
 import { Toggle } from "./ui";
@@ -6,7 +6,7 @@ import { useWatch } from "./night/WatchContext";
 import { IconCheck, IconSpeaker } from "./icons";
 import { Character } from "./Character";
 import { invited } from "./invite";
-import { canPasskey, join, signIn, start } from "./passkey";
+import { addPasskey, canPasskey, signIn, start } from "./passkey";
 import { myVault, walletMessage, type Hex } from "./wallet";
 import { call, logout, ServerError, setSession, useMe, useSession, type Brief, type Me } from "./server";
 
@@ -14,7 +14,7 @@ const errors: Record<string, [string, string]> = {
   active: ["감시를 먼저 종료해 주세요", "Stop your watch before changing connections"],
   invite: ["초대 코드가 맞지 않거나 이미 쓰였어요. 받은 코드를 그대로 붙여 넣어 주세요", "The invite code is wrong or already used. Paste it exactly as you got it"],
   owner: ["이 금고의 소유자 지갑이 아니에요. 금고를 만든 지갑으로 바꿔서 다시 해 주세요", "This wallet doesn't own the vault. Switch to the wallet that created it and try again"],
-  passkey: ["로그인하지 못했어요. 이 기기로 가입한 적이 없다면 시작하기를 눌러 주세요", "Couldn't sign in. If you haven't joined on this device, tap Get started"],
+  passkey: ["로그인하지 못했어요. Face ID 로그인을 켠 적이 없다면 초대 링크로 시작해 주세요", "Couldn't sign in. If you never turned on Face ID, start from an invite link"],
   signature: ["서명이 맞지 않아요. 지갑에서 다시 서명해 주세요", "The signature didn't match. Sign again in your wallet"],
   taken: ["이미 다른 계정에 연결된 금고예요. 가입했다면 아래 '로그인'을 눌러 주세요", "This vault is already linked. If you joined before, use 'Sign in' below"],
   phone: ["국가번호부터 넣어 주세요. 예: +821012345678", "Start with the country code, e.g. +14155550123"],
@@ -34,45 +34,71 @@ const say = (e: unknown) => {
 
 const walletAccount = new URLSearchParams(location.search).has("wallet");
 
-/** One button: the device's own lock is the account. Signing in elsewhere ends the session here. */
+const failed = (e: unknown) => {
+  const name = (e as Error).name;
+  return name === "NotAllowedError" || name === "AbortError" ? t("취소됐어요. 다시 눌러 주세요.", "Cancelled. Tap again.") : e instanceof ServerError ? say(e) : t(...errors.passkey);
+};
+
+/** An invite and one tap. Face ID is there for people who turned it on, and is never asked for here. */
 export function Join() {
   const [invite, setInvite] = useState(invited ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // Asked for ahead of the tap: Safari opens Face ID most reliably straight from it.
-  const ready = useRef<{ invite?: string; challenge: string; at: number } | undefined>(undefined);
-  useEffect(() => {
-    if (invited) void start(invited).then((r) => { ready.current = { invite: invited, ...r, at: Date.now() }; }).catch(() => undefined);
-  }, []);
-  async function run(joining: boolean) {
+  async function run(open: () => Promise<{ token: string }>) {
     setError("");
-    if (!canPasskey()) return setError(t("이 브라우저에서는 열 수 없어요. 사파리나 크롬에서 열어 주세요.", "This browser can't do it. Open the link in Safari or Chrome."));
     setBusy(true);
     try {
-      const code = joining ? invite.trim() : undefined;
-      const early = ready.current;
-      ready.current = undefined;
-      const { challenge } = early && early.invite === code && Date.now() - early.at < 240_000 ? early : await start(code);
-      const { token } = joining ? await join(challenge, code!, getLang()) : await signIn(challenge);
-      setSession(token);
+      setSession((await open()).token);
     } catch (e) {
-      const name = (e as Error).name;
       if ((e as Error).message === "invite") setInvite("");
-      setError(name === "NotAllowedError" || name === "AbortError" ? t("취소됐어요. 다시 눌러 주세요.", "Cancelled. Tap again.") : e instanceof ServerError ? say(e) : t(...errors.passkey));
+      setError(failed(e));
     } finally { setBusy(false); }
   }
   return <div className="join-panel">
     <Character plain size={96} color="#fcd535" />
-    <form className="acct" onSubmit={e => { e.preventDefault(); void run(true); }}>
+    <form className="acct" onSubmit={e => { e.preventDefault(); void run(() => call("guest", { invite: invite.trim(), lang: getLang() })); }}>
       <h2>{t("반갑습니다", "Welcome")}</h2>
       {!(invited && invite) && <input required aria-label={t("초대 코드", "Invite code")} placeholder={t("초대 코드", "Invite code")} autoComplete="off" value={invite} onChange={e => setInvite(e.target.value)} />}
       {error && <p role="alert" className="acct-error">{error}</p>}
       <button className="btn is-yellow wide" disabled={busy}>{t("시작하기", "Get started")}</button>
-      <small>{t("Face ID나 지문으로 가입해요", "Uses Face ID or your fingerprint")}</small>
-      <button type="button" className="join-switch" disabled={busy} onClick={() => void run(false)}>{t("로그인", "Sign in")}</button>
+      {canPasskey() && <button type="button" className="join-switch" disabled={busy} onClick={() => void run(async () => signIn((await start()).challenge))}>{t("Face ID로 로그인", "Sign in with Face ID")}</button>}
     </form>
     {walletAccount && <WalletJoin />}
   </div>;
+}
+
+/** Turns on the way back in. Without it, signing out leaves the account for good, so that is asked twice. */
+function Access({ me, reload }: { me: Me; reload: () => void }) {
+  const app = useApp();
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const back = me.passkey || !!me.vault;
+  async function add() {
+    setBusy(true);
+    try {
+      await addPasskey((await start()).challenge);
+      reload();
+      app.toast(t("이제 Face ID로 로그인할 수 있어요", "You can now sign in with Face ID"));
+    } catch (e) {
+      app.toast(failed(e));
+    } finally { setBusy(false); }
+  }
+  if (ask) return <div className="forget" role="alertdialog" aria-labelledby="leave-title">
+    <b id="leave-title">{t("이 계정으로 다시 들어올 수 없어요", "You won't be able to come back")}</b>
+    <p>{t("Face ID 로그인을 켜 두지 않아서, 로그아웃하면 대화와 기록을 다시 볼 수 없어요.", "Face ID sign-in is off, so your conversations and records can't be opened again after signing out.")}</p>
+    <div className="forget-row">
+      <button className="btn is-ghost" onClick={() => setAsk(false)}>{t("취소", "Cancel")}</button>
+      <button className="btn is-danger" onClick={() => void logout()}>{t("로그아웃", "Sign out")}</button>
+    </div>
+  </div>;
+  return <>
+    {!back && canPasskey() && <button className="set-row" disabled={busy} onClick={() => void add()}>
+      <span className="set-label">{t("Face ID 로그인 켜기", "Turn on Face ID sign-in")}</span>
+    </button>}
+    <button className="set-row account-end" onClick={() => back ? void logout() : setAsk(true)}>
+      <span className="set-label">{t("이 기기에서 로그아웃", "Sign out on this device")}</span>
+    </button>
+  </>;
 }
 
 function WalletJoin() {
@@ -388,9 +414,7 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
           {watch.view?.config?.vapid && <button className="btn is-soft" onClick={() => void watch.subscribe()}>{t("이 기기에 푸시 연결", "Connect push")}</button>}
           <button className="btn is-yellow" onClick={() => app.go("watch")}>{t("감시 화면으로", "Open watch")}</button>
         </div>}
-        <button className="set-row account-end" onClick={() => void logout()}>
-          <span className="set-label">{t("이 기기에서 로그아웃", "Sign out on this device")}</span>
-        </button>
+        {me && <Access me={me} reload={reload} />}
         <Forget />
       </section>}
     </>

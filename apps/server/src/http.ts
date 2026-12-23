@@ -215,23 +215,17 @@ function serve(r: Router) {
           return json(403, { error: "origin" });
         const a = r.account;
         const sites = allowed.map((x) => new URL(x).host);
-        if (a && path.startsWith("/api/passkey/")) {
+        if (a && (path === "/api/guest" || path.startsWith("/api/passkey/"))) {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
           const input = JSON.parse(await body(req));
-          const invited = typeof input.invite === "string" && a.db.inviteOpen(input.invite);
-          if (path === "/api/passkey/start") {
-            // The invite is checked before the device makes a passkey that would then open nothing.
-            if (input.invite !== undefined && !invited) return json(403, { error: "invite" });
-            return json(200, { challenge: passkeys.challenge(now()) });
-          }
-          if (path === "/api/passkey/join") {
-            if (!invited) return json(403, { error: "invite" });
-            const made = passkeys.register(input, allowed, now());
+          if (path === "/api/guest") {
+            if (typeof input.invite !== "string" || !a.db.inviteOpen(input.invite)) return json(403, { error: "invite" });
             const lang = input.lang === "en" ? "en" : "ko";
-            const { user, token } = a.db.passkeyJoin(made, { invite: input.invite, lang, tz: "Asia/Seoul" }, now());
+            const { user, token } = a.db.guest({ invite: input.invite, lang, tz: "Asia/Seoul" }, now());
             return json(200, { token, me: me(user) });
           }
+          if (path === "/api/passkey/start") return json(200, { challenge: passkeys.challenge(now()) });
           if (path === "/api/passkey/login") {
             const stored = a.db.passkey(input.id);
             if (!stored) throw Error("passkey");
@@ -271,6 +265,7 @@ function serve(r: Router) {
             lang: user.lang,
             phone: user.phone ? user.phone.slice(-4) : undefined,
             binance: !!user.binance,
+            passkey: !!a?.db.hasPasskey(user.id),
             serverIp: a?.serverIp,
             agent: user.vault.startsWith("watch:") ? undefined : a?.agentAddress?.(user.id),
             missing: a!.registry.missing(user),
@@ -307,6 +302,11 @@ function serve(r: Router) {
           if (path === "/api/me/logout") {
             a.db.logout(id, now());
             return json(200, { loggedOut: true });
+          }
+          if (path === "/api/me/passkey") {
+            a.db.spend("passkey", id, now(), { hour: 10 });
+            a.db.addPasskey(id, passkeys.register(JSON.parse(await body(req)), allowed, now()), now());
+            return json(200, me(who.user));
           }
           if (path === "/api/me/lang") {
             // Banns speaks and writes in the language the app is set to, not the one it was joined in.

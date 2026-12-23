@@ -15,7 +15,7 @@ curl -fsSLO https://raw.githubusercontent.com/mycyi1994-hash/PROJECT-BANNS/claud
 sudo bash setup.sh
 ```
 
-자기 도메인이 있으면 `sudo BANNS_DOMAIN=banns.example.com bash setup.sh`로 실행한다. 나중에 도메인을 붙여 다시 실행해도 되지만, **패스키는 주소에 묶이므로 그 전에 가입한 사람은 다시 가입해야 한다.** 사람을 초대하기 전에 도메인을 정한다.
+자기 도메인이 있으면 `sudo BANNS_DOMAIN=banns.example.com bash setup.sh`로 실행한다. 나중에 도메인을 붙여 다시 실행해도 되지만, **로그인과 패스키는 주소에 묶이므로 그 전에 가입한 사람은 다시 가입해야 한다.** 사람을 초대하기 전에 도메인을 정한다.
 
 스크립트가 하는 일:
 
@@ -74,7 +74,7 @@ journalctl -u banns -f
 
 ## 사용자 가입 순서
 
-`invite.sh`가 출력한 링크를 열고 **시작하기**를 누르고 Face ID나 지문으로 확인하면 된다(패스키). 비밀번호나 키는 없다. 링크 하나로 한 명만 가입한다. 반스는 앱에서 고른 언어로 말한다.
+`invite.sh`가 출력한 링크를 열고 **시작하기**를 누르면 된다. 비밀번호도 키도 없다. 로그인은 그 기기에 남는다(30일 동안 쓰지 않으면 끝난다). 다른 기기에서도 들어오거나 로그아웃 뒤 돌아오려면 계정 화면에서 **Face ID 로그인 켜기**를 누른다(패스키). 링크 하나로 한 명만 가입한다. 반스는 앱에서 고른 언어로 말한다.
 
 테스트넷 금고까지 쓰는 계정은 따로 가입한다(`https://도메인/?view=connect&server=1&wallet=1`):
 

@@ -57,7 +57,7 @@ function phone(kind: "ec" | "rsa" = "ec") {
   };
 }
 
-test("a passkey opens an account and signs back in; nothing else does", async (t) => {
+test("an invite alone opens an account, and only its own passkey can open it again", async (t) => {
   const db = new Db(":memory:", new Sealer("ab".repeat(32)));
   const registry = new Registry(db, { mode: "demo" });
   let at = Date.now();
@@ -71,11 +71,19 @@ test("a passkey opens an account and signs back in; nothing else does", async (t
     db.close();
   });
   const { port } = server.address() as { port: number };
-  const post = (path: string, input: unknown) =>
+  const post = (path: string, input: unknown, token = "") =>
     new Promise<any>((resolve, reject) => {
       const req = request(
-        `http://127.0.0.1:${port}/api/passkey/${path}`,
-        { method: "POST", headers: { host: "b.example.com", origin: ORIGIN, "content-type": "application/json" } },
+        `http://127.0.0.1:${port}/api/${path}`,
+        {
+          method: "POST",
+          headers: {
+            host: "b.example.com",
+            origin: ORIGIN,
+            "content-type": "application/json",
+            authorization: "Bearer " + token,
+          },
+        },
         (res) => {
           let data = "";
           res.on("data", (c) => (data += c)).on("end", () => resolve(JSON.parse(data)));
@@ -84,11 +92,21 @@ test("a passkey opens an account and signs back in; nothing else does", async (t
       req.on("error", reject);
       req.end(JSON.stringify(input));
     });
-  const start = async () => (await post("start", {})).challenge as string;
+  const start = async () => (await post("passkey/start", {})).challenge as string;
+  const enter = (input: unknown) => post("passkey/login", input);
 
-  const invite = db.invite(),
-    mine = phone();
-  assert.equal((await post("start", { invite: "nope-nope" })).error, "invite");
+  const invite = db.invite();
+  assert.equal((await post("guest", { invite: "nope-nope" })).error, "invite");
+  const joined = await post("guest", { invite, lang: "en" });
+  assert.equal(db.byToken(joined.token, at)?.lang, "en");
+  assert.deepEqual([joined.me.owner, joined.me.vault, joined.me.passkey], ["", "", false]);
+  assert.equal((await post("guest", { invite })).error, "invite", "an invite works once");
+  // Used every few weeks, the session goes on; left alone for a month, it ends.
+  for (let i = 0; i < 3; i++) assert.ok(db.byToken(joined.token, (at += 20 * 86400000)));
+
+  const mine = phone();
+  assert.equal((await enter(mine.login(await start()))).error, "passkey", "not turned on yet");
+  assert.equal((await post("me/passkey", mine.join(await start()))).error, "locked");
   const bad: Twist[] = [
     { origin: "https://evil.example" },
     { host: "evil.example" },
@@ -96,33 +114,29 @@ test("a passkey opens an account and signs back in; nothing else does", async (t
     { type: "webauthn.get" },
   ];
   for (const twist of bad)
-    assert.equal((await post("join", { invite, ...mine.join(await start(), twist) })).error, "passkey");
-  assert.ok(db.inviteOpen(invite), "a failed try does not use the invite up");
-  const c = (await post("start", { invite })).challenge;
-  const joined = await post("join", { invite, lang: "en", ...mine.join(c) });
-  assert.equal(db.byToken(joined.token, at)?.lang, "en");
-  assert.equal(joined.me.owner, "");
-  assert.equal((await post("join", { invite, ...phone().join(await start()) })).error, "invite");
+    assert.equal((await post("me/passkey", mine.join(await start(), twist), joined.token)).error, "passkey");
+  assert.equal(db.hasPasskey(joined.me.id), false);
+  assert.equal((await post("me/passkey", mine.join(await start()), joined.token)).passkey, true);
 
   const again = mine.login(await start());
-  const back = await post("login", again);
+  const back = await enter(again);
   assert.equal(back.me.id, joined.me.id);
   assert.equal(db.byToken(joined.token, at), undefined, "one session at a time");
-  assert.equal((await post("login", again)).error, "passkey", "a recorded sign-in cannot be played again");
+  assert.equal((await enter(again)).error, "passkey", "a recorded sign-in cannot be played again");
   for (const twist of [...bad.slice(0, 3), { type: "webauthn.create" }])
-    assert.equal((await post("login", mine.login(await start(), twist))).error, "passkey");
+    assert.equal((await enter(mine.login(await start(), twist))).error, "passkey");
   const thief = { ...phone().login(await start()), id: mine.login("x").id };
-  assert.equal((await post("login", thief)).error, "passkey", "another key cannot sign for this one");
-  assert.equal((await post("login", phone().login(await start()))).error, "passkey");
+  assert.equal((await enter(thief)).error, "passkey", "another key cannot sign for this one");
+  assert.equal((await enter(phone().login(await start()))).error, "passkey");
   const old = await start();
   at += 6 * 60_000;
-  assert.equal((await post("login", mine.login(old))).error, "passkey", "a challenge expires");
+  assert.equal((await enter(mine.login(old))).error, "passkey", "a challenge expires");
 
-  const windows = phone("rsa"),
-    second = db.invite();
-  const other = await post("join", { invite: second, ...windows.join(await start()) });
-  assert.notEqual(other.me.id, joined.me.id);
-  assert.equal((await post("login", windows.login(await start()))).me.id, other.me.id);
+  const windows = phone("rsa");
+  const other = await post("guest", { invite: db.invite() });
+  await post("me/passkey", windows.join(await start()), other.token);
+  assert.equal((await enter(windows.login(await start()))).me.id, other.me.id);
   db.forget(other.me.id);
-  assert.equal((await post("login", windows.login(await start()))).error, "passkey", "a deleted account is gone");
+  assert.equal((await enter(windows.login(await start()))).error, "passkey", "a deleted account is gone");
+  assert.equal(db.byToken(back.token, at + 31 * 86400000), undefined);
 });

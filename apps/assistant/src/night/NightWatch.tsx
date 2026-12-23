@@ -62,7 +62,8 @@ export function WatchTools() {
               onChange={() => setTheme(isDark() ? "light" : "dark")}
             />
           </div>
-          {view && view.state.mode !== "demo" && (
+          {/* Signing out of an account is on its own page, where it can warn first. */}
+          {!multiUser && view && view.state.mode !== "demo" && (
             <button
               className="nw-item"
               onClick={() => {
@@ -70,7 +71,7 @@ export function WatchTools() {
                 close();
               }}
             >
-              {multiUser ? t("로그아웃", "Sign out") : t("감시 화면 잠금", "Lock watch")}
+              {t("감시 화면 잠금", "Lock watch")}
             </button>
           )}
           <p className="fine">
