@@ -38,8 +38,7 @@ def exercise(port, invite, folder):
         page.goto(base)
         page.locator(".talk-live").click()
         page.get_by_placeholder("초대 코드").first.fill(invite)
-        page.locator(".saved-key input").check()
-        page.get_by_role("button",name="계정 만들기",exact=True).first.click()
+        page.get_by_role("button",name="로그인 키 복사하고 시작",exact=True).first.click()
         expect(page.locator(".chat-mode")).to_contain_text("로컬 AI")
         began = time.monotonic()
         with page.expect_response("**/api/voice/listen*", timeout=130000) as recognition:

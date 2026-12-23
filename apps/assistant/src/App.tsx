@@ -4,7 +4,8 @@ import { Boundary } from "./Boundary";
 import { flushSync } from "react-dom";
 import { opener } from "@banns/agent/record";
 import { ask, describeEffect } from "./api";
-import { call, sessionToken, useSession } from "./server";
+import { call, sessionToken, useSession, type Me } from "./server";
+import { invited } from "./invite";
 import { DataSource } from "./source";
 import { AppCtx, type AppApi, type Page, type Tab, type View } from "./app-context";
 import { useBack, useBackDepth } from "./back";
@@ -127,6 +128,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
   // Home-screen shortcuts open a screen directly (?view=today).
   const [stack, setStack] = useState<View[]>(() => {
+    if (multiUser && invited && !sessionToken()) return ["chat", "connect"];
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : [watchEntry ? "overview" : "chat", v]) : ["chat"];
   });
@@ -134,6 +136,12 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [draft, setDraft] = useState<{ text: string; n: number }>();
   const view = stack[stack.length - 1];
   const signedIn = multiUser && !!sessionToken();
+  const lang = useLang();
+  useEffect(() => {
+    if (!signedIn) return;
+    // Banns answers in the language this app is set to.
+    void call<Me>("me").then((m) => m.lang !== lang && call("me/lang", { lang })).catch(() => undefined);
+  }, [signedIn, lang]);
   const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean}>({});
   const [ready, setReady] = useState<boolean | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);

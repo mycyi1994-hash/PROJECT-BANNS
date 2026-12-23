@@ -5,6 +5,8 @@ import { useApp } from "./app-context";
 import { Toggle } from "./ui";
 import { useWatch } from "./night/WatchContext";
 import { IconCheck, IconSpeaker } from "./icons";
+import { Character } from "./Character";
+import { invited } from "./invite";
 import { myVault, walletMessage, type Hex } from "./wallet";
 import { call, logout, setSession, useMe, useSession, type Brief, type Me } from "./server";
 
@@ -33,51 +35,45 @@ const say = (e: unknown) => {
  * Signing in rotates the only session. Watch accounts and testnet wallet accounts are separate.
  */
 export function Join() {
+  const app = useApp();
   const [login, setLogin] = useState(false);
-  const [invite, setInvite] = useState("");
-  const [saved, setSaved] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [invite, setInvite] = useState(invited ?? "");
+  // Shown only when the key could not be copied: then it has to be saved by hand.
   const [reveal, setReveal] = useState(false);
   const [secret, setSecret] = useState("");
   const [key] = useState(() => "bw_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2, "0")).join(""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function submit() {
-    setBusy(true);
     setError("");
+    if (!login && !reveal && !(await copyText(key))) return setReveal(true);
+    setBusy(true);
     try {
       const result = await call<{ token: string }>(login ? "watch/login" : "watch/join",
         login ? { key: secret.trim() } : { invite: invite.trim(), key, lang: getLang() });
       setSession(result.token);
+      if (!login && !reveal) app.toast(t("로그인 키를 복사했어요. 안전한 곳에 붙여 두세요.", "Sign-in key copied. Paste it somewhere safe."));
     } catch (err) {
+      if ((err as Error).message === "invite") setInvite("");
       setError((err as Error).message === "owner" ? t("로그인 키를 확인해 주세요.", "Check your sign-in key.") : say(err));
     } finally { setBusy(false); }
   }
   return <div className="join-panel">
+    <Character plain size={96} color="#fcd535" />
     <form className="acct" onSubmit={e => { e.preventDefault(); void submit(); }}>
-      <h2>{login ? t("다시 로그인", "Sign back in") : t("반스 계정", "Banns account")}</h2>
-      {login ? <input required type="password" autoComplete="current-password" placeholder={t("로그인 키", "Sign-in key")} value={secret} onChange={e => setSecret(e.target.value)} /> : <>
-        <p>{t("초대 코드로 대화를 시작해요. 거래소 키와 지갑은 필요 없어요.", "Join with an invite. No exchange key or wallet required.")}</p>
-        <input required placeholder={t("초대 코드", "Invite code")} autoComplete="off" value={invite} onChange={e => setInvite(e.target.value)} />
-        <label>{t("나만의 로그인 키", "Your private sign-in key")}
-          <input type={reveal ? "text" : "password"} autoComplete="off" className="login-key" readOnly value={key} onFocus={e => e.target.select()} />
-        </label>
-        <div className="key-controls">
-          <button className="btn is-ghost" type="button" onClick={() => setReveal(!reveal)}>{reveal ? t("숨기기", "Hide") : t("키 보기", "Show key")}</button>
-          <button className="btn is-soft" type="button" onClick={async () => {
-            const ok = await copyText(key);
-            setCopied(ok);
-            if (!ok) setError(t("키 보기 후 직접 복사해 주세요.", "Reveal the key to copy it manually."));
-          }}>{copied ? t("복사됨", "Copied") : t("키 복사", "Copy key")}</button>
-        </div>
-        <small>{t("비밀번호 관리자에 보관하세요. 이 키로만 다시 로그인할 수 있고, 분실 시 복구할 수 없어요. 누구에게도 보내지 마세요.", "Save this key in a password manager. It is your only way back in. Keep it secret. Lost keys cannot be recovered.")}</small>
-        <label className="saved-key"><input type="checkbox" required checked={saved} onChange={e => setSaved(e.target.checked)} />{t("키를 안전하게 보관했어요", "I stored the key securely")}</label>
+      <h2>{login ? t("다시 로그인", "Welcome back") : t("반갑습니다", "Welcome")}</h2>
+      {login ? <input required type="password" autoComplete="current-password" aria-label={t("로그인 키", "Sign-in key")} placeholder={t("로그인 키", "Sign-in key")} value={secret} onChange={e => setSecret(e.target.value)} /> : <>
+        {(!invited || !invite || error) && <input required aria-label={t("초대 코드", "Invite code")} placeholder={t("초대 코드", "Invite code")} autoComplete="off" value={invite} onChange={e => setInvite(e.target.value)} />}
+        {/* For the browser's own password manager, which offers to save the key. */}
+        {!reveal && <span className="sr-only" aria-hidden="true"><input tabIndex={-1} readOnly autoComplete="username" value="Banns" /><input tabIndex={-1} readOnly type="password" autoComplete="new-password" value={key} /></span>}
+        {reveal && <input className="login-key" aria-label={t("로그인 키", "Sign-in key")} readOnly value={key} onFocus={e => e.target.select()} />}
       </>}
       {error && <p role="alert" className="acct-error">{error}</p>}
-      <button className="btn is-yellow wide" disabled={busy || (!login && !saved)}>{login ? t("로그인", "Sign in") : t("계정 만들기", "Create account")}</button>
-      <button type="button" className="btn is-ghost wide" disabled={busy} onClick={() => { setLogin(!login); setError(""); }}>{login ? t("처음 가입하기", "New account") : t("로그인 키가 있어요", "I have a sign-in key")}</button>
+      <button className="btn is-yellow wide" disabled={busy}>{login ? t("로그인", "Sign in") : reveal ? t("키를 저장했어요, 시작", "I saved the key, start") : t("로그인 키 복사하고 시작", "Copy sign-in key and start")}</button>
+      {!login && <small>{t("이 키로만 다시 로그인할 수 있어요. 잃어버리면 복구할 수 없어요.", "This key is the only way back in. It can't be recovered.")}</small>}
+      <button type="button" className="join-switch" disabled={busy} onClick={() => { setLogin(!login); setError(""); }}>{login ? t("처음 가입하기", "New account") : t("로그인 키가 있어요", "I have a sign-in key")}</button>
     </form>
-    <details><summary>{t("선택 · 테스트넷 금고 계정", "Optional · Testnet vault account")}</summary><WalletJoin /></details>
+    {login && <details><summary>{t("테스트넷 금고 계정", "Testnet vault account")}</summary><WalletJoin /></details>}
   </div>;
 }
 

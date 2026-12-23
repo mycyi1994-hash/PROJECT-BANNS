@@ -105,10 +105,24 @@ def check(base, invite):
         def click(label):
             page.locator("main, .sheet").get_by_role("button", name=label, exact=True).first.click()
         click("시작하기")
-        page.get_by_placeholder("초대 코드").first.fill(invite)
-        page.locator(".saved-key input").check()
-        click("계정 만들기")
+        expect(page.get_by_placeholder("초대 코드")).to_be_visible()
+        page.goto("about:blank")
+        # An invite link fills the code in and leaves the address clean.
+        page.goto(base + "/#invite=" + invite)
+        expect(page.get_by_role("button", name="로그인 키 복사하고 시작", exact=True)).to_be_visible()
+        expect(page.get_by_placeholder("초대 코드")).to_have_count(0)
+        assert invite not in page.url
+        if os.environ.get("SHOT"): page.screenshot(path=os.environ["SHOT"])
+        click("로그인 키 복사하고 시작")
         expect(page.locator(".chat-mode")).to_contain_text("AI 대화", timeout=20000)
+        # Banns speaks the language the app is set to, also when it changes after joining.
+        def speaks(lang):
+            page.evaluate("l => localStorage.setItem('banns.lang.v1', l)", lang)
+            page.reload()
+            page.wait_for_function("""async l => (await (await fetch('/api/me', { headers: {
+              Authorization: 'Bearer ' + localStorage.getItem('banns.server.v1') } })).json()).lang === l""", arg=lang)
+        speaks("en")
+        speaks("ko")
         def send(prompt, phrase):
             box = page.get_by_label("메시지", exact=True)
             box.fill(prompt)

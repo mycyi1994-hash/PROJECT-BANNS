@@ -290,6 +290,14 @@ function serve(r: Router) {
             a.db.logout(id, now());
             return json(200, { loggedOut: true });
           }
+          if (path === "/api/me/lang") {
+            // Banns speaks and writes in the language the app is set to, not the one it was joined in.
+            a.db.spend("lang", id, now(), { hour: 60 });
+            const { lang } = JSON.parse(await body(req));
+            if (lang !== "ko" && lang !== "en") throw Error("request");
+            a.db.setLang(id, lang);
+            return json(200, { lang });
+          }
           a.db.spend("settings", id, now(), { hour: SETTINGS_PER_HOUR });
           const input = JSON.parse(await body(req));
           if (path === "/api/me/chats/clear") {

@@ -21,8 +21,6 @@
 .nw-call.is-talk[open] {gap:11px}
 .nw-call.is-talk .nw-actions {margin-bottom:0}
 .nw-call.is-talk .nw-phone {font-size:.93rem}
-.key-controls {display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.key-controls .btn {min-height:44px}
 .current-watch {background:var(--y-soft);border-radius:22px;padding:20px;display:grid;gap:16px}
 .current-watch.caution {background:var(--warn-soft)}
 .watch-overview {display:grid;gap:6px}
@@ -34,10 +32,14 @@
 .home {align-items:center;justify-content:center;text-align:center;gap:16px}
 .home>h1 {font-size:1.55rem;letter-spacing:-.035em;line-height:1.35;max-width:18em;text-wrap:balance}
 .home>p {font-size:.92rem; max-width:26em}
-.join-panel,.nw-gate .join-panel {width:100%;text-align:left;max-width:510px;margin:auto}
+.join-panel,.nw-gate .join-panel {display:grid;justify-items:center;gap:20px;width:100%;max-width:360px;margin:auto;padding-top:6vh;text-align:center}
+.join-panel>form,.join-panel>details {width:100%}
+.join-panel h2 {font-size:1.55rem;letter-spacing:-.035em;margin-bottom:8px}
+.join-panel .acct input {text-align:center}
+.join-panel small {color:var(--muted);line-height:1.5}
+.nw-gate .join-panel>.character {display:none}
+.join-switch {min-height:44px;color:var(--muted);font-size:.93rem}
 .join-panel summary {padding:16px 0;color:var(--muted);cursor:pointer;text-align:center}
-.acct .saved-key {display:flex;align-items:center;gap:10px;min-height:44px}
-.acct .saved-key input {height:20px;width:20px;accent-color:var(--y)}
 .acct .login-key {font-family:var(--mono);margin-top:6px}
 .nw .nw-gate {padding-top:4px}
 .nw .nw-gate>.character {width:84px!important;height:84px!important}

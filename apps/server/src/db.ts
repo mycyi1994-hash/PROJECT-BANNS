@@ -316,6 +316,9 @@ export class Db {
       .all()
       .map((r) => Number(r.id));
   }
+  setLang(id: number, lang: "ko" | "en") {
+    this.sql.prepare("UPDATE users SET lang=? WHERE id=?").run(lang, id);
+  }
   setPhone(id: number, phone: string) {
     if (!/^\+[1-9]\d{7,14}$/.test(phone)) throw Error("phone");
     this.sql.prepare("UPDATE users SET phone=? WHERE id=?").run(this.sealer.seal(phone, id), id);
