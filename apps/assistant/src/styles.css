@@ -1194,10 +1194,6 @@ div.row:active { background: none; }
 .setup-ready p { margin: 2px 0 0; font-size: .9375rem; color: var(--muted); }
 .setup-ready .btn { grid-column: 1 / -1; }
 .setup-ready-mark { width: 30px; height: 30px; border-radius: 999px; display: grid; place-items: center; background: var(--up-soft); color: var(--up-ink); }
-.side-more { color: var(--muted); }
-.side-more span { flex: 1; }
-.side-sub { display: flex; flex-direction: column; gap: 2px; padding-left: 8px; border-left: 2px solid var(--line); margin-left: 19px; }
-.side-sub button { padding: 9px 10px; font-size: .9375rem; }
 .draft-hint { display: flex; align-items: center; gap: 8px; margin: 0 4px 8px; padding: 7px 8px 7px 12px; border-radius: 12px; background: var(--y-soft); color: var(--gold-text); font-size: .9375rem; line-height: 1.35; }
 .draft-hint span { flex: 1; }
 .draft-hint button { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 999px; color: inherit; }

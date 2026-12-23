@@ -22,7 +22,7 @@ import { heldOpening } from "@banns/agent/walletview";
 import { fill, next, orderAsk, question, type Draft, type Slot } from "@banns/agent/order";
 import { COINS, MAX_LEVERAGE, type Coin } from "@banns/agent/aster";
 import { layOut } from "./wallet-aster";
-import { BellButton, Inbox } from "./Inbox";
+import { Inbox } from "./Inbox";
 import { resetInbox } from "./inbox";
 import { Journal } from "./Journal";
 import { resetJournal } from "./journal";
@@ -665,8 +665,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               >
                 <IconGhost />
               </button>
-            ) : view === "today" ? (
-              multiUser ? <button className="round-btn" aria-label={t("연결", "Account")} onClick={() => go("connect")}><IconMenu /></button> : <BellButton />
+            ) : view === "today" && multiUser ? (
+              <button className="round-btn" aria-label={t("연결", "Account")} onClick={() => go("connect")}><IconMenu /></button>
             ) : tab && !empty ? (
               <button className="round-btn" aria-label={t("새 대화", "New chat")} onClick={newChat}>
                 <IconCompose />

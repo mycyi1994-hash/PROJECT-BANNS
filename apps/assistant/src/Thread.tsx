@@ -173,7 +173,7 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
         </div>
       );
     case "link":
-      return <LinkCard to={card.to} title={tx(card.title)} />;
+      return OFFERED.has(card.to) ? <LinkCard to={card.to} title={tx(card.title)} /> : null;
     case "position": {
       const p = s.positions.find((x) => x.id === card.positionId);
       return p ? <PositionCard position={p} /> : <div className="card card-note">{t("정리된 포지션", "Position closed")}</div>;
@@ -308,6 +308,9 @@ function Calendar({ items }: { items: CalendarItem[] }) {
     </div>
   );
 }
+
+/** Screens a card may lead to. The ones that ran on sample figures are not offered any more. */
+const OFFERED = new Set<LinkTarget>(["settings", "today", "connect"]);
 
 function LinkCard({ to, title }: { to: LinkTarget; title: string }) {
   const { go } = useApp();

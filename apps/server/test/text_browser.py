@@ -1,4 +1,5 @@
 """Build the app first. No fine print: every screen is read for small type and for sentences that explain the screen."""
+import re
 from call_browser import Static, ThreadingHTTPServer, Thread, partial, sync_playwright, dist, os
 
 # What may stand on a screen: figures, the names of buttons and fields, what Banns or the user said, and a
@@ -39,6 +40,15 @@ if __name__ == "__main__":
                     page.goto(base + "?view=" + view)
                     page.wait_for_timeout(350)
                     check(page, view, page.evaluate(READ))
+                # The screens that ran on sample figures are not offered in the menu.
+                page.goto(base)
+                page.get_by_role("button", name="전체 메뉴" if width >= 900 else "메뉴", exact=True).first.click()
+                menu = page.locator(".sidebar")
+                menu.get_by_role("button", name="오늘 일정", exact=True).wait_for()
+                for gone in ("금고 규칙", "자산", "활동 기록", "매매 일지", "예약 작업", "보안 점검", "알림", "방어 테스트", "주간 리포트", "금고 · 실험 기능"):
+                    assert menu.get_by_role("button", name=gone, exact=True).count() == 0, gone
+                page.goto(base + "?view=today")
+                assert page.get_by_role("button", name=re.compile("^알림")).count() == 0
                 page.goto(base)
                 box = page.get_by_label("메시지", exact=True)
                 box.fill("거래량도 터졌고 저항선을 돌파했어.")

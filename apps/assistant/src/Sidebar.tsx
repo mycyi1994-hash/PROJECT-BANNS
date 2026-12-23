@@ -15,7 +15,6 @@ import {
 } from "./icons";
 import { t, tx } from "./i18n";
 import type { Conversation } from "./model";
-import { useInbox } from "./inbox";
 import { remote } from "./night/client";
 
 type Props = {
@@ -44,7 +43,6 @@ export function Sidebar(p: Props) {
   const match = (c: Conversation) => !q || tx(c.title).toLowerCase().includes(q);
   const pinned = p.conversations.filter((c) => c.pinned && match(c));
   const rest = p.conversations.filter((c) => !c.pinned && match(c));
-  const { unread } = useInbox();
 
   const item = (c: Conversation) => (
     <li key={c.id} className={`conv${c.id === p.activeId && p.view === "chat" ? " is-active" : ""}`}>
@@ -79,30 +77,12 @@ export function Sidebar(p: Props) {
   );
 
   type Nav = [View, React.ReactNode, string, string?];
-  // Talk, Agent (with the night watch) and Records are the main tabs.
-  // The vault and the demo tools sit folded under one group: they are not the product's story.
+  // Talk, Agent (with the night watch) and Records are the main tabs. The screens that ran on sample
+  // figures (assets, journal, vault, lab and the rest) are not offered: they disagree with the real wallet.
   const nav: Nav[] = [
-    ...(remote ? ([["today", <IconSun key="i" />, t("브리핑", "Briefing")]] as Nav[]) : []),
+    ["today", <IconSun key="i" />, remote ? t("브리핑", "Briefing") : t("오늘 일정", "Today")],
     ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("거래소 연결", "Exchange")],
   ];
-  const more: Nav[] = [
-    ["rules", null, t("금고 규칙", "Vault rules")],
-    ["portfolio", null, t("자산", "Assets")],
-    ["activity", null, t("활동 기록", "Activity")],
-    ["journal", null, t("매매 일지", "Trade journal")],
-    ["tasks", null, t("예약 작업", "Scheduled")],
-    ["checkup", null, t("보안 점검", "Security checkup")],
-    // They run on sample data, so a signed-in server user does not see them.
-    ...(remote
-      ? []
-      : ([
-          ["inbox", null, t("알림", "Notifications"), unread ? String(unread) : undefined],
-          ["today", null, t("오늘 일정", "Today")],
-          ["lab", null, t("방어 테스트", "Attack lab")],
-        ] as Nav[])),
-  ];
-  const inMore = more.some(([v]) => v === p.view);
-  const [moreOpen, setMoreOpen] = useState(inMore);
   const button = ([view, icon, label, badge]: Nav) => (
     <button key={view} className={p.view === view ? "is-active" : ""} aria-current={p.view === view ? "page" : undefined} onClick={() => p.onGo(view)}>
       {icon}
@@ -127,12 +107,6 @@ export function Sidebar(p: Props) {
         <nav className="side-nav">
           {nav.map(button)}
           {p.onPrivate && <button onClick={p.onPrivate}><IconGhost /><span>{t("비공개 채팅", "Private chat")}</span></button>}
-          <button className="side-more" onClick={() => setMoreOpen((o) => !o)} aria-expanded={moreOpen || inMore}>
-            <IconMore />
-            <span>{t("금고 · 실험 기능", "Vault · labs")}</span>
-            <IconChevron size={16} className={moreOpen || inMore ? "" : "rot"} />
-          </button>
-          {(moreOpen || inMore) && <div className="side-sub">{more.map(button)}</div>}
         </nav>
 
         <div className="side-list">

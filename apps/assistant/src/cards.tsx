@@ -48,11 +48,10 @@ export function Change({ value, suffix }: { value: number; suffix?: string }) {
 
 export function PortfolioCard() {
   const s = useStore();
-  const { go } = useApp();
   const parts = useAllocation();
   const total = useCountUp(s.total);
   return (
-    <button className="card pf-card" onClick={() => go("portfolio")}>
+    <div className="card pf-card">
       <div className="pf-top">
         <b className="big-num">{usd(total, 0)}</b>
         <span className={`delta ${s.dayChange.usd >= 0 ? "up" : "down"}`}>
@@ -68,7 +67,7 @@ export function PortfolioCard() {
           </span>
         ))}
       </div>
-    </button>
+    </div>
   );
 }
 
