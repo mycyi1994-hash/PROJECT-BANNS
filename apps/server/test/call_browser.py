@@ -39,7 +39,7 @@ def check(browser, base, width, height, lang, path, scenario):
     page.goto(base + path + "?view=watch")
     page.locator(".nw-try").wait_for()
     if scenario == "mark":
-        click("시세 하락")
+        page.get_by_role("radio", name="시세 하락", exact=True).click()
     shot("watch")
     page.locator(".nw-try").click()
     click("Answer" if lang == "en-US" else "받기")
@@ -60,13 +60,13 @@ def check(browser, base, width, height, lang, path, scenario):
         expect(page.locator(".current-watch")).to_contain_text("Alert at 3% or less")
         shot("home")
     elif scenario == "mark":
-        click("전화 끊고 화면으로 보기")
+        click("끊고 화면으로 보기")
         expect(dialog).to_have_count(0)
         expect(page.locator(".nw-position .nw-trace")).to_contain_text("표시가격만 변동")
         expect(page.get_by_role("button", name="알겠어요", exact=True)).to_be_visible()
         shot("screen")
     else:
-        click("네 자리 번호 입력 연습")
+        click("번호 입력 연습")
         pin = page.get_by_label("통화 번호", exact=True)
         pin.fill("4825")
         click("이번 통화 확인")
@@ -151,7 +151,7 @@ def carrier_ui(browser, base):
     submit.click()
     expect(dialog).to_contain_text("일치하지 않아요")
     expect(pin).to_have_value("")
-    dialog.get_by_role("button", name="전화 끊고 화면으로 보기").click()
+    dialog.get_by_role("button", name="끊고 화면으로 보기").click()
     expect(dialog).to_have_count(0)
     expect(page.locator(".nw-big")).to_contain_text("2.00%")
     assert actions == ["verify", "screen"]

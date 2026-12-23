@@ -42,7 +42,6 @@
 .nw-coin small {font-weight:500; font-size:0.75rem; background:var(--soft); padding:3px 7px; border-radius:8px;}
 .nw-pair { padding:6px 0; font-size:0.9375rem; color:var(--muted); }
 .nw-pair > b,.nw-pair > strong {color:var(--ink); text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}
-.nw p.nw-note {padding:0 4px; font-size:0.8125rem; line-height:1.55; text-wrap:pretty;}
 .nw-try {margin-top:9px;}
 .nw .nw-skip {font-size:0.75rem; text-align:center;margin:8px 0 0;}
 .nw-links {margin:20px 3px 0;border-top:1px solid var(--line);}
@@ -120,9 +119,9 @@
   padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px));
   overflow-y:auto; overscroll-behavior:contain;scrollbar-width:none;outline:none !important;
   /* A call is always dark, light or dark theme: it rings at night, often in a dark room. */
-  --bg:#191916; --ink:#f2f2f6; --ink-2:#c9cad3; --muted:#9a9cab; --soft:#282824; --soft-2:#34342e; --line:#45453b;
+  --bg:#1c1c1e; --ink:#fff; --ink-2:#c7c7cc; --muted:#98989f; --soft:#2c2c2e; --soft-2:#3a3a3c; --line:#38383a;
   --glass:rgba(255,255,255,.08); --control:#8a8db0; color-scheme:dark;
-  color:var(--ink);background:radial-gradient(120% 70% at 50% 16%, #514019 0%, #1d1c18 52%, #10100f 100%);border:none;
+  color:var(--ink);background:#000;border:none;
   text-align:center;
 }
 .nw-dist {display:flex;flex-direction:column;align-items:center;gap:2px;margin-top:-8px;}
@@ -134,7 +133,7 @@
 /* Rings out from the caller while the phone rings, the one place the screen moves on its own. */
 .nw-call.is-ringing .nw-caller .character::before,
 .nw-call.is-ringing .nw-caller .character::after {
-  content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(143,134,255,.6);
+  content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,255,255,.28);
   animation:nw-ring 2.2s var(--out) infinite;pointer-events:none;
 }
 .nw-call.is-ringing .nw-caller .character::after {animation-delay:1.1s;}
@@ -158,10 +157,14 @@
   flex:1;justify-content:center; min-height:54px; border-radius:999px;
   background:var(--y);color:var(--y-ink);font-weight:600;transition:var(--ui);
 }
-.nw-call .nw-phone {background:#1a7f4f;color:#fff;}
-.nw-phone.reject, .nw-call .nw-phone.reject {background:#c9353a;color:#fff;}
+.nw-call .nw-actions {justify-content:space-evenly;}
+.nw-call .nw-phone {flex:none;display:grid;justify-items:center;gap:10px;min-width:92px;background:none;color:var(--ink-2);font-size:.9rem;font-weight:500;}
+.nw-phone i {display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#1a7f4f;color:#fff;transition:var(--ui);}
+.nw-phone svg {width:30px;height:30px;}
+.nw-phone:active i {transform:scale(.92);}
+.nw-phone:disabled i {opacity:.5;}
+.nw-phone.reject i {background:#e5383b;}
 .nw-phone.reject svg {transform:rotate(135deg);}
-.nw-phone:active {transform:scale(.96);}
 .nw-call.is-verify .nw-actions {margin-top:0;padding-top:0;}
 .nw-call.is-verify > form {display:flex;flex-direction:column;gap:10px;margin-top:auto;}
 .nw-call.is-verify input {text-align:center;letter-spacing:8px;height:52px;}
@@ -174,10 +177,6 @@
 .nw-call .nw-options button {font-size:0.8125rem;min-height:44px;padding:7px 10px;}
 .nw-call small,.nw-call .nw-move {font-size:0.75rem;color:var(--muted);}
 .nw-call .nw-move {text-align:center;padding:7px;min-height:44px;text-decoration:underline;text-underline-offset:4px;}
-.nw-bars {height:26px;display:flex;gap:4px;align-items:center;justify-content:center;}
-.nw-bars i {display:block;width:4px;border-radius:999px;background:var(--y-deep);transform:scaleY(.4);}
-.nw-bars.is-playing i {animation:nw-sound .8s ease-in-out infinite alternate;}
-@keyframes nw-sound {to {transform:scaleY(.95);}}
 @media (max-width:355px), (max-height:700px) {
   .nw-welcome h1 {font-size:1.25rem;}
   .nw-call {padding-left:14px;padding-right:14px;}
@@ -256,9 +255,6 @@
 .nw-screen,.nw-practice {min-height:46px;border-radius:30px;font-size:.93rem;}
 .nw-screen {border:1px solid #979289;font-weight:600;color:white;}
 .nw-practice {font-size:.84rem;text-decoration:underline;text-underline-offset:4px;color:#eee9dc;}
-.nw-scenarios {display:grid;grid-template-columns:1fr 1fr;padding:4px;background:#09090973;border:1px solid #ffffff26;border-radius:16px;margin-bottom:12px;}
-.nw-scenarios button {border-radius:12px;min-height:44px;color:#eee9dc;font-size:.88rem;}
-.nw-scenarios button[aria-pressed=true] {color:white;background:#665119;box-shadow:inset 0 0 0 1px #ffe89d73;font-weight:600;}
 .nw-changes {display:grid;gap:10px;font-size:.86rem;background:var(--soft);padding:15px;border-radius:18px;}
 .nw-changes div {display:grid;grid-template-columns:1.4fr 1fr 2em;align-items:center;gap:8px;}
 .nw-changes div b {text-align:right;font-variant-numeric:tabular-nums;}
@@ -272,3 +268,15 @@
 }
 .nw-call .nw-verify .btn.is-yellow:is(:active,:hover):not(:disabled) {background:#f0b90b;color:#181a20;}
 .nw-call .nw-move:disabled {text-decoration:none;color:#b4b6cd;}
+
+/* The call reads as one column: who, how close, what was said. */
+.nw-call .nw-kicker {padding:0;background:none;color:var(--muted);font-weight:500;}
+.nw-call .nw-private {background:none;padding:0;color:var(--muted);}
+.nw-call .character-body {animation:none;}
+.nw-call .nw-reply {text-align:center;font-size:1.2rem;font-weight:600;line-height:1.45;letter-spacing:-.02em;word-break:keep-all;}
+.nw-call .nw-mine {align-self:center;padding:0;background:none;color:var(--muted);}
+.nw-call .nw-acked {background:none;padding:0;color:var(--muted);}
+.nw-call .nw-actions {background:#000;box-shadow:none;}
+.nw-call .nw-icon.enabled {background:#fff;color:#000;}
+.nw.nw-call .nw-trace {border:0;border-radius:20px;background:#1c1c1e;padding:14px 10px 12px;}
+.nw-call .nw-trace-caption {border:0;padding:0;color:var(--muted);}

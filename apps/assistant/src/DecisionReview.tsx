@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "./app-context";
 import { locale, t } from "./i18n";
-import { IconPlus, IconTrash } from "./icons";
+import { IconTrash } from "./icons";
 import { multiUser, remote } from "./night/client";
 import { call } from "./server";
-import { Sheet, SheetHead } from "./ui";
+import { Segmented, Sheet, SheetHead } from "./ui";
 
 export type Decision = { id: number; thesis: string; test: string; outcome: string; created: number; due: number; reviewed: number | null };
 type Change = { action: "plan"; thesis: string; test: string; minutes: number }
@@ -68,7 +68,7 @@ export function useDecisions(enabled: boolean) {
   const due = items.filter(d => !d.reviewed && d.due <= now);
   return { items, now, due, update, error, seed, edit };
 }
-type Book = ReturnType<typeof useDecisions>;
+export type Book = ReturnType<typeof useDecisions>;
 
 export function ReviewSheet({ book, close, saved }: { book: Book; close: () => void; saved: () => void }) {
   const item = book.seed?.item;
@@ -103,11 +103,9 @@ export function ReviewSheet({ book, close, saved }: { book: Book; close: () => v
         <label>{t("생각을 바꿀 조건", "Reconsider if")}
           <textarea required value={test} onChange={e => condition(e.target.value)} rows={2} maxLength={400}
             placeholder={t("예: 종가가 이전 범위 안으로 돌아오면", "e.g. The candle closes back inside the range")}/></label>
-        <label>{t("다시 볼 때", "Review after")}
-          <select value={minutes} onChange={e => delay(Number(e.target.value))}>
-            {[0,10,60,1440,10080].map((v,i) => <option key={v} value={v}>{[
-              t("지금", "Now"), t("10분 뒤","10 minutes"), t("1시간 뒤","1 hour"),t("하루 뒤","1 day"),t("일주일 뒤","1 week")][i]}</option>)}
-          </select></label>
+        <div className="review-when"><span>{t("다시 볼 때", "Review after")}</span>
+          <Segmented label={t("다시 볼 때", "Review after")} value={minutes} onChange={delay} options={[
+            [0, t("지금", "Now")], [10, t("10분", "10m")], [60, t("1시간", "1h")], [1440, t("하루", "1d")], [10080, t("1주", "1w")]]}/></div>
       </>}
       {failed && <p role="alert">{t("저장하지 못했어요. 연결과 기록 개수(최대 200개)를 확인해 주세요.", "Could not save. Check your connection and the 200 entry limit.")}</p>}
       <button className="btn is-yellow wide" disabled={busy || !(item ? outcome.trim() : thesis.trim() && test.trim())}>{item ? t("복기 저장","Save review") : t("기록하기","Save decision")}</button>
@@ -117,12 +115,8 @@ export function ReviewSheet({ book, close, saved }: { book: Book; close: () => v
 
 export function ReviewList({ book }: { book: Book }) {
   const { ask, toast } = useApp();
-  return <section>
-    <div className="records-head"><h2>{t("판단", "Decisions")}</h2>
-      <button aria-label={t("판단 기록","Log a decision")} onClick={() => book.edit({thesis:""})}><IconPlus size={20}/></button>
-    </div>
-    {book.error ? <button onClick={() => void book.update()}>{t("기록 다시 불러오기","Reload decisions")}</button> :
-      !book.items.length && <p>{t("없음", "None")}</p>}
+  return <>
+    {book.error && <button className="btn is-soft" onClick={() => void book.update()}>{t("기록 다시 불러오기","Reload decisions")}</button>}
     {book.items.map(d => <article className="decision" key={d.id}>
       <header>{d.reviewed ? t("복기 완료","Reviewed") : d.due <= book.now ? t("복기할 시간","Review due") : t("복기 예정","Revisit")} · {date(d.reviewed || d.due)}
         <button aria-label={t("판단 삭제","Delete decision")} onClick={async () => {
@@ -136,5 +130,5 @@ export function ReviewList({ book }: { book: Book }) {
         <button className="btn is-soft" onClick={() => ask(reviewPrompt(d))}>{t("반스와 복기 대화 시작","Discuss my review")}</button></> :
         <button className="btn is-soft" onClick={() => book.edit({thesis:d.thesis,item:d})}>{t("결과 남기기","Record outcome")}</button>}
     </article>)}
-  </section>;
+  </>;
 }

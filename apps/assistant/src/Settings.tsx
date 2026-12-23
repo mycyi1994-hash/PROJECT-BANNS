@@ -8,7 +8,7 @@ import { getLang, setLang, t, type Lang } from "./i18n";
 import { timeLabel, type Profile } from "./Onboarding";
 import { platform, promptInstall, useInstall } from "./install";
 import { setTheme, useTheme, type Theme } from "./theme";
-import { Sheet, SheetHead, Toggle } from "./ui";
+import { Segmented, Sheet, SheetHead, Toggle } from "./ui";
 
 type Props = { profile: Profile; onProfile: (p: Profile) => void; onRestart: () => void; onClearChats: () => void };
 
@@ -31,28 +31,10 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       <Group>
         <Row label={t("이름", "Name")} value={profile.name} onClick={() => setSheet("name")} />
         <Row label={t("언어", "Language")}>
-          <div className="mini-seg" role="radiogroup" aria-label={t("언어", "Language")}>
-            {(["ko", "en"] as Lang[]).map((l) => (
-              <button key={l} role="radio" aria-checked={getLang() === l} className={getLang() === l ? "on" : ""} onClick={() => setLang(l)}>
-                {l === "ko" ? "한국어" : "English"}
-              </button>
-            ))}
-          </div>
+          <Segmented<Lang> label={t("언어", "Language")} value={getLang()} onChange={setLang} options={[["ko", "한국어"], ["en", "English"]]} />
         </Row>
         <Row label={t("화면", "Appearance")}>
-          <div className="mini-seg" role="radiogroup" aria-label={t("화면", "Appearance")}>
-            {(
-              [
-                ["system", t("자동", "Auto")],
-                ["light", t("밝게", "Light")],
-                ["dark", t("어둡게", "Dark")],
-              ] as [Theme, string][]
-            ).map(([id, label]) => (
-              <button key={id} role="radio" aria-checked={theme === id} className={theme === id ? "on" : ""} onClick={() => setTheme(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <Segmented<Theme> label={t("화면", "Appearance")} value={theme} onChange={setTheme} options={[["system", t("자동", "Auto")], ["light", t("밝게", "Light")], ["dark", t("어둡게", "Dark")]]} />
         </Row>
         <Row label={t("설명 수준", "Explanation level")} onClick={() => setSheet("level")} value={level} />
         <Row label={t("소리로 답하기", "Answer aloud")}>

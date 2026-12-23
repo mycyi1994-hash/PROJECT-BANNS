@@ -70,7 +70,7 @@ export function Rules() {
               : vaultStatus(s).label}
           </span>
         </div>
-        <small>{t("아래 금액은 모의 사용량 · 바이낸스 주문에 영향 없음", "Sample usage below · no effect on Binance orders")}</small>
+        <small>{t("바이낸스 주문은 막지 않아요", "Does not block Binance orders")}</small>
         <Meter value={used} tone={used > 0.9 ? "down" : "gold"} label={t("오늘 보낸 금액", "Sent today")} />
         <div className="vault-used">
           <b>{num(s.vault.usedToday)}</b> / {num(s.vault.dailyLimit)} USDC

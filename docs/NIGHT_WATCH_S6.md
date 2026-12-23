@@ -16,7 +16,7 @@ In chat, try “Wake me at 3% until 7 am.” Review the draft card. Edit the BTC
 
 ### What to show
 
-Choose **Estimate moves** or **Mark falls** before the shortcut. The table uses the estimate scenario and the offline demo price. Both scenarios are synthetic. Neither establishes frequency or a cause. The optional four-digit practice is available only in the demo. **End call and read in app** closes the voice channel and shows the watch without confirming the alert. Real speech remains gated by a fresh call code.
+Choose **Estimate moves** or **Mark falls** before the shortcut. The table uses the estimate scenario and the offline demo price. Both scenarios are synthetic. Neither establishes frequency or a cause. The optional four-digit practice is available only in the demo. **End and read in app** closes the voice channel and shows the watch without confirming the alert. Real speech remains gated by a fresh call code.
 
 
 

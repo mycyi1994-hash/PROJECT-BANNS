@@ -11,7 +11,7 @@ import { isDark, setTheme, useTheme } from "../theme";
 import { useApp } from "../app-context";
 import { Join } from "../Account";
 import { modeName } from "../NightLink";
-import { Sheet, SheetHead, Toggle } from "../ui";
+import { Segmented, Sheet, SheetHead, Toggle } from "../ui";
 import { RiskTrace } from "./RiskTrace";
 import { VoiceInput } from "./Call";
 import { CallSummary, History, Insights, Quiz, RatingRow, eventName } from "./Activity";
@@ -244,24 +244,13 @@ function RuleEditor({
         {simulated(mode) && (
           <div className="nw-row">
             <b>{t("훈련 방식", "Drill")}</b>
-            <select aria-label={t("훈련 방식", "Drill")} value={arm} onChange={(e) => setArm(e.target.value as Arm)}>
-              <option value="dialog">{t("대화 전화", "Two-way call")}</option>
-              <option value="fixed">{t("고정 안내", "Fixed call")}</option>
-              <option value="push">{t("알림만", "Alert only")}</option>
-            </select>
+            <Segmented<Arm> label={t("훈련 방식", "Drill")} value={arm} onChange={setArm} options={[["dialog", t("대화", "Talk")], ["fixed", t("안내", "Message")], ["push", t("알림만", "Alert")]]} />
           </div>
         )}
         {arm !== "push" && (
           <div className="nw-row">
             <b>{t("전화 전 대기", "Call delay")}</b>
-            <div className="nw-options">
-              {([15, 30] as const).map((d) => (
-                <button key={d} onClick={() => setDelay(d)} aria-pressed={delay === d}>
-                  {d}
-                  {t("초", "s")}
-                </button>
-              ))}
-            </div>
+            <Segmented<15 | 30> label={t("전화 전 대기", "Call delay")} value={delay} onChange={setDelay} options={[[15, t("15초", "15s")], [30, t("30초", "30s")]]} />
           </div>
         )}
         <p className="fine">
@@ -375,14 +364,6 @@ function Rules({ v }: { v: View }) {
           }}
           close={() => setEditing(false)}
         />
-      )}
-      {arm !== "push" && s.mode !== "shadow" && (
-        <p className="nw-note">
-          {t(
-            "먼저 알리고, 응답이 없으면 전화해요. 1% 이하면 바로 다시 확인해요.",
-            "Alert first, then a call if you don’t respond. At 1% I recheck at once.",
-          )}
-        </p>
       )}
       {!simulated(s.mode) && (
         <>
@@ -840,7 +821,7 @@ export function NightWatch() {
         <>
           {(s.mode !== "demo" || s.active || page !== "watch") && (
             <div className="nw-mode">
-              <span className={"nw-tag" + (pstn(s.mode) ? " is-phone" : "")}>{modeName(s)}</span>
+              {s.mode !== "demo" && <span className={"nw-tag" + (pstn(s.mode) ? " is-phone" : "")}>{modeName(s)}</span>}
               {v.config?.callsLeft !== undefined && (
                 <small>
                   {t(
@@ -904,16 +885,13 @@ export function NightWatch() {
                         </button>
                       )}
                       {s.mode === "demo" && (
-                        <div className="nw-scenarios" role="group" aria-label={t("통화 시나리오", "Call scenario")}>
-                          <button aria-pressed={scenario === "liq"} onClick={() => setScenario("liq")}>{t("청산가 변동", "Estimate moves")}</button>
-                          <button aria-pressed={scenario === "mark"} onClick={() => setScenario("mark")}>{t("시세 하락", "Mark falls")}</button>
-                        </div>
+                        <Segmented<"liq" | "mark"> label={t("통화 시나리오", "Call scenario")} value={scenario} onChange={setScenario} options={[["liq", t("청산가 변동", "Estimate moves")], ["mark", t("시세 하락", "Mark falls")]]} />
                       )}
                       {s.mode === "demo" && (
                         <small className="nw-skip">
                           {t(
-                            "가상 계좌 · 기준 3% · 대기 없이 바로",
-                            "Sample account · 3% limit · no wait",
+                            "가상 계좌",
+                            "Sample account",
                           )}
                         </small>
                       )}

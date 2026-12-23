@@ -17,14 +17,14 @@ export function Home({ due, hello, review, isPrivate, startVoice, signedIn, live
   </div></div>;
   const join = multiUser && !signedIn;
   return <div className="home partner-home">
-    <Character plain size={112} color="#fcd535" />
+    <Character plain size={136} color="#fcd535" />
     <h1>{hello.due ? t("그 판단, 어떻게 됐어요?", "How did that call turn out?") : t("뭐가 마음에 걸려요?", "What’s on your mind?")}</h1>
     {hello.due && <p>{hello.text}</p>}
-    <button className="talk-live" onClick={join ? connect : startVoice} disabled={signedIn && ready !== true}>
-      {join ? t("로그인하고 대화하기", "Sign in to talk") : <><IconWave size={21}/>{t("말하기", "Talk")}</>}
+    <button className={join ? "btn is-yellow" : "talk-live"} aria-label={join ? undefined : t("말하기", "Talk")} onClick={join ? connect : startVoice} disabled={signedIn && ready !== true}>
+      {join ? t("시작하기", "Get started") : <IconWave size={30}/>}
     </button>
     {due > 0 && <button className="review-due" onClick={review}>{t(`다시 볼 판단 ${due}건`, `${due} decisions to revisit`)}</button>}
-    {live && ready && <small>{t("통화 소리는 ElevenLabs가 처리해요.", "ElevenLabs handles call audio.")}</small>}
+    {live && ready && <small>{t("통화 음성 처리 · ElevenLabs", "Call audio by ElevenLabs")}</small>}
     {signedIn && !ready && <small role="status">{ready === null ? t("연결 확인 중", "Connecting") : t("지금은 AI에 연결할 수 없어요.", "AI is unavailable right now.")}</small>}
   </div>;
 }

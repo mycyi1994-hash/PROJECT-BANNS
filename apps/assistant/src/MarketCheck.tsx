@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { fetchEvidence, intervals, type Evidence, type Interval } from "@banns/agent/market";
 import { useApp } from "./app-context";
 import { t, locale } from "./i18n";
-import { IconRefresh } from "./icons";
+import { Segmented } from "./ui";
 import { standalone } from "./night/client";
 
 function Bars({ bars }: Pick<Evidence,"bars">) {
@@ -25,29 +25,23 @@ export function MarketCheck() {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [interval, setInterval] = useState<Interval>("1h");
   const [data, show] = useState<Evidence>();
-  const [state, set] = useState<"idle" | "busy" | "error">("idle");
-  async function check() {
+  const [failed, fail] = useState(false);
+  const [round, again] = useState(0);
+  useEffect(() => {
+    if (standalone) return;
+    let live = true;
     show(undefined);
-    set("busy");
-    try { show(await fetchEvidence(symbol, interval)); set("idle"); }
-    catch { set("error"); }
-  }
+    fail(false);
+    fetchEvidence(symbol, interval).then((x) => live && show(x), () => live && fail(true));
+    return () => { live = false; };
+  }, [symbol, interval, round]);
   const f = data?.facts;
   return <section className="market-check">
-    <p>{t("마지막 종가와 거래량을 직전 20개 봉과 비교해요.", "Compare the last close and volume with the previous 20 candles.")}</p>
-    <div className="market-input">
-      <select disabled={state==="busy"} aria-label={t("마켓", "Market")} value={symbol} onChange={e => { setSymbol(e.target.value); show(undefined); set("idle"); }}>
-        {["BTC","ETH","BNB","SOL","XRP"].map(x => <option key={x} value={x+"USDT"}>{x}/USDT</option>)}
-      </select>
-      <select disabled={state==="busy"} aria-label={t("봉 간격", "Timeframe")} value={interval} onChange={e => {setInterval(e.target.value as Interval); show(undefined); set("idle");}}>
-        {Object.keys(intervals).map(x => <option key={x}>{x}</option>)}
-      </select>
-      <button className="btn is-yellow" disabled={standalone || state==="busy"} onClick={check}>
-        <IconRefresh size={16}/>{state==="busy" ? "…" : t("조회", "Check")}
-      </button>
-    </div>
-    {standalone && <p>{t("공개 시세는 온라인 앱에서만 조회할 수 있어요.", "Public data is available in the online app.")}</p>}
-    {state==="error" && <p role="alert">{t("마감된 봉을 확인할 수 없어요. 잠시 후 다시 시도해 주세요.", "Could not verify the closed candles. Try again later.")}</p>}
+    <Segmented label={t("마켓", "Market")} value={symbol} onChange={setSymbol} options={["BTC","ETH","BNB","SOL","XRP"].map(x => [x+"USDT", x])}/>
+    <Segmented<Interval> label={t("봉 간격", "Timeframe")} value={interval} onChange={setInterval} options={(Object.keys(intervals) as Interval[]).map(x => [x, x])}/>
+    {standalone && <p>{t("온라인 앱에서만 볼 수 있어요.", "Available in the online app.")}</p>}
+    {failed && <p role="alert">{t("시세를 불러오지 못했어요.", "Could not load prices.")} <button className="link" onClick={() => again(n => n + 1)}>{t("다시 시도", "Retry")}</button></p>}
+    {!data && !failed && !standalone && <div className="market-wait" role="status" aria-label={t("불러오는 중", "Loading")}/>}
     {data && f && <div className="market-result">
       <Bars bars={data.bars}/>
       <b>{t("종가", "Close")} {f.close} USDT · {t("거래량", "Volume")} {f.volumeVs20Average === null ? "—" : f.volumeVs20Average+"×"}</b>
@@ -61,9 +55,8 @@ export function MarketCheck() {
       <button className="btn is-soft wide" onClick={() => ask(t(
         `${symbol} 현물 ${interval} 봉의 돌파 가설을 반박해 줘. 최근 마감 봉의 종가와 거래량을 확인하고 다른 해석도 알려줘.`,
         `Challenge the breakout thesis on ${symbol} spot ${interval}. Check the latest closed candle and volume and give an alternative explanation.`))}>
-        {t("반스와 반대 근거 검토", "Explore the counterargument")}
+        {t("반대 근거 듣기", "Hear the other side")}
       </button>
     </div>}
-    {!data && <small>Binance Spot · {t("공개 시세", "Public market data")}</small>}
   </section>;
 }

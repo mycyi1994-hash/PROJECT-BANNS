@@ -2,7 +2,7 @@ import { Character } from "../Character";
 import { useBack } from "../back";
 import { useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useLeave } from "../ui";
-import { IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
+import { IconCheck, IconLock, IconMic, IconSpeaker, IconArrowUp } from "../icons";
 import { t } from "../i18n";
 import { RiskTrace } from "./RiskTrace";
 import { Quiz } from "./Activity";
@@ -208,7 +208,8 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
       </div>
       <div className="nw-caller">
         <Character
-          size={stage === "talk" ? 62 : stage === "verify" ? 92 : 176}
+          plain
+          size={stage === "talk" ? 56 : stage === "verify" ? 96 : 150}
           color="#fcd535"
           talking={speech.playing}
           listening={stage === "ringing"}
@@ -225,24 +226,24 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
             <p className="nw-dist"><b>{distanceText(current)}</b><span>{t("청산가까지 남은 거리", "left to liquidation")}</span></p>
           )
         ) : (
-          <span className="nw-private"><IconLock size={15} />{t("확인 전에는 계좌 정보를 읽지 않아요", "Account details stay private until confirmed")}</span>
+          <span className="nw-private"><IconLock size={15} />{t("확인 전에는 계좌를 읽지 않아요", "Private until you confirm")}</span>
         )}
       </div>
       {stage === "ringing" && (
         <>
           <p>
             {demo
-              ? t("설정한 기준에 도달했어요.", "Your watch limit was reached.")
-              : t("등록된 휴대전화로 발신 중", "Calling your registered phone")}
+              ? t("감시 기준 도달", "Watch limit reached")
+              : t("휴대전화로 거는 중", "Calling your phone")}
           </p>
           <div className="nw-actions">
             <button className="nw-phone reject" onClick={end}>
-              <Handset />
+              <i><Handset /></i>
               {t("거절", "Decline")}
             </button>
             {demo && (
               <button className="nw-phone" disabled={pressed === "pickup"} onClick={() => once("pickup", () => void act({ type: "pickup", id }).then((ok) => ok || setPressed("")))}>
-                <Handset />
+                <i><Handset /></i>
                 {t("받기", "Answer")}
               </button>
             )}
@@ -271,8 +272,8 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
           <h3>{needCode ? t("통화 번호 네 자리", "Four-digit call number") : t("통화로 들으시겠어요?", "Hear the alert on this call?")}</h3>
           <p id="call-guide">{demo
             ? practice
-              ? t("연습 번호 4826을 입력하세요. 실제 번호는 전화로만 들려요.", "Enter 4826 to practise. Real codes are spoken only on the phone.")
-              : t("모의 계좌로 체험해요. 실제 통화에서는 전화로 들은 네 자리를 앱에 입력해요.", "Sample account. On a real call, enter the four digits you hear into this app.")
+              ? t("연습 번호는 4826이에요. 실제 번호는 전화로만 들려요.", "Practice code: 4826. Real codes are only spoken on the phone.")
+              : t("가상 계좌", "Sample account")
             : t("전화에서 들은 숫자만 여기에 입력하세요. 상대방에게 읽어 주지 마세요.", "Enter the number you hear here. Never read a code back to a caller.")}</p>
           {needCode && (
             <input
@@ -304,7 +305,7 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
               setPressed("screen");
               void act({ type: "screen", id }).then(ok => ok ? openScreen() : setPressed(""));
             }}>
-            {t("전화 끊고 화면으로 보기", "End call and read in app")}
+            {t("끊고 화면으로 보기", "End and read in app")}
           </button>
           {demo && (
             <button type="button" className="nw-practice" disabled={!!pressed} onClick={() => {
@@ -312,18 +313,13 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
               setPin("");
               setPinError(false);
               if (!practice) requestAnimationFrame(() => input.current?.focus());
-            }}>{practice ? t("간편 체험으로 돌아가기", "Back to quick demo") : t("네 자리 번호 입력 연습", "Practise entering a code")}</button>
+            }}>{practice ? t("연습 그만하기", "Stop practising") : t("번호 입력 연습", "Practise the code")}</button>
           )}
         </form>
       )}
       {stage === "talk" &&
         (demo ? (
           <>
-            <div className={"nw-bars" + (speech.playing ? " is-playing" : "")} aria-hidden="true">
-              {[9, 21, 13, 28, 37, 17, 23, 11, 29, 16, 9].map((h, i) => (
-                <i key={i} style={{ height: h, animationDelay: i * -0.13 + "s" }} />
-              ))}
-            </div>
             {mine && <p className="nw-mine">{mine}</p>}
             <div className="nw-reply" aria-live="polite">
               {stale ? t("최신 값 확인 불가", "Reading unavailable") : speaking ? t("확인 중…", "Checking…") : line}
@@ -398,8 +394,8 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
       {stage === "talk" && incident?.acknowledged && incident.recalled === undefined && !line.startsWith(t("확인했어요", "Acknowledged")) && (
         <p className="nw-acked" role="status">
           {t(
-            "확인했어요. 감시는 계속돼요. 더 가까워져서 1% 안으로 들어오면 한 번 더 전화해요.",
-            "Acknowledged. The watch keeps going. If it gets closer, inside 1%, I'll call once more.",
+            "확인했어요. 1% 안으로 들어오면 다시 전화해요.",
+            "Acknowledged. I'll call again inside 1%.",
           )}
         </p>
       )}
@@ -407,7 +403,7 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
       {stage !== "ringing" && (
         <div className="nw-actions">
           <button className="nw-phone reject" onClick={end}>
-            <Handset />
+            <i><Handset /></i>
             {t("그냥 끊기", "Hang up")}
           </button>
           {stage === "talk" && s.open === id && !incident?.acknowledged && (
@@ -424,6 +420,7 @@ export function Call({ openScreen, v, act, ask, error, stale }: Props) {
                 })
               }
             >
+              <i><IconCheck size={28} /></i>
               {t("확인하고 끊기", "Confirm & end")}
             </button>
           )}

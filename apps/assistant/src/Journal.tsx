@@ -5,7 +5,7 @@ import { locale, num, t, tx } from "./i18n";
 import { MOODS, editTrade, tradePnl, useJournal, weekStats, type Mood, type Trade } from "./journal";
 import { Bars } from "./Report";
 import { useStore } from "./store";
-import { Chips, Empty, Sheet, SheetHead } from "./ui";
+import { Segmented, Empty, Sheet, SheetHead } from "./ui";
 
 type Filter = "all" | "win" | "loss" | "off";
 
@@ -47,7 +47,7 @@ export function Journal() {
       </button>
 
       <section className="section">
-        <Chips
+        <Segmented
           label={t("필터", "Filter")}
           value={filter}
           onChange={setFilter}

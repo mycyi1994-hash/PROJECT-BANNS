@@ -4,7 +4,7 @@ import { IconBell } from "./icons";
 import { ago, t, tx } from "./i18n";
 import { markInboxSeen, useInbox, type Notice, type NoticeKind } from "./inbox";
 import { useStore } from "./store";
-import { Chips, Empty } from "./ui";
+import { Segmented, Empty } from "./ui";
 
 type Filter = "all" | NoticeKind;
 
@@ -43,7 +43,7 @@ export function Inbox() {
 
   return (
     <div className="page">
-      <Chips
+      <Segmented
         label={t("종류", "Kind")}
         value={filter}
         onChange={setFilter}

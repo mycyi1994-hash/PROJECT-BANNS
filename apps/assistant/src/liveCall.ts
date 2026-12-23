@@ -12,7 +12,7 @@ export type LiveEvents = {
   /** The call is over; `failed` when it was not a normal ending. */
   onEnd: (failed: boolean) => void;
 };
-export type LiveCall = { mute: (on: boolean) => void; end: () => Promise<void> };
+export type LiveCall = { mute: (on: boolean) => void; level: (banns: boolean) => number; end: () => Promise<void> };
 type Opened = { url: string; ticket: string; first: string; lang: "ko" | "en"; minutes: number };
 
 export async function openCall(thread: string, on: LiveEvents, cancel: AbortSignal): Promise<LiveCall> {
@@ -50,5 +50,9 @@ export async function openCall(thread: string, on: LiveEvents, cancel: AbortSign
     throw e;
   }
   on.onReady();
-  return { mute: (muted) => session?.setMicMuted(muted), end };
+  return {
+    mute: (muted) => session?.setMicMuted(muted),
+    level: (banns) => (over || !session ? 0 : banns ? session.getOutputVolume() : session.getInputVolume()),
+    end,
+  };
 }

@@ -8,7 +8,7 @@ import { IconCopy, IconOpen } from "./icons";
 import { clock, locale, num, t, tx } from "./i18n";
 import { short, type Activity as Item } from "./model";
 import { useStore } from "./store";
-import { Chips, Empty } from "./ui";
+import { Segmented, Empty } from "./ui";
 
 type Filter = "all" | "approved" | "blocked" | "rule" | "chain";
 
@@ -72,7 +72,7 @@ export function Activity() {
         </div>
       </section>
 
-      <Chips
+      <Segmented
         label={t("종류", "Kind")}
         value={filter}
         onChange={setFilter}

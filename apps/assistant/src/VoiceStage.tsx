@@ -1,28 +1,50 @@
 import { useEffect, useRef, useState } from "react";
 import { Character } from "./Character";
 import { t } from "./i18n";
-import { IconMic, IconMicOff, IconRefresh, IconStop, IconText, IconX } from "./icons";
+import { IconMic, IconMicOff, IconRefresh, IconStop, IconX } from "./icons";
 import { openCall, type LiveCall } from "./liveCall";
 import type { Speech } from "./speech";
+import { useLeave } from "./ui";
 
 type Phase = "opening" | "listening" | "thinking" | "speaking" | "muted" | "error";
 
-/** One voice screen for both ways of talking: who is speaking, the last words from each side, and three controls. */
+/** One voice screen for both ways of talking: the face, the words being said, and two buttons.
+    The face and the microphone button show whose turn it is; the status is written out only when they cannot. */
 function Stage(p: {
   phase: Phase; status: string; mine: string; banns: string; note?: string; muted: boolean;
-  onMute: () => void; onRetry?: () => void; onInterrupt?: () => void; onChat: () => void; onEnd: () => void;
+  onMute: () => void; onRetry?: () => void; onInterrupt?: () => void; onEnd: () => void;
+  /** How loud the call is right now, 0 to 1. Without it the face moves at its own pace. */
+  level?: () => number;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  useLeave(box, 240);
+  const level = useRef(p.level);
+  level.current = p.level;
+  const live = !!p.level;
+  useEffect(() => {
+    if (!live || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    let id = 0, now = 0;
+    const draw = () => {
+      // Rises at once, falls slowly: follows the voice without shaking.
+      const next = Math.min(1, Math.max(0, level.current?.() || 0));
+      now += (next - now) * (next > now ? 0.4 : 0.1);
+      box.current?.style.setProperty("--level", now.toFixed(3));
+      id = requestAnimationFrame(draw);
+    };
+    draw();
+    return () => cancelAnimationFrame(id);
+  }, [live]);
   useEffect(() => { box.current?.focus(); }, []);
   useEffect(() => {
     const el = box.current?.querySelector(".stage-words");
     el?.scrollTo({ top: el.scrollHeight });
   }, [p.banns]);
-  return <div className={"voice-stage is-" + p.phase} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
-    <p className="stage-status" role="status">{p.status}</p>
+  const plain = !["listening", "thinking", "speaking"].includes(p.phase) || !(p.mine || p.banns);
+  return <div className={"voice-stage is-" + p.phase + (live ? " is-live" : "")} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
+    <p className={"stage-status" + (plain ? "" : " is-quiet")} role="status">{p.status}</p>
     <div className="stage-figure" aria-hidden="true">
-      <span/><span/>
-      <Character plain color="#fcd535" size={230} talking={p.phase === "speaking"} listening={p.phase === "listening"}/>
+      <Character plain color="#fcd535" size={190} talking={p.phase === "speaking"}/>
+      <span className="stage-dots"><i/><i/><i/></span>
     </div>
     <div className="stage-words">
       {p.mine && <p className="stage-mine">{p.mine}</p>}
@@ -30,11 +52,10 @@ function Stage(p: {
       {p.note && <p className="stage-note" role="alert">{p.note}</p>}
     </div>
     <div className="stage-controls">
-      <button onClick={p.onChat}><i><IconText/></i>{t("글로 하기", "Type")}</button>
-      {p.onRetry ? <button onClick={p.onRetry}><i><IconRefresh/></i>{t("다시 시도", "Retry")}</button>
-        : p.onInterrupt ? <button onClick={p.onInterrupt}><i><IconStop size={20}/></i>{t("말 끊기", "Interrupt")}</button>
-        : <button aria-pressed={p.muted} onClick={p.onMute}><i>{p.muted ? <IconMicOff/> : <IconMic/>}</i>{p.muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")}</button>}
-      <button className="stage-end" onClick={p.onEnd}><i><IconX/></i>{t("끝내기", "End")}</button>
+      {p.onRetry ? <button aria-label={t("다시 시도", "Retry")} onClick={p.onRetry}><IconRefresh/></button>
+        : p.onInterrupt ? <button aria-label={t("말 끊기", "Interrupt")} onClick={p.onInterrupt}><IconStop size={22}/></button>
+        : <button className="stage-mic" aria-label={p.muted ? t("마이크 켜기", "Unmute") : t("마이크 끄기", "Mute")} onClick={p.onMute}>{p.muted ? <IconMicOff/> : <IconMic/>}</button>}
+      <button className="stage-end" aria-label={t("끝내기", "End")} onClick={p.onEnd}><IconX/></button>
     </div>
   </div>;
 }
@@ -85,10 +106,10 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
     status={denied ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "opening" ? t("반스를 부르는 중", "Calling Banns")
       : shown === "muted" ? t("마이크 꺼짐", "Muted") : phase === "speaking" ? t("말하는 중", "Speaking")
       : phase === "thinking" ? t("생각하는 중", "Thinking") : t("듣고 있어요", "Listening")}
-    note={denied ? t("브라우저에서 마이크 사용을 허용한 뒤 다시 시도해 주세요.", "Allow the microphone in your browser, then retry.") : undefined}
+    note={denied ? t("브라우저에서 마이크를 허용해 주세요.", "Allow the microphone in your browser.") : undefined}
     onMute={() => { active.current?.mute(!muted); setMuted(!muted); }}
     onRetry={denied ? () => setRound((n) => n + 1) : undefined}
-    onChat={() => void leave()} onEnd={() => void leave()}/>;
+    level={() => active.current?.level(phase === "speaking") ?? 0} onEnd={() => void leave()}/>;
 }
 
 /** Voice through the browser (or the local speech server): one turn at a time, sentence by sentence. */
@@ -129,10 +150,10 @@ export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
     status={micError ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "speaking" ? t("말하는 중", "Speaking")
       : speech.preparing ? t("목소리를 준비하는 중", "Preparing audio") : speech.processing ? t("말씀을 옮겨 적는 중", "Transcribing")
       : phase === "thinking" ? t("생각하는 중", "Thinking") : muted ? t("마이크 꺼짐", "Muted") : t("듣고 있어요", "Listening")}
-    note={micError ? t("이 브라우저에서 마이크를 허용하거나 글로 이어서 얘기해요.", "Allow the microphone in this browser, or carry on by typing.")
-      : speech.speakerError ? t("소리로 들려드리지 못했어요. 글로 읽어 주세요.", "Audio is unavailable. Read the answer here.") : undefined}
+    note={micError ? t("브라우저에서 마이크를 허용해 주세요.", "Allow the microphone in your browser.")
+      : speech.speakerError ? t("소리가 나지 않아요.", "No sound.") : undefined}
     onMute={() => setMuted(!muted)}
     onInterrupt={speaking ? speech.stop : undefined}
     onRetry={micError ? () => { setMicError(false); setMuted(false); } : undefined}
-    onChat={onExit} onEnd={onExit}/>;
+    onEnd={onExit}/>;
 }

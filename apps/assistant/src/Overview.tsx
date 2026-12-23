@@ -3,7 +3,8 @@ import { multiUser, remote } from "./night/client";
 import { useApp } from "./app-context";
 import { useEffect, useState } from "react";
 import type { useDecisions } from "./DecisionReview";
-import { IconChevronRight } from "./icons";
+import { IconChevronRight, IconClock, IconMoon, IconSun, IconTrend } from "./icons";
+import { Sheet, SheetHead } from "./ui";
 import { locale, t } from "./i18n";
 import { call, sessionToken } from "./server";
 import { callStatus, distanceText, latest } from "@banns/watch/engine";
@@ -15,7 +16,7 @@ import { nightLine } from "./night/summary";
 export { nightLine } from "./night/summary";
 
 /** What the user has handed to Banns, and where each of those stands now. */
-export function Overview({ book, notes, canSave }: { book: ReturnType<typeof useDecisions>; notes: number; canSave: boolean }) {
+export function Overview({ book, canSave }: { book: ReturnType<typeof useDecisions>; canSave: boolean }) {
   const { go } = useApp();
   const { view } = useWatch();
   const [brief, setBrief] = useState<string | null>();
@@ -28,36 +29,37 @@ export function Overview({ book, notes, canSave }: { book: ReturnType<typeof use
     }, () => undefined);
     return () => { live = false; };
   }, []);
+  const [market, setMarket] = useState(false);
   const next = book.items.filter((d) => !d.reviewed && d.due > book.now)[0];
   const watching = !!view?.state.active;
   const off = t("꺼짐", "Off");
-  const jobs: { title: string; status: string; on: boolean; open: () => void }[] = [
+  const jobs: { title: string; status: string; on: boolean; Icon: typeof IconSun; open: () => void }[] = [
     {
-      title: t("판단 다시 보기", "Look back on decisions"), on: book.due.length > 0 || !!next,
+      title: t("판단 다시 보기", "Look back"), Icon: IconClock, on: book.due.length > 0 || !!next,
       status: book.due.length ? t(`지금 ${book.due.length}건`, `${book.due.length} ready`)
         : next ? new Date(next.due).toLocaleString(locale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
         : t("없음", "None"),
       open: () => (book.due.length || next || !canSave ? go("records") : book.edit({ thesis: "" })),
     },
-    { title: t("내 기준 기억하기", "Remember my principles"), on: notes > 0, status: notes ? t(`${notes}개`, `${notes}`) : t("없음", "None"), open: () => go("records") },
     {
-      title: t("아침 브리핑", "Morning briefing"), on: !!brief,
+      title: t("아침 브리핑", "Morning briefing"), Icon: IconSun, on: !!brief,
       status: !multiUser ? t("예시", "Sample") : brief ? t(`매일 ${brief}`, `Daily ${brief}`) : brief === null ? off : t("확인 중", "Checking"),
       open: () => go("today"),
     },
-    { title: t("야간 감시", "Night watch"), on: watching, status: watching ? t("켜짐", "On") : off, open: () => go("watch") },
+    { title: t("야간 감시", "Night watch"), Icon: IconMoon, on: watching, status: watching ? t("켜짐", "On") : off, open: () => go("watch") },
+    { title: t("돌파 확인", "Breakout check"), Icon: IconTrend, on: false, status: t("실시간", "Live"), open: () => setMarket(true) },
   ];
   return (
     <div className="page overview partner-agent">
       <section className="agent-jobs">
-        {jobs.map(({ title, status, on, open }) => <button key={title} className={on ? "is-on" : ""} onClick={open}>
-          <b>{title}</b><span>{status}</span><IconChevronRight size={17}/>
+        {jobs.map(({ title, status, on, Icon, open }) => <button key={title} className={on ? "is-on" : ""} onClick={open}>
+          <i><Icon size={20}/></i><b>{title}</b><span>{status}</span>
         </button>)}
-        <details className="agent-tool">
-          <summary><b>{t("돌파 확인", "Breakout check")}</b><IconChevronRight size={17}/></summary>
-          <MarketCheck />
-        </details>
       </section>
+      {market && <Sheet label={t("돌파 확인", "Breakout check")} onClose={() => setMarket(false)}>
+        <SheetHead title={t("돌파 확인", "Breakout check")} onClose={() => setMarket(false)}/>
+        <MarketCheck />
+      </Sheet>}
       {watching && <CurrentWatch />}
       <LastNight />
     </div>

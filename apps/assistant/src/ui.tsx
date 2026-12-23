@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode, type RefObject } from "react";
 import { useBack } from "./back";
 import { IconFinger, IconX } from "./icons";
 import { t } from "./i18n";
@@ -401,11 +401,12 @@ export function Empty({ title, sub, children }: { title: string; sub?: string; c
   );
 }
 
-export function Chips<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+/** One of a few choices, all visible: the thumb slides to the one picked. */
+export function Segmented<T extends string | number>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return (
-    <div className="chips" role="tablist" aria-label={label}>
+    <div className="segmented" role="radiogroup" aria-label={label} style={{ "--n": options.length, "--i": options.findIndex(([id]) => id === value) } as CSSProperties}>
       {options.map(([id, text]) => (
-        <button key={id} role="tab" aria-selected={value === id} className={value === id ? "on" : ""} onClick={() => onChange(id)}>
+        <button key={id} type="button" role="radio" aria-checked={value === id} onClick={() => onChange(id)}>
           {text}
         </button>
       ))}

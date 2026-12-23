@@ -1,4 +1,4 @@
-import { DECISION_KEY, ReviewSheet, ReviewList, useDecisions } from "./DecisionReview";
+import { DECISION_KEY, ReviewSheet, useDecisions } from "./DecisionReview";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
 import { flushSync } from "react-dom";
@@ -101,9 +101,9 @@ const isTab = (v: View): v is Tab => (TABS as View[]).includes(v);
 const VIEWS: View[] = ["records", "watch", "watchHistory", "watchInsights", "overview", "chat", "today", "connect", "portfolio", "rules", "lab", "activity", "tasks", "companions", "settings", "inbox", "journal", "report", "checkup"];
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
-type Nav = "fwd" | "back";
+type Nav = "fwd" | "back" | "tab";
 type Transition = { finished: Promise<unknown> };
-/** Changes the screen with the old one fading out toward where it came from. Falls back to a plain change. */
+/** Changes the screen: a page slides over the one below it, tabs only cross-fade. Falls back to a plain change. */
 function withTransition(dir: Nav, change: () => void) {
   const doc = document as Document & { startViewTransition?: (cb: () => void) => Transition };
   const root = document.documentElement;
@@ -286,8 +286,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       speech.stop();
     }
     if (!isTab(v)) delete scrollAt.current[v];
-    const dir: Nav = isTab(v) && isTab(view) && TABS.indexOf(v) < TABS.indexOf(view) ? "back" : "fwd";
-    withTransition(dir, () => {
+    withTransition(isTab(v) && isTab(view) ? "tab" : "fwd", () => {
       setSidebarOpen(false);
       setStack((s) => (isTab(v) ? [v] : s[s.length - 1] === v ? s : [...s, v]));
     });
@@ -566,7 +565,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             {tab ? (
               <>
               {view !== "chat" && <h1 className="desk-title">{view === "records" ? t("내 기록", "Records") : t("에이전트", "Agent")}</h1>}
-              <nav className="seg" aria-label={t("화면", "Screens")}>
+              <nav className="tabs" aria-label={t("화면", "Screens")}>
                 {(
                   [
                     ["chat", t("대화", "Talk")],
@@ -574,7 +573,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     ["records", t("내 기록", "Records")],
                   ] as [Tab, string][]
                 ).map(([v, label]) => (
-                  <button key={v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>
+                  <button key={v} aria-current={view === v ? "page" : undefined} onClick={() => go(v)}>
                     {label}
                   </button>
                 ))}
@@ -605,8 +604,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           </header>
           {view === "chat" ? <div className="chat-mode" role="status">
             {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화 · 30일 보관", "Local AI chat · Kept 30 days") : t("AI 대화 · 30일 보관", "AI chat · Kept 30 days") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
-              : isPrivate ? t("비공개 · 연습 모드", "Private · Practice")
-              : t("연습 모드 · 예시 답변", "Practice · Scripted replies")}
+              : isPrivate ? t("비공개 · 예시 답변", "Private · Sample replies")
+              : t("예시 답변", "Sample replies")}
           </div> : view !== "records" && view !== "overview" && <DataSource />}
           {!view.startsWith("watch") && view !== "overview" && (
             <NightLink />
@@ -682,8 +681,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           {view !== "chat" && (
             <div className="scroll" key={view} ref={scroller} onScroll={(e) => (scrollAt.current[view] = e.currentTarget.scrollTop)}>
               {view.startsWith("watch") && <NightWatch />}
-              {view === "overview" && <Overview book={book} notes={notes.length} canSave={canSave}/>}
-              {view === "records" && <Records decisions={canSave && <ReviewList book={book}/>} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} canSave={canSave}/>}
+              {view === "overview" && <Overview book={book} canSave={canSave}/>}
+              {view === "records" && <Records book={book} notes={notes} edit={setEditor} remove={removeNote} chats={recent} open={openConversation} canSave={canSave}/>}
               {view === "today" && <Today />}
               {view === "connect" && (multiUser ? <div className="page"><ServerHome connection /></div> : <ConnectPage />)}
               {view === "portfolio" && <Portfolio />}

@@ -104,7 +104,7 @@ def check(base, invite):
         assert "view=chat" in page.url
         def click(label):
             page.locator("main, .sheet").get_by_role("button", name=label, exact=True).first.click()
-        click("로그인하고 대화하기")
+        click("시작하기")
         page.get_by_placeholder("초대 코드").first.fill(invite)
         page.locator(".saved-key input").check()
         click("계정 만들기")
@@ -123,6 +123,7 @@ def check(base, invite):
         requests[1:] = []
         page.reload()
         click("내 기록")
+        page.get_by_role("radio", name="대화", exact=True).click()
         page.locator(".record-row").first.click()
         send("다른 해석도 찾아줘", "시나리오")
         assert len(requests[1]["messages"]) == 5
@@ -143,7 +144,7 @@ def check(base, invite):
         click("판단 기록")
         page.get_by_label("지금의 판단과 근거").fill("장중 거래량이 늘었다")
         page.get_by_label("생각을 바꿀 조건").fill("종가가 이전 구간 안으로 들어온다")
-        page.get_by_label("다시 볼 때").select_option("0")
+        page.get_by_role("radio", name="지금", exact=True).click()
         click("기록하기")
         # Closing the sheet steps the browser history back a moment later; a reload in that gap is cancelled.
         page.wait_for_function("() => !document.querySelector('.sheet') && !history.state?.bd")

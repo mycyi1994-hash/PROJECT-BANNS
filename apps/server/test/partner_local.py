@@ -80,6 +80,7 @@ def exercise(port, invite, folder):
         page.get_by_role("button",name="끝내기",exact=True).first.click()
         page.reload()
         page.get_by_role("button", name="내 기록", exact=True).locator("visible=true").first.click()
+        page.get_by_role("radio", name="대화", exact=True).click()
         page.locator(".record-row").first.click()
         expect(page.locator(".msg-ai").last).to_contain_text(answer[:10])
         browser.close()

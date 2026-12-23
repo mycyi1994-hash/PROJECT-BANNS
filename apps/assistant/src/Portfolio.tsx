@@ -5,7 +5,7 @@ import { num, pct, t, tx, usd } from "./i18n";
 import { TOKENS, liqPrice, pnl, type Position } from "./model";
 import { useStore } from "./store";
 import { positionQuestions } from "./whatif";
-import { AreaChart, Chips, Empty, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
+import { AreaChart, Segmented, Empty, Sheet, SheetHead, TokenIcon, useCountUp } from "./ui";
 
 type Range = "1D" | "1W" | "1M";
 
@@ -60,7 +60,7 @@ export function Portfolio() {
         </span>
       </section>
       <AreaChart points={chart.points} tone={change >= 0 ? "up" : "down"} height={132} />
-      <Chips
+      <Segmented
         label={t("기간", "Range")}
         value={range}
         onChange={setRange}

@@ -32,9 +32,9 @@ export function DataSource() {
   const kind = !remote ? "demo" : !multiUser && !view.startsWith("watch") ? "sample" : !token ? "locked" : sampleScreen(view) ? "sample" : "mine";
   const text =
     kind === "demo"
-      ? t("예시 데이터 · 실제 계좌 아님", "Sample data · Not a real account")
+      ? t("예시 데이터", "Sample data")
       : kind === "sample"
-        ? t("예시 데이터 · 내 계좌 아님", "Sample data · Not your account")
+        ? t("예시 데이터", "Sample data")
         : kind === "mine"
         ? t("내 계정 · 조회 전용", "Your account · Read-only")
         : t("로그인 전", "Not signed in");
