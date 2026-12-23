@@ -26,7 +26,7 @@ sudo bash setup.sh
 
 - 메모리가 2GB보다 작고 스왑이 없으면 2GB 스왑을 만든다.
 
-끝에 `READY https://...`가 나오면 된 것이다. 다시 실행하면 최신 코드를 받아 재시작하고, 기존 설정과 데이터는 그대로 남는다.
+끝에 `READY https://...`가 나오면 된 것이다. `bash /opt/banns/app/deploy/setup.sh`를 다시 실행하면 최신 코드를 받아 재시작하고, 기존 설정과 데이터는 그대로 남는다.
 
 ## 설치 후
 
@@ -94,9 +94,14 @@ journalctl -u banns -f
 - 다른 Origin은 거절됐다.
 - 백업 사본이 열렸다.
 
+**실제 VPS에서 확인한 것 (2026-12-23, 서울, Ubuntu 26.10)**
+
+- `setup.sh` 한 번으로 설치됐고, 무료 주소에 HTTPS 인증서가 발급됐고, `/healthz`가 외부에서 응답했다.
+- `keys.sh`로 넣은 Anthropic 키로 진짜 모델이 답했다.
+
 **아직 확인하지 않은 것** (절차와 점검 도구: [`docs/LIVE_CHECK.md`](../docs/LIVE_CHECK.md))
 
-- 실제 VPS에서의 systemd 기동과 Let's Encrypt 인증서
+- 서버를 껐다 켠 뒤의 자동 기동
 - 실제 기기의 푸시 수신
 - 실제 Twilio 통화
 - "금고에 비서 연결" 버튼의 테스트넷 거래(소유자 지갑의 tBNB 부족)

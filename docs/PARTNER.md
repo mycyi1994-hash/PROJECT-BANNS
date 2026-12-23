@@ -31,20 +31,20 @@ npm run partner:local
 
 듣기, 말할 차례 판단, 목소리는 ElevenLabs가 맡고 대답은 이 서버의 반스가 만듭니다. 말하는 도중에 끊고 들어올 수 있습니다. 연결하지 않으면 브라우저 음성으로 한 번씩 주고받습니다.
 
-1. 서버를 인터넷에서 `https`로 열 수 있어야 합니다. [배포 안내](../deploy/README.md)를 따르거나, 개인용 서버라면 HTTPS 터널을 쓰고 그 주소를 `BANNS_PARTNER_ORIGIN`에 넣습니다.
-2. `openssl rand -hex 32`로 비밀값을 만들어 `BANNS_VOICE_SECRET`에 넣습니다.
-3. [ElevenLabs](https://elevenlabs.io/app/agents)에서 빈 에이전트를 만들고 이렇게 설정합니다.
-   - **LLM**: Custom LLM. 서버 URL은 `https://내주소/v1`, 모델 ID는 `banns`, API 키는 2번의 비밀값.
-   - **언어**: 한국어(필요하면 영어 추가). 목소리는 한국어를 직접 들어 보고 고릅니다.
-   - **보안**: 인증을 켜고, 덮어쓰기에서 **첫 메시지**와 **언어**를 허용합니다. 허용하지 않으면 통화가 바로 끊깁니다.
-   - 시스템 프롬프트는 비워 둬도 됩니다. 반스의 말투와 규칙은 이 서버에 있습니다.
-4. ElevenLabs API 키와 에이전트 ID를 `ELEVENLABS_API_KEY`, `ELEVENLABS_AGENT_ID`에 넣고 서버를 다시 시작합니다.
+1. 서버를 인터넷에서 `https`로 열 수 있어야 합니다. [배포 안내](../deploy/README.md)를 따릅니다.
+2. 서버에서 `sudo bash /opt/banns/app/deploy/keys.sh`를 실행하고 ElevenLabs API 키를 넣습니다. 목소리 ID는 있으면 넣습니다. 스크립트가 에이전트를 만들고 서버에 연결합니다. 서버 주소가 바뀌면 다시 실행합니다.
+
+만들어지는 에이전트의 설정은 [`voiceagent.ts`](../apps/server/src/voiceagent.ts)에 있습니다. 대답은 이 서버(Custom LLM)만 하고, 이 서버가 연 통화만 연결되고, 음성은 녹음하지 않게 합니다. ElevenLabs의 **예비 LLM은 끕니다.** 켜 두면 답이 늦을 때 반스의 규칙을 모르는 다른 모델이 대신 말합니다. 통화 길이도 기본 10분에서 30분으로 늘립니다.
+
+개인용 서버(`npm run partner`)는 HTTPS 터널 주소를 `BANNS_PARTNER_ORIGIN`에 넣고, `WATCH_ORIGIN`(같은 주소), `ELEVENLABS_API_KEY`, `BANNS_VOICE_SECRET`(`openssl rand -hex 32`)을 환경에 둔 채 `apps/server`에서 `node --import tsx src/voiceagent.ts`를 실행하면 에이전트 ID가 나옵니다. 그 값을 `ELEVENLABS_AGENT_ID`에 넣습니다.
 
 통화 한 번은 기본 30분까지입니다(`BANNS_VOICE_MINUTES`). 통화 내용은 같은 대화로 기록에 남고, 끊긴 말은 실제로 들린 데까지만 남습니다. 자동 검사는 ElevenLabs 자리에 대역을 세워 이 서버와 앱을 확인합니다. **실제 ElevenLabs 계정, 실제 목소리와 지연 시간은 아직 확인하지 않았습니다.**
 
 ## 대화 품질 점검
 
-`npm run talk:check -w @banns/agent`는 트레이더가 실제로 꺼낼 법한 열 가지 상황을 진짜 모델에 물어보고 답, 첫 문장까지 걸린 시간, 규칙 위반을 출력합니다. `apps/server/.env`의 키를 쓰며 적은 모델 사용료가 발생합니다. 좋은 답인지는 사람이 읽고 판단해야 합니다. 아직 진짜 모델로 돌린 기록은 없습니다.
+`npm run talk:check -w @banns/agent`는 트레이더가 실제로 꺼낼 법한 열 가지 상황을 진짜 모델에 물어보고 답, 첫 문장까지 걸린 시간, 규칙 위반을 출력합니다. `apps/server/.env`의 키를 쓰며 적은 모델 사용료가 발생합니다. 좋은 답인지는 사람이 읽고 판단해야 합니다. `-- compare`를 붙이면 두 모델을 나란히 비교합니다.
+
+2026-12-23에 서울의 서버에서 처음으로 진짜 모델(`claude-opus-5-5`)에 물었습니다. 열 가지 모두 규칙을 지켜 답했지만 첫 문장까지 중앙값 3.7초(가장 느린 것 5.5초)로 여섯 가지가 3초 기준을 넘었습니다. 그 뒤 통화에서는 계좌를 미리 읽고 연결되지 않은 도구를 빼서 모델 호출을 줄였습니다. 줄인 뒤의 시간은 아직 재지 않았습니다.
 
 ## 이렇게 대화해 보세요
 

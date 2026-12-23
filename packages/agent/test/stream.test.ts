@@ -242,3 +242,36 @@ test("a teammate may argue against a trade and suggest a break; orders and forec
   assert.ok(clean("말씀하신 진입가 97,500이면 아직 계획 안이에요", ["97500에 들어갔어"]));
   assert.ok(!clean("청산가는 97,500이에요", ["청산가 97500 맞아?"]), "but not confirmed as a reading");
 });
+
+test("on a call the account is read before the model is asked, so one request is enough", async () => {
+  const m = await talk(
+    "손절했는데 두 배로 다시 들어갈까",
+    [{ text: "[[position]]\n저라면 오늘은 쉬어요." }],
+    { account: true, position: async () => held },
+    true,
+  );
+  assert.equal(m.seen.length, 1);
+  assert.match(m.seen[0].messages.at(-1).content, /get_positions: .*"liquidation":94000[\s\S]*get_habits: /);
+  assert.match(m.reply.text, /6퍼센트 남았어요[\s\S]*쉬어요\.$/);
+  const slow = { account: true, position: () => new Promise<Position>(() => {}) };
+  const late = await talk("내 포지션 어때?", [{ text: "지금은 못 읽었어요." }], slow, true);
+  assert.doesNotMatch(late.seen[0].messages.at(-1).content, /get_positions:/, "a slow reading does not hold the call");
+  const smallTalk = await talk("오늘 좀 지친다", [{ text: "그럴 만해요." }], { account: true }, true);
+  assert.doesNotMatch(smallTalk.seen[0].messages.at(-1).content, /<account>/);
+  const none = await talk("내 포지션 어때?", [{ text: "얘기해 주세요." }], { account: false }, true);
+  assert.ok(!none.seen[0].tools.some((x: { name: string }) => /get_(positions|habits)/.test(x.name)));
+});
+
+test("on a call the offer to keep a rule comes with the reply, in the user's own words, and is never spoken", async () => {
+  const offered: string[] = [];
+  const over = { offer: (q: string) => void offered.push(q), heard: () => ["손실 나면. 그날은 쉴래"] };
+  const say = (text: string) => talk("이건 지키고 싶어", [{ text }], over, true);
+  const r = await say("좋은 규칙이에요. 남겨 둘까요?\n[[keep: 손실 나면. 그날은 쉴래]]");
+  assert.equal(r.reply.text, "좋은 규칙이에요. 남겨 둘까요?");
+  assert.equal(r.reply.offer, "손실 나면. 그날은 쉴래");
+  assert.ok(!r.seen[0].tools.some((x: { name: string }) => x.name === "offer_principle"));
+  assert.equal((await say("남겨 둘까요?\n[[keep: 하루 한 번만 거래]]")).reply.offer, "이건 지키고 싶어");
+  const cut = await say("남겨 둘까요?\n[[keep: 손실 나면.");
+  assert.equal(cut.reply.text, "남겨 둘까요?");
+  assert.equal(cut.reply.offer, undefined);
+});

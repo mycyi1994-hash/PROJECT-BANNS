@@ -59,10 +59,20 @@ if [[ $VALUE ]]; then
   fi
 fi
 
-ask ELEVENLABS_AGENT_ID "ElevenLabs agent ID"
-if [[ $VALUE ]]; then
-  save ELEVENLABS_AGENT_ID "$VALUE"; CHANGED=1; echo "  OK"
-  grep -Eq '^BANNS_VOICE_SECRET=.{32,}' "$ENV" || save BANNS_VOICE_SECRET "$(openssl rand -hex 32)"
+value() { sed -n "s/^$1=//p" "$ENV" | tail -1; }
+# The voice agent is made here, so nothing has to be set up by hand on elevenlabs.io.
+if [[ $(value ELEVENLABS_API_KEY) && ${BANNS_ENV_FILE:-} == "" ]]; then
+  if [[ -z $(value ELEVENLABS_AGENT_ID) ]]; then
+    ask ELEVENLABS_VOICE_ID "ElevenLabs voice ID, 없으면 Enter"
+    [[ -z $VALUE ]] || save ELEVENLABS_VOICE_ID "$VALUE"
+  fi
+  [[ $(value BANNS_VOICE_SECRET) =~ .{32,} ]] || save BANNS_VOICE_SECRET "$(openssl rand -hex 32)"
+  echo "ElevenLabs 음성 에이전트를 준비합니다... / Setting up the voice agent..."
+  if AGENT=$(cd /opt/banns/app/apps/server && sudo -u banns bash -c 'set -a; . /etc/banns/server.env; set +a; exec node --import tsx src/voiceagent.ts'); then
+    save ELEVENLABS_AGENT_ID "$AGENT"; CHANGED=1; echo "  OK"
+  else
+    echo "  음성 에이전트를 만들지 못했습니다. 위의 오류를 보내 주세요. / The voice agent could not be set up."
+  fi
 fi
 VALUE=
 

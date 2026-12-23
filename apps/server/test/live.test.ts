@@ -1,3 +1,4 @@
+import { voiceAgent } from "../src/voiceagent";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -249,8 +250,8 @@ test("a yes saves exactly the sentence Banns offered; anything else saves nothin
 });
 
 test("on a call, a yes the user talks over saves nothing, and a later yes still counts", async (t) => {
-  const offer = { tool: "offer_principle", input: { quote: "손실 난 날은 더 안 한다" } };
-  const k = await setup(t, [offer, "기준으로 남겨 둘까요?", "네. <wait> 남겨 뒀어요.", "남겨 뒀어요."]);
+  const offer = "기준으로 남겨 둘까요?\n[[keep: 손실 난 날은 더 안 한다]]";
+  const k = await setup(t, [offer, "네. <wait> 남겨 뒀어요.", "남겨 뒀어요."]);
   const memories = () =>
     k.db
       .scope(k.a.user.id)
@@ -261,7 +262,7 @@ test("on a call, a yes the user talks over saves nothing, and a later yes still 
     { role: "assistant", content: call.first },
     { role: "user", content: "손실 난 날은 더 안 한다" },
   ];
-  await k.say(call.ticket, base);
+  assert.doesNotMatch(JSON.stringify(await k.say(call.ticket, base)), /keep|\[\[/, "the marker is never spoken");
   const next = [...base, { role: "assistant", content: "" }, { role: "user", content: "응" }];
   await k.say(call.ticket, next, secret, (x) => x.includes("네."));
   await settled();
@@ -309,7 +310,7 @@ test("on the partner server a connected account's own position is discussed, and
     registry.close();
     db.close();
   });
-  const m = model([{ tool: "get_positions" }, "네, 봤어요.", { tool: "get_positions" }, "연결이 안 돼 있어요."]);
+  const m = model([{ tool: "get_positions" }, "네, 봤어요.", "연결이 안 돼 있어요."]);
   const talk = chat({ db, registry, client: m.client, discussionOnly: true, now: () => at });
   const join = (tag: string) =>
     db.watchAccount("bw_" + tag.repeat(64), at, { invite: db.invite(), lang: "ko", tz: "Asia/Seoul" }).user.id;
@@ -319,6 +320,46 @@ test("on the partner server a connected account's own position is discussed, and
   for (const id of [a, b]) await talk(db.user(id)!, "내 포지션 어때?", "t", undefined, { onText() {} });
   const result = (i: number) => JSON.stringify(m.seen[i].messages.at(-1).content);
   assert.match(result(1), /94000|94,000/);
-  assert.match(result(3), /not_connected/);
-  assert.doesNotMatch(result(3), /94000|94,000/);
+  assert.match(result(2), /No exchange account is connected/);
+  assert.doesNotMatch(result(2), /94000|94,000/);
+  assert.ok(!m.seen[2].tools.some((x: { name: string }) => x.name === "get_positions"));
+});
+
+test("the ElevenLabs agent is made to use only this server's words, or pointed at its new address", async () => {
+  const setup = { key: "el-key", origin: "https://b.example.com", secret: "s".repeat(64), voice: "voice12345" };
+  const sent: { path: string; method: string; body: any }[] = [];
+  const service = (async (url: string, init: RequestInit) => {
+    const path = url.replace("https://api.elevenlabs.io/v1/convai/", "");
+    sent.push({ path, method: init.method!, body: init.body && JSON.parse(String(init.body)) });
+    return Response.json(
+      path === "secrets"
+        ? { secret_id: "sec_1" }
+        : path === "agents/create"
+          ? { agent_id: "agent_new12345" }
+          : {
+              conversation_config: { agent: { prompt: { custom_llm: { url: "https://old/v1", model_id: "banns" } } } },
+            },
+    );
+  }) as typeof fetch;
+  assert.equal(await voiceAgent(setup, service), "agent_new12345");
+  const { conversation_config: c, platform_settings: p } = sent[1].body;
+  assert.deepEqual(c.agent.prompt.custom_llm, {
+    url: "https://b.example.com/v1",
+    model_id: "banns",
+    api_key: { secret_id: "sec_1" },
+  });
+  assert.equal(c.agent.prompt.backup_llm_config.preference, "disabled");
+  assert.equal(c.conversation.max_duration_seconds, 1800);
+  assert.equal(p.auth.enable_auth, true);
+  assert.equal(p.overrides.custom_llm_extra_body, true);
+  assert.ok(!JSON.stringify(sent[1].body).includes(setup.secret), "the secret is stored, not written in the agent");
+  sent.length = 0;
+  assert.equal(await voiceAgent({ ...setup, agent: "agent_old12345" }, service), "agent_old12345");
+  assert.deepEqual(
+    sent.map((x) => x.method),
+    ["GET", "PATCH", "GET"],
+  );
+  assert.equal(sent[1].body.conversation_config.agent.prompt.custom_llm.url, "https://b.example.com/v1");
+  const refused = (async () => new Response("no " + setup.secret, { status: 422 })) as typeof fetch;
+  await assert.rejects(voiceAgent(setup, refused), (e: Error) => /422/.test(e.message) && !e.message.includes("ssss"));
 });

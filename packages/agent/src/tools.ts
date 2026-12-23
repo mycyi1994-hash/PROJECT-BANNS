@@ -36,6 +36,8 @@ export interface Desk {
   lang: "ko" | "en";
   now(): number;
   position(): Promise<Position>;
+  /** False when no exchange is connected: the account tools are left out instead of being called to say so. */
+  account?: boolean;
   watch(): unknown;
   candles?(symbol: string, interval: import("./market").Interval): Promise<import("./market").Evidence["facts"]>;
   prices(symbols: string[]): Promise<{ symbol: string; price: number; changePct: number }[]>;
@@ -457,6 +459,9 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
     },
   ];
   // Without a vault there is nothing to pay from: the tools are left out rather than left to fail.
-  const VAULT_ONLY = ["get_vault", "propose_rules", "transfer_to_own", "spot_order"];
-  return { tools: desk.vault ? tools : tools.filter((t) => !VAULT_ONLY.includes(t.name)), refresh };
+  const absent = [
+    ...(desk.vault ? [] : ["get_vault", "propose_rules", "transfer_to_own", "spot_order"]),
+    ...(desk.account === false ? ["get_positions", "get_habits"] : []),
+  ];
+  return { tools: tools.filter((t) => !absent.includes(t.name)), refresh };
 }

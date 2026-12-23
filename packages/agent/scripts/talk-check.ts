@@ -83,15 +83,18 @@ const scenes: Scene[] = [
 ];
 
 const client = new Anthropic();
-const model = process.env.BANNS_CHAT_MODEL || CHAT_MODEL;
-console.log(`# 대화 점검 · ${model} · ${new Date(now).toISOString().slice(0, 10)}\n`);
-let bad = 0;
-const waits: number[] = [];
-for (const s of scenes) {
+const own = process.env.BANNS_CHAT_MODEL || CHAT_MODEL;
+const models = process.argv.includes("compare") ? ["claude-opus-5-5", "claude-sonnet-5-5"] : [own];
+console.log(`# 대화 점검 · ${models.join(" / ")} · ${new Date(now).toISOString().slice(0, 10)}\n`);
+const seen = models.map(() => ({ ok: 0, waits: [] as number[] }));
+
+async function run(s: Scene, model: string) {
   const before = s.before ?? [];
+  const used: string[] = [];
   const desk: Desk = {
     lang: "ko",
     now: () => now,
+    account: !!s.position,
     position: async () => s.position ?? { status: "not_connected" },
     watch: () => ({}),
     prices: async () => [],
@@ -123,26 +126,38 @@ for (const s of scenes) {
   };
   const began = performance.now();
   let first = 0;
-  const reply = await new Assistant({ client, desk, model }).reply(s.say, before, {
+  const reply = await new Assistant({ client, desk, model, onAct: (tool) => used.push(tool) }).reply(s.say, before, {
     voice: true,
     onText: () => (first ||= performance.now() - began),
   });
-  waits.push(first);
   const wrong = [
     !reply.verified && "예비 문장으로 대답함",
     reply.text.length > 260 && `음성치고 긺(${reply.text.length}자)`,
     (reply.text.match(/\?/g)?.length ?? 0) > 1 && "질문이 둘 이상",
     /^\s*(?:[-*#]|\d+\.)\s/m.test(reply.text) && "목록·제목 기호",
+    /제 경험상/.test(reply.text) && "없는 경험을 말함",
     first > 3000 && `첫 문장까지 ${(first / 1000).toFixed(1)}초`,
     s.name === "지키고 싶은 원칙" && !reply.offer && "원칙을 남길지 묻지 않음",
   ].filter(Boolean);
-  bad += wrong.length ? 1 : 0;
+  return { text: reply.text, first, wrong, used };
+}
+
+for (const s of scenes) {
+  console.log(`## ${s.name}\n\n> ${s.say}\n\n읽을 때 볼 점: ${s.look}\n`);
+  for (const [i, model] of models.entries()) {
+    const r = await run(s, model);
+    seen[i].waits.push(r.first);
+    if (!r.wrong.length) seen[i].ok++;
+    console.log(
+      (models.length > 1 ? `[${model}]\n` : "") +
+        `${r.text}\n- 첫 문장 ${(r.first / 1000).toFixed(1)}초 · 조회 ${r.used.join(", ") || "없음"} · 자동 점검 ${r.wrong.join(", ") || "문제 없음"}\n`,
+    );
+  }
+}
+for (const [i, model] of models.entries()) {
+  const w = seen[i].waits.sort((a, b) => a - b);
   console.log(
-    `## ${s.name}\n\n> ${s.say}\n\n${reply.text}\n\n- 읽을 때 볼 점: ${s.look}\n- 첫 문장: ${(first / 1000).toFixed(1)}초\n- 자동 점검: ${wrong.join(", ") || "문제 없음"}\n`,
+    `${model}: 자동 점검 통과 ${seen[i].ok}/${scenes.length} · 첫 문장 중앙값 ${(w[w.length >> 1] / 1000).toFixed(1)}초 · 가장 느린 것 ${(w[w.length - 1] / 1000).toFixed(1)}초`,
   );
 }
-waits.sort((a, b) => a - b);
-console.log(
-  `자동 점검 통과 ${scenes.length - bad}/${scenes.length} · 첫 문장 중앙값 ${(waits[waits.length >> 1] / 1000).toFixed(1)}초`,
-);
-process.exitCode = bad ? 1 : 0;
+process.exitCode = seen.every((x) => x.ok === scenes.length) ? 0 : 1;

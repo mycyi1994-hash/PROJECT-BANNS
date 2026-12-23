@@ -159,6 +159,7 @@ export function chat(o: {
           time: kstTime(r.at) + " KST",
         };
       },
+      account: !!service,
       watch() {
         if (!service) return { status: "not_connected" };
         const v = service.view,
