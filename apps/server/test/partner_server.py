@@ -145,6 +145,8 @@ def check(base, invite):
         page.get_by_label("생각을 바꿀 조건").fill("종가가 이전 구간 안으로 들어온다")
         page.get_by_label("다시 볼 때").select_option("0")
         click("기록하기")
+        # Closing the sheet steps the browser history back a moment later; a reload in that gap is cancelled.
+        page.wait_for_function("() => !document.querySelector('.sheet') && !history.state?.bd")
         page.reload()
         expect(page.locator(".partner-home")).to_contain_text("장중 거래량이 늘었다")
         click("다시 볼 판단 1건")
@@ -166,6 +168,13 @@ def check(base, invite):
         page.locator(".agent-jobs button").filter(has_text="아침 브리핑").click()
         click("지금 브리핑 받기")
         expect(page.locator(".card.brief")).to_contain_text("생각을 바꾸시겠어요")
+        daily = page.get_by_role("switch", name="매일 아침 브리핑", exact=True)
+        for on in ("false", "true"):
+            daily.click()
+            expect(daily).to_have_attribute("aria-checked", on)
+            click("뒤로")
+            page.locator(".agent-jobs button").filter(has_text="아침 브리핑").click()
+            expect(daily).to_have_attribute("aria-checked", on)
         print("PASS decision log, due reminder, review handoff, removal and personal briefing")
         # A live call: opened by the app, heard and spoken by the stand-in, answered by this server.
         click("뒤로")

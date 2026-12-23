@@ -1,38 +1,30 @@
 import { useApp } from "./app-context";
 import { Change } from "./cards";
-import { IconChevronRight, IconLock, IconShield, IconTrend } from "./icons";
+import { IconChevronRight } from "./icons";
 import { locale, t, tx, usd, type Bi } from "./i18n";
 import { liqDistance, type TokenId } from "./model";
 import { useJournal, weekStats } from "./journal";
 import { useStore } from "./store";
-import { Spark, Stars, TokenIcon } from "./ui";
 import { multiUser, remote } from "./night/client";
 import { ServerHome } from "./Account";
 
-const events: { when: Bi; inHours: number; title: Bi; level: 1 | 2 | 3; ask: Bi }[] = [
+const events: { when: Bi; title: Bi; ask: Bi }[] = [
   {
     when: ["오늘 22:30", "Today 10:30 PM"],
-    inHours: 3,
     title: ["미국 물가 발표 (CPI)", "US inflation (CPI)"],
-    level: 3,
     ask: ["오늘 밤 물가 발표 일정 알려줘", "Tell me about tonight's inflation release"],
   },
   {
     when: ["내일 03:00", "Tmrw 3:00 AM"],
-    inHours: 8,
     title: ["미국 30년물 국채 입찰", "US 30-year bond auction"],
-    level: 1,
     ask: ["국채 입찰이 뭔지 쉽게 설명해줘", "Explain bond auctions simply"],
   },
   {
-    when: ["12/17 04:00", "Dec 17 4:00 AM"],
-    inHours: 150,
+    when: ["6일 뒤", "In 6 days"],
     title: ["미국 금리 결정 (FOMC)", "US rate decision (FOMC)"],
-    level: 3,
     ask: ["금리 인하가 뭔지 쉽게 설명해줘", "Explain rate cuts simply"],
   },
 ];
-
 
 
 export function Today() {
@@ -43,23 +35,20 @@ export function Today() {
   const watch: TokenId[] = ["BTC", "ETH", "BNB", "SOL"];
   const stats = weekStats(useJournal());
 
-  const todo: { icon: React.ReactNode; title: string; onClick: () => void }[] = [];
+  const todo: { title: string; onClick: () => void }[] = [];
   if (pos) {
     const d = liqDistance(pos, s.price(pos.symbol));
     todo.push({
-      icon: <IconTrend size={18} />,
       title: t(`${pos.symbol} 롱 청산가까지 ${d.toFixed(1)}%`, `${pos.symbol} long is ${d.toFixed(1)}% from liquidation`),
       onClick: () => ask(t(`${pos.symbol} 롱 청산 위험 알려줘`, `How close is my ${pos.symbol} long to liquidation?`)),
     });
   }
   if (s.allowances) todo.push({
-    icon: <IconLock size={18} />,
     title: t("무제한 토큰 권한 1건", "1 unlimited token permission"),
     onClick: () => ask(t("열려 있는 무제한 토큰 권한 회수해줘", "Revoke the open unlimited token permission")),
   });
   if (!s.hasRule("cooldown")) {
     todo.push({
-      icon: <IconShield size={18} />,
       title: t(`손실 직후 재진입 ${stats.revenge}번`, `${stats.revenge} revenge entries`),
       onClick: () => ask(t("손실 나면 30분 동안 주문 막아줘", "Block orders for 30 minutes after a loss")),
     });
@@ -81,7 +70,6 @@ export function Today() {
           {todo.map((x) => (
             <li key={x.title}>
               <button onClick={x.onClick}>
-                <span className="todo-icon">{x.icon}</span>
                 <span className="todo-text">
                   <b>{x.title}</b>
                 </span>
@@ -103,7 +91,7 @@ export function Today() {
                 </div>
                 <div className="event-body">
                   <div className="cal-title">
-                    {tx(e.title)} <Stars level={e.level} />
+                    {tx(e.title)}
                   </div>
                 </div>
               </button>
@@ -120,11 +108,9 @@ export function Today() {
             return (
               <li key={tk}>
                 <button className="row" onClick={() => ask(t(`${tk} 지금 어때?`, `How is ${tk} doing?`))}>
-                  <TokenIcon token={tk} size={36} />
                   <span className="row-text">
                     <b>{tk}</b>
                   </span>
-                  <Spark points={m.points} up={m.change >= 0} />
                   <span className="row-end">
                     <b>{usd(m.price)}</b>
                     <Change value={m.change} />

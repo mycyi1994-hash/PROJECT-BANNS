@@ -3,7 +3,7 @@ import { call, useSession } from "./server";
 import { remote } from "./night/client";
 import { useEffect, useState } from "react";
 import { useApp } from "./app-context";
-import { IconBell, IconBolt, IconPlus, IconChevronRight, IconClock, IconGlobe, IconInfo, IconLogout, IconMoon, IconSpeaker, IconTrash, IconUser } from "./icons";
+import { IconChevronRight } from "./icons";
 import { getLang, setLang, t, type Lang } from "./i18n";
 import { timeLabel, type Profile } from "./Onboarding";
 import { platform, promptInstall, useInstall } from "./install";
@@ -28,16 +28,9 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
 
   return (
     <div className="page">
-      <button className="profile-card" onClick={() => setSheet("name")}>
-        <span className="avatar big">{profile.name.slice(0, 1).toUpperCase()}</span>
-        <span>
-          <b>{profile.name}</b>
-        </span>
-        <IconChevronRight size={18} />
-      </button>
-
-      <Group title={t("일반", "General")}>
-        <Row icon={<IconGlobe size={19} />} label={t("언어", "Language")}>
+      <Group>
+        <Row label={t("이름", "Name")} value={profile.name} onClick={() => setSheet("name")} />
+        <Row label={t("언어", "Language")}>
           <div className="mini-seg" role="radiogroup" aria-label={t("언어", "Language")}>
             {(["ko", "en"] as Lang[]).map((l) => (
               <button key={l} role="radio" aria-checked={getLang() === l} className={getLang() === l ? "on" : ""} onClick={() => setLang(l)}>
@@ -46,7 +39,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
             ))}
           </div>
         </Row>
-        <Row icon={<IconMoon size={19} />} label={t("화면", "Appearance")}>
+        <Row label={t("화면", "Appearance")}>
           <div className="mini-seg" role="radiogroup" aria-label={t("화면", "Appearance")}>
             {(
               [
@@ -61,52 +54,45 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
             ))}
           </div>
         </Row>
-        {!remote && <Row icon={<IconClock size={19} />} label={t("아침 브리핑", "Morning briefing")} onClick={() => setSheet("time")} value={timeLabel(profile.briefing)} />}
-        <Row icon={<IconUser size={19} />} label={t("설명 수준", "Explanation level")} onClick={() => setSheet("level")} value={level} />
-        <Row icon={<IconSpeaker size={19} />} label={t("음성 대화에서 소리로 답하기", "Answer aloud in voice chat")}>
+        <Row label={t("설명 수준", "Explanation level")} onClick={() => setSheet("level")} value={level} />
+        <Row label={t("소리로 답하기", "Answer aloud")}>
           <Toggle on={profile.voiceReply ?? true} onChange={() => set({ voiceReply: !(profile.voiceReply ?? true) })} label={t("소리로 답하기", "Answer aloud")} />
         </Row>
       </Group>
 
       {remote ? signed && <><BriefSettings /><Memories /></> : <Group title={t("알림 · 모의 설정", "Notifications · preview")}>
-        <Row icon={<IconBell size={19} />} label={t("아침 브리핑", "Morning briefing")}>
+        <Row label={t("아침 브리핑", "Morning briefing")}>
+          <button className="set-time" aria-label={t("브리핑 시간", "Briefing time")} onClick={() => setSheet("time")}>{timeLabel(profile.briefing)}</button>
           <Toggle on={notify.briefing} onChange={() => flip("briefing")} label={t("아침 브리핑 알림", "Morning briefing alerts")} />
         </Row>
-        <Row icon={<IconBell size={19} />} label={t("청산 위험과 급변동", "Liquidation risk and big moves")}>
+        <Row label={t("청산 위험과 급변동", "Liquidation risk and big moves")}>
           <Toggle on={notify.risk} onChange={() => flip("risk")} label={t("위험 알림", "Risk alerts")} />
         </Row>
-        <Row icon={<IconBell size={19} />} label={t("금고가 막은 요청", "Requests the vault refused")}>
+        <Row label={t("금고가 막은 요청", "Requests the vault refused")}>
           <Toggle on={notify.blocked} onChange={() => flip("blocked")} label={t("차단 알림", "Refusal alerts")} />
         </Row>
-        <Row icon={<IconBell size={19} />} label={t("주간 매매 리포트", "Weekly trading report")}>
+        <Row label={t("주간 매매 리포트", "Weekly trading report")}>
           <Toggle on={notify.weekly} onChange={() => flip("weekly")} label={t("주간 리포트 알림", "Weekly report alerts")} />
         </Row>
       </Group>}
 
-      <Group title={t("데이터", "Data")}>
-        <Row icon={<IconTrash size={19} />} label={t("모든 대화 지우기", "Delete all chats")} onClick={() => setSheet("clear")} />
-        {!remote && <Row icon={<IconLogout size={19} />} label={t("처음부터 다시 설정", "Start over")} onClick={() => setSheet("reset")} danger />}
+      <Group>
+        {install !== "installed" && (
+          <Row
+            label={t("홈 화면에 추가", "Add to Home Screen")}
+            onClick={() => {
+              if (install === "ready") void promptInstall().then((ok) => ok && toast(t("홈 화면에 추가했어요", "Added to your Home Screen")));
+              else setSheet("install");
+            }}
+          />
+        )}
+        <Row label={t("둘러보기", "Tour")} onClick={startTour} />
+        <Row label={t("Banns 정보", "About Banns")} onClick={() => setSheet("about")} value="0.9.0" />
       </Group>
 
-      <Group title={t("앱", "App")}>
-        <Row
-          icon={<IconPlus size={19} />}
-          label={t("홈 화면에 추가", "Add to Home Screen")}
-          value={install === "installed" ? t("설치됨", "Installed") : undefined}
-          onClick={
-            install === "installed"
-              ? undefined
-              : () => {
-                  if (install === "ready") void promptInstall().then((ok) => ok && toast(t("홈 화면에 추가했어요", "Added to your Home Screen")));
-                  else setSheet("install");
-                }
-          }
-        />
-        <Row icon={<IconBolt size={19} />} label={t("3분 둘러보기", "3-minute tour")} onClick={startTour} />
-      </Group>
-
-      <Group title={t("정보", "About")}>
-        <Row icon={<IconInfo size={19} />} label={t("Banns 정보", "About Banns")} onClick={() => setSheet("about")} value="0.9.0" />
+      <Group>
+        <Row label={t("모든 대화 지우기", "Delete all chats")} onClick={() => setSheet("clear")} danger />
+        {!remote && <Row label={t("처음부터 다시 설정", "Start over")} onClick={() => setSheet("reset")} danger />}
       </Group>
 
       {sheet === "name" && (
@@ -201,7 +187,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
       )}
       {sheet === "install" && (
         <Sheet label={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)}>
-          <SheetHead title={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />
+          <SheetHead title={t("홈 화면에 추가", "Add to Home Screen")} onClose={() => setSheet(null)} />
           <ol className="steps-list">
             {(platform() === "ios"
               ? [t("Safari 아래쪽의 공유 버튼을 눌러요", "Tap the Share button at the bottom of Safari"), t("‘홈 화면에 추가’를 골라요", "Choose “Add to Home Screen”"), t("오른쪽 위 ‘추가’를 눌러요", "Tap “Add” in the top right")]
@@ -223,7 +209,7 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
 
       {sheet === "about" && (
         <Sheet label={t("Banns 정보", "About Banns")} onClose={() => setSheet(null)}>
-          <SheetHead title="Banns" onClose={() => setSheet(null)} lead={<span className="vault-gem" aria-hidden="true" />} />
+          <SheetHead title="Banns" onClose={() => setSheet(null)} />
           <dl className="kv">
             <div>
               <dt>{t("데이터", "Data")}</dt>
@@ -240,19 +226,18 @@ export function Settings({ profile, onProfile, onRestart, onClearChats }: Props)
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Group({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
     <section className="set-group">
-      <h2>{title}</h2>
+      {title && <h2>{title}</h2>}
       <div className="set-list">{children}</div>
     </section>
   );
 }
 
-function Row({ icon, label, value, onClick, children, danger }: { icon: React.ReactNode; label: string; value?: string; onClick?: () => void; children?: React.ReactNode; danger?: boolean }) {
+function Row({ label, value, onClick, children, danger }: { label: string; value?: string; onClick?: () => void; children?: React.ReactNode; danger?: boolean }) {
   const body = (
     <>
-      <span className="set-icon">{icon}</span>
       <span className="set-label">{label}</span>
       {value && <span className="set-value">{value}</span>}
       {children}
@@ -292,7 +277,7 @@ function Memories() {
   }, []);
   return <Group title={t("별도로 저장한 기억", "Saved memories")}>
     {!items?.length && <p>{error ? t("읽기 실패", "Unavailable") : items ? t("저장된 기억이 없어요", "No saved memories") : "…"}</p>}
-    {items?.map(m => <Row key={m.id} icon={<IconTrash size={19} />} label={m.body}
+    {items?.map(m => <Row key={m.id} label={m.body}
       value={t("삭제", "Delete")} onClick={async () => {
         if (!window.confirm(t("이 기억을 삭제할까요?", "Delete this memory?"))) return;
         try {

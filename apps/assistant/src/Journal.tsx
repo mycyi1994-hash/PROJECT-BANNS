@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { IconChevronRight, IconShield } from "./icons";
+import { IconChevronRight } from "./icons";
 import { locale, num, t, tx } from "./i18n";
 import { MOODS, editTrade, tradePnl, useJournal, weekStats, type Mood, type Trade } from "./journal";
 import { Bars } from "./Report";
 import { useStore } from "./store";
-import { Chips, Empty, Sheet, SheetHead, TokenIcon } from "./ui";
+import { Chips, Empty, Sheet, SheetHead } from "./ui";
 
 type Filter = "all" | "win" | "loss" | "off";
 
@@ -46,7 +46,6 @@ export function Journal() {
         <IconChevronRight size={18} />
       </button>
 
-
       <section className="section">
         <Chips
           label={t("필터", "Filter")}
@@ -69,7 +68,6 @@ export function Journal() {
                 return (
                   <li key={x.id}>
                     <button className="row" onClick={() => setOpenId(x.id)}>
-                      <TokenIcon token={x.symbol} size={36} />
                       <span className="row-text">
                         <b>{tradeName(x)}</b>
                         {x.mood !== "plan" && <i className={`why is-${MOODS[x.mood].tone}`}>{tx(MOODS[x.mood].label)}</i>}
@@ -105,7 +103,7 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
           : null;
   return (
     <Sheet label={tradeName(x)} onClose={onClose} tall>
-      <SheetHead title={tradeName(x)} lead={<TokenIcon token={x.symbol} size={34} />} onClose={onClose} />
+      <SheetHead title={tradeName(x)} onClose={onClose} />
       <div className="trade-pnl">
         <b className={p >= 0 ? "up" : "down"}>{signed(p)}</b>
       </div>
@@ -119,7 +117,7 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
       {fix &&
         (fix.has ? (
           <p className="approval-done">
-            <IconShield size={16} /> {t("규칙 적용 중", "Rule in force")}
+            {t("규칙 적용 중", "Rule in force")}
           </p>
         ) : (
           <button
@@ -129,7 +127,7 @@ function TradeSheet({ trade: x, onClose }: { trade: Trade; onClose: () => void }
               ask(fix.prompt);
             }}
           >
-            <IconShield size={17} /> {fix.label}
+            {fix.label}
           </button>
         ))}
     </Sheet>

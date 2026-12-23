@@ -1,10 +1,8 @@
 import { useApp } from "./app-context";
 import { t } from "./i18n";
-import { IconAlert, IconChevronRight, IconMoon } from "./icons";
-import { distance, distanceText, learn, type State } from "@banns/watch/engine";
+import { IconChevronRight } from "./icons";
+import { distance, distanceText, type State } from "@banns/watch/engine";
 import { useWatch, type WatchDraft } from "./night/WatchContext";
-import { remote } from "./night/client";
-import { TokenIcon } from "./ui";
 
 export const label = () => t("야간 감시", "Night watch");
 export function modeName(s: State) {
@@ -20,50 +18,19 @@ export function modeName(s: State) {
   }
 }
 
-export function NightLink({ alertOnly = false }: { alertOnly?: boolean }) {
+/** One line above any screen while the watch needs attention; nothing otherwise. */
+export function NightLink() {
   const { go } = useApp();
-  const { view, locked, stale, setup } = useWatch();
+  const { view, stale } = useWatch();
   const s = view?.state;
   const gap = s?.active && s.health === "ok" && !stale ? s.current : undefined;
   const problem = stale || (s?.active && ["degraded", "unsupported"].includes(s.health));
-  const breached = s && gap && distance(gap) <= s.rule.threshold;
-  const alert = problem || breached;
-  const proposal = s && !s.active && learn(s).suggest;
-  if (alertOnly && !alert) return null;
-  // Nothing is running yet: this is the main thing to do on the overview.
-  const primary = !alert && !s?.active;
-  const status = setup
-    ? t("남은 연결을 마치면 켤 수 있어요", "Finish connecting to turn it on")
-    : locked
-    ? remote
-      ? t("가입하고 시작하기", "Join to start")
-      : t("잠금 해제", "Unlock")
-    : problem
-      ? t("연결을 확인해 주세요", "Check connection")
-      : !s
-        ? t("연결 중", "Connecting")
-        : proposal
-          ? t("대기 시간을 다시 정해 볼까요?", "Review my suggestion")
-          : s.active
-            ? modeName(s) +
-              " · " +
-              (gap
-                ? t("청산가까지 ", "Gap ") + distanceText(gap)
-                : s.health === "closed"
-                  ? t("포지션 없음", "No position")
-                  : t("확인 중", "Checking"))
-            : s.mode === "demo"
-              ? t("오늘 밤, 제가 지켜볼까요?", "Want me to watch overnight?")
-              : modeName(s);
+  if (!problem && !(s && gap && distance(gap) <= s.rule.threshold)) return null;
   return (
-    <button
-      className={"night-link" + (alert ? " has-alert" : primary ? " is-primary" : "")}
-      onClick={() => go(setup ? "connect" : proposal ? "watchInsights" : "watch")}
-    >
-      <span className="watch-glyph">{alert ? <IconAlert size={19} /> : <IconMoon size={19} />}</span>
+    <button className="night-link has-alert" onClick={() => go("watch")}>
       <span>
         <b>{label()}</b>
-        <small>{status}</small>
+        <small>{gap ? t("청산가까지 ", "Gap ") + distanceText(gap) : t("연결을 확인해 주세요", "Check connection")}</small>
       </span>
       <IconChevronRight size={16} />
     </button>
@@ -82,7 +49,6 @@ export function WatchCard({ rule }: { rule?: WatchDraft }) {
     <div className="card nw-chat">
       <div className="card-head">
         <span>
-          <TokenIcon token="BTC" size={24} />
           BTCUSDT
         </span>
         <small className="muted">{s ? modeName(s) : label()}</small>

@@ -1,11 +1,9 @@
 import { useState } from "react";
-import { IconAlarm, IconPlus, IconTrash, IconTrend, IconClock } from "./icons";
+import { IconPlus, IconTrash } from "./icons";
 import { t, tx } from "./i18n";
-import { uid, type Task } from "./model";
+import { uid } from "./model";
 import { useStore } from "./store";
-import { Empty, Toggle } from "./ui";
-
-const icon = (k: Task["kind"]) => (k === "price" ? <IconTrend size={18} /> : k === "event" ? <IconAlarm size={18} /> : <IconClock size={18} />);
+import { Toggle } from "./ui";
 
 export function TasksPage() {
   const s = useStore();
@@ -42,18 +40,16 @@ export function TasksPage() {
           <IconPlus size={18} />
         </button>
       </form>
-      <div className="idea-chips">
+      {!s.tasks.length && <div className="idea-chips">
         {ideas.map(([label, prompt]) => (
           <button key={label} onClick={() => add(prompt)}>
             {label}
           </button>
         ))}
-      </div>
-      {!s.tasks.length && <Empty title={t("예약 없음", "Nothing scheduled")} />}
+      </div>}
       <ul className="task-list">
         {s.tasks.map((x) => (
           <li key={x.id} className={x.on ? "" : "is-off"}>
-            <span className="task-icon">{icon(x.kind)}</span>
             <div className="task-main">
               <div className="task-title">{tx(x.title)}</div>
             </div>

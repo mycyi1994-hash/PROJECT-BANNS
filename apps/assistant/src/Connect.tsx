@@ -1,10 +1,9 @@
-import { NightLink } from "./NightLink";
 import { useState } from "react";
 import { useApp } from "./app-context";
-import { IconCheck, IconChevronLeft, IconChevronRight, IconLock, IconPlus, IconShield } from "./icons";
+import { IconCheck, IconChevronLeft, IconLock } from "./icons";
 import { t, tx } from "./i18n";
 import type { Venue } from "./model";
-import { useStore, vaultStatus } from "./store";
+import { useStore } from "./store";
 import { Logo, Sheet, SheetHead } from "./ui";
 
 type Kind = Venue["kind"];
@@ -12,12 +11,10 @@ type Access = "read" | "trade";
 
 export function ConnectPage() {
   const s = useStore();
-  const { toast, go } = useApp();
+  const { toast } = useApp();
   const [open, setOpen] = useState<Venue | null>(null);
-  const [vault, setVault] = useState(false);
   const mine = s.venues.filter((v) => v.connected);
   const rest = (kinds: Kind[]) => s.venues.filter((v) => !v.connected && kinds.includes(v.kind));
-  const status = vaultStatus(s);
 
   const row = (v: Venue) => (
     <li key={v.id}>
@@ -26,13 +23,9 @@ export function ConnectPage() {
         <span className="venue-text">
           <b>{tx(v.name)}</b>
         </span>
-        {v.connected ? (
-          <span className={`access access-${v.connected.access}`}>{v.connected.access === "read" ? t("읽기 전용", "Read only") : t("금고 서명", "Vault signer")}</span>
-        ) : (
-          <span className="add" aria-hidden="true">
-            <IconPlus size={16} />
-          </span>
-        )}
+        <span className="access">
+          {!v.connected ? t("연결", "Connect") : v.connected.access === "read" ? t("읽기 전용", "Read only") : t("금고 서명", "Vault signer")}
+        </span>
       </button>
     </li>
   );
@@ -45,18 +38,6 @@ export function ConnectPage() {
 
   return (
     <div className="page">
-      <NightLink />
-      <div className="connect-head">
-        <div>
-          <h1>{t("데모 연결", "Demo connections")}</h1>
-        </div>
-        <button className={`vault-chip is-${status.tone}`} onClick={() => setVault(true)}>
-          <span className="vault-gem" aria-hidden="true" />
-          {t("금고", "Vault")}
-          <i aria-hidden="true" />
-        </button>
-      </div>
-
       {groups
         .filter(([, list]) => list.length)
         .map(([label, list]) => (
@@ -67,15 +48,6 @@ export function ConnectPage() {
         ))}
 
 
-      {vault && (
-        <VaultSheet
-          onClose={() => setVault(false)}
-          onRules={() => {
-            setVault(false);
-            go("rules");
-          }}
-        />
-      )}
       {open && (
         <ConnectSheet
           venue={open}
@@ -89,56 +61,6 @@ export function ConnectPage() {
         />
       )}
     </div>
-  );
-}
-
-function VaultSheet({ onClose, onRules }: { onClose: () => void; onRules: () => void }) {
-  const s = useStore();
-  const status = vaultStatus(s);
-  return (
-    <Sheet label={t("Banns 금고", "Banns vault")} onClose={onClose}>
-      <SheetHead
-        lead={<span className="vault-gem" aria-hidden="true" />}
-        title={
-          <>
-            {t("Banns 금고", "Banns vault")}{" "}
-            <span className={`status is-${status.tone}`}>
-              <i /> {status.label}
-            </span>
-          </>
-        }
-        onClose={onClose}
-      />
-      <ul className="promises">
-        <li>
-          <span>
-            <IconShield size={18} />
-          </span>
-          <div>
-            <b>{t("출금 권한은 받지 않아요", "No withdrawal permission")}</b>
-          </div>
-        </li>
-        <li>
-          <span>
-            <IconCheck size={18} />
-          </span>
-          <div>
-            <b>{t("주문은 매번 내 승인을 받아요", "Every order needs your approval")}</b>
-          </div>
-        </li>
-        <li>
-          <span>
-            <i className="vault-gem tiny" />
-          </span>
-          <div>
-            <b>{t("한도와 규칙은 체인이 지켜요", "Limits and rules are kept on-chain")}</b>
-          </div>
-        </li>
-      </ul>
-      <button className="btn-dark wide" onClick={onRules}>
-        {t("내 규칙 보기", "See my rules")} <IconChevronRight size={16} />
-      </button>
-    </Sheet>
   );
 }
 

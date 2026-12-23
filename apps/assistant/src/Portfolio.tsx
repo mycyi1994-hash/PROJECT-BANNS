@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useApp } from "./app-context";
-import { PositionCard, TOKEN_COLOR } from "./cards";
+import { PositionCard } from "./cards";
 import { num, pct, t, tx, usd } from "./i18n";
 import { TOKENS, liqPrice, pnl, type Position } from "./model";
 import { useStore } from "./store";
@@ -86,11 +86,7 @@ export function Portfolio() {
           {tokens.map(({ token, value }) => (
             <li key={token}>
               <button className="row" onClick={() => ask(TOKENS[token].stable ? t("내 자산 보여줘", "Show my portfolio") : t(`${token} 지금 어때?`, `How is ${token} doing?`))}>
-                <TokenIcon token={token} size={38} />
-                <b className="hold-name">{token}</b>
-                <i className="hold-bar" aria-hidden="true">
-                  <i style={{ width: `${(value / tokens[0].value) * 100}%`, background: TOKEN_COLOR[token] }} />
-                </i>
+                <b className="row-text">{token}</b>
                 <span className="row-end">
                   <b>{usd(value, 0)}</b>
                 </span>

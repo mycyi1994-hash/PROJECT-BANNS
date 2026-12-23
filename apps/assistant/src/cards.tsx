@@ -85,7 +85,6 @@ export function PositionCard({ position: p, onOpen }: { position: Position; onOp
   const body = (
     <>
       <div className="pos-top">
-        <TokenIcon token={p.symbol} size={38} />
         <div className="pos-name">
           <b>
             {p.symbol} <span className={`side side-${p.side}`}>{p.side === "long" ? t("롱", "Long") : t("숏", "Short")} {p.leverage}×</span>

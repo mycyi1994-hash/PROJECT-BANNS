@@ -3,7 +3,6 @@ import { IconChevronRight } from "./icons";
 import { t } from "./i18n";
 import { loadDone } from "./Lab";
 import { useStore, type Store } from "./store";
-import { Ring } from "./ui";
 
 type Check = {
   id: string;
@@ -79,14 +78,11 @@ export function Checkup() {
   const list = checks(s);
   const score = checkupScore(list);
   const open = list.filter((c) => !c.ok);
-  const tone = score >= 85 ? "up" : score >= 60 ? "gold" : "down";
 
   return (
     <div className="page">
       <section className="checkup-hero">
-        <Ring value={score / 100} size={92} tone={tone}>
-          <b>{score}</b>
-        </Ring>
+        <b className="hero-num">{score}</b>
         <b>{open.length ? t(`고칠 것 ${open.length}개`, `${open.length} to fix`) : t("모두 통과", "All passed")}</b>
       </section>
 
@@ -96,10 +92,10 @@ export function Checkup() {
             {open.map((c) => (
               <li key={c.id}>
                 <button className="row" onClick={() => (c.ask ? ask(c.ask) : c.go && go(c.go))}>
-                  <span className="check-dot is-open">+{c.weight}</span>
                   <span className="row-text">
                     <b>{c.title}</b>
                   </span>
+                  <span className="muted">+{c.weight}</span>
                   <IconChevronRight size={17} className="muted" />
                 </button>
               </li>

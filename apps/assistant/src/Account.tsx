@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { copyText } from "./clipboard";
 import { getLang, t } from "./i18n";
 import { useApp } from "./app-context";
+import { Toggle } from "./ui";
 import { useWatch } from "./night/WatchContext";
 import { IconCheck, IconSpeaker } from "./icons";
 import { myVault, walletMessage, type Hex } from "./wallet";
@@ -382,11 +383,8 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
       {!connection ? <>
         {brief ? <BriefCard brief={brief} /> : <p>{t("아직 받은 브리핑이 없어요.", "No briefs yet.")}</p>}
         <button className="btn wide is-yellow" onClick={requestBrief} disabled={generating}>{generating ? "…" : t("지금 브리핑 받기", "Get a briefing now")}</button>
-        <button className="btn wide is-ghost" onClick={() => app.go("records")}>{t("내 기록에서 복기하기", "Review in Records")}</button>
         <BriefSettings />
-        <button className="btn wide is-ghost" onClick={() => app.go("connect")}>{t("계정 및 연결 관리", "Manage connections")}</button>
       </> : <section className="section">
-        <h2>{t("계정 및 연결", "Account & connections")}</h2>
         {me && <Setup me={me} reload={reload} />}
         {me && !me.missing.length && <div className="card acct">
           <b>{me.vault ? t("테스트넷 금고 계정", "Testnet vault account") : t("반스 계정", "Banns account")}</b>
@@ -396,8 +394,8 @@ export function ServerHome({ connection = false }: { connection?: boolean }) {
           {watch.view?.config?.vapid && <button className="btn is-soft" onClick={() => void watch.subscribe()}>{t("이 기기에 푸시 연결", "Connect push")}</button>}
           <button className="btn is-yellow" onClick={() => app.go("watch")}>{t("감시 화면으로", "Open watch")}</button>
         </div>}
-        <button className="btn is-ghost wide" onClick={() => void logout()}>
-          {t("이 기기에서 로그아웃", "Sign out on this device")}
+        <button className="set-row account-end" onClick={() => void logout()}>
+          <span className="set-label">{t("이 기기에서 로그아웃", "Sign out on this device")}</span>
         </button>
         <Forget />
       </section>}
@@ -415,8 +413,8 @@ function Forget() {
   const [error, setError] = useState("");
   if (!ask)
     return (
-      <button className="btn is-ghost wide forget-open" onClick={() => setAsk(true)}>
-        {t("계정과 데이터 삭제", "Delete my account and data")}
+      <button className="set-row is-danger" onClick={() => setAsk(true)}>
+        <span className="set-label">{t("계정과 데이터 삭제", "Delete my account and data")}</span>
       </button>
     );
   return (
@@ -473,12 +471,13 @@ export function BriefSettings() {
     catch { setError(t("저장하지 못했어요.", "Could not save schedule.")); }
     finally { setBusy(false); }
   }
-  return <section className="card acct">
-    <strong>{t("아침 브리핑", "Morning briefing")} · {me?.tz}</strong>
-    <p role="status">{scheduled === undefined ? "…" : scheduled ? scheduled + t(" 매일", " daily") : t("예약 꺼짐", "Off")}</p>
-    <input aria-label={t("브리핑 시각", "Briefing time")} type="time" value={at} onChange={e => setAt(e.target.value)} />
-    <button className="btn is-soft" disabled={busy || scheduled === undefined || scheduled === at || !at} onClick={() => void save(at)}>{t("매일 이 시간에 받기", "Schedule daily")}</button>
-    {scheduled && <button className="btn is-ghost" disabled={busy} onClick={() => void save(null)}>{t("예약 끄기", "Turn off")}</button>}
+  return <div className="brief-daily">
+    <div className="set-row">
+      <span className="set-label">{t("매일 아침 브리핑", "Daily morning briefing")} <small className="muted">{me?.tz}</small></span>
+      <input aria-label={t("브리핑 시각", "Briefing time")} type="time" value={at} disabled={busy} onChange={e => setAt(e.target.value)}
+        onBlur={() => { if (scheduled && at && at !== scheduled) void save(at); }} />
+      {scheduled !== undefined && <Toggle on={!!scheduled} label={t("매일 아침 브리핑", "Daily morning briefing")} onChange={() => { if (!busy && at) void save(scheduled ? null : at); }} />}
+    </div>
     {error && <p role="alert">{error}</p>}
-  </section>;
+  </div>;
 }

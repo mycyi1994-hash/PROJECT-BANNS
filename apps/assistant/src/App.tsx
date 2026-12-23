@@ -608,8 +608,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
               : isPrivate ? t("비공개 · 연습 모드", "Private · Practice")
               : t("연습 모드 · 예시 답변", "Practice · Scripted replies")}
           </div> : view !== "records" && view !== "overview" && <DataSource />}
-          {!view.startsWith("watch") && view !== "overview" && view !== "connect" && view !== "rules" && (
-            <NightLink alertOnly />
+          {!view.startsWith("watch") && view !== "overview" && (
+            <NightLink />
           )}
           {tour !== null && (
             <Tour

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { t } from "../i18n";
-import { IconBulb, IconCheck, IconMoon } from "../icons";
+import { IconCheck } from "../icons";
 import {
   attempts,
   changeCounts,
@@ -242,7 +242,6 @@ export function Insights({ s, act }: { s: State; act: Act }) {
       <div className="nw-stack">
         <section className="card nw-panel">
           <h2>
-            <IconMoon size={20} />
             {t("나의 야간 패턴", "Your nights")}
           </h2>
           <p>{t("최근 30일 · 최대 200건", "Last 30 days · up to 200 incidents")}</p>
@@ -288,7 +287,6 @@ export function Insights({ s, act }: { s: State; act: Act }) {
         </section>
         <section className="card nw-panel nw-insight">
           <h2>
-            <IconBulb size={19} />
             {t("반스의 제안", "Banns suggests")}
           </h2>
           {s.rule.delay === 30 ? (

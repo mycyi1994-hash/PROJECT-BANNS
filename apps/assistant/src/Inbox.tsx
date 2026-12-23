@@ -1,31 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useApp } from "./app-context";
-import { IconAlert, IconBell, IconCheck, IconList, IconShieldX, IconShield, IconSnow, IconTrend } from "./icons";
+import { IconBell } from "./icons";
 import { ago, t, tx } from "./i18n";
 import { markInboxSeen, useInbox, type Notice, type NoticeKind } from "./inbox";
 import { useStore } from "./store";
 import { Chips, Empty } from "./ui";
 
 type Filter = "all" | NoticeKind;
-
-const icon = (n: Notice) =>
-  n.kind === "report" ? (
-    <IconList size={17} />
-  ) : n.kind === "market" ? (
-    n.tone === "warn" ? (
-      <IconAlert size={17} />
-    ) : (
-      <IconTrend size={17} />
-    )
-  ) : n.tone === "down" ? (
-    <IconShieldX size={17} />
-  ) : n.tone === "warn" ? (
-    <IconSnow size={17} />
-  ) : n.tone === "up" ? (
-    <IconCheck size={17} />
-  ) : (
-    <IconShield size={17} />
-  );
 
 export function Inbox() {
   const s = useStore();
@@ -43,16 +24,15 @@ export function Inbox() {
   const fresh = list.filter((n) => n.at > seenAtOpen.current);
   const older = list.filter((n) => n.at <= seenAtOpen.current);
 
-  const row = (n: Notice, isNew: boolean) => (
+  const row = (n: Notice) => (
     <li key={n.id}>
       <button
-        className={`notice${isNew ? " is-new" : ""}`}
+        className="notice"
         onClick={() => {
           if (n.ask) ask(tx(n.ask));
           else if (n.to) go(n.to);
         }}
       >
-        <span className={`notice-icon is-${n.tone}`}>{icon(n)}</span>
         <span className="row-text">
           <b>{tx(n.title)}</b>
         </span>
@@ -76,20 +56,18 @@ export function Inbox() {
         ]}
       />
       {list.length === 0 && (
-        <Empty title={t("알림 없음", "No notifications")}>
-          <IconBell size={22} />
-        </Empty>
+        <Empty title={t("알림 없음", "No notifications")} />
       )}
       {fresh.length > 0 && (
         <section className="section">
           <h2 className="section-title">{t(`새 알림 ${fresh.length}`, `${fresh.length} new`)}</h2>
-          <ul className="rows">{fresh.map((n) => row(n, true))}</ul>
+          <ul className="rows">{fresh.map((n) => row(n))}</ul>
         </section>
       )}
       {older.length > 0 && (
         <section className="section">
           <h2 className="section-title">{t("이전", "Earlier")}</h2>
-          <ul className="rows">{older.map((n) => row(n, false))}</ul>
+          <ul className="rows">{older.map((n) => row(n))}</ul>
         </section>
       )}
     </div>

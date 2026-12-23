@@ -40,7 +40,6 @@ export function DataSource() {
         : t("로그인 전", "Not signed in");
   return (
     <div className={`source is-${kind === "sample" ? "demo" : kind}`} role="status">
-      <span className="source-dot" aria-hidden="true" />
       {text}
     </div>
   );

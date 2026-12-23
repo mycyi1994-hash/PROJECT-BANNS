@@ -1,7 +1,5 @@
 /* One phone, one theme. Use the assistant's palette, type, sheet and button styles. */
-.night-link, .nw-chat .card-head > span, .watch-glyph, .nw-item, .nw-row, .nw-mode, .nw-coin,
-.nw-edit, .nw-pair, .nw-panel h2, .nw-input, .nw-options, .nw-icon, .nw-actions, .nw-phone,
-.nw-warning, .nw-proactive, .nw-foot, .nw-figure, .nw-check {
+.night-link, .nw-chat .card-head > span, .nw-item, .nw-row, .nw-mode, .nw-coin, .nw-edit, .nw-pair, .nw-panel h2, .nw-input, .nw-options, .nw-icon, .nw-actions, .nw-phone, .nw-warning, .nw-proactive, .nw-foot, .nw-figure, .nw-check {
   display:flex; align-items:center; gap:9px;
 }
 .night-link {
@@ -14,29 +12,12 @@
 .night-link > span:nth-child(2) { flex:1; display:grid; gap:3px; }
 .night-link > svg, .night-link small, .nw-item > span, .nw-item > svg:last-child { color:var(--muted); }
 .night-link small { font-size:0.8125rem; }
-.watch-glyph { background:var(--y-soft); color:var(--gold-text); justify-content:center; width:40px; height:40px; border-radius:14px; flex:none; }
 .night-link.has-alert, .nw-warning { background:var(--warn-soft); color:var(--warn-ink); }
 .night-link.has-alert small { color:var(--ink-2); }
-.night-link.has-alert .watch-glyph { color:var(--warn-ink); background:var(--bg); }
 .nw-chat .btn {margin-top:10px;}
 .page.nw {padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));}
 .nw small, .nw .fine, .nw-item > span, .nw p {font-size:0.875rem; color:var(--muted);}
 .nw-welcome {text-align:center; padding:0 0 17px;}
-.nw-stage {
-  width:100%; display:grid; place-items:center; position:relative; isolation:isolate;
-  height:142px; margin:0 auto 8px;
-}
-.nw-stage::before {
-  content:""; position:absolute; inset:0; z-index:-1;
-  background:radial-gradient(ellipse 46% 64% at 50% 54%, var(--y-soft) 10%,transparent 98%);
-}
-.nw-stage > svg { position:absolute; top:14%; left:calc(50% + 68px); color:var(--gold-text); fill:var(--y); transform:rotate(-14deg); }
-.nw-stage > span { position:absolute; height:14px; width:14px; background:var(--y-deep);
-  clip-path:polygon(50% 0,64% 36%,100% 50%,64% 64%,50% 100%,36% 64%,0 50%,36% 36%); }
-.nw-stage > span:nth-of-type(1) {left:calc(50% - 92px); top:35%;}
-.nw-stage > span:nth-of-type(2) {left:calc(50% - 67px); top:19%; scale:.55;}
-.nw-stage > span:nth-of-type(3) {right:calc(50% - 83px); top:67%; scale:.65;}
-.nw-stage > span:nth-of-type(4) {right:calc(50% - 112px); top:45%; scale:.45;}
 .nw-welcome h1 {font-size:1.4375rem; line-height:1.3; font-weight:700; letter-spacing:-.033em; text-wrap:balance;}
 .nw-welcome p {margin:7px 0 0; font-size:0.8125rem;}
 .nw-row,.nw-pair,.nw-figure {justify-content:space-between;}
@@ -198,8 +179,6 @@
 .nw-bars.is-playing i {animation:nw-sound .8s ease-in-out infinite alternate;}
 @keyframes nw-sound {to {transform:scaleY(.95);}}
 @media (max-width:355px), (max-height:700px) {
-  .nw-stage {height:99px;}
-  .nw-stage .character {scale:.78;position:absolute;}
   .nw-welcome h1 {font-size:1.25rem;}
   .nw-call {padding-left:14px;padding-right:14px;}
   .nw-call.is-talk .character {width:72px!important;height:72px!important;}
@@ -227,9 +206,6 @@
 .nw-needs li.is-ok {color:var(--up-ink);}
 .nw-needs-dot {width:15px;height:15px;flex:none;border-radius:999px;border:2px solid var(--line);}
 /* With nothing running, the night watch is the overview's main action. */
-.night-link.is-primary {background:var(--y);color:var(--y-ink);box-shadow:none;}
-.night-link.is-primary small,.night-link.is-primary > svg {color:var(--y-ink);opacity:.72;}
-.night-link.is-primary .watch-glyph {background:rgba(255,255,255,.55);color:var(--y-ink);}
 .nw-admin {font-size:0.875rem;color:var(--muted);margin-top:8px;}
 .nw-admin summary {cursor:pointer;padding:12px 4px;min-height:44px;}
 .nw-admin form {margin-top:8px;}
@@ -255,7 +231,6 @@
 .nw-confirm .nw-actions > .btn {flex:1;}
 /* The call buttons stay reachable on short and landscape screens. */
 .nw-call .nw-actions {position:sticky;bottom:0;background:linear-gradient(180deg,rgba(11,12,24,0),#10100f 28%);padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}
-.nw-spot {margin-top:10px;font-size:0.875rem;line-height:1.5;color:var(--ink-2);}
 
 /* The three readings are discrete observations. Don't interpolate a price chart between them. */
 .nw-trace {width:100%; border-radius:18px; padding:14px 10px 12px; background:var(--bg); margin-top:12px; text-align:center;}

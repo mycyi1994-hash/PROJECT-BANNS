@@ -4,16 +4,13 @@ import { useApp } from "./app-context";
 import { chain, txUrl } from "./chain";
 import type { ChainEntry } from "./onchain";
 import { useMyVault } from "./wallet";
-import { IconCheck, IconCopy, IconLink, IconOpen, IconShield, IconShieldCheck, IconShieldX, IconSnow, IconAlert } from "./icons";
+import { IconCopy, IconOpen } from "./icons";
 import { clock, locale, num, t, tx } from "./i18n";
-import { short, type Activity as Item, type ActivityKind } from "./model";
+import { short, type Activity as Item } from "./model";
 import { useStore } from "./store";
 import { Chips, Empty } from "./ui";
 
 type Filter = "all" | "approved" | "blocked" | "rule" | "chain";
-
-const icon = (k: ActivityKind) =>
-  k === "approved" ? <IconCheck size={16} /> : k === "blocked" ? <IconShieldX size={17} /> : k === "rule" ? <IconShield size={16} /> : k === "connect" ? <IconLink size={16} /> : k === "freeze" ? <IconSnow size={16} /> : <IconAlert size={16} />;
 
 function dayLabel(ts: number) {
   const d = new Date(ts);
@@ -68,9 +65,8 @@ export function Activity() {
     <div className="page">
       <section className={`chain-card${verified ? " is-ok" : ""}`}>
         <div className="chain-top">
-          <span className="chain-icon">{verified ? <IconShieldCheck size={22} /> : <IconLink size={20} />}</span>
           <b>{verified ? t("위조 없음", "No tampering") : verify !== null ? t(`확인 중 ${verify} / ${total}`, `Checking ${verify} / ${total}`) : t(`기록 ${num(s.activity[0]?.seq ?? 0)}건`, `${num(s.activity[0]?.seq ?? 0)} entries`)}</b>
-          <button className="btn is-soft small" onClick={() => setVerify(0)} disabled={verify !== null && !verified}>
+          <button className="link" onClick={() => setVerify(0)} disabled={verify !== null && !verified}>
             {verified ? t("다시 확인", "Check again") : t("위조 확인", "Verify")}
           </button>
         </div>
@@ -100,11 +96,10 @@ export function Activity() {
             {items.map((a) => (
               <li key={a.id} className={`tl tl-${a.kind}${open === a.id ? " is-open" : ""}`}>
                 <button onClick={() => setOpen(open === a.id ? null : a.id)} aria-expanded={open === a.id}>
-                  <span className="tl-icon">{icon(a.kind)}</span>
                   <span className="tl-text">
                     <b>{tx(a.title)}</b>
                   </span>
-                  <span className="tl-end">{clock(a.at)}</span>
+                  <span className="tl-end">{a.kind === "blocked" && <em>{t("차단", "Refused")}</em>}{clock(a.at)}</span>
                 </button>
                 {open === a.id && (
                   <dl className="tl-more">
@@ -167,12 +162,11 @@ function ChainList({ entries }: { entries: ChainEntry[] | "loading" | "failed" }
         {entries.map((e, i) => (
           <li key={`${e.hash}-${i}`} className={`tl tl-${e.kind}`}>
             <a href={chain ? `${chain.explorer}/tx/${e.hash}` : undefined} target="_blank" rel="noreferrer">
-              <span className="tl-icon">{icon(e.kind)}</span>
               <span className="tl-text">
                 <b>{tx(e.title)}</b>
                 {e.code ? <code className="revert inline">{e.code}</code> : e.amount ? <small>{e.amount}</small> : null}
               </span>
-              <span className="tl-end">{clock(e.at)}</span>
+              <span className="tl-end">{e.kind === "blocked" && <em>{t("차단", "Refused")}</em>}{clock(e.at)}</span>
             </a>
           </li>
         ))}

@@ -731,8 +731,8 @@ export function localBrain(input: string, { store: s, expert, history, principle
   if (/금리|인하|rate|fed/.test(q)) {
     return out(
       t(
-        "금리 인하는 돈을 빌리는 값이 싸진다는 뜻이에요. 다음 발표는 12월 17일 새벽 4시예요.\n\n-> 발표 30분 전에 알려줘",
-        "A rate cut means borrowing gets cheaper. The next decision is Dec 17 at 4 AM KST.\n\n-> Remind me 30 minutes before",
+        "금리 인하는 돈을 빌리는 값이 싸진다는 뜻이에요.\n\n-> 발표 30분 전에 알려줘",
+        "A rate cut means borrowing gets cheaper.\n\n-> Remind me 30 minutes before",
       ),
     );
   }

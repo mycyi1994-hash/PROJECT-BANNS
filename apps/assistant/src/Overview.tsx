@@ -1,9 +1,9 @@
-import { modeName, NightLink } from "./NightLink";
+import { modeName } from "./NightLink";
 import { multiUser, remote } from "./night/client";
 import { useApp } from "./app-context";
 import { useEffect, useState } from "react";
 import type { useDecisions } from "./DecisionReview";
-import { IconChevronRight, IconMoon } from "./icons";
+import { IconChevronRight } from "./icons";
 import { locale, t } from "./i18n";
 import { call, sessionToken } from "./server";
 import { callStatus, distanceText, latest } from "@banns/watch/engine";
@@ -67,7 +67,7 @@ export function Overview({ book, notes, canSave }: { book: ReturnType<typeof use
 function CurrentWatch() {
   const { go } = useApp();
   const { view, act, busy, stale, error } = useWatch();
-  if (!view?.state.active) return <NightLink />;
+  if (!view?.state.active) return null;
   const s = view.state;
   const r = latest(s);
   const { due, remain, inside, reason } = callStatus(s, view.config?.callsLeft);
@@ -107,9 +107,6 @@ function LastNight() {
   if (!line) return null;
   return (
     <button className="night-link last-night" onClick={() => go("watchHistory")}>
-      <span className="watch-glyph">
-        <IconMoon size={19} />
-      </span>
       <span>
         <b>{t("최근 18시간 · 한국 시간", "Last 18 hours · KST")}</b>
         <small>{line}</small>

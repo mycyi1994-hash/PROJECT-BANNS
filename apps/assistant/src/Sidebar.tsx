@@ -1,26 +1,17 @@
 import { useState } from "react";
 import type { View } from "./app-context";
 import {
-  IconAlarm,
   IconLink,
   IconSun,
-  IconBell,
-  IconCopy,
-  IconBolt,
   IconChevron,
   IconChevronsLeft,
   IconCompose,
   IconGear,
-  IconList,
   IconGhost,
   IconMore,
-  IconPie,
   IconPin,
   IconSearch,
-  IconShield,
-  IconShieldCheck,
   IconTrash,
-  IconUsers,
 } from "./icons";
 import { t, tx } from "./i18n";
 import type { Conversation } from "./model";
@@ -92,23 +83,22 @@ export function Sidebar(p: Props) {
   // The vault and the demo tools sit folded under one group: they are not the product's story.
   const nav: Nav[] = [
     ...(remote ? ([["today", <IconSun key="i" />, t("브리핑", "Briefing")]] as Nav[]) : []),
-    ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("연결 체험", "Connections")],
+    ["connect", <IconLink key="i" />, remote ? t("계정 및 연결", "Account") : t("거래소 연결", "Exchange")],
   ];
   const more: Nav[] = [
-    ["rules", <IconShield key="i" />, t("금고 규칙", "Vault rules")],
-    ["portfolio", <IconPie key="i" />, t("자산", "Assets")],
-    ["activity", <IconList key="i" />, t("활동 기록", "Activity")],
-    ["journal", <IconCopy key="i" />, t("매매 일지", "Trade journal")],
-    ["tasks", <IconAlarm key="i" />, t("예약 작업", "Scheduled")],
-    ["checkup", <IconShieldCheck key="i" />, t("보안 점검", "Security checkup")],
-    // Demo-only tools: they run on sample data, so a signed-in server user does not see them.
+    ["rules", null, t("금고 규칙", "Vault rules")],
+    ["portfolio", null, t("자산", "Assets")],
+    ["activity", null, t("활동 기록", "Activity")],
+    ["journal", null, t("매매 일지", "Trade journal")],
+    ["tasks", null, t("예약 작업", "Scheduled")],
+    ["checkup", null, t("보안 점검", "Security checkup")],
+    // They run on sample data, so a signed-in server user does not see them.
     ...(remote
       ? []
       : ([
-          ["inbox", <IconBell key="i" />, t("알림 · 데모", "Notifications · demo"), unread ? String(unread) : undefined],
-          ["today", <IconSun key="i" />, t("오늘 일정 · 데모", "Today · demo")],
-          ["lab", <IconBolt key="i" />, t("방어 테스트 · 데모", "Attack lab · demo")],
-          ["companions", <IconUsers key="i" />, t("컴패니언 · 데모", "Companions · demo")],
+          ["inbox", null, t("알림", "Notifications"), unread ? String(unread) : undefined],
+          ["today", null, t("오늘 일정", "Today")],
+          ["lab", null, t("방어 테스트", "Attack lab")],
         ] as Nav[])),
   ];
   const inMore = more.some(([v]) => v === p.view);

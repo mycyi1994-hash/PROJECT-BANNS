@@ -1,37 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { NightLink } from "./NightLink";
 import { watchPrompt } from "@banns/watch/voice";
 import { copyAnd } from "./clipboard";
 import { parseRule, ruleTemplates, type RuleDraft } from "./api";
 import { useApp } from "./app-context";
-import { IconArrowUp, IconBolt, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock, IconMoon, IconShield, IconSnow, IconTrend, IconUser, IconWallet } from "./icons";
+import { IconArrowUp, IconCheck, IconChevronRight, IconClock, IconCopy, IconLock } from "./icons";
 import { mmss, num, wait, t, tx } from "./i18n";
 import { short, type Rule } from "./model";
 import { cooldownLeft, useStore, vaultStatus } from "./store";
-import { Gem, HoldButton, Meter, Sheet, SheetHead } from "./ui";
+import { HoldButton, Meter, Sheet, SheetHead } from "./ui";
 import { wanted, type Sync } from "./vaultsync";
 import { useMyVault, walletMessage } from "./wallet";
 
-const ruleIcon = (kind: Rule["kind"], size = 19) =>
-  kind === "daily-limit" ? (
-    <IconWallet size={size} />
-  ) : kind === "withdraw-lock" ? (
-    <IconLock size={size} />
-  ) : kind === "new-address" ? (
-    <IconUser size={size} />
-  ) : kind === "cooldown" ? (
-    <IconClock size={size} />
-  ) : kind === "night" ? (
-    <IconMoon size={size} />
-  ) : kind === "leverage" ? (
-    <IconTrend size={size} />
-  ) : (
-    <IconShield size={size} />
-  );
-
 export function Rules() {
   const s = useStore();
-  const { go, toast, ask } = useApp();
+  const { toast, ask } = useApp();
   const [draftText, setDraftText] = useState("");
   const [draft, setDraft] = useState<RuleDraft | null>(null);
   const [miss, setMiss] = useState(false);
@@ -81,12 +63,9 @@ export function Rules() {
     <div className="page">
       <section className={`vault-card${paused ? " is-frozen" : ""}`}>
         <div className="vault-card-top">
-          <span className="vault-badge">
-            <Gem size={20} />
-          </span>
           <b>{mine ? t("테스트넷 금고 · USDT", "Testnet vault · USDT") : t("모의 금고", "Demo vault")}</b>
           <span className={`status ${paused ? "is-down" : left ? "is-warn" : "is-up"}`}>
-            <i /> {pending ? t("서명·반영 확인 중", "Awaiting confirmation") : mine
+            {pending ? t("서명·반영 확인 중", "Awaiting confirmation") : mine
               ? paused === undefined ? t("상태 미확인", "Unconfirmed") : paused ? t("체인 정지", "Paused on chain") : t("체인 활성", "Active on chain")
               : vaultStatus(s).label}
           </span>
@@ -97,16 +76,13 @@ export function Rules() {
           <b>{num(s.vault.usedToday)}</b> / {num(s.vault.dailyLimit)} USDC
         </div>
         <button className={`freeze-btn${paused ? " is-on" : ""}`} disabled={pending || paused === undefined} onClick={() => setFreeze(true)}>
-          <IconSnow size={17} />
           <span>{paused ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")}</span>
         </button>
       </section>
-      <NightLink />
       {freeze && paused !== undefined && <FreezeSheet key={mine?.vault} on={paused} confirm={() => void toggleFreeze()} linked={!!mine} onClose={() => setFreeze(false)} />}
 
       {left > 0 && (
         <div className="banner is-warn">
-          <IconClock size={18} />
           <div>
             <b>{t(`새 주문 ${mmss(left)} 뒤 가능`, `Orders reopen in ${mmss(left)}`)}</b>
           </div>
@@ -136,24 +112,21 @@ export function Rules() {
           </button>
         </form>
         {miss && <p className="hint is-error">{t("규칙으로 바꾸지 못했어요", "Could not turn that into a rule")}</p>}
+        <details className="examples">
+          <summary>{t("예시에서 고르기", "Pick an example")}</summary>
         <div className="templates">
           {ruleTemplates().map((x) => (
             <button key={x.prompt} onClick={() => submit(x.prompt)}>
-              <b>{x.label}</b>
+              {x.label}
             </button>
           ))}
-        </div>
-      </section>
-
-      <section className="section">
-        <h2 className="section-title">{t("추천 묶음", "Rule packs")}</h2>
-        <div className="packs">
           {rulePacks().map((p) => (
             <button key={p.id} onClick={() => setPack(p)}>
-              <b>{p.name}</b>
+              {t(`${p.name} 묶음`, `${p.name} pack`)}
             </button>
           ))}
         </div>
+        </details>
       </section>
 
       <section className="section">
@@ -162,15 +135,11 @@ export function Rules() {
             <h2 className="section-title">{t("적용 중", "In force")}</h2>
             <ChainChip />
           </span>
-          <button className="link" onClick={() => go("checkup")}>
-            {t("보안 점검", "Security checkup")}
-          </button>
         </div>
         <ul className="rule-list">
           {s.rules.map((r) => (
             <li key={r.id}>
               <button className={`rule${r.status === "unlocking" ? " is-unlocking" : ""}`} onClick={() => setOpen(r)}>
-                <span className="rule-icon">{ruleIcon(r.kind)}</span>
                 <span className="rule-text">
                   <b>
                     {tx(r.title)}
@@ -187,16 +156,6 @@ export function Rules() {
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="section">
-        <button className="lab-card" onClick={() => go("lab")}>
-          <span className="lab-card-icon">
-            <IconBolt size={22} />
-          </span>
-          <b>{t("방어 테스트", "Attack lab")}</b>
-          <IconChevronRight size={18} />
-        </button>
       </section>
 
       {draft && (
@@ -309,7 +268,7 @@ function ChainChip() {
 function FreezeSheet({ onClose, on, confirm, linked }: { onClose: () => void; on: boolean; confirm: () => void; linked: boolean }) {
   return (
     <Sheet label={on ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")} onClose={onClose}>
-      <SheetHead lead={<span className={`rule-icon${on ? "" : " is-danger"}`}><IconSnow size={20} /></span>} title={on ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")} onClose={onClose} />
+      <SheetHead title={on ? t("정지 해제", "Lift the freeze") : t("긴급 정지", "Emergency freeze")} onClose={onClose} />
       <dl className="kv">
         <div>
           <dt>{on ? t("다시 되는 것", "Resumes") : t("멈추는 것", "Stops")}</dt>
@@ -371,12 +330,11 @@ function PackSheet({ pack, onClose, onDone }: { pack: Pack; onClose: () => void;
 
   return (
     <Sheet label={pack.name} onClose={onClose} tall>
-      <SheetHead lead={<span className="rule-icon">{<IconShield size={19} />}</span>} title={pack.name} onClose={onClose} />
+      <SheetHead title={pack.name} onClose={onClose} />
       <ul className="rule-list">
         {drafts.map((d) => (
           <li key={d.kind}>
             <div className="rule">
-              <span className="rule-icon">{ruleIcon(d.kind)}</span>
               <span className="rule-text">
                 <b>{tx(d.title)}</b>
               </span>
@@ -421,7 +379,7 @@ function NewRuleSheet({ draft, onClose, onDone }: { draft: RuleDraft; onClose: (
 
   return (
     <Sheet label={t("새 규칙", "New rule")} onClose={onClose}>
-      <SheetHead lead={<span className="rule-icon">{ruleIcon(draft.kind)}</span>} title={t("새 규칙", "New rule")} onClose={onClose} />
+      <SheetHead title={t("새 규칙", "New rule")} onClose={onClose} />
       <div className="rule-preview">
         <b>
           {tx(draft.title)}
@@ -464,7 +422,7 @@ function RuleSheet({ rule: r, onClose }: { rule: Rule; onClose: () => void }) {
   const pending = r.kind === "daily-limit" ? s.vault.pendingLimit : undefined;
   return (
     <Sheet label={tx(r.title)} onClose={onClose}>
-      <SheetHead lead={<span className="rule-icon">{ruleIcon(r.kind)}</span>} title={tx(r.title)} onClose={onClose} />
+      <SheetHead title={tx(r.title)} onClose={onClose} />
       {r.kind === "daily-limit" && (
         <div className="limit-edit">
           <button aria-label={t("줄이기", "Lower")} onClick={() => setLimit((v) => Math.max(100, v - 100))}>

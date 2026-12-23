@@ -4,25 +4,16 @@ import {
   IconBell,
   IconCheck,
   IconChevronRight,
-  IconGlobe,
-  IconList,
-  IconLock,
-  IconMoon,
   IconMore,
-  IconShieldCheck,
-  IconWave,
-  IconBulb,
 } from "../icons";
 import { getLang, setLang, t } from "../i18n";
 import { isDark, setTheme, useTheme } from "../theme";
 import { useApp } from "../app-context";
 import { Join } from "../Account";
-import { Character } from "../Character";
 import { modeName } from "../NightLink";
-import { Sheet, SheetHead, TokenIcon, Toggle } from "../ui";
+import { Sheet, SheetHead, Toggle } from "../ui";
 import { RiskTrace } from "./RiskTrace";
 import { VoiceInput } from "./Call";
-import { TALK_FIRST } from "../Home";
 import { CallSummary, History, Insights, Quiz, RatingRow, eventName } from "./Activity";
 import { multiUser, nano, type Act } from "./client";
 import { useWatch, type WatchDraft } from "./WatchContext";
@@ -59,12 +50,10 @@ export function WatchTools() {
         <Sheet label={title} onClose={close}>
           <SheetHead title={title} onClose={close} />
           <button className="nw-item" onClick={() => setLang(getLang() === "ko" ? "en" : "ko")}>
-            <IconGlobe size={19} />
             {t("언어", "Language")}
             <span>{t("English", "한국어")}</span>
           </button>
           <div className="nw-item">
-            <IconMoon size={19} />
             {t("다크 모드", "Dark mode")}
             <span />
             <Toggle
@@ -81,7 +70,6 @@ export function WatchTools() {
                 close();
               }}
             >
-              <IconLock size={18} />
               {multiUser ? t("로그아웃", "Sign out") : t("감시 화면 잠금", "Lock watch")}
             </button>
           )}
@@ -116,7 +104,6 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
     <section className="card nw-position">
       <div className="card-head">
         <span className="nw-coin">
-          <TokenIcon token="BTC" size={27} />
           BTCUSDT {o && <small>{o.side === "LONG" ? t("롱", "Long") : t("숏", "Short")}</small>}
         </span>
         <span className={"status " + (bad || danger ? "is-down" : o ? "is-up" : "is-warn")}>
@@ -130,7 +117,6 @@ function Position({ v, stale }: { v: View; stale: boolean }) {
           <small>{t("예상 청산가까지 거리", "Gap to liquidation")}</small>
           <div className={"nw-big" + (danger ? " down" : "")}>{o ? distanceText(o) : "—"}</div>
         </div>
-        <Character color="#fcd535" size={84} />
       </div>
       {o && incident && (s.mode !== "rehearsal" || incident.score) && <RiskTrace r={incident} current={o} />}
       <div className="nw-values">
@@ -199,7 +185,7 @@ function RuleEditor({
   }
   return (
     <Sheet label={title} onClose={close} tall>
-      <SheetHead title={title} onClose={close} lead={<IconMoon size={18} />} />
+      <SheetHead title={title} onClose={close} />
       <div className="nw nw-editor">
         <p>{t("“아침 7시까지 3% 남으면 깨워줘.”", "“Wake me at 3% until 7 am.”")}</p>
         <form
@@ -350,7 +336,7 @@ function Rules({ v }: { v: View }) {
       >
         <span className="card-head">
           <span className="nw-coin">
-            <TokenIcon token="BTC" size={29} /> BTCUSDT <small>{t("격리", "Isolated")}</small>
+            BTCUSDT <small>{t("격리", "Isolated")}</small>
           </span>
           <span className="nw-edit">
             {t("수정", "Edit")}
@@ -393,8 +379,8 @@ function Rules({ v }: { v: View }) {
       {arm !== "push" && s.mode !== "shadow" && (
         <p className="nw-note">
           {t(
-            "먼저 알리고 응답이 없으면 전화할게요. 1% 이하면 기다리지 않고 다시 확인해요.",
-            "I’ll alert you first and call if you don’t respond. At 1% I recheck immediately.",
+            "먼저 알리고, 응답이 없으면 전화해요. 1% 이하면 바로 다시 확인해요.",
+            "Alert first, then a call if you don’t respond. At 1% I recheck at once.",
           )}
         </p>
       )}
@@ -500,7 +486,7 @@ function Rules({ v }: { v: View }) {
         </ul>
       )}
       <button
-        className="btn is-yellow wide"
+        className={"btn wide " + (s.mode === "demo" ? "is-ghost" : "is-yellow")}
         disabled={
           busy ||
           !ready ||
@@ -528,7 +514,6 @@ function Rules({ v }: { v: View }) {
           })
         }
       >
-        <IconShieldCheck size={19} />
         {s.mode === "demo"
           ? t("모의 감시 시작", "Start simulation")
           : s.mode === "shadow"
@@ -565,10 +550,8 @@ function Lab({ v, act }: { v: View; act: Act }) {
   return (
     <section className="card nw-panel">
       <h2>
-        <IconWave size={19} />
         {t("가상 계좌로 연습하기", "Try a scenario")}
       </h2>
-      <p>{t("표시가격이나 예상 청산가를 바꿔 보세요.", "Change the mark or the liquidation estimate.")}</p>
       <div className="nw-scenes">
         {(
           [
@@ -642,7 +625,6 @@ function Active({ s, act, stale, from, callsLeft }: { callsLeft?: number; s: Sta
   return (
     <section className={"card nw-panel " + (bad ? "nw-bad" : "")}>
       <h2>
-        <IconBell size={19} />
         {bad
           ? t("직접 계좌를 확인하세요", "Check your account")
           : due
@@ -747,47 +729,18 @@ function StopWatch({ act }: { act: Act }) {
   );
 }
 
-function Welcome({ s, scenario }: { s: State; scenario: "mark" | "liq" }) {
+function Welcome({ s }: { s: State }) {
   return (
     <div className="nw-welcome">
-      <div className="nw-stage" aria-hidden="true">
-        <IconMoon size={30} />
-        <span />
-        <span />
-        <span />
-        <span />
-        <Character color="#fcd535" size={128} listening />
-      </div>
       <h1>{t("오늘 밤, 제가 지켜볼까요?", "Shall I keep watch tonight?")}</h1>
-      <p>
-        {s.mode === "demo"
-          ? scenario === "mark"
-            ? t("BTC 표시가격이 떨어져 청산가까지 6%에서 2%로.\n통화 중 “지금은?”이라고 물어보세요.", "The mark falls. The gap drops from 6% to 2%. Ask “How about now?” on the call.")
-            : t("표시가격은 그대로, 청산가까지 6%에서 2%로.\n통화 중 “왜 전화했어?”라고 물어보세요.", "The mark stays flat. The gap drops from 6% to 2%. Ask “Why call?”")
-          : s.mode === "shadow"
-            ? t("발신 없이 감시해요. 표시가격이 그대로일 때도 청산 위험이 커지는지 기록에서 확인하세요.", "Monitor silently. Review how often the estimate moves while the mark stays flat.")
-            : t("등록한 번호로 전화해요. 네 자리를 입력하고 듣거나, 전화를 끊고 화면으로 보세요.", "On your phone, enter the four digits in the app to listen, or end the call and read the alert.")}
-      </p>
-    </div>
-  );
-}
-
-/**
- * The watch is for leveraged (futures) positions: a spot holding has no liquidation price to watch.
- * Spot holders are sent to the talk-through, which helps them before a buy.
- */
-function SpotNote() {
-  const { ask } = useApp();
-  return (
-    <p className="nw-spot">
-      {t(
-        "현물만 거래하시나요? ",
-        "Trading spot only? ",
+      {s.mode !== "demo" && (
+        <p>
+          {s.mode === "shadow"
+            ? t("전화 없이 지켜보고 기록만 남겨요.", "I watch and keep a record. No calls.")
+            : t("등록한 번호로 전화해요. 앱에 네 자리를 넣으면 들을 수 있어요.", "I call your number. Enter the four digits in the app to listen.")}
+        </p>
       )}
-      <button className="link" onClick={() => ask(TALK_FIRST())}>
-        {t("사기 전에 같이 짚어 보기", "Talk a buy through first")}
-      </button>
-    </p>
+    </div>
   );
 }
 
@@ -807,7 +760,6 @@ function Locked() {
   }, []);
   return (
     <section className="nw-gate">
-      <Character color="#fcd535" size={128} />
       {setup && checking ? (
         <p role="status">{t("연결 상태를 확인하는 중이에요…", "Checking your connections…")}</p>
       ) : setup ? (
@@ -908,7 +860,6 @@ export function NightWatch() {
 
               {proposal && !s.active && (
                 <button className="nw-proactive" onClick={() => go("watchInsights")}>
-                  <IconBulb size={20} />
                   <span>
                     {t(
                       "최근 기록을 보니 30초 기다리면 불필요한 전화가 줄어들 것 같아요.",
@@ -928,13 +879,7 @@ export function NightWatch() {
                 <>
                   <div className="watch-start">
                     <section className="watch-hero">
-                      <Welcome s={s} scenario={scenario} />
-                      {s.mode === "demo" && (
-                        <div className="nw-scenarios" role="group" aria-label={t("통화 시나리오", "Call scenario")}>
-                          <button aria-pressed={scenario === "liq"} onClick={() => setScenario("liq")}>{t("청산가 변동", "Estimate moves")}</button>
-                          <button aria-pressed={scenario === "mark"} onClick={() => setScenario("mark")}>{t("시세 하락", "Mark falls")}</button>
-                        </div>
-                      )}
+                      <Welcome s={s} />
                       {s.mode === "demo" && (
                         <button
                           className="nw-try btn is-yellow wide"
@@ -955,22 +900,26 @@ export function NightWatch() {
                             );
                           }}
                         >
-                          <IconWave size={19} />
                           {t("모의 전화 바로 체험", "Try a simulated call")}
                         </button>
                       )}
                       {s.mode === "demo" && (
+                        <div className="nw-scenarios" role="group" aria-label={t("통화 시나리오", "Call scenario")}>
+                          <button aria-pressed={scenario === "liq"} onClick={() => setScenario("liq")}>{t("청산가 변동", "Estimate moves")}</button>
+                          <button aria-pressed={scenario === "mark"} onClick={() => setScenario("mark")}>{t("시세 하락", "Mark falls")}</button>
+                        </div>
+                      )}
+                      {s.mode === "demo" && (
                         <small className="nw-skip">
                           {t(
-                            "가상 계좌 · 기준 3% · 대기 15초 건너뛰기",
-                            "The shortcut uses a 3% limit and skips the 15s wait.",
+                            "가상 계좌 · 기준 3% · 대기 없이 바로",
+                            "Sample account · 3% limit · no wait",
                           )}
                         </small>
                       )}
                     </section>
                     <Rules key={s.revision} v={v} />
                   </div>
-                  <SpotNote />
                   {s.records[0] && (!s.records[0].rating || Date.now() - s.records[0].began < 86400000) && (
                     <section className="card nw-panel">
                       <h2>{t("지난 알림", "Last alert")}</h2>
@@ -984,20 +933,17 @@ export function NightWatch() {
               )}
               <div className="nw-links">
                 <button className="nw-item" onClick={() => go("watchHistory")}>
-                  <IconList size={20} />
                   {t("감시 기록", "Watch history")}
                   <span aria-hidden="true">{s.records.length || ""}</span>
                   <IconChevronRight size={16} />
                 </button>
                 <button className="nw-item" onClick={() => go("watchInsights")}>
-                  <IconBulb size={20} />
                   {t("개인화", "Insights")}
                   <span aria-hidden="true">{proposal ? t("새 제안", "New suggestion") : ""}</span>
                   <IconChevronRight size={16} />
                 </button>
               </div>
               <p className="fine nw-foot">
-                <IconLock size={14} />
                 {t(
                   "읽기 전용 · 수신이나 청산 방지를 보장하지 않아요.",
                   "Read only · Delivery and protection aren’t guaranteed.",

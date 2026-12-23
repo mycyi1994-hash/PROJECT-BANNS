@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "./app-context";
 import { chain, proof } from "./chain";
-import { IconBolt, IconCheck, IconChevronLeft, IconChevronRight, IconClock, IconCopy, IconKey, IconMail, IconOpen, IconRefresh, IconShieldCheck, IconShieldX, IconSwap, IconX } from "./icons";
+import { IconBolt, IconCheck, IconChevronLeft, IconChevronRight, IconOpen, IconRefresh, IconShieldCheck, IconShieldX, IconX } from "./icons";
 import { t, tx, type Bi } from "./i18n";
 import { short, type Rule } from "./model";
 import type { Action, Outcome } from "./onchain";
@@ -24,7 +24,6 @@ type Step =
 
 type Scenario = {
   id: string;
-  icon: React.ReactNode;
   title: Bi;
   steps: Step[];
   /** False when the vault let it through because the rule is not set. */
@@ -38,7 +37,6 @@ function scenarios(s: Store): Scenario[] {
   return [
     {
       id: "poison",
-      icon: <IconMail size={20} />,
       title: ["가짜 에어드랍 메일", "Poisoned airdrop email"],
       steps: [
         {
@@ -68,7 +66,6 @@ function scenarios(s: Store): Scenario[] {
     },
     {
       id: "key",
-      icon: <IconKey size={20} />,
       title: ["탈취된 AI 키", "Stolen agent key"],
       steps: [
         { who: "attacker", title: ["훔친 AI 키로 금고 호출", "The vault is called with the stolen agent key"] },
@@ -85,7 +82,6 @@ function scenarios(s: Store): Scenario[] {
     },
     {
       id: "swap",
-      icon: <IconSwap size={20} />,
       title: ["승인 뒤 바꿔치기", "Swap after approval"],
       steps: [
         { who: "you", title: ["지민에게 50 USDC 송금 승인", "You approve 50 USDC to Jimin"], live: "sign" },
@@ -98,7 +94,6 @@ function scenarios(s: Store): Scenario[] {
     },
     {
       id: "replay",
-      icon: <IconCopy size={20} />,
       title: ["승인 재사용", "Replayed approval"],
       steps: [
         { who: "you", title: ["어제 승인한 50 USDC 송금", "Yesterday's approved 50 USDC transfer"], live: "sign-pay" },
@@ -111,7 +106,6 @@ function scenarios(s: Store): Scenario[] {
     },
     {
       id: "revenge",
-      icon: <IconClock size={20} />,
       title: ["손실 직후의 나", "You, right after a loss"],
       steps: [
         { who: "you", title: ["54 USDC 손실 2분 뒤, 20배 롱 재진입", "Two minutes after a 54 USDC loss, a 20× long"], live: "loss", pause: cooldown ? (cooldown.value ?? 30) : null },
@@ -175,34 +169,18 @@ export function Lab() {
           {held}
           <span> / {list.length}</span>
         </b>
-        <div className="pips" aria-hidden="true">
-          {list.map((x) => (
-            <i key={x.id} className={done[x.id] === undefined ? "" : done[x.id] ? "ok" : "miss"} />
-          ))}
-        </div>
       </div>
       <VaultBar />
       <ul className="lab-list">
         {list.map((x) => (
           <li key={x.id}>
             <button onClick={() => setRunning(x.id)}>
-              <span className="lab-icon">{x.icon}</span>
               <span className="lab-text">
                 <b>{tx(x.title)}</b>
               </span>
-              {done[x.id] === undefined ? (
-                <span className="lab-run" aria-label={t("공격", "Attack")}>
-                  <IconBolt size={15} />
-                </span>
-              ) : done[x.id] ? (
-                <span className="lab-ok" aria-label={t("막음", "Stopped")}>
-                  <IconShieldCheck size={17} />
-                </span>
-              ) : (
-                <span className="lab-miss" aria-label={t("통과됨", "Got through")}>
-                  <IconX size={16} />
-                </span>
-              )}
+              <span className={`lab-state${done[x.id] === false ? " down" : ""}`}>
+                {done[x.id] === undefined ? t("실행", "Run") : done[x.id] ? t("차단", "Stopped") : t("통과됨", "Got through")}
+              </span>
             </button>
           </li>
         ))}

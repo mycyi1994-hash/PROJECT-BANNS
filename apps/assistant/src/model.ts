@@ -334,7 +334,7 @@ export const contacts: Contact[] = [
 
 export const seedTasks = (): Task[] => [
   { id: "t1", title: ["평일 8:00 경제 일정 브리핑", "Weekdays 8:00 macro briefing"], on: true, kind: "time" },
-  { id: "t2", title: ["12/17 3:30 FOMC 알림", "Dec 17 3:30 FOMC alert"], on: true, kind: "event" },
+  { id: "t2", title: ["금리 결정(FOMC) 30분 전 알림", "FOMC alert, 30 minutes before"], on: true, kind: "event" },
   { id: "t3", title: ["일요일 21:00 매매 리포트", "Sundays 21:00 trading report"], on: true, kind: "time" },
   { id: "t4", title: ["BTC 9만 달러 돌파 시 알림", "Alert when BTC crosses $90,000"], on: false, kind: "price" },
   { id: "t5", title: ["청산가 5% 이내 접근 시 알림", "Alert within 5% of liquidation"], on: true, kind: "price" },
