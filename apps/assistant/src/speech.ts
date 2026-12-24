@@ -185,18 +185,20 @@ export function useSpeech(local = false, koreanTts = false) {
 
   useEffect(() => () => stop(), [stop]);
 
-  const listen = useCallback((onText: (t: string, final: boolean) => void, onEnd: () => void, onError?: () => void) => {
+  const listen = useCallback((onText: (t: string, final: boolean) => void, onEnd: () => void, onError?: (why: ListenFault) => void) => {
+    const fault = (why: ListenFault) => (onError ? onError(why) : onEnd());
     if (local) {
       setProcessing(false);
-      const cancel = capture(onText, onEnd, onError ?? onEnd, () => setProcessing(true));
+      const cancel = capture(onText, onEnd, () => fault("blocked"), () => setProcessing(true));
       return () => { cancel(); setProcessing(false); };
     }
     const R = getRecognition();
-    if (!R) return null;
+    if (!R) { fault("unsupported"); return null; }
     const r = new R();
     r.lang = locale();
     r.interimResults = true;
     r.continuous = false;
+    let last = "", closed = false;
     r.onresult = (e) => {
       let t = "";
       let final = false;
@@ -204,17 +206,25 @@ export function useSpeech(local = false, koreanTts = false) {
         t += e.results[i][0].transcript;
         if (e.results[i].isFinal) final = true;
       }
+      last = t;
+      closed ||= final;
       onText(t, final);
     };
     let failed = false;
     r.onerror = (event) => {
       if (failed) return;
       failed = true;
-      if ((event as {error?: string})?.error === "no-speech") onEnd();
-      else (onError ?? onEnd)();
+      const why = (event as {error?: string})?.error;
+      if (why === "no-speech" || why === "aborted") onEnd();
+      else fault(why === "not-allowed" || why === "audio-capture" ? "blocked"
+        : why === "service-not-allowed" || why === "language-not-supported" ? "unsupported" : "failed");
     };
     r.onend = () => {
-      if (!failed) onEnd();
+      if (failed) return;
+      // Some browsers (Safari on a phone) stop listening without ever marking the words as final.
+      // What was heard is what was said: it is not thrown away.
+      if (!closed && last.trim()) onText(last, true);
+      else onEnd();
     };
     // If the microphone never opens (no permission, no device, headless), treat it as an error.
     let audio = false;
@@ -225,12 +235,13 @@ export function useSpeech(local = false, koreanTts = false) {
       if (audio || failed) return;
       failed = true;
       r.abort();
-      (onError ?? onEnd)();
+      fault("blocked");
     }, 12000);
     try {
       r.start();
     } catch {
       window.clearTimeout(watchdog);
+      fault("failed");
       return null;
     }
     return () => {
@@ -240,7 +251,16 @@ export function useSpeech(local = false, koreanTts = false) {
     };
   }, [local]);
 
+  /** A phone's browser lets a page speak only after a tap has spoken once: call this inside the tap. */
+  const prime = useCallback(() => {
+    if (useLocalTts || !canSpeak) return;
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0;
+    window.speechSynthesis.speak(u);
+  }, [canSpeak, useLocalTts]);
+
   return {
+    prime,
     local, processing, preparing, speakerError,
     currentId,
     playing,
@@ -263,6 +283,8 @@ export function useSpeech(local = false, koreanTts = false) {
 }
 
 export type Speech = ReturnType<typeof useSpeech>;
+/** Why listening could not go on: the browser has no speech recognition, the microphone is refused, or it broke. */
+export type ListenFault = "unsupported" | "blocked" | "failed";
 
 export function fmtTime(s: number) {
   const t = Math.max(0, Math.round(s));

@@ -215,6 +215,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     if (features.live && !isPrivate) setLiveThread(activeId ?? crypto.randomUUID());
     // The local voice takes seconds to prepare: there the greeting is only shown.
     else if ((!messages.length || held) && speech.speakerOn && !features.koreanTts) speech.say("hello", hello.text);
+    else speech.prime();
     setVoice(true);
   }
   const orderCard = useRef<Extract<NonNullable<Msg["cards"]>[number], { type: "order" }> | undefined>(undefined);

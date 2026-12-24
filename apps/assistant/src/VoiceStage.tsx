@@ -3,7 +3,7 @@ import { Character } from "./Character";
 import { t } from "./i18n";
 import { IconMic, IconMicOff, IconRefresh, IconStop, IconX } from "./icons";
 import { openCall, type LiveCall } from "./liveCall";
-import type { Speech } from "./speech";
+import type { ListenFault, Speech } from "./speech";
 import { useLeave } from "./ui";
 import { Chart } from "./Chart";
 import { chartAsk, type ChartView } from "@banns/agent/market";
@@ -123,8 +123,10 @@ export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
 }) {
   const [muted, setMuted] = useState(false);
   const [heard, setHeard] = useState("");
-  const [micError, setMicError] = useState(false);
+  const [micError, setMicError] = useState<ListenFault>();
   const [round, setRound] = useState(0);
+  /** Listening that ends at once, again and again, is a browser that cannot listen: it is said, not looped. */
+  const quick = useRef(0);
   useEffect(() => {
     const hide = () => { if (document.hidden) setMuted(true); };
     document.addEventListener("visibilitychange", hide);
@@ -136,17 +138,23 @@ export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
   useEffect(() => {
     if (!listening) return;
     let cancelled = false, committed = false;
-    const fail = () => { if (!cancelled) setMicError(true); };
+    const fail = (why: ListenFault) => { if (!cancelled) setMicError(why); };
+    const began = performance.now();
+    let again = 0;
     const stop = speech.listen((said, final) => {
       if (cancelled || committed) return;
+      quick.current = 0;
       setHeard(said);
       if (final && said.trim()) { committed = true; setHeard(""); onSay(said); }
     }, () => {
+      if (cancelled || committed) return;
       // Silence ended the session: listen again.
-      if (!cancelled && !committed) { setHeard(""); setRound((n) => n + 1); }
+      setHeard("");
+      quick.current = performance.now() - began < 700 ? quick.current + 1 : 0;
+      if (quick.current >= 4) return fail("failed");
+      again = window.setTimeout(() => setRound((n) => n + 1), quick.current ? 400 : 0);
     }, fail);
-    if (!stop) fail();
-    return () => { cancelled = true; stop?.(); };
+    return () => { cancelled = true; window.clearTimeout(again); stop?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listening, round]);
   const phase: Phase = micError ? "error" : speaking && !speech.preparing ? "speaking"
@@ -154,13 +162,16 @@ export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
   const [chart, setChart] = useState<ChartView>();
   useEffect(() => { const c = chartAsk(mine); if (c) setChart(c); }, [mine]);
   return <Stage phase={phase} chart={chart} mine={heard || mine} banns={heard ? "" : banns} muted={muted}
-    status={micError ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "speaking" ? t("말하는 중", "Speaking")
+    status={micError === "unsupported" ? t("이 브라우저는 음성을 못 들어요", "This browser cannot listen")
+      : micError === "failed" ? t("음성 인식이 끊겼어요", "Listening stopped")
+      : micError ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "speaking" ? t("말하는 중", "Speaking")
       : speech.preparing ? t("목소리를 준비하는 중", "Preparing audio") : speech.processing ? t("말씀을 옮겨 적는 중", "Transcribing")
       : phase === "thinking" ? t("생각하는 중", "Thinking") : muted ? t("마이크 꺼짐", "Muted") : t("듣고 있어요", "Listening")}
-    note={micError ? t("브라우저에서 마이크를 허용해 주세요.", "Allow the microphone in your browser.")
+    note={micError === "unsupported" ? t("Chrome이나 Safari에서 열어 주세요.", "Open it in Chrome or Safari.")
+      : micError === "blocked" ? t("브라우저에서 마이크를 허용해 주세요.", "Allow the microphone in your browser.")
       : speech.speakerError ? t("소리가 나지 않아요.", "No sound.") : undefined}
     onMute={() => setMuted(!muted)}
     onInterrupt={speaking ? speech.stop : undefined}
-    onRetry={micError ? () => { setMicError(false); setMuted(false); } : undefined}
+    onRetry={micError ? () => { quick.current = 0; setMicError(undefined); setMuted(false); } : undefined}
     onEnd={onExit}/>;
 }
