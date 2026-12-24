@@ -7,6 +7,14 @@ import type { ListenFault, Speech } from "./speech";
 import { useLeave } from "./ui";
 import { Chart } from "./Chart";
 import { chartAsk, type ChartView } from "@banns/agent/market";
+import { step, told, type Act, type Following } from "@banns/agent/act";
+import type { Order } from "@banns/agent/aster";
+import type { ReactNode } from "react";
+import { getLang } from "./i18n";
+import { OrderCard } from "./Wallet";
+import { canAct, ground, perform } from "./wallet-aster";
+
+export type Laid = { order: Order; words: string };
 
 type Phase = "opening" | "listening" | "thinking" | "speaking" | "muted" | "error";
 
@@ -14,6 +22,8 @@ type Phase = "opening" | "listening" | "thinking" | "speaking" | "muted" | "erro
     The face and the microphone button show whose turn it is; the status is written out only when they cannot. */
 function Stage(p: {
   phase: Phase; status: string; mine: string; banns: string; note?: string; muted: boolean;
+  /** An order laid out from what was said: it takes the chart's place. */
+  card?: ReactNode;
   onMute: () => void; onRetry?: () => void; onInterrupt?: () => void; onEnd: () => void;
   /** How loud the call is right now, 0 to 1. Without it the face moves at its own pace. */
   level?: () => number;
@@ -43,13 +53,13 @@ function Stage(p: {
     el?.scrollTo({ top: el.scrollHeight });
   }, [p.banns]);
   const plain = !["listening", "thinking", "speaking"].includes(p.phase) || !(p.mine || p.banns);
-  return <div className={"voice-stage is-" + p.phase + (live ? " is-live" : "") + (p.chart ? " has-chart" : "")} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
+  return <div className={"voice-stage is-" + p.phase + (live ? " is-live" : "") + (p.chart || p.card ? " has-chart" : "")} role="region" aria-label={t("음성 대화", "Voice chat")} tabIndex={-1} ref={box}>
     <p className={"stage-status" + (plain ? "" : " is-quiet")} role="status">{p.status}</p>
     <div className="stage-figure" aria-hidden="true">
       <Character plain color="#fcd535" size={190} talking={p.phase === "speaking"}/>
       <span className="stage-dots"><i/><i/><i/></span>
     </div>
-    {p.chart && <Chart key={p.chart.symbol + p.chart.interval} {...p.chart}/>}
+    {p.card ?? (p.chart && <Chart key={p.chart.symbol + p.chart.interval} {...p.chart}/>)}
     <div className="stage-words">
       {p.mine && <p className="stage-mine">{p.mine}</p>}
       {p.banns && <p className="stage-banns" aria-live="polite">{p.banns}</p>}
@@ -75,6 +85,17 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
   const [chart, setChart] = useState<ChartView>();
   const active = useRef<LiveCall | undefined>(undefined);
   const cancel = useRef<AbortController | undefined>(undefined);
+  // What a sentence does is decided here by the same fixed rules the server runs, and done at once.
+  const following = useRef<Following>({});
+  const [card, setCard] = useState<Laid>();
+  const act = (a: Act) => {
+    if (a.do === "lay") return setCard({ order: a.order as Order, words: a.words });
+    if (a.do === "ask") return;
+    if (a.do !== "send") setCard(undefined);
+    void perform(a).then((o) => { if (a.do !== "drop") active.current?.did(o); });
+  };
+  /** A tap on the card: done here, shown in words. Banns hears of it with the wallet. */
+  const tap = (c: Laid) => void perform({ do: "send", ...c, anyway: false }).then((o) => { setBanns(told(o, getLang())); active.current?.moved(); });
   useEffect(() => {
     const c = new AbortController();
     cancel.current = c;
@@ -84,7 +105,13 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
       onReady: () => setPhase((x) => (x === "opening" ? "listening" : x)),
       onMode: (m) => setPhase((x) => (m === "speaking" ? "speaking" : x === "thinking" ? x : "listening")),
       onSaid: (who, text) => {
-        if (who === "me") { setMine(text); setBanns(""); setChart((c) => chartAsk(text) ?? c); setPhase("thinking"); }
+        if (who === "me") {
+          setMine(text); setBanns(""); setChart((c) => chartAsk(text) ?? c); setPhase("thinking");
+          if (!canAct()) return;
+          const s = step(following.current, text, ground());
+          following.current = s.now;
+          if (s.act) act(s.act);
+        }
         else setBanns(text);
       },
       onEnd: (failed) => { if (!c.signal.aborted) done(failed); },
@@ -108,6 +135,7 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
   };
   const shown: Phase = muted && phase === "listening" ? "muted" : phase;
   return <Stage phase={shown} chart={chart} mine={mine} banns={banns} muted={muted}
+    card={card && <OrderCard key={card.words + card.order.stop} {...card} onSend={() => tap(card)}/>}
     status={denied ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "opening" ? t("반스를 부르는 중", "Calling Banns")
       : shown === "muted" ? t("마이크 꺼짐", "Muted") : phase === "speaking" ? t("말하는 중", "Speaking")
       : phase === "thinking" ? t("생각하는 중", "Thinking") : t("듣고 있어요", "Listening")}
@@ -118,8 +146,8 @@ export function LiveStage({ thread, done, fallback }: { thread: string; done: (f
 }
 
 /** Voice through the browser (or the local speech server): one turn at a time, sentence by sentence. */
-export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
-  speech: Speech; busy: boolean; mine: string; banns: string; onSay: (text: string) => void; onExit: () => void;
+export function TurnStage({ speech, busy, mine, banns, card, onSay, onExit }: {
+  speech: Speech; busy: boolean; mine: string; banns: string; card?: Laid; onSay: (text: string) => void; onExit: () => void;
 }) {
   const [muted, setMuted] = useState(false);
   const [heard, setHeard] = useState("");
@@ -162,6 +190,7 @@ export function TurnStage({ speech, busy, mine, banns, onSay, onExit }: {
   const [chart, setChart] = useState<ChartView>();
   useEffect(() => { const c = chartAsk(mine); if (c) setChart(c); }, [mine]);
   return <Stage phase={phase} chart={chart} mine={heard || mine} banns={heard ? "" : banns} muted={muted}
+    card={card && <OrderCard key={card.words + card.order.stop} {...card} onSend={() => onSay(t("넣어", "send it"))}/>}
     status={micError === "unsupported" ? t("이 브라우저는 음성을 못 들어요", "This browser cannot listen")
       : micError === "failed" ? t("음성 인식이 끊겼어요", "Listening stopped")
       : micError ? t("마이크를 쓸 수 없어요", "No microphone") : phase === "speaking" ? t("말하는 중", "Speaking")

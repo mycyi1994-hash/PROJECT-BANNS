@@ -1,5 +1,6 @@
 """Build the app first. Voice through the browser's own speech, as phones really behave, with no microphone and no network."""
 from call_browser import Static, ThreadingHTTPServer, Thread, partial, sync_playwright, expect, dist, os
+from wallet_browser import Exchange
 
 VOICE = """Object.defineProperty(window, "speechSynthesis", {value: {
   speak(u) { (window.spoken ||= []).push(u); setTimeout(() => u.onend && u.onend(), 30); }, cancel() {}, speaking: false, pending: false,
@@ -16,12 +17,14 @@ MICS = {
     "refused": "window.SpeechRecognition = class { start() { setTimeout(() => this.onerror({error: 'not-allowed'}), 20); } abort() {} };",
     "no service": "window.SpeechRecognition = class { start() { setTimeout(() => this.onerror({error: 'service-not-allowed'}), 20); } abort() {} };",
     "none": "delete window.SpeechRecognition; delete window.webkitSpeechRecognition;",
+    # One the test speaks through.
+    "mine": "window.SpeechRecognition = class { start() { window.mic = this; this.onaudiostart(); } abort() { if (window.mic === this) window.mic = null; } };",
 }
 
-def page_for(browser, base, mic):
+def page_for(browser, base, mic, aster=None):
     page = browser.new_page(viewport={"width": 390, "height": 844}, locale="ko-KR", service_workers="block")
     page.set_default_timeout(8000)
-    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+    page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else aster.answer(r) if aster and "asterdex-testnet.com" in r.request.url else r.abort())
     page.add_init_script(VOICE + MICS[mic])
     page.goto(base)
     return page
@@ -39,7 +42,7 @@ if __name__ == "__main__":
             expect(page.locator(".stage-status")).to_have_text("듣고 있어요")
             page.evaluate("window.say = '거래량도 터졌고 저항선을 돌파했어'")
             expect(page.locator(".stage-mine")).to_have_text("거래량도 터졌고 저항선을 돌파했어")
-            expect(page.locator(".stage-status")).to_have_text("듣고 있어요")
+            expect(page.locator(".stage-banns")).to_contain_text("거래량이 늘어도")
             page.get_by_role("button", name="끝내기", exact=True).click()
             expect(page.locator(".msg-user")).to_have_text("거래량도 터졌고 저항선을 돌파했어")
             expect(page.locator(".msg-ai")).to_have_count(1)
@@ -64,6 +67,50 @@ if __name__ == "__main__":
                 expect(page.get_by_role("button", name="다시 시도", exact=True)).to_be_visible()
                 page.close()
                 print("PASS", mic, flush=True)
+            # In a voice turn a sentence acts at once on the wallet, and Banns says what came of it.
+            aster = Exchange()
+            page = page_for(browser, base, "mine", aster)
+            page.get_by_role("button", name="연습 달러 $1,000 받기", exact=True).click()
+            expect(page.locator(".wallet-row")).to_contain_text("$1,000")
+            talk(page)
+            banns = page.locator(".stage-banns")
+            def say(words, heard):
+                page.wait_for_function("!!window.mic")
+                page.evaluate("w => { const r = [{transcript: w}]; r.isFinal = true; window.mic.onresult({results: [r]}); }", words)
+                expect(banns).to_contain_text(heard)
+            # Numbers come from speech recognition as words as often as figures.
+            say("비트 롱 치고 싶어", "어디까지 내려오면 틀린 거예요?")
+            say("사만 구천", "얼마 넣을 거예요?")
+            say("이백 불 세 배", "이렇게 정리했어요.")
+            card = page.locator(".voice-stage .order-card")
+            expect(card).to_contain_text("BTC 롱 3x")
+            expect(card).to_contain_text("49,000")
+            assert aster.position == 0
+            # The button on the card goes the same way as saying it.
+            card.get_by_role("button", name="넣기", exact=True).click()
+            expect(banns).to_contain_text("넣었어요. BTC 롱,")
+            expect(banns).to_contain_text("손절은 49,000이에요.")
+            assert aster.position == 0.012 and float(aster.stop) == 49000
+            say("이더 정리해 줘", "열린 포지션이 없어요.")
+            say("생각 좀 정리해 줘", "")
+            assert aster.position == 0.012, "only a whole command acts"
+            say("정리해 줘", "BTC 정리했어요")
+            assert aster.position == 0
+            expect(page.locator(".voice-stage .order")).to_have_count(0)
+            # A rushed order is stopped out loud, and sent only when they say so anyway.
+            say("놓칠까 봐 비트 롱 200불 3배 49,000 깨지면 손절", "이렇게 정리했어요.")
+            say("넣어", "쉴래요, 아니면 그래도 넣을래요?")
+            expect(banns).to_contain_text("잠깐만요.")
+            assert aster.position == 0
+            say("그래도 넣어", "넣었어요. BTC 롱,")
+            assert aster.position == 0.012
+            say("넣어", "")
+            page.wait_for_timeout(600)
+            assert aster.position == 0.012, "said again, it is not sent again"
+            page.get_by_role("button", name="끝내기", exact=True).click()
+            expect(page.locator(".msg-ai").filter(has_text="넣었어요")).to_have_count(2)
+            page.close()
+            print("PASS a sentence acts in a voice turn", flush=True)
         finally:
             browser.close()
             server.shutdown()

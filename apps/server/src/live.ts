@@ -4,6 +4,9 @@ import type { Turn } from "@banns/agent/brain";
 import { opener } from "@banns/agent/record";
 import { heldOpening, type WalletView } from "@banns/agent/walletview";
 import { unpackCharts } from "@banns/agent/market";
+import { follow, told, type Outcome } from "@banns/agent/act";
+import { question } from "@banns/agent/order";
+import { COINS, MAX_LEVERAGE } from "@banns/agent/aster";
 import type { Chat } from "./chat";
 import type { Db, User } from "./db";
 
@@ -26,6 +29,8 @@ export type LiveConfig = {
 export const CALLS = { hour: 12, day: 40, serverDay: 1000 };
 export const LINES = { hour: 40, day: 150, serverDay: 4000 };
 const IDLE = 60_000;
+/** How long a reply waits for the app to say what its action came to. An order takes a second or two. */
+const ACTING = 7000;
 
 type Call = {
   user: number;
@@ -41,6 +46,11 @@ type Call = {
   timer?: NodeJS.Timeout;
   /** What they hold, kept current by their own app while the call lasts. */
   wallet?: WalletView;
+  /** What the app did on hearing a sentence, until the reply to that sentence has used it. */
+  report?: { outcome: Outcome; at: number };
+  waiting?: (o: Outcome) => void;
+  /** The action turn last answered: asked again (a retry), it gets the same words. */
+  acted?: { at: number; said: string; text: string };
 };
 
 /** The spoken messages in an OpenAI-style request, without its system prompt. */
@@ -57,7 +67,9 @@ export function spoken(messages: unknown): Turn[] {
 
 export class LiveVoice {
   private calls = new Map<string, Call>();
-  constructor(private o: { db: Db; chat: Chat; config: LiveConfig; fetcher?: typeof fetch; now?: () => number }) {
+  constructor(
+    private o: { db: Db; chat: Chat; config: LiveConfig; fetcher?: typeof fetch; now?: () => number; acting?: number },
+  ) {
     if (o.config.secret.length < 32) throw Error("BANNS_VOICE_SECRET: at least 32 characters");
   }
   private now() {
@@ -111,6 +123,33 @@ export class LiveVoice {
     // What the call is about stays what it was when it began.
     if (wallet) c.wallet = { ...wallet, held: c.wallet?.held };
     return true;
+  }
+  /** The app acted on what it heard (sent an order, closed, rested) and says what came of it. */
+  did(ticket: string, user: number, outcome: Outcome, wallet?: WalletView) {
+    const c = this.calls.get(ticket);
+    if (!c || c.user !== user) return false;
+    if (wallet) c.wallet = wallet;
+    if (c.waiting) c.waiting(outcome);
+    else c.report = { outcome, at: Date.now() };
+    return true;
+  }
+  /** The app's word on the action this turn asked for, or nothing if it does not come in time. */
+  private reported(c: Call, signal: AbortSignal) {
+    const r = c.report;
+    c.report = undefined;
+    if (r && Date.now() - r.at < 15_000) return Promise.resolve<Outcome | undefined>(r.outcome);
+    return new Promise<Outcome | undefined>((resolve) => {
+      const over = (o?: Outcome) => {
+        clearTimeout(timer);
+        c.waiting = undefined;
+        signal.removeEventListener("abort", stop);
+        resolve(o);
+      };
+      const stop = () => over();
+      const timer = setTimeout(over, this.o.acting ?? ACTING);
+      signal.addEventListener("abort", stop);
+      c.waiting = over;
+    });
   }
   /** One line in Banns' own voice, for the moment it steps in. */
   async line(user: User, text: unknown) {
@@ -210,17 +249,42 @@ export class LiveVoice {
       });
       return done();
     }
+    const lang = ko ? "ko" : "en";
+    const settleLater = (text: string) => {
+      c.last = { at, user: said.text, text };
+      c.timer = setTimeout(() => this.settle(c), IDLE);
+      c.timer.unref();
+    };
+    // What the sentence does is decided by fixed rules, the same ones the app runs on hearing it.
+    // The app acts; Banns says what the app found. Only a funded wallet can act.
+    const act = c.wallet
+      ? follow(
+          turns.filter((t) => t.role === "user").map((t) => t.text),
+          { coins: COINS, maxLeverage: MAX_LEVERAGE, coin: c.wallet.holdings[0]?.coin },
+        )
+      : undefined;
+    if (act && act.do !== "lay") {
+      let text: string;
+      if (c.acted?.at === at && c.acted.said === said.text) text = c.acted.text;
+      else if (act.do === "ask") text = question(act.slot, act.draft, lang);
+      else if (act.do === "drop") text = told({ did: "dropped" }, lang);
+      else text = told(await this.reported(c, signal), lang);
+      if (signal.aborted) return;
+      c.acted = { at, said: said.text, text };
+      send({ content: text });
+      settleLater(text);
+      return done();
+    }
     try {
       const reply = await this.o.chat(user, said.text.slice(0, 2000) || "…", c.thread, signal, {
         voice: true,
-        wallet: c.wallet,
+        // An order just laid out is on their screen as a card: Banns talks about it without repeating it.
+        wallet: act && c.wallet ? { ...c.wallet, laid: { coin: act.order.coin, side: act.order.side } } : c.wallet,
         // The model takes no empty messages: a turn without words is a pause.
         history: [...c.before, ...turns.slice(0, at)].map((t) => ({ ...t, text: t.text || "…" })),
         onText: (content) => void send({ content }),
       });
-      c.last = { at, user: said.text, text: reply.text };
-      c.timer = setTimeout(() => this.settle(c), IDLE);
-      c.timer.unref();
+      settleLater(reply.text);
     } catch (e) {
       if (signal.aborted) return;
       send({

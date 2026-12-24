@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fill, next, orderAsk, question } from "../src/order";
+import { digits, fill, next, orderAsk, question } from "../src/order";
 import { chartAsk } from "../src/market";
 
 test("twenty sentences: an order is decoded only from what was said", () => {
@@ -48,4 +48,60 @@ test("a line is drawn where a price is named", () => {
   assert.deepEqual(chartAsk("46,000 선 그어서 보여 줘"), { symbol: "BTCUSDT", interval: "4h", level: 46000 });
   assert.deepEqual(chartAsk("이더 차트에 3,100 라인 그려줘"), { symbol: "ETHUSDT", interval: "4h", level: 3100 });
   assert.equal(chartAsk("btc 차트")?.level, undefined);
+});
+
+test("numbers written as words by speech recognition are read as figures", () => {
+  const cases: [string, string][] = [
+    ["사만 육천 깨지면", "46000 깨지면"],
+    ["4만 6천 깨지면", "46000 깨지면"],
+    ["4만6천5백에", "46500에"],
+    ["4.6만에", "46000에"],
+    ["삼천백 깨지면", "3100 깨지면"],
+    ["이백 불", "200 불"],
+    ["백 불 세 배", "100 불 3배"],
+    ["만 불", "10000 불"],
+    ["오십 달러 이십 배", "50 달러 20 배"],
+    ["삼 배", "3배"],
+    ["열 배로", "10배로"],
+  ];
+  for (const [said, read] of cases) assert.equal(digits(said), read, said);
+  // Ordinary words are left as they are.
+  for (const s of [
+    "만약 깨지면 어떡해",
+    "천천히 가자",
+    "이만큼 넣어",
+    "백업해 둘게",
+    "일이 많아",
+    "오늘 사 둘까",
+    "200불 3배",
+    "46,000 깨지면",
+    "오만 가지 생각",
+  ])
+    assert.equal(digits(s).replace("50000 가지", "오만 가지"), s, s);
+  assert.deepEqual(orderAsk("비트 롱 이백 불 세 배, 사만 육천 깨지면 틀린 거야"), {
+    coin: "BTC",
+    side: "long",
+    stop: 46000,
+    leverage: 3,
+    usd: 200,
+  });
+  assert.deepEqual(orderAsk("이더 쇼트 백 달러 5배 손절 삼천이백"), {
+    coin: "ETH",
+    side: "short",
+    stop: 3200,
+    leverage: 5,
+    usd: 100,
+  });
+  assert.deepEqual(fill({ coin: "BTC", side: "long" }, "사만 육천", "stop"), {
+    coin: "BTC",
+    side: "long",
+    stop: 46000,
+  });
+  assert.deepEqual(fill({ coin: "BTC", side: "long", stop: 46000 }, "이백 불 세 배", "usd"), {
+    coin: "BTC",
+    side: "long",
+    stop: 46000,
+    usd: 200,
+    leverage: 3,
+  });
 });

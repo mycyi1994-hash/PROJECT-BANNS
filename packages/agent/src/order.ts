@@ -6,6 +6,60 @@
 export type Draft = { coin?: string; side?: "long" | "short"; usd?: number; leverage?: number; stop?: number };
 export type Slot = "stop" | "usd" | "coin";
 
+const SINO: Record<string, number> = { 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+const UNIT: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
+const NATIVE: Record<string, number> = {
+  한: 1,
+  두: 2,
+  세: 3,
+  네: 4,
+  다섯: 5,
+  여섯: 6,
+  일곱: 7,
+  여덟: 8,
+  아홉: 9,
+  열: 10,
+  스무: 20,
+};
+/** A run of figures and Korean number words, standing as a word of its own before what a number can be followed by. */
+const SPOKEN =
+  /(?<![가-힣\d.,])[\d.일이삼사오육칠팔구십백천만][\d.일이삼사오육칠팔구십백천만 ]*(?=\s*(?:$|[.,!?]|불|달러|배|에|이|가|을|를|은|는|선|원|까지|밑|아래|위|깨|넘|으로|로|쯤|정도|이면|이야|이요|요|usdt?\b))/g;
+function count(run: string): number | undefined {
+  let total = 0,
+    section = 0,
+    n: number | undefined;
+  for (const [token] of run.matchAll(/\d+(?:\.\d+)?|[일이삼사오육칠팔구십백천만]/g)) {
+    if (token === "만") {
+      total += (section + (n ?? 0) || 1) * 10000;
+      section = 0;
+      n = undefined;
+    } else if (token in UNIT) {
+      section += (n ?? 1) * UNIT[token];
+      n = undefined;
+    } else {
+      if (n !== undefined) return undefined;
+      n = SINO[token] ?? Number(token);
+    }
+  }
+  return total + section + (n ?? 0);
+}
+/**
+ * Speech recognition often writes numbers as words: "사만 육천", "4만 6천", "이백 불", "세 배".
+ * They are turned into figures before a sentence is read. A run with no 십·백·천·만 in it is left alone.
+ */
+export function digits(text: string): string {
+  return text
+    .replace(SPOKEN, (run) => {
+      if (!/[십백천만]/.test(run)) return run;
+      const n = count(run);
+      return n === undefined || !Number.isFinite(n)
+        ? run
+        : String(Math.round(n * 100) / 100) + (run.endsWith(" ") ? " " : "");
+    })
+    .replace(/(?<![가-힣])(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열|스무)\s?배/g, (_, w: string) => NATIVE[w] + "배")
+    .replace(/(?<![가-힣\d])([일이삼사오육칠팔구])\s?배/g, (_, w: string) => SINO[w] + "배");
+}
+
 const NUM = String.raw`(?<![\d,.])(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(k\b)?`;
 const num = (m: RegExpMatchArray, at = 1) => Number(m[at].replace(/,/g, "")) * (m[at + 1] ? 1000 : 1);
 const COINS: [RegExp, string][] = [
@@ -15,7 +69,7 @@ const COINS: [RegExp, string][] = [
   [/비앤비|바이낸스\s?코인|\bbnb/i, "BNB"],
 ];
 const LONG = /롱|매수|\blong\b|\bbuy\b/i,
-  SHORT = /숏|공매도|매도|\bshort\b|\bsell\b/i;
+  SHORT = /숏|쇼트|공매도|매도|\bshort\b|\bsell\b/i;
 /** Deciding, not wondering: "칠까?" is a question for Banns, "칠게" is an order. */
 const GOING =
   /넣어|넣을게|넣자|들어가자|들어갈게|들어간다|가자|갈게|간다|쳐\s?줘|칠게|치자|친다|치고\s?싶|잡아|잡을게|잡는다|타자|탈게|주문|진입할게|진입한다|하고\s?싶|\b(?:open|enter|go|place|put)\b/i;
@@ -59,7 +113,8 @@ function fields(text: string): Draft {
 }
 
 /** The order a sentence asks for, or nothing when it is not asking for one. */
-export function orderAsk(text: string): Draft | undefined {
+export function orderAsk(said: string): Draft | undefined {
+  const text = digits(said);
   if (text.length > 140 || DONE.test(text)) return undefined;
   const d = fields(text);
   if (!d.side) return undefined;
@@ -72,7 +127,8 @@ export const next = (d: Draft): Slot | undefined =>
   d.stop === undefined ? "stop" : d.usd === undefined ? "usd" : d.coin === undefined ? "coin" : undefined;
 
 /** An answer to the question about `slot`: a bare figure is enough. Nothing when the sentence holds no answer. */
-export function fill(d: Draft, text: string, slot: Slot): Draft | undefined {
+export function fill(d: Draft, heard: string, slot: Slot): Draft | undefined {
+  const text = digits(heard);
   const said = fields(text);
   const bare = text.match(BARE);
   if (slot === "stop" && said.stop === undefined && said.usd === undefined && said.leverage === undefined && bare)

@@ -231,7 +231,7 @@ function Hold({ title, line, talked, speaking, busy, onRest, onTalk, onGo }: {
 }
 
 /** An order decoded from the user's own sentence: drawn on the chart, read, and sent by them. */
-export function OrderCard({ order, words }: { order: Order; words: string }) {
+export function OrderCard({ order, words, onSend }: { order: Order; words: string; /** On the voice screen: sent the way a spoken "send it" is. */ onSend?: () => void }) {
   const app = useApp(), wallet = useWallet(), price = useMark(order.coin);
   const [sent, setSent] = useState<number>();
   const [busy, setBusy] = useState(false);
@@ -258,12 +258,12 @@ export function OrderCard({ order, words }: { order: Order; words: string }) {
   return <div className="order">
     <Chart symbol={order.coin + "USDT"} interval="15m" source="aster" plain lines={lines} zone={!held && price ? [price, order.stop] : undefined}/>
     <div className="order-card">
-      <button onClick={held ? () => app.go("trade") : change} aria-label={t("주문 고치기", "Change the order")}>
+      <button onClick={onSend ? undefined : held ? () => app.go("trade") : change} disabled={!!onSend} aria-label={t("주문 고치기", "Change the order")}>
         <span><b>{order.coin} {sideName(order.side)} {order.leverage}x</b><i>{dollars(order.usd)}</i></span>
         {held ? <span><b className={tone(held.pnl)}>{signed(held.pnl)}</b><i>{shortPrice(held.entry)}</i></span>
           : <span><b className="down">{problem || (p ? t(`틀리면 −${dollars(p.loss)}`, `If wrong −${dollars(p.loss)}`) : "")}</b><i>{shortPrice(order.stop)}</i></span>}
       </button>
-      {!held && sent === undefined && <button className="btn is-yellow" onClick={go} disabled={busy || !!wallet.busy || !p || !!problem || free === undefined}>{busy ? t("넣는 중", "Sending") : t("넣기", "Send")}</button>}
+      {!held && sent === undefined && <button className="btn is-yellow" onClick={onSend ?? go} disabled={busy || !!wallet.busy || !p || !!problem || free === undefined}>{busy ? t("넣는 중", "Sending") : t("넣기", "Send")}</button>}
     </div>
   </div>;
 }

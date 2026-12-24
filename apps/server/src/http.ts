@@ -1,5 +1,6 @@
 import { Passkeys } from "./passkey";
 import { walletView } from "@banns/agent/walletview";
+import { outcome } from "@banns/agent/act";
 import type { Voice } from "./speech";
 import { nextLocal } from "@banns/agent/clock";
 import { Visitors } from "./visitors";
@@ -392,7 +393,7 @@ function serve(r: Router) {
         if (
           a?.live &&
           who.user &&
-          ["/api/voice/open", "/api/voice/end", "/api/voice/wallet", "/api/voice/line"].includes(path)
+          ["/api/voice/open", "/api/voice/end", "/api/voice/wallet", "/api/voice/line", "/api/voice/did"].includes(path)
         ) {
           if (req.method !== "POST" || req.headers["content-type"] !== "application/json")
             return json(405, { error: "method" });
@@ -406,6 +407,8 @@ function serve(r: Router) {
           const wallet = walletView(input.wallet, now());
           if (path.endsWith("/wallet"))
             return json(200, { live: a.live.wallet(String(input.ticket ?? ""), who.user.id, wallet) });
+          if (path.endsWith("/did"))
+            return json(200, { live: a.live.did(String(input.ticket ?? ""), who.user.id, outcome(input.did), wallet) });
           if (typeof input.thread !== "string" || !/^[\w-]{1,80}$/.test(input.thread)) throw Error("chat");
           return json(200, await a.live.open(who.user, input.thread, wallet));
         }

@@ -21,7 +21,8 @@
     "./walletview": "./src/walletview.ts",
     "./talk": "./src/talk.ts",
     "./sentences": "./src/sentences.ts",
-    "./record": "./src/record.ts"
+    "./record": "./src/record.ts",
+    "./act": "./src/act.ts"
   },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",

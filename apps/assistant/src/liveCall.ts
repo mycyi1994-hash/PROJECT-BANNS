@@ -4,6 +4,7 @@ import playback from "@elevenlabs/client/worklets/audioConcatProcessor.js?url&no
 import resampler from "@alexanderolsen/libsamplerate-js/dist/libsamplerate.worklet.js?url&no-inline";
 import { call } from "./server";
 import { described, refresh } from "./wallet-aster";
+import type { Outcome } from "@banns/agent/act";
 
 /** A live voice call: ElevenLabs hears and speaks, this app's own server decides what Banns says. */
 export type LiveEvents = {
@@ -13,7 +14,13 @@ export type LiveEvents = {
   /** The call is over; `failed` when it was not a normal ending. */
   onEnd: (failed: boolean) => void;
 };
-export type LiveCall = { mute: (on: boolean) => void; level: (banns: boolean) => number; end: () => Promise<void> };
+export type LiveCall = {
+  mute: (on: boolean) => void; level: (banns: boolean) => number; end: () => Promise<void>;
+  /** What the app did on hearing a sentence: Banns' reply to that sentence waits for it. */
+  did: (outcome: Outcome) => void;
+  /** The wallet changed by a tap, not a sentence. */
+  moved: () => void;
+};
 type Opened = { url: string; ticket: string; first: string; lang: "ko" | "en"; minutes: number };
 
 export async function openCall(thread: string, on: LiveEvents, cancel: AbortSignal): Promise<LiveCall> {
@@ -58,5 +65,7 @@ export async function openCall(thread: string, on: LiveEvents, cancel: AbortSign
     mute: (muted) => session?.setMicMuted(muted),
     level: (banns) => (over || !session ? 0 : banns ? session.getOutputVolume() : session.getInputVolume()),
     end,
+    did: (did) => void call("voice/did", { ticket: o.ticket, did, wallet: described() }).catch(() => undefined),
+    moved: () => void call("voice/wallet", { ticket: o.ticket, wallet: described() }).catch(() => undefined),
   };
 }

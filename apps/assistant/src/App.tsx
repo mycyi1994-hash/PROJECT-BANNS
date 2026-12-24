@@ -19,9 +19,10 @@ import { Home } from "./Home";
 import { Trade } from "./Wallet";
 import { described, readTrades, refresh as refreshWallet, talkedOver, useWallet } from "./wallet-aster";
 import { heldOpening } from "@banns/agent/walletview";
-import { fill, next, orderAsk, question, type Draft, type Slot } from "@banns/agent/order";
-import { COINS, MAX_LEVERAGE, type Coin } from "@banns/agent/aster";
-import { layOut } from "./wallet-aster";
+import { question } from "@banns/agent/order";
+import { step, told, type Following } from "@banns/agent/act";
+import type { Order } from "@banns/agent/aster";
+import { ground, layOut, perform } from "./wallet-aster";
 import { Inbox } from "./Inbox";
 import { resetInbox } from "./inbox";
 import { Journal } from "./Journal";
@@ -199,9 +200,11 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     } catch { setToast(t("삭제하지 못했어요.", "Could not delete.")); }
   }
   const [activeId, setActiveId] = useState<string | null>(null);
-  const { held, funded, account, words: said } = useWallet();
-  /** An order being put together over several messages: what is known, and what was just asked. */
-  const asking = useRef<{ thread: string | null; draft: Draft; slot: Slot; words: string } | undefined>(undefined);
+  const { held, funded } = useWallet();
+  /** What each conversation remembers between sentences: an order being put together, one laid out. */
+  const following = useRef<{ thread: string | null; now: Following } | undefined>(undefined);
+  /** The order laid out during a voice turn: shown on the voice screen. */
+  const [stageCard, setStageCard] = useState<{ order: Order; words: string }>();
   // Banns should know the wallet before the first word, whichever screen that is said on.
   useEffect(() => { if (funded && !described()) void refreshWallet().then(() => readTrades()).catch(() => undefined); }, [funded]);
   const [privateMsgs, setPrivateMsgs] = useState<Msg[] | null>(null);
@@ -210,7 +213,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const [voice, setVoice] = useState(false);
   /** The conversation a live call belongs to. Without one, voice runs turn by turn through the browser. */
   const [liveThread, setLiveThread] = useState<string>();
-  useEffect(() => { if (!voice) setLiveThread(undefined); }, [voice]);
+  useEffect(() => { if (!voice) { setLiveThread(undefined); setStageCard(undefined); } }, [voice]);
   function startVoice() {
     if (features.live && !isPrivate) setLiveThread(activeId ?? crypto.randomUUID());
     // The local voice takes seconds to prepare: there the greeting is only shown.
@@ -391,31 +394,33 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setSidebarOpen(false);
     const replyId = uid();
     const mode = "fast";
-    // A sentence that is an order: decoded by fixed rules on this device, where the wallet is.
-    const was = asking.current?.thread === convId ? asking.current : undefined;
-    asking.current = undefined;
-    const draft = priv || !funded ? undefined : (was && fill(was.draft, trimmed, was.slot)) ?? orderAsk(trimmed);
-    if (draft) {
-      draft.coin ??= account?.holdings[0]?.coin;
-      const slot = next(draft);
-      const whole = !slot && { coin: draft.coin as Coin, side: draft.side!, usd: draft.usd!, stop: draft.stop!,
-        leverage: Math.max(1, Math.min(MAX_LEVERAGE, Math.round(draft.leverage ?? said.at(-1)?.leverage ?? 1))) };
+    // What a sentence does is decided by fixed rules on this device, where the wallet is: it lays out an
+    // order, sends it, closes a position, rests or drops it. Said or typed, it is done at once.
+    const before = following.current?.thread === convId ? following.current.now : {};
+    const stepped = priv || !funded ? { now: {} as Following, act: undefined } : step(before, trimmed, ground());
+    following.current = { thread: convId, now: stepped.now };
+    const act = stepped.act;
+    if (act) {
+      const mineMsg = { id: uid(), role: "user" as const, text: trimmed, voice: opts.voice };
       const answer = (text: string, cards?: Msg["cards"]) => {
-        writeMessages((m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text, mode, cards }], convId, priv);
+        writeMessages((m) => [...m.filter((x) => x.id !== replyId && x.id !== mineMsg.id), mineMsg, { id: replyId, role: "assistant", text, mode, cards }], convId, priv);
         if (opts.voice && speakReplies.current && !inCall.current) speech.say(replyId, text);
       };
-      if (slot) {
-        // What they said when they first wanted in is what is kept beside the trade.
-        asking.current = { thread: convId, draft, slot, words: was?.words ?? trimmed };
-        return answer(question(slot, draft, getLang()));
-      }
-      if (whole && (COINS as readonly string[]).includes(whole.coin)) {
-        const card = { type: "order" as const, order: whole, words: (was?.words ?? trimmed).slice(0, 120) };
-        // The card has to be seen to be sent: a voice turn steps back to the conversation.
-        if (voice) { setVoice(false); speech.stop(); }
+      if (act.do === "ask") return answer(question(act.slot, act.draft, getLang()));
+      if (act.do === "lay") {
+        const card = { type: "order" as const, order: act.order as Order, words: act.words };
+        // In a voice turn the card comes up on the voice screen itself.
+        if (voice) setStageCard(card);
         if (!signedIn) return answer(t("이렇게 정리했어요.", "Here it is, laid out."), [card]);
-        layOut(whole);
+        layOut(card.order);
         orderCard.current = card;
+      } else {
+        writeMessages((m) => [...m, mineMsg, { id: replyId, role: "assistant", text: "", mode }], convId, priv);
+        setStreamingId(replyId);
+        const outcome = await perform(act);
+        if (outcome.did !== "sent" && outcome.did !== "held" && outcome.did !== "failed") setStageCard(undefined);
+        setStreamingId((id) => (id === replyId ? null : id));
+        return answer(told(outcome, getLang()));
       }
     }
     const laidCard = orderCard.current;
@@ -701,7 +706,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                 setLiveThread(undefined);
                 setToast(t("실시간 음성에 연결하지 못해 이 기기의 음성으로 이어가요.", "Live voice is unavailable. Using this device’s voice."));
               }}/>
-            : <TurnStage speech={speech} busy={!!streamingId}
+            : <TurnStage speech={speech} busy={!!streamingId} card={stageCard}
                 mine={messages.filter(m => m.role === "user").at(-1)?.text ?? ""} banns={messages.length ? messages.at(-1)!.role === "assistant" ? messages.at(-1)!.text : "" : hello.text}
                 onSay={(x) => void send(x, { voice: true })}
                 onExit={() => { setVoice(false); speech.stop(); stop(); decide(); }}/>)}

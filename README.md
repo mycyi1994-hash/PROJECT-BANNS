@@ -27,6 +27,7 @@ Get play money and open and close BTC, ETH, SOL and BNB perpetuals on [Aster](ht
 - In **Trade**, an order goes out only after you drag the chart to the price at which you would be wrong. If the stop is refused, the position is closed at once.
 - Right after a loss, or when your own note sounds like nerves, Banns fills the screen and says why. Rest ten minutes, talk, or send it anyway.
 - Say an order in **Talk** ("long BTC $200 3x, stop 46,000") and Banns draws the entry and the stop on the chart and lays out an order card. Sending it is your tap. Without the price of being wrong there is no card: Banns asks for it first.
+- What you say is done at once, in a voice turn, on a live call and in typing alike. With an order card up, "send it" places it, "close it" closes the position, "take a break" rests for ten minutes and "cancel" drops the card. Only a whole command acts ("help me close out this thought" closes nothing). Fixed rules decide what is done, never the model, and Banns reports the outcome in the exchange's own figures. A rushed order is still stopped first, and goes in only on "send it anyway".
 - **Records** keeps each trade beside the line you wrote going in.
 - The wallet key and the order key are made on this device and never sent to the server. The order key cannot withdraw. They sit in browser storage, which is why this is not for real money.
 

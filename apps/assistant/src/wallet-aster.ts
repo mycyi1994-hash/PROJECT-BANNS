@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { Aster, type Account, type Coin, type Order } from "@banns/agent/aster";
+import { Aster, COINS, MAX_LEVERAGE, type Account, type Coin, type Order } from "@banns/agent/aster";
+import type { Act, Outcome } from "@banns/agent/act";
 import type { ClosedTrade } from "@banns/agent/habits";
 import { pause, type Pause } from "@banns/agent/pause";
 import { getLang } from "./i18n";
@@ -162,6 +163,42 @@ export async function leave(coin: Coin) {
     await refresh();
     await readTrades().catch(() => undefined);
   } finally { set({ busy: undefined }); }
+}
+/** What the rules need to know to read a sentence: the coin they hold, the leverage they last used. */
+export const ground = () => ({ coins: COINS, maxLeverage: MAX_LEVERAGE, coin: state.account?.holdings[0]?.coin, leverage: state.words.at(-1)?.leverage });
+/** May a sentence act here: only on a wallet with money in it. */
+export const canAct = () => state.funded && !!state.account;
+/** Does what the user's own sentence asked for and says what came of it. Never throws. */
+export async function perform(act: Extract<Act, { do: "send" | "close" | "rest" | "drop" }>): Promise<Outcome> {
+  try {
+    if (act.do === "rest") { if (state.held) letGo(); return { did: "rested" }; }
+    if (act.do === "drop") { dropHeld(); return { did: "dropped" }; }
+    if (state.busy) return { did: "failed", problem: "busy" };
+    await refresh().catch(() => undefined);
+    const holdings = state.account?.holdings ?? [];
+    if (act.do === "close") {
+      const coin = act.coin ?? (holdings.length === 1 ? holdings[0].coin : undefined);
+      if (!coin || !holdings.some((h) => h.coin === coin)) return { did: "failed", problem: "none" };
+      await leave(coin as Coin);
+      const last = state.trades?.find((x) => x.symbol === coin + "USDT" && Date.now() - x.closedAt < 60_000);
+      return { did: "closed", coin, ...(last ? { pnl: last.pnl } : {}) };
+    }
+    // Banns has already stepped in front of this one, and they said to send it anyway.
+    const over = act.anyway ? state.held : undefined;
+    const order = over?.order ?? (act.order as Order), words = over?.words ?? act.words;
+    if (holdings.some((h) => h.coin === order.coin)) return { did: "failed", problem: "open" };
+    const free = state.account?.free;
+    if (free !== undefined && order.usd > free * 0.99) return { did: "failed", problem: "funds" };
+    if (!over && await check(order, words)) return { did: "held", why: spokenPause(state.held!.pause) };
+    const done = await enter(order, words, !!over);
+    if (!done) return { did: "failed", problem: "busy" };
+    return { did: "sent", coin: order.coin, side: order.side, price: done.price, stop: order.stop };
+  } catch (e) {
+    void refresh().catch(() => undefined);
+    const { code, message } = e as { code?: number; message?: string };
+    return { did: "failed", ...(message === "small" ? { problem: "small" as const } : message === "side" || message === "far" ? { problem: "stop" as const }
+      : code === -2019 ? { problem: "funds" as const } : message === "held" ? { problem: "open" as const } : {}) };
+  }
 }
 /** The nearest one within a few seconds of the fill. */
 export const wordFor = (words: Word[], coin: string, openedAt: number) => {

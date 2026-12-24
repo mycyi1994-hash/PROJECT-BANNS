@@ -477,3 +477,8 @@
 .order-card span {display:grid;align-content:center;gap:2px;min-width:0} .order-card b {font-weight:700} .order-card i {font-style:normal;font-weight:500}
 .order-card .btn {flex:none;min-width:84px}
 button.trade-row {width:100%;text-align:left}
+
+/* On the voice screen an order laid out from what was said takes the chart's place. */
+.voice-stage.has-chart>.order {grid-row:2;width:100%;max-width:560px;margin:0 auto;--ink:#fff;--soft:#1c1c1e}
+.voice-stage .order-card {color:#fff} .voice-stage .order-card>button:first-child:disabled {opacity:1}
+.voice-stage .order .down {color:var(--down)} .voice-stage .order .up {color:var(--up)}

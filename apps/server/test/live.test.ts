@@ -63,6 +63,7 @@ async function setup(t: TestContext, steps: Step[]) {
     chat: talk,
     now: () => at,
     config: { key: "el-key", agent: "agent_1", secret, voice: "v1" },
+    acting: 300,
     fetcher: async (url, init) => {
       asked.push({ url: String(url), key: String((init?.headers as Record<string, string>)["xi-api-key"]) });
       if (String(url).includes("/text-to-speech/")) return new Response("mp3");
@@ -309,6 +310,76 @@ test("Banns talks about the wallet the app describes, and opens with the order i
   assert.deepEqual([line.type, line.body], ["audio/mpeg", "mp3"]);
   assert.equal((await k.post("/api/voice/line", k.a.token, { text: "x".repeat(201) })).status, 400);
   assert.equal((await k.post("/api/voice/line", "bad", { text: "x" })).status, 401);
+});
+
+test("on a call a sentence acts at once: the app does it, and Banns says what the app found", async (t) => {
+  const k = await setup(t, ["좋아요, 근거는 뭐예요?", "네, 얘기해요."]);
+  const wallet = { holdings: [], trades: [] };
+  const open = JSON.parse((await k.post("/api/voice/open", k.a.token, { thread: "act1", wallet })).body);
+  const turns: object[] = [{ role: "assistant", content: open.first }];
+  const say = async (words: string) => {
+    turns.push({ role: "user", content: words });
+    const reply = heard((await k.say(open.ticket, turns)).body);
+    turns.push({ role: "assistant", content: reply });
+    return reply;
+  };
+  const did = (token: string, d: object, w: object = wallet) =>
+    k.post("/api/voice/did", token, { ticket: open.ticket, did: d, wallet: w });
+  // No price of being wrong: the fixed question, without the model.
+  assert.equal(await say("비트 롱 치고 싶어"), "어디까지 내려오면 틀린 거예요?");
+  assert.equal(await say("46,000"), "얼마 넣을 거예요?");
+  assert.equal(k.m.seen.length, 0);
+  // Whole: the card is on their screen, and the model is told so.
+  assert.equal(await say("200불 3배"), "좋아요, 근거는 뭐예요?");
+  assert.ok(JSON.stringify(k.m.seen[0]).includes("as a card"));
+  // "Send it": the reply waits for the app and says the exchange's own figures.
+  const sending = say("응 넣어 줘");
+  await settled();
+  assert.deepEqual(
+    JSON.parse((await did(k.b.token, { did: "sent", coin: "BTC", side: "long", price: 1, stop: 1 })).body),
+    { live: false },
+  );
+  const holding = {
+    coin: "BTC",
+    side: "long",
+    size: 0.012,
+    entry: 46891,
+    mark: 46891,
+    leverage: 3,
+    pnl: 0,
+    stop: 46000,
+  };
+  await did(
+    k.a.token,
+    { did: "sent", coin: "BTC", side: "long", price: 46891.2, stop: 46000 },
+    { holdings: [holding], trades: [] },
+  );
+  assert.equal(await sending, "넣었어요. BTC 롱, 46,891에 들어갔고 손절은 46,000이에요.");
+  // Said again, nothing is sent again: it is ordinary talk.
+  assert.equal(await say("넣어"), "네, 얘기해요.");
+  // The app can answer before the question reaches here.
+  await did(k.a.token, { did: "closed", coin: "BTC", pnl: -3.5 });
+  assert.equal(await say("비트 정리해 줘"), "BTC 정리했어요. 3.5달러 잃었어요.");
+  // Banns stepping in is said in the app's own reason; no answer in time is said as such.
+  const held = say("이더 숏 100불 5배 손절 3,200").then(() => say("넣어"));
+  await new Promise((r) => setTimeout(r, 120));
+  await did(k.a.token, { did: "held", why: "잠깐만요. 방금 손절했어요." });
+  assert.equal(await held, "잠깐만요. 방금 손절했어요. 쉴래요, 아니면 그래도 넣을래요?");
+  assert.equal(await say("그래도 넣어"), "지금 처리하고 있어요. 화면에서 확인해 주세요.");
+  assert.equal((await did(k.a.token, { did: "sent", coin: "btc" })).status, 400);
+  // All of it is in the history as it was said.
+  const kept = k.db
+    .scope(k.a.user.id)
+    .history(40, "act1")
+    .map((m) => m.body);
+  assert.ok(kept.includes("넣었어요. BTC 롱, 46,891에 들어갔고 손절은 46,000이에요.") && kept.includes("응 넣어 줘"));
+});
+
+test("without a wallet a call never acts", async (t) => {
+  const k = await setup(t, ["그 마음부터 얘기해요."]);
+  const open = JSON.parse((await k.post("/api/voice/open", k.a.token, { thread: "act2" })).body);
+  const said = await k.say(open.ticket, [{ role: "user", content: "비트 롱 치고 싶어" }]);
+  assert.equal(heard(said.body), "그 마음부터 얘기해요.");
 });
 
 test("voice settings: a short secret is refused and the page may reach ElevenLabs only when calls are on", () => {
