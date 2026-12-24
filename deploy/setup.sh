@@ -47,7 +47,8 @@ install -d -m 755 /opt/banns
 # The code is root-owned and read-only to the service.
 if [[ -d $APP/.git ]]; then
   git -C "$APP" fetch -q origin "$BRANCH"
-  git -C "$APP" checkout -q -B "$BRANCH" FETCH_HEAD
+  # BANNS_SHA: one exact revision of the branch (set by deploy/auto-update.sh).
+  git -C "$APP" checkout -q -B "$BRANCH" "${BANNS_SHA:-FETCH_HEAD}"
 else
   git clone -q --branch "$BRANCH" "$REPO" "$APP"
 fi
@@ -115,6 +116,8 @@ chmod 640 "$ENV"
 install -m 644 "$APP/deploy/banns.service" /etc/systemd/system/banns.service
 install -m 644 "$APP/deploy/banns-backup.service" /etc/systemd/system/banns-backup.service
 install -m 644 "$APP/deploy/banns-backup.timer" /etc/systemd/system/banns-backup.timer
+install -m 644 "$APP/deploy/banns-update.service" /etc/systemd/system/banns-update.service
+install -m 644 "$APP/deploy/banns-update.timer" /etc/systemd/system/banns-update.timer
 sed "s/^BANNS_DOMAIN {/$DOMAIN {/" "$APP/deploy/Caddyfile" > /etc/caddy/Caddyfile
 caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null
 
@@ -125,6 +128,10 @@ ufw --force enable >/dev/null
 
 systemctl daemon-reload
 systemctl enable --now banns-backup.timer
+# The server follows its branch by itself: every five minutes, only revisions whose checks passed.
+# BANNS_AUTO_UPDATE=off turns that off.
+if [[ ${BANNS_AUTO_UPDATE:-on} == off ]]; then systemctl disable --now banns-update.timer >/dev/null 2>&1 || true
+else systemctl enable --now banns-update.timer; fi
 systemctl enable banns
 systemctl restart banns
 systemctl reload-or-restart caddy

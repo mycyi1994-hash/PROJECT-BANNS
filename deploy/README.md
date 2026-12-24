@@ -23,6 +23,7 @@ sudo bash setup.sh
 - 코드를 `/opt/banns/app`에 받고 앱을 빌드한다.
 - `/etc/banns/server.env`를 만든다. 데이터 키, 에이전트 시드, 푸시 키는 서버에서 새로 만들고 밖으로 내보내지 않는다.
 - `banns` 서비스와 매일 백업 타이머를 켠다.
+- 자동 업데이트 타이머를 켠다. 5분마다 브랜치의 새 커밋을 확인하고, 검사가 모두 통과한 커밋만 받아 재시작한다. 새 버전이 뜨지 않으면 이전 버전으로 되돌리고 그 커밋은 다시 시도하지 않는다. 업데이트 중에는 서비스가 잠깐 재시작되어 진행 중인 통화가 끊긴다. 끄려면 `sudo BANNS_AUTO_UPDATE=off bash /opt/banns/app/deploy/setup.sh`, 기록은 `journalctl -u banns-update`.
 
 - 메모리가 2GB보다 작고 스왑이 없으면 2GB 스왑을 만든다.
 
