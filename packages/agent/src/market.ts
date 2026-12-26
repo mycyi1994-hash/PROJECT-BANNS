@@ -81,7 +81,25 @@ export async function fetchEvidence(
 }
 
 /** A chart on the user's screen: real candles, with a line at a price they named. */
-export type ChartView = { symbol: string; interval: Interval; level?: number };
+/** Something drawn at a price: a wall of resting orders (in coins), or a liquidation zone (in dollars). */
+export type ChartMark = { kind: "bid" | "ask" | "longs" | "shorts"; price: number; amount: number };
+export type ChartView = { symbol: string; interval: Interval; level?: number; levels?: ChartMark[] };
+const ASKS: [RegExp, "book" | "liquidations" | "positioning" | "whales" | "onchain"][] = [
+  [/매수\s?벽|매도\s?벽|매수매도\s?벽|호가|오더\s?북|물량\s?벽|\border ?book\b|\bwalls?\b|\bdepth\b/i, "book"],
+  [/청산\s?맵|청산\s?지도|청산\s?구간|청산\s?물량|청산\s?레벨|청산\s?히트맵|\bliquidation/i, "liquidations"],
+  [/펀딩|펀비|미결제|\boi\b|open interest|롱\s?숏\s?비|롱숏|\bfunding\b|long.?short/i, "positioning"],
+  [/고래|세력|큰\s?손|스마트\s?머니|\bwhales?\b|smart money/i, "whales"],
+  [/온체인|on-?chain|스테이블|거래소\s?(?:입출금|유입|유출)|멤풀|mempool|공포.?탐욕|fear|mvrv|활성\s?주소/i, "onchain"],
+];
+/** Which readings beside the candles a sentence asks about, and for which pair. */
+export function structureAsk(
+  text: string,
+): { symbol: string; wants: ("book" | "liquidations" | "positioning" | "whales" | "onchain")[] } | undefined {
+  if (text.length > 120) return undefined;
+  const wants = ASKS.filter(([re]) => re.test(text)).map(([, w]) => w);
+  if (!wants.length) return undefined;
+  return { symbol: (COINS.find(([x]) => x.test(text))?.[1] ?? "BTC") + "USDT", wants };
+}
 const COINS: [RegExp, string][] = [
   [/비트\s?코인|비트(?!겟)|\bbtc/i, "BTC"],
   [/이더|\beth/i, "ETH"],
@@ -118,14 +136,32 @@ export function chartAsk(text: string): ChartView | undefined {
 }
 
 /** Kept with a message as text, so a chart is still there when the conversation is opened again. */
-const MARK = /\s*\[\[chart:([A-Z0-9]{2,12}USDT):(15m|1h|4h|1d)(?::(\d+(?:\.\d+)?))?\]\]/g;
+const MARK =
+  /\s*\[\[chart:([A-Z0-9]{2,12}USDT):(15m|1h|4h|1d)(?::(\d+(?:\.\d+)?))?((?:~(?:bid|ask|longs|shorts)@\d+(?:\.\d+)?@\d+(?:\.\d+)?){0,8})\]\]/g;
 export const packCharts = (text: string, charts: ChartView[]) =>
-  text + charts.map((c) => `\n[[chart:${c.symbol}:${c.interval}${c.level ? ":" + c.level : ""}]]`).join("");
+  text +
+  charts
+    .map(
+      (c) =>
+        `\n[[chart:${c.symbol}:${c.interval}${c.level ? ":" + c.level : ""}${(c.levels ?? [])
+          .slice(0, 8)
+          .map((m) => `~${m.kind}@${m.price}@${m.amount}`)
+          .join("")}]]`,
+    )
+    .join("");
 export function unpackCharts(body: string): { text: string; charts: ChartView[] } {
-  const charts = [...body.matchAll(MARK)].map((m) => ({
-    symbol: m[1],
-    interval: m[2] as Interval,
-    ...(m[3] ? { level: Number(m[3]) } : {}),
-  }));
+  const charts = [...body.matchAll(MARK)].map((m) => {
+    const marks = [...m[4].matchAll(/~(bid|ask|longs|shorts)@([\d.]+)@([\d.]+)/g)].map((x) => ({
+      kind: x[1] as ChartMark["kind"],
+      price: Number(x[2]),
+      amount: Number(x[3]),
+    }));
+    return {
+      symbol: m[1],
+      interval: m[2] as Interval,
+      ...(m[3] ? { level: Number(m[3]) } : {}),
+      ...(marks.length ? { levels: marks } : {}),
+    };
+  });
   return { text: body.replace(MARK, ""), charts };
 }

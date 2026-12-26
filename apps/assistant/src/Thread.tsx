@@ -159,7 +159,7 @@ function CardView({ card, onApprove, onObject }: { card: Card; onApprove: () => 
     case "blocked":
       return <BlockedCard b={card.blocked} />;
     case "chart":
-      return <Chart symbol={card.symbol} interval={card.interval} level={card.level} />;
+      return <Chart symbol={card.symbol} interval={card.interval} level={card.level} levels={card.levels} />;
     case "order":
       return <OrderCard order={card.order} words={card.words} />;
     case "quote":

@@ -22,7 +22,10 @@
     "./talk": "./src/talk.ts",
     "./sentences": "./src/sentences.ts",
     "./record": "./src/record.ts",
-    "./act": "./src/act.ts"
+    "./act": "./src/act.ts",
+    "./structure": "./src/structure.ts",
+    "./readings": "./src/readings.ts",
+    "./nano": "./src/nano.ts"
   },
   "scripts": {
     "test": "node --import tsx --test test/*.test.ts",

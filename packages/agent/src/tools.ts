@@ -46,6 +46,13 @@ export interface Desk {
   wallet?(): string[];
   watch(): unknown;
   candles?(symbol: string, interval: import("./market").Interval): Promise<import("./market").Evidence["facts"]>;
+  /** Readings beside the candles: walls, positioning, liquidations, whales, on-chain. */
+  readings?: Record<
+    "book" | "positioning" | "liquidations" | "whales",
+    (symbol: string) => Promise<import("./readings").Reading>
+  > & {
+    onchain(): Promise<import("./readings").Reading>;
+  };
   /** Draws a candle chart on the user's screen. */
   chart?(view: ChartView): void;
   prices(symbols: string[]): Promise<{ symbol: string; price: number; changePct: number }[]>;
@@ -236,6 +243,70 @@ export function financeTools(desk: Desk): { tools: ToolSpec[]; refresh(): Promis
             },
           ),
         ]
+      : []),
+    ...(desk.readings
+      ? (() => {
+          const r = desk.readings!;
+          const pair = obj({ symbol: { type: "string", pattern: "^(BTC|ETH|SOL|BNB|XRP|DOGE)USDT$" } }, ["symbol"]);
+          const look = (
+            name: string,
+            description: string,
+            input: ReturnType<typeof obj>,
+            get: (args: Record<string, unknown>) => Promise<import("./readings").Reading>,
+          ) =>
+            read(name, description, input, async (args) => {
+              try {
+                const got = await get(args);
+                const drawn = !!(desk.chart && got.marks?.length);
+                if (drawn)
+                  desk.chart!({ symbol: String(args.symbol), interval: got.interval ?? "4h", levels: got.marks });
+                return {
+                  summary: name.replace("get_", "") + (args.symbol ? " " + args.symbol : ""),
+                  observations: [
+                    {
+                      text: json({ ...(drawn ? { chart: "drawn on their screen" } : {}), ...got.data }),
+                      prov: { source: "web" as const, origin: got.origin, trusted: false },
+                    },
+                  ],
+                  data: got.data,
+                };
+              } catch {
+                return { summary: "no data", text: json({ status: "unavailable" }) };
+              }
+            });
+          return [
+            look(
+              "get_orderbook",
+              "Buy walls and sell walls for a perpetual. `nearThePriceNow` is the live book within a percent or two. `lastingWalls` are large orders that have stayed for hours or days across nine exchanges, graded by NanoTrading's wall radar (grade, hours in the book, times tested). Use it when they ask about walls, the book, or support and resistance from orders, and before they set an entry or a stop near a level. The walls are drawn on a chart on their screen. A wall can be pulled at any moment: say where size is waiting and how long it has waited, never that it will hold.",
+              pair,
+              (a) => r.book(String(a.symbol)),
+            ),
+            look(
+              "get_positioning",
+              "How the perpetual market leans: the funding rate and who pays it, open interest and its 24h change, the long/short account ratio, taker buying against selling, and what large accounts on Hyperliquid and Lighter hold long and short against a day ago. Use it when they ask about funding, open interest, crowding, or whether everyone is on one side.",
+              pair,
+              (a) => r.positioning(String(a.symbol)),
+            ),
+            look(
+              "get_liquidations",
+              "The liquidation map for a perpetual, in three parts that must not be mixed up. `reallyLiquidated`: forced closes the exchange filled in the last hours. `realLargePositions`: prices at which real large positions on Hyperliquid and Lighter are liquidated. `estimateForTheWholeMarket`: an ESTIMATE from open-interest growth with assumed leverage, the way public liquidation maps are made. Use it when they ask for a liquidation map or where liquidations sit. The zones are drawn on a chart on their screen. Say which figures are real and which are estimated.",
+              pair,
+              (a) => r.liquidations(String(a.symbol)),
+            ),
+            look(
+              "get_whales",
+              "The largest positions on Hyperliquid (above $1M, read on-chain): how many accounts are long and short and with how much, and the largest single positions with leverage, entry, liquidation price and unrealized profit. BTC and ETH. Use it when they ask what whales or smart money are doing. One whale's position is that whale's bet, not a signal.",
+              obj({ symbol: { type: "string", pattern: "^(BTC|ETH)USDT$" } }, ["symbol"]),
+              (a) => r.whales(String(a.symbol)),
+            ),
+            look(
+              "get_onchain",
+              "On-chain readings: MVRV and active addresses for Bitcoin and Ethereum, total stablecoin supply with its 7 and 30 day change (money coming into or leaving crypto), USDT and USDC, Bitcoin fees and backlog, DEX volume, and the fear and greed index. Exchange inflows and outflows and miner balances are NOT available: say so if asked, and never make them up.",
+              obj({}),
+              () => r.onchain(),
+            ),
+          ];
+        })()
       : []),
     read(
       "get_prices",

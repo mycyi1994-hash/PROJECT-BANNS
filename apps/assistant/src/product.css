@@ -482,3 +482,10 @@ button.trade-row {width:100%;text-align:left}
 .voice-stage.has-chart>.order {grid-row:2;width:100%;max-width:560px;margin:0 auto;--ink:#fff;--soft:#1c1c1e}
 .voice-stage .order-card {color:#fff} .voice-stage .order-card>button:first-child:disabled {opacity:1}
 .voice-stage .order .down {color:var(--down)} .voice-stage .order .up {color:var(--up)}
+
+/* Walls of resting orders (buy side green, sell side red) and liquidation zones, drawn across a chart. */
+.chart-line.is-bid path {stroke:var(--up);stroke-dasharray:6 3} .chart-line.is-ask path {stroke:var(--down);stroke-dasharray:6 3}
+.chart-line.is-liq path {stroke:var(--y-deep,#d9a400);stroke-dasharray:2 3}
+.chart .chart-line.is-bid text {fill:var(--up-ink)} .chart .chart-line.is-ask text {fill:var(--down-ink)}
+.chart-tag.is-bid rect {fill:var(--up)} .chart-tag.is-bid text {fill:#fff} .chart-tag.is-ask rect {fill:var(--down)} .chart-tag.is-ask text {fill:#fff}
+.chart-tag.is-liq rect {fill:var(--y)} .chart-tag.is-liq text {fill:var(--y-ink)}

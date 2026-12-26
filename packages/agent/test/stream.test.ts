@@ -151,6 +151,11 @@ test("a declined request falls back to another model, and a refusal ends the tur
 test("the partner prompt has no vault or alarm story unless the user has a vault", async () => {
   assert.doesNotMatch(systemPrompt("ko"), /vault|BSC|testnet|liquidation/i);
   assert.match(systemPrompt("ko", { vault: true }), /on-chain vault on BSC testnet/);
+  // What Banns can look up is in the prompt only where the server can really look it up.
+  assert.match(
+    systemPrompt("ko", { readings: true }),
+    /get_orderbook[\s\S]*get_liquidations[\s\S]*Never say you cannot see walls/,
+  );
   const r = await talk("안녕", [{ text: "왔어요?" }]);
   const names = r.seen[0].tools.map((t: { name: string }) => t.name);
   for (const name of ["get_vault", "propose_rules", "transfer_to_own", "spot_order", "offer_principle"])
@@ -299,4 +304,43 @@ test("a chart that is asked for is shown at once, and Banns can draw one with a 
   const call = await talk("btc 차트", [{ text: "화면에 띄웠어요." }], over, true);
   assert.ok(!call.seen[0].tools.some((x: { name: string }) => x.name === "show_chart"));
   assert.match(call.seen[0].messages.at(-1).content, /on their screen/);
+});
+
+test("asked for walls and the liquidation map, Banns looks them up first, draws them, and may say their figures", async () => {
+  const drawn: unknown[] = [];
+  const reading = (data: object, marks: any[]) => async () => ({
+    data,
+    origin: "OKX, NanoTrading",
+    marks,
+    interval: "4h" as const,
+  });
+  const r = await talk(
+    "비트 매수매도벽이랑 청산맵 가져와봐",
+    [{ text: "매도벽은 49,350에 1,150만 달러가 쌓여 있어요. 숏 청산은 51,250 근처가 가장 커요." }],
+    {
+      chart: (view) => void drawn.push(view),
+      readings: {
+        book: reading({ nearThePriceNow: { askWalls: [{ price: 49350, usd: 11_500_000 }] } }, [
+          { kind: "ask", price: 49350, amount: 11_500_000 },
+        ]),
+        liquidations: reading({ estimateForTheWholeMarket: { shortsAbove: [{ price: 51250, amount: 59_000_000 }] } }, [
+          { kind: "shorts", price: 51250, amount: 59_000_000 },
+        ]),
+        positioning: reading({}, []),
+        whales: reading({}, []),
+        onchain: reading({}, []),
+      },
+    },
+  );
+  const sent = r.seen[0].messages.at(-1).content;
+  assert.match(sent, /<results>[\s\S]*get_orderbook:[\s\S]*49350[\s\S]*get_liquidations:[\s\S]*51250/);
+  assert.deepEqual(drawn, [
+    { symbol: "BTCUSDT", interval: "4h", levels: [{ kind: "ask", price: 49350, amount: 11_500_000 }] },
+    { symbol: "BTCUSDT", interval: "4h", levels: [{ kind: "shorts", price: 51250, amount: 59_000_000 }] },
+  ]);
+  assert.equal(r.reply.verified, true, "figures from the look-ups may be said");
+  assert.ok(r.seen[0].tools.some((t: { name: string }) => t.name === "get_whales"));
+  // Without a server that can look, the tools are not offered at all.
+  const plain = await talk("비트 매수매도벽 어때", [{ text: "지금은 볼 수 없어요." }]);
+  assert.ok(!plain.seen[0].tools.some((t: { name: string }) => t.name === "get_orderbook"));
 });

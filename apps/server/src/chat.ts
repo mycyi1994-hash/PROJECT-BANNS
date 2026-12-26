@@ -3,6 +3,14 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { distance, valid } from "@banns/watch/engine";
 import { kstTime } from "@banns/watch/voice";
 import { fetchEvidence, packCharts, unpackCharts, type ChartView } from "@banns/agent/market";
+import {
+  readBook,
+  readLiquidations,
+  readOnchain,
+  readPositioning,
+  readWhales,
+  type Reading,
+} from "@banns/agent/readings";
 import { Assistant, type Turn } from "@banns/agent/brain";
 import { walletLines, walletPosition, type WalletView } from "@banns/agent/walletview";
 import { decisionLines } from "@banns/agent/record";
@@ -117,6 +125,17 @@ export function chat(o: {
   const limits = { ...CHAT_LIMITS, ...o.limits };
   const now = o.now ?? Date.now;
   const fetcher = o.fetcher ?? fetch;
+  // One look-up serves everyone asking in the next seconds: the sources are public and the same for all.
+  const seen = new Map<string, { at: number; got: Promise<Reading> }>();
+  const looked = (key: string, seconds: number, get: () => Promise<Reading>) => {
+    const had = seen.get(key),
+      at = Date.now();
+    if (had && at - had.at < seconds * 1000) return had.got;
+    const got = get();
+    seen.set(key, { at, got });
+    got.catch(() => seen.delete(key));
+    return got;
+  };
   /** The principle last offered in each conversation, waiting for a yes. */
   const offers = new Map<string, { quote: string; until: number }>();
   return async (u, text, thread = "", signal, how = {}) => {
@@ -142,8 +161,19 @@ export function chat(o: {
     const desk: Desk = {
       chart: (view) => {
         const same = charts.findIndex((c) => c.symbol === view.symbol);
-        if (same >= 0) charts.splice(same, 1);
-        if (charts.length < 2) charts.push(view);
+        // Walls and liquidation zones asked for together go on one chart of that pair.
+        const was = same >= 0 ? charts.splice(same, 1)[0] : undefined;
+        const levels = [...(was?.levels ?? []), ...(view.levels ?? [])].slice(0, 8);
+        const level = view.level ?? was?.level;
+        if (charts.length < 2)
+          charts.push({ ...view, ...(level ? { level } : {}), ...(levels.length ? { levels } : {}) });
+      },
+      readings: {
+        book: (symbol) => looked("book:" + symbol, 20, () => readBook(symbol, fetcher, now())),
+        positioning: (symbol) => looked("positioning:" + symbol, 30, () => readPositioning(symbol, fetcher, now())),
+        liquidations: (symbol) => looked("liquidations:" + symbol, 30, () => readLiquidations(symbol, fetcher, now())),
+        whales: (symbol) => looked("whales:" + symbol, 120, () => readWhales(symbol, fetcher, now())),
+        onchain: () => looked("onchain", 300, () => readOnchain(fetcher, now())),
       },
       // Someone who speaks Korean is answered in Korean, whatever language the app is set to.
       lang: u.lang === "en" && !/[가-힣]/.test(text) ? "en" : "ko",

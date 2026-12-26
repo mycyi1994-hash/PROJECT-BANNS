@@ -12,7 +12,9 @@ export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionD
 
 /** Real Binance spot candles: price, volume, the last 20-bar range, and a line at a price that was named. */
 /** A price drawn across the chart. */
-export type Line = { price: number; kind: "entry" | "stop" | "level"; label?: string };
+export type Line = { price: number; kind: "entry" | "stop" | "level" | "bid" | "ask" | "liq"; label?: string };
+/** $11.6M, $840K: an amount of dollars resting or at stake at a price. */
+const short = (usd: number) => "$" + (usd >= 1e9 ? (usd / 1e9).toFixed(1) + "B" : usd >= 1e6 ? (usd / 1e6).toFixed(usd >= 9.95e6 ? 0 : 1) + "M" : Math.round(usd / 1e3) + "K");
 export type Mark = { at: number; price: number; up: boolean; label?: string };
 type Extra = {
   /** Candles from the test exchange the wallet trades on, so a line sits where the order is. */
@@ -27,7 +29,7 @@ type Extra = {
   /** Without the timeframe switch. */
   plain?: boolean;
 };
-export function Chart({ symbol, interval: first, level, source, lines, zone, marks, onPick, plain }: ChartView & Extra) {
+export function Chart({ symbol, interval: first, level, levels, source, lines, zone, marks, onPick, plain }: ChartView & Extra) {
   const [interval, setInterval] = useState<Interval>(first);
   const [data, setData] = useState<Evidence>();
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
@@ -47,7 +49,13 @@ export function Chart({ symbol, interval: first, level, source, lines, zone, mar
     const id = window.setInterval(() => !document.hidden && again((n) => n + 1), 30_000);
     return () => window.clearInterval(id);
   }, [source]);
-  const all = [...(level === undefined ? [] : [{ price: level, kind: "level" as const }]), ...(lines ?? [])];
+  // Walls of resting orders and liquidation zones, named in a word and an amount.
+  const named: Line[] = (levels ?? []).map((m) => ({
+    price: m.price,
+    kind: m.kind === "bid" || m.kind === "ask" ? m.kind : "liq",
+    label: (m.kind === "bid" ? t("매수벽", "Bids") : m.kind === "ask" ? t("매도벽", "Asks") : m.kind === "longs" ? t("롱 청산", "Long liq.") : t("숏 청산", "Short liq.")) + " " + short(m.amount),
+  }));
+  const all = [...(level === undefined ? [] : [{ price: level, kind: "level" as const }]), ...named, ...(lines ?? [])];
   const coin = symbol.replace(/USDT$/, "");
   return <figure className={"chart" + (state === "loading" && data ? " is-loading" : "")}>
     {data ? <Plot key={symbol} coin={coin} data={data} lines={all} zone={zone} marks={marks} onPick={onPick}/> : state === "failed" ? <p role="alert" className="chart-lost">
@@ -83,7 +91,9 @@ export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
   // A named price is drawn when it is near enough not to flatten the candles.
   const span = high - low || high * 0.01;
   // An entry or a stop is always in view: it is what the chart is being looked at for.
-  const drawn = lines.filter((l) => l.kind !== "level" || (l.price < high + span && l.price > low - span));
+  // An entry and a stop are always in view. A wall or a liquidation zone is, up to three spans away.
+  const reach = (l: Line) => (l.kind === "entry" || l.kind === "stop" ? Infinity : l.kind === "level" ? 1 : 3) * span;
+  const drawn = lines.filter((l) => l.price < high + reach(l) && l.price > low - reach(l));
   for (const l of drawn) { high = Math.max(high, l.price); low = Math.min(low, l.price); }
   // A mark sits on the candle of its moment. One from before the first candle is left out.
   const placedMarks = marks.flatMap((m) => {
@@ -99,6 +109,9 @@ export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
   const x = (i: number) => (i + 0.5) * step;
   const most = Math.max(1, ...bars.map((b) => b.volume));
   const base = TOP + PRICE + GAP + VOLUME;
+  // Lines close together share the room for one name: the first of them keeps it.
+  const named = new Set<Line>();
+  for (const l of drawn) if (l.label && [...named].every((o) => Math.abs(y(o.price) - y(l.price)) >= 17)) named.add(l);
   const ticks = niceTicks(low, high, 4).filter((n) => [last.close, ...drawn.map((l) => l.price)].every((p) => Math.abs(y(p) - y(n)) > 15));
   const when = (b: Candle, full = false) => new Date(b.at).toLocaleString(locale(), full
     ? daily ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }
@@ -167,7 +180,7 @@ export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
         {zone && <rect className="chart-zone" x={inner * 0.62} width={inner * 0.38} y={Math.min(y(zone[0]), y(zone[1]))} height={Math.abs(y(zone[0]) - y(zone[1]))}/>}
         {placedMarks.map((m) => { const at = m.up ? y(bars[m.i].low) + 6 : y(bars[m.i].high) - 6, d = m.up ? 1 : -1;
           return <g key={m.at} className="chart-mark"><path d={`M${x(m.i)} ${at}l-6 ${10 * d}h12z`}/>{m.label && <text x={Math.max(22, Math.min(inner - 22, x(m.i)))} y={at + (m.up ? 25 : -15)} textAnchor="middle">{m.label}</text>}</g>; })}
-        {drawn.map((l) => <g key={l.kind + l.price} className={"chart-line is-" + l.kind}><path d={`M0 ${y(l.price)}H${inner}`}/>{l.label && <text x="4" y={y(l.price) - 6}>{l.label}</text>}</g>)}
+        {drawn.map((l) => <g key={l.kind + l.price} className={"chart-line is-" + l.kind}><path d={`M0 ${y(l.price)}H${inner}`}/>{named.has(l) && <text x="4" y={y(l.price) - 6}>{l.label}</text>}</g>)}
         {at !== null && <path className="chart-cross" d={`M${x(at)} ${TOP}V${base}`}/>}
         {tag(last.close, "is-now")}
         {/* Two prices close together: the named one steps aside, but is never left out. */}
