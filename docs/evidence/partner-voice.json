@@ -1,0 +1,12 @@
+{
+  "source": "Synthetic Korean, local inference on CPU",
+  "prompt": "비트코인이 많이 올라서 마음이 급해요. 잠깐 같이 생각해 주세요.",
+  "heard": "비트코인이 많이 올라서 마음이 급해요. 잠깐 같이 생각해주세요.",
+  "reply": "아까 비트코인의 가격이 급상승했어요. 그동안의 전략을 떠올려보면 어떤 계획이 있었나요?",
+  "seconds": {
+    "input": 17.7,
+    "model": 15.4,
+    "output": 7.5
+  },
+  "model": "1.7B"
+}

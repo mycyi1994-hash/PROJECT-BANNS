@@ -1,0 +1,21 @@
+{
+  "name": "@banns/watch",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Night Watch risk engine, session state and voice templates shared by the server and the phone app.",
+  "exports": {
+    "./engine": "./src/engine.ts",
+    "./session": "./src/session.ts",
+    "./voice": "./src/voice.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

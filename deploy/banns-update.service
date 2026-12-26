@@ -1,0 +1,8 @@
+[Unit]
+Description=Bring Banns to the newest revision that passed its checks
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/banns/app/deploy/auto-update.sh

@@ -1,0 +1,15 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "passkeyOwner": "0x6Ce7f100649E6A0e5795DD293f1207F28EA674E9",
+  "deployTx": "0x67a0fa7225ab05a98b6b07f4d58e55a6b941034ba17f4467fa9b497591b25a3d",
+  "vault": "0x6e3F601c26D29DDC2F60CFAAF9FEb55D3273F9D9",
+  "token": "0x63703aF15cDCB15bAff2f55a8aA1Cf79f481816F",
+  "qx": "0x700b1b1d3f0079e1fbe2782dcd45cf85b1ce2ad4daa809c03b22f5d046c24f82",
+  "qy": "0x7e705465218cfe4a9e79bb218057e41053ef75a03792231a96e95448e0fb0fb6",
+  "txs": {
+    "freeze": "0xa7596da1403765d401ebceeb9edc1c4788db220e4f73d0c70caad4ee8d752d80",
+    "unfreeze": "0xe10c68b77f41f4242ea5fda9c17cbd9fcefb916b8d7c040a46ccb5fdd9c0a13c",
+    "bann": "0x3e8f43141435a0099debc4adfb9868c161cf55ec4fad8d955e32f59e7b516df4"
+  }
+}

@@ -38,12 +38,23 @@ export function createApiHandler(env = process.env) {
   const apiKey = env.ANTHROPIC_API_KEY;
   const hits = new Map();
 
+  // Separate per-process ceiling, even when many visitors each stay below their own limit.
+  const configured = Number(env.BANNS_KERNEL_DAILY_REQUESTS ?? 500);
+  const dailyLimit = Number.isSafeInteger(configured) && configured >= 0 ? configured : 500;
+  let day = 0, daily = 0;
+  let cleanup = 0;
   const limited = (ip) => {
     const now = Date.now();
+    if (now >= cleanup) {
+      for (const [key, times] of hits) if (now - times.at(-1) >= WINDOW_MS) hits.delete(key);
+      cleanup = now + 60000;
+    }
+    if (!hits.has(ip) && hits.size >= 10000) return true;
     const recent = (hits.get(ip) || []).filter((t) => now - t < WINDOW_MS);
+    if (recent.length >= MAX_REQUESTS_PER_WINDOW) return true;
     recent.push(now);
     hits.set(ip, recent);
-    return recent.length > MAX_REQUESTS_PER_WINDOW;
+    return false;
   };
 
   /** Returns true if the request was handled. */
@@ -64,7 +75,7 @@ export function createApiHandler(env = process.env) {
       json(res, 401, { type: "error", error: { type: "authentication_error", message: "ANTHROPIC_API_KEY is not set on the server." } });
       return true;
     }
-    const ip = String(req.headers["x-forwarded-for"] || req.socket.remoteAddress || "?").split(",")[0].trim();
+    const ip = String((env.TRUST_PROXY === "1" && req.headers["x-forwarded-for"]) || req.socket.remoteAddress || "?").split(",")[0].trim();
     if (limited(ip)) {
       res.setHeader("retry-after", "60");
       json(res, 429, { type: "error", error: { type: "rate_limit_error", message: "Demo rate limit reached. Try again in a few minutes." } });
@@ -78,10 +89,17 @@ export function createApiHandler(env = process.env) {
       json(res, 400, { type: "error", error: { type: "invalid_request_error", message: "Invalid JSON body." } });
       return true;
     }
-    if (!ALLOWED_MODELS.has(body.model)) {
+    if (!body || !ALLOWED_MODELS.has(body.model)) {
       json(res, 400, { type: "error", error: { type: "invalid_request_error", message: `Model ${body.model} is not allowed by this demo.` } });
       return true;
     }
+    const today = Math.floor(Date.now() / 86400000);
+    if (today !== day) { day = today; daily = 0; }
+    if (daily >= dailyLimit) {
+      json(res, 429, { type: "error", error: { type: "rate_limit_error", message: "Demo daily budget reached." } });
+      return true;
+    }
+    daily++;
     body.max_tokens = Math.min(Number(body.max_tokens) || MAX_TOKENS, MAX_TOKENS);
     delete body.stream;
 
@@ -93,7 +111,7 @@ export function createApiHandler(env = process.env) {
     if (req.headers["anthropic-beta"]) headers["anthropic-beta"] = String(req.headers["anthropic-beta"]);
 
     try {
-      const upstream = await fetch(`https://api.anthropic.com${path}${url.search}`, { method: "POST", headers, body: JSON.stringify(body) });
+      const upstream = await fetch(`https://api.anthropic.com${path}${url.search}`, { method: "POST", headers, signal: AbortSignal.timeout(45000), body: JSON.stringify(body) });
       res.writeHead(upstream.status, { "content-type": upstream.headers.get("content-type") || "application/json" });
       res.end(Buffer.from(await upstream.arrayBuffer()));
     } catch (err) {
