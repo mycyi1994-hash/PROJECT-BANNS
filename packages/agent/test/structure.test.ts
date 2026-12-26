@@ -253,7 +253,12 @@ test("a reading is put together from the sources that answer, and fails when non
     (l.data as { drawnOnTheirChart: string }).drawnOnTheirChart,
     "the real large positions and the estimate",
   );
-  assert.equal(l.marks!.length, 3);
+  // Real positions come before estimated zones, two a side.
+  assert.deepEqual(l.marks, [
+    { kind: "shorts", price: 50600, amount: 19_000_000 },
+    { kind: "longs", price: 46000, amount: 20_000_000 },
+    { kind: "longs", price: 48000, amount: 10_000_000 },
+  ]);
   const o = await readOnchain(cdn, NOW);
   assert.deepEqual((o.data as { notAvailable: string[] }).notAvailable, [
     "exchange inflows and outflows",

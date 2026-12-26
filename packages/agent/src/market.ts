@@ -82,7 +82,12 @@ export async function fetchEvidence(
 
 /** A chart on the user's screen: real candles, with a line at a price they named. */
 /** Something drawn at a price: a wall of resting orders (in coins), or a liquidation zone (in dollars). */
-export type ChartMark = { kind: "bid" | "ask" | "longs" | "shorts"; price: number; amount: number };
+/** `longsEst` and `shortsEst` are estimated zones; `longs` and `shorts` are where real positions are liquidated. */
+export type ChartMark = {
+  kind: "bid" | "ask" | "longs" | "shorts" | "longsEst" | "shortsEst";
+  price: number;
+  amount: number;
+};
 export type ChartView = { symbol: string; interval: Interval; level?: number; levels?: ChartMark[] };
 const ASKS: [RegExp, "book" | "liquidations" | "positioning" | "whales" | "onchain"][] = [
   [/매수\s?벽|매도\s?벽|매수매도\s?벽|호가|오더\s?북|물량\s?벽|\border ?book\b|\bwalls?\b|\bdepth\b/i, "book"],
@@ -137,7 +142,7 @@ export function chartAsk(text: string): ChartView | undefined {
 
 /** Kept with a message as text, so a chart is still there when the conversation is opened again. */
 const MARK =
-  /\s*\[\[chart:([A-Z0-9]{2,12}USDT):(15m|1h|4h|1d)(?::(\d+(?:\.\d+)?))?((?:~(?:bid|ask|longs|shorts)@\d+(?:\.\d+)?@\d+(?:\.\d+)?){0,8})\]\]/g;
+  /\s*\[\[chart:([A-Z0-9]{2,12}USDT):(15m|1h|4h|1d)(?::(\d+(?:\.\d+)?))?((?:~(?:longsEst|shortsEst|longs|shorts|bid|ask)@\d+(?:\.\d+)?@\d+(?:\.\d+)?){0,8})\]\]/g;
 export const packCharts = (text: string, charts: ChartView[]) =>
   text +
   charts
@@ -151,7 +156,7 @@ export const packCharts = (text: string, charts: ChartView[]) =>
     .join("");
 export function unpackCharts(body: string): { text: string; charts: ChartView[] } {
   const charts = [...body.matchAll(MARK)].map((m) => {
-    const marks = [...m[4].matchAll(/~(bid|ask|longs|shorts)@([\d.]+)@([\d.]+)/g)].map((x) => ({
+    const marks = [...m[4].matchAll(/~(longsEst|shortsEst|longs|shorts|bid|ask)@([\d.]+)@([\d.]+)/g)].map((x) => ({
       kind: x[1] as ChartMark["kind"],
       price: Number(x[2]),
       amount: Number(x[3]),

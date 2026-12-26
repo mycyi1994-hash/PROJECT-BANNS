@@ -1,3 +1,4 @@
+import type { ChartMark } from "@banns/agent/market";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { fetchEvidence, intervals, type Candle, type ChartView, type Evidence, type Interval } from "@banns/agent/market";
 import { Change } from "./cards";
@@ -6,8 +7,7 @@ import { standalone } from "./night/client";
 import { Segmented } from "./ui";
 
 const COUNT = 60;
-const TOP = 10, PRICE = 176, GAP = 14, VOLUME = 34, FOOT = 20, AXIS = 58;
-const HEIGHT = TOP + PRICE + GAP + VOLUME + FOOT;
+const TOP = 10, GAP = 14, VOLUME = 34, FOOT = 20, AXIS = 58;
 export const price = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: n >= 1000 ? 0 : n >= 10 ? 2 : 4 });
 
 /** Real Binance spot candles: price, volume, the last 20-bar range, and a line at a price that was named. */
@@ -50,26 +50,39 @@ export function Chart({ symbol, interval: first, level, levels, source, lines, z
     return () => window.clearInterval(id);
   }, [source]);
   // Walls of resting orders and liquidation zones, named in a word and an amount.
-  const named: Line[] = (levels ?? []).map((m) => ({
-    price: m.price,
-    kind: m.kind === "bid" || m.kind === "ask" ? m.kind : "liq",
-    label: (m.kind === "bid" ? t("매수벽", "Bids") : m.kind === "ask" ? t("매도벽", "Asks") : m.kind === "longs" ? t("롱 청산", "Long liq.") : t("숏 청산", "Short liq.")) + " " + short(m.amount),
-  }));
+  // On the chart they are lines with a price tag; what each one is, is written underneath in full size.
+  const named: Line[] = (levels ?? []).map((m) => ({ price: m.price, kind: m.kind === "bid" || m.kind === "ask" ? m.kind : "liq" }));
+  const now = data && (data.open ?? data.bars[data.bars.length - 1]).close;
+  const rows = [...(levels ?? [])].sort((a, b) => b.price - a.price);
+  const name = (k: ChartMark["kind"]) => k === "bid" ? t("매수벽", "Bids") : k === "ask" ? t("매도벽", "Asks")
+    : k === "longs" ? t("롱 청산", "Long liq.") : k === "shorts" ? t("숏 청산", "Short liq.")
+    : k === "longsEst" ? t("롱 청산 추정", "Long liq. est.") : t("숏 청산 추정", "Short liq. est.");
+  const row = (m: ChartMark) => <li key={m.kind + m.price} className={"is-" + (m.kind === "bid" || m.kind === "ask" ? m.kind : "liq")}>
+    <b>{name(m.kind)}</b><span>{price(m.price)}</span>{now ? <span>{(m.price > now ? "+" : "−") + Math.abs((m.price / now - 1) * 100).toFixed(1)}%</span> : <span/>}<em>{short(m.amount)}</em>
+  </li>;
   const all = [...(level === undefined ? [] : [{ price: level, kind: "level" as const }]), ...named, ...(lines ?? [])];
   const coin = symbol.replace(/USDT$/, "");
   return <figure className={"chart" + (state === "loading" && data ? " is-loading" : "")}>
-    {data ? <Plot key={symbol} coin={coin} data={data} lines={all} zone={zone} marks={marks} onPick={onPick}/> : state === "failed" ? <p role="alert" className="chart-lost">
+    {data ? <Plot key={symbol} coin={coin} data={data} lines={all} zone={zone} marks={marks} onPick={onPick} tall={rows.length > 0}/> : state === "failed" ? <p role="alert" className="chart-lost">
       {standalone ? t("차트는 온라인 앱에서 볼 수 있어요.", "Charts are available in the online app.") : t("시세를 불러오지 못했어요.", "Could not load prices.")}
       {!standalone && <button className="link" onClick={() => again((n) => n + 1)}>{t("다시 시도", "Retry")}</button>}
     </p> : <div className="chart-wait" role="status" aria-label={t("차트를 그리는 중", "Drawing the chart")}/>}
+    {rows.length > 0 && data && <ul className="chart-levels">
+      {rows.filter((m) => !now || m.price > now).map(row)}
+      {now && <li className="is-now"><b>{t("현재", "Now")}</b><span>{price(now)}</span><span/><em/></li>}
+      {rows.filter((m) => now && m.price <= now).map(row)}
+    </ul>}
     {!plain && <Segmented<Interval> label={t("봉 간격", "Timeframe")} value={interval} onChange={setInterval}
       options={[["15m", t("15분", "15m")], ["1h", t("1시간", "1h")], ["4h", t("4시간", "4h")], ["1d", t("일", "1D")]]}/>}
   </figure>;
 }
 
-export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
+export function Plot({ coin, data, lines = [], zone, marks = [], onPick, tall }: {
   coin: string; data: Evidence; lines?: Line[]; zone?: [number, number]; marks?: Mark[]; onPick?: (price: number) => void;
+  /** More room for the price, when there are several lines to tell apart. */
+  tall?: boolean;
 }) {
+  const PRICE = tall ? 290 : 176, HEIGHT = TOP + PRICE + GAP + VOLUME + FOOT;
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [at, setAt] = useState<number | null>(null);
@@ -161,7 +174,7 @@ export function Plot({ coin, data, lines = [], zone, marks = [], onPick }: {
       {seen ? <small className="chart-ohlc">{t("시", "O")} {price(seen.open)} · {t("고", "H")} {price(seen.high)} · {t("저", "L")} {price(seen.low)}</small>
         : <small><Change value={change}/> · {over}</small>}
     </figcaption>
-    <div className={"chart-plot" + (onPick ? " is-pick" : "")} ref={box} tabIndex={0} role="img" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)} onKeyDown={keys} onBlur={() => setAt(null)}
+    <div className={"chart-plot" + (onPick ? " is-pick" : "")} style={{ height: HEIGHT }} ref={box} tabIndex={0} role="img" onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)} onKeyDown={keys} onBlur={() => setAt(null)}
       aria-label={t(`${coin} 봉 차트. 지금 ${price(last.close)}달러, 보이는 구간 고점 ${price(Math.max(...bars.map((b) => b.high)))}, 저점 ${price(Math.min(...bars.map((b) => b.low)))}.`,
         `${coin} candles. Now $${price(last.close)}, high ${price(Math.max(...bars.map((b) => b.high)))}, low ${price(Math.min(...bars.map((b) => b.low)))}.`)} aria-describedby={help}>
       <span id={help} className="sr-only">{t("좌우 화살표로 봉을 하나씩 볼 수 있어요.", "Use the left and right arrows to read each candle.")}</span>

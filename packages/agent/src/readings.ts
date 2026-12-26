@@ -14,6 +14,12 @@ const some = (...parts: unknown[]) => {
   if (!parts.some(Boolean)) throw Error("source");
 };
 
+const pick = (rows: ChartMark[]) => [...rows].sort((a, b) => b.amount - a.amount).slice(0, 2);
+const two = (real: ChartMark[], guessed: ChartMark[], on: (m: ChartMark) => boolean) =>
+  [...pick(real.filter(on)), ...pick(guessed.filter(on))].slice(0, 2);
+const above = (real: ChartMark[], guessed: ChartMark[], price: number) => two(real, guessed, (m) => m.price > price);
+const below = (real: ChartMark[], guessed: ChartMark[], price: number) => two(real, guessed, (m) => m.price <= price);
+
 /** Walls: what rests near the price right now, and what has stayed in the book for hours or days. */
 export async function readBook(symbol: string, fetcher: Fetcher = fetch, now = Date.now()): Promise<Reading> {
   const [near, lasting] = await Promise.all([
@@ -22,11 +28,16 @@ export async function readBook(symbol: string, fetcher: Fetcher = fetch, now = D
   ]);
   some(near, lasting);
   const far = (lasting?.walls ?? []).filter((w) => Math.abs(w.distancePct) <= 10);
-  const marks: ChartMark[] = [
-    ...(near?.bidWalls ?? []).map((w) => ({ kind: "bid" as const, price: w.price, amount: w.usd })),
-    ...(near?.askWalls ?? []).map((w) => ({ kind: "ask" as const, price: w.price, amount: w.usd })),
-    ...far.slice(0, 4).map((w) => ({ kind: w.side, price: w.price, amount: w.usd })),
-  ].slice(0, 8);
+  // A chart holds four walls: on each side the two nearest the price, the live book's before the lasting ones.
+  const at = near?.price ?? lasting?.price ?? 0;
+  const side = (kind: "bid" | "ask", live: { price: number; usd: number }[]) =>
+    [
+      ...live.map((w) => ({ kind, price: w.price, amount: w.usd })),
+      ...far.filter((w) => w.side === kind).map((w) => ({ kind, price: w.price, amount: w.usd })),
+    ]
+      .sort((a, b) => Math.abs(a.price - at) - Math.abs(b.price - at))
+      .slice(0, 2);
+  const marks: ChartMark[] = [...side("ask", near?.askWalls ?? []), ...side("bid", near?.bidWalls ?? [])];
   return {
     data: { ...(near ? { nearThePriceNow: near } : {}), ...(lasting ? { lastingWalls: lasting } : {}) },
     origin: from(near && "OKX", lasting && "NanoTrading"),
@@ -56,7 +67,13 @@ export async function readLiquidations(symbol: string, fetcher: Fetcher = fetch,
   ]);
   some(market, large);
   const real = large ? [...large.liquidatedBelow, ...large.liquidatedAbove] : [];
-  const guessed = market ? [...market.estimate.longsBelow, ...market.estimate.shortsAbove] : [];
+  const price = market?.price ?? large?.price ?? 0;
+  const guessed: ChartMark[] = (market ? [...market.estimate.longsBelow, ...market.estimate.shortsAbove] : []).map(
+    (m) => ({
+      ...m,
+      kind: m.kind === "longs" ? "longsEst" : "shortsEst",
+    }),
+  );
   return {
     data: {
       ...(market ? { price: market.price, reallyLiquidated: { market: market.market, ...market.happened } } : {}),
@@ -74,7 +91,8 @@ export async function readLiquidations(symbol: string, fetcher: Fetcher = fetch,
       drawnOnTheirChart: real.length ? "the real large positions and the estimate" : "the estimate",
     },
     origin: from(market && "OKX", large && "NanoTrading"),
-    marks: [...real, ...guessed].slice(0, 8),
+    // Four zones: on each side two, a real one before an estimated one, the larger first.
+    marks: [above(real, guessed, price), below(real, guessed, price)].flat(),
     interval: "4h",
   };
 }

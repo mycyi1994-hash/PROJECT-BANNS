@@ -394,7 +394,7 @@
 .chart figcaption>span {flex-basis:100%;color:var(--muted);font-size:.9375rem}
 .chart figcaption b {font-size:1.6rem;font-weight:700;letter-spacing:-.03em}
 .chart figcaption small {color:var(--muted);font-size:.9375rem}
-.chart-plot {height:254px;touch-action:pan-y;cursor:crosshair;border-radius:8px}
+.chart-plot {min-height:254px;touch-action:pan-y;cursor:crosshair;border-radius:8px}
 .chart-plot svg {display:block;width:auto}
 .chart .is-up {fill:var(--candle-up)} .chart .is-down {fill:var(--candle-down)}
 .chart .is-open {opacity:.65} .chart .is-dim {opacity:.38}
@@ -489,3 +489,11 @@ button.trade-row {width:100%;text-align:left}
 .chart .chart-line.is-bid text {fill:var(--up-ink)} .chart .chart-line.is-ask text {fill:var(--down-ink)}
 .chart-tag.is-bid rect {fill:var(--up)} .chart-tag.is-bid text {fill:#fff} .chart-tag.is-ask rect {fill:var(--down)} .chart-tag.is-ask text {fill:#fff}
 .chart-tag.is-liq rect {fill:var(--y)} .chart-tag.is-liq text {fill:var(--y-ink)}
+
+/* What each line on the chart is, from the highest price down, with the price now in its place. */
+.chart-levels {display:grid;margin:0;padding:0;list-style:none;font-variant-numeric:tabular-nums}
+.chart-levels li {display:grid;grid-template-columns:minmax(0,1.5fr) 1fr .8fr .8fr;align-items:center;gap:8px;min-height:40px;border-bottom:1px solid var(--line)}
+.chart-levels li:last-child {border-bottom:0}
+.chart-levels b {font-weight:600} .chart-levels span,.chart-levels em {text-align:right;font-style:normal} .chart-levels em {font-weight:600}
+.chart-levels .is-bid b {color:var(--up-ink)} .chart-levels .is-ask b {color:var(--down-ink)} .chart-levels .is-liq b {color:var(--gold-text)}
+.chart-levels .is-now {color:var(--muted)} .chart-levels .is-now b {font-weight:500}
