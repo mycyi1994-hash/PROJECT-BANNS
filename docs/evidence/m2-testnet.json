@@ -1,0 +1,37 @@
+{
+  "network": "bsc-testnet",
+  "chainId": 97,
+  "at": "2026-12-14T07:52:41.900Z",
+  "user": 1,
+  "agent": "0x39c9baDb1d3f6c0f53cC4eB1951311e1A0F94036",
+  "vault": "0xb74A365a078dc91EA541F59B8A0bD480e9d8474a",
+  "ownAddress": "0xA63d8c55f60B5f2B7e0948206D8A989a59Fb78a8",
+  "steps": {
+    "create": {
+      "tx": "0x56296450ada70470ffb74b64e7d1d06efaba1c1a89cca7c3a3ca2dee70ab3bcd",
+      "url": "https://testnet.bscscan.com/tx/0x56296450ada70470ffb74b64e7d1d06efaba1c1a89cca7c3a3ca2dee70ab3bcd"
+    },
+    "registerOwnAddress": {
+      "tx": "0xa5a0722d7eb4afd291f1de438370bd400f1414390c9bd9c45c66143ad1684497",
+      "url": "https://testnet.bscscan.com/tx/0xa5a0722d7eb4afd291f1de438370bd400f1414390c9bd9c45c66143ad1684497"
+    },
+    "transferToOwn": {
+      "path": "act() → attempt(spendAutonomous)",
+      "outcome": {
+        "tool": "transfer_to_own",
+        "verdict": "executed",
+        "tx": "0x878dcf3da718e8c87354061d64d8627085e109a112f6903cbeda626939710bf6"
+      },
+      "url": "https://testnet.bscscan.com/tx/0x878dcf3da718e8c87354061d64d8627085e109a112f6903cbeda626939710bf6"
+    },
+    "transferToOther": {
+      "path": "attempt(spendAutonomous) with the agent key, kernel bypassed",
+      "outcome": {
+        "status": "refused",
+        "hash": "0x5c737a769c5c1743cd276af7b1ab99f5da80bad6c38b062b9376bb53ef278815",
+        "reason": "PayeeNotAllowed"
+      },
+      "url": "https://testnet.bscscan.com/tx/0x5c737a769c5c1743cd276af7b1ab99f5da80bad6c38b062b9376bb53ef278815"
+    }
+  }
+}

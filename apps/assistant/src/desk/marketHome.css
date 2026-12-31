@@ -1,0 +1,2022 @@
+/* The market readout stays attached to its network, block and source. */
+.ink.bnb .oh-area {
+  font-family: var(--font);
+  letter-spacing: -0.02em;
+}
+.ink.bnb .oh-area button {
+  font-family: inherit;
+}
+.ink.bnb .oh-top .oh-language {
+  font-size: 13px;
+  color: var(--ink-sub);
+  padding: 6px;
+  letter-spacing: 0;
+}
+.ink.bnb .oh-logotype {
+  letter-spacing: -0.038em;
+}
+.ink.bnb .oh-area .oh-mark {
+  width: 28px;
+  height: 28px;
+}
+.ink.bnb .oh-area .oh-face svg {
+  width: 100%;
+  height: 100%;
+}
+.ink.bnb .oh-top .oh-btn {
+  justify-content: center;
+}
+.ink.bnb .oh-panel .oh-icon {
+  align-items: center;
+  justify-content: center;
+}
+.ink.bnb .oh-area .oh-enter {
+  line-height: 1.3;
+}
+.ink.bnb .ds-hub .columnMain {
+  margin-top: 26px;
+  display: block;
+  container-type: inline-size;
+  min-width: 0;
+}
+.ink.bnb .ds-hub .ink-market {
+  display: block;
+}
+.ink.bnb .ds-hub .instrumentLine {
+  align-items: center;
+}
+.ink.bnb .ds-hub .instrumentLine span {
+  font-size: 14px;
+}
+.ink.bnb .ds-hub .priceGrid .ink-quote {
+  gap: 14px;
+}
+.ink.bnb .ds-hub .priceGrid .quoteValue span {
+  font-size: 30px;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.ink.bnb .ds-hub .ink-market .ink-options {
+  border-top: 1px solid var(--ink-rule);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+.ink.bnb .ds-hub .ink-market .ink-cta {
+  background: none;
+  color: var(--accent);
+  padding: 0;
+  min-height: 30px;
+  font-size: 15px;
+  gap: 6px;
+}
+.ink.bnb .ds-hub .ink-market .ink-cta:hover {
+  color: var(--ink-hi);
+}
+.ink.bnb .ds-hub .feeStrip {
+  padding-bottom: 0;
+}
+.ink.bnb .ds-hub .ink-view {
+  margin-top: 24px;
+}
+.ink.bnb .ds-hub .ds-board > button {
+  min-height: 60px;
+}
+.ink.bnb .ds-hub .ds-board > button > span:first-child {
+  color: var(--ink-hi);
+  font-size: 16px;
+}
+.ink.bnb .ds-hub .ds-board > button > span:nth-child(2) .ds-face {
+  display: block;
+  border-radius: 7px;
+}
+.ink.bnb .ds-hub .ds-board > button:hover > span:first-child {
+  color: var(--accent);
+}
+.ink.bnb .oh-area .oh-options {
+  width: 210px;
+}
+.ink.bnb .oh-area .ds-face svg {
+  width: 100%;
+  height: 100%;
+}
+.ink.bnb .ds-modal .ds-btn.gold {
+  color: var(--ink-on);
+}
+.ink.bnb .pf-office .pf-tools .pf-ambient {
+  color: var(--ink-sub);
+}
+@container (max-width:660px) {
+  .ink.bnb .ds-hub .instrumentLine span {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .ink-market .ink-options {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .ink.bnb .ds-hub .ink-market .ink-options .feeStrip {
+    display: contents;
+  }
+  .ink.bnb .ds-hub .feeStrip span {
+    grid-area: 2/1/3/3;
+  }
+  .ink.bnb .ds-hub .ink-market .ink-cta {
+    font-size: 14px;
+  }
+  .ink.bnb .ds-hub .ds-board > button > span:first-child {
+    font-size: 15px;
+  }
+  .ink.bnb .ds-hub .ds-board > button > span:nth-child(2) .ds-face {
+    display: none;
+  }
+}
+@media (max-width: 620px) {
+  .ink.bnb .oh-top .oh-actions {
+    gap: 5px;
+  }
+  .ink.bnb .oh-top .oh-btn {
+    padding-inline: 7px;
+  }
+  .ink.bnb .oh-top .oh-language {
+    font-size: 12px;
+    padding: 3px;
+  }
+  .ink.bnb .oh-top .oh-actions .oh-mode {
+    gap: 4px;
+    margin-right: 2px;
+    font-size: 12px;
+  }
+  .ink.bnb .oh-area .oh-crumb {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ink.bnb .oh-area .oh-sign .oh-desc {
+    font-size: 13px;
+    max-width: 165px;
+  }
+}
+@media (max-width: 420px) {
+  .ink.bnb .oh-area .oh-top .oh-mode {
+    display: none;
+  }
+  .ink.bnb .oh-top .oh-btn.oh-new {
+    font-size: 13px;
+  }
+}
+.ink.bnb .oh-brand .oh-collapse,
+.ink.bnb .oh-worker .oh-msg {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+}
+.ink.bnb .oh-panel .oh-group .oh-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.ink.bnb .oh-area .oh-btn svg {
+  flex-shrink: 0;
+}
+.ink.bnb .oh-area .oh-icon {
+  justify-content: center;
+}
+.ink.bnb .ds-hub .instrumentLine .poolStamp {
+  margin-left: auto;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ink.bnb .ds-hub .poolStamp span {
+  font-size: inherit;
+}
+.ink.bnb .ds-hub .ink-market .ink-cta {
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+.ink.bnb .ds-hub .ink-market .feeStrip span {
+  color: var(--ink-dim);
+}
+.ink.bnb .ds-hub .ds-board > button > span:nth-child(2) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ink.bnb .ds-hub .ds-board > button {
+  min-height: 56px;
+  padding-block: 10px;
+}
+.ink.bnb .ds-hub .ink-work.ink-view {
+  margin-top: 18px;
+}
+.ink.bnb .ds-hub .oh-window {
+  min-height: 200px;
+}
+.ink.bnb .ds-hub .ink-market .ink-options {
+  padding-block: 10px;
+}
+.ink.bnb .ds-hub .ink-quote label span {
+  margin-top: 0;
+}
+.ink.bnb .ds-hub .columnMain {
+  margin-top: 20px;
+}
+.ink.bnb dialog:has(.ds-modal) {
+  border-radius: 14px;
+  border: 1px solid var(--fine);
+  box-shadow: 0 18px 64px #0006;
+  color-scheme: dark;
+}
+.ink.bnb dialog .ds-modal :is(input, select, textarea, .ds-btn, header button) {
+  border-radius: 7px;
+}
+@media (max-width: 940px) {
+  .ink.bnb .oh-brand .oh-collapse {
+    display: none;
+  }
+}
+@media (max-height: 810px) {
+  .ink.bnb .ds-hub .oh-window {
+    min-height: 180px;
+  }
+  .ink.bnb .ds-hub .oh-enter {
+    margin-top: 14px;
+  }
+}
+@container (max-width:670px) {
+  .ink.bnb .ds-hub .instrumentLine .poolStamp {
+    flex: 1 0 100%;
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .oh-window {
+    min-height: 182px;
+  }
+  .ink.bnb .ds-hub .ink-market .ink-cta {
+    font-size: 13px;
+    gap: 2px;
+    margin: 0;
+  }
+  .ink.bnb .ds-hub .ink-market .feeStrip b {
+    font-size: 13px;
+  }
+}
+@container (max-width:322px) {
+  .ink.bnb .ds-hub .ink-market .ink-options .ink-cta svg {
+    display: none;
+  }
+  .ink.bnb .ds-hub .ink-market .ink-options .ink-cta {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .ink-market .feeStrip b {
+    font-size: 12px;
+  }
+}
+
+/* The conversation and record views share the desk palette and people. */
+:root[data-theme="dark"] .app {
+  --bg: #101d24;
+  --line: #243741;
+  --soft: #162831;
+  --soft-2: #233842;
+  --ink: #f1f5f6;
+  --ink-2: #c5d2d8;
+  --muted: #a2b4bd;
+  --gold-text: #f6ce64;
+  --y: #f6ce64;
+  --y-soft: #312a1d;
+}
+:root[data-theme="dark"] .app .main {
+  background: #0b151c;
+}
+.app .desk-rail .brand .oh-mark,
+.app .partner-home > .oh-mark {
+  height: 28px;
+  width: 28px;
+  color: var(--gold-text);
+}
+.app .partner-home > .oh-mark {
+  width: 48px;
+  height: 48px;
+}
+.app .desk-rail .brand {
+  font-size: 22px;
+  letter-spacing: -0.038em;
+  gap: 10px;
+  height: 68px;
+}
+.app .partner-home .ds-group {
+  gap: 5px;
+  padding: 0;
+  max-width: min(90vw, 540px);
+}
+.app .partner-home .ds-group .ds-face {
+  border-radius: 10px;
+  border: none;
+  overflow: hidden;
+  margin: 0;
+  background: none;
+}
+.app .ds-group .ds-face svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.app .partner-home .ds-group .ds-face:not(:only-child) {
+  width: 44px;
+  height: 44px;
+}
+.app .partner-home h1 {
+  letter-spacing: -0.032em;
+}
+.app .partner-home .ds-group ~ strong {
+  color: var(--ink-2);
+  line-height: 1.55;
+  max-width: 32em;
+}
+.app .partner-home .ds-group ~ p {
+  color: var(--muted);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.app .partner-start .dock .composer {
+  border-radius: 14px;
+}
+.app .partner-start .dock .composer:focus-within {
+  box-shadow: inset 0 0 0 1px var(--gold-text);
+}
+.app .partner-home .ds-group ~ .talk-live {
+  color: var(--ink);
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+.app :is(.desk-rail, .partner-home) button:focus-visible {
+  outline: 2px solid var(--gold-text);
+  outline-offset: 2px;
+}
+@media (min-width: 941px) {
+  .app .desk-rail {
+    width: clamp(260px, 19.45vw, 304px);
+  }
+}
+@media (max-width: 620px) {
+  .app .partner-home .ds-group .ds-face:not(:only-child) {
+    width: 35px;
+    height: 35px;
+  }
+  .app .partner-home .ds-group ~ p {
+    font-size: 14px;
+  }
+}
+
+/* Keep the quote still when the Korean font replaces a narrower fallback. */
+.ink.bnb .ds-hub .instrumentLine .poolStamp span {
+  display: inline-block;
+  white-space: nowrap;
+}
+.ink.bnb .ds-hub .poolStamp span::before {
+  content: " · ";
+  white-space: pre;
+}
+@container (max-width: 344px) {
+  .ink.bnb .ds-hub .instrumentLine .poolStamp span {
+    display: block;
+  }
+  .ink.bnb .ds-hub .poolStamp span::before {
+    content: none;
+  }
+  .ink.bnb .ds-hub .feeStrip span {
+    min-height: 2lh;
+    text-wrap: balance;
+    word-break: keep-all;
+  }
+}
+/* A single-block estimate is the working document. Keep its labels aligned
+   with the review list, and reserve the only filled highlight for the total. */
+.ink.bnb .ds-hub .ink-market {
+  background: none;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+.ink.bnb .ds-hub .instrumentLine {
+  gap: 11px;
+  flex-wrap: wrap;
+  padding: 8px 0 17px;
+}
+.ink.bnb .ds-hub .instrumentLine b {
+  font-size: 22px;
+  letter-spacing: -0.025em;
+}
+.ink.bnb .ds-hub .instrumentLine .poolStamp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.ink.bnb .ds-hub .instrumentLine .poolStamp span {
+  margin: 0;
+}
+.ink.bnb .ds-hub .instrumentLine .refreshRead,
+.ink.bnb .ds-modal .poolInfo .refreshRead {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 35px;
+  padding: 0 10px;
+  border: 1px solid var(--fine);
+  background: none;
+  color: var(--ink-sub);
+  font-size: 13px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.ink.bnb .refreshRead[aria-busy="true"] {
+  color: var(--accent);
+  opacity: 1;
+}
+.ink.bnb .offlineRead {
+  font-size: 13px;
+  color: var(--ink-hi);
+  font-weight: 550;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--ink-rule);
+}
+.ink.bnb .ds-hub .ink-market .priceGrid {
+  grid-template-columns: minmax(0, 0.77fr) minmax(0, 1.25fr);
+  gap: clamp(30px, 5cqw, 64px);
+  margin-bottom: 15px;
+}
+.ink.bnb .ds-hub .quoteValue .effectiveRate {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .ds-hub .priceGrid .ink-quote input,
+.ink.bnb .ds-hub .priceGrid .quoteValue span {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.024em;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .ds-hub .priceGrid .ink-quote label span {
+  background: var(--ink-box);
+  margin: 0;
+  border-radius: 7px;
+}
+.ink.bnb .ds-hub .priceGrid .ink-quote label:has(input[aria-invalid="true"]) span {
+  border-color: var(--accent);
+}
+.ink.bnb .ds-hub .marketDepth header,
+.ink.bnb .ds-hub .marketDepth button {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr 1.22fr;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 0 0 9px;
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .ds-hub .marketDepth header {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-dim);
+  padding-block: 0 8px;
+}
+.ink.bnb .ds-hub .marketDepth header span:last-child {
+  padding-right: 10px;
+}
+.ink.bnb .ds-hub .marketDepth :is(button, header) > :not(:first-child) {
+  text-align: right;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button {
+  min-height: 40px;
+  border-radius: 0;
+  border-top: 1px solid var(--ink-rule);
+  color: var(--ink-sub);
+  font-size: 15px;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button b {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 550;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button span {
+  height: auto;
+  background: none;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button strong {
+  position: relative;
+  line-height: 30px;
+  font-weight: 510;
+  padding-inline-end: 10px;
+  isolation: isolate;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button strong i {
+  position: absolute;
+  inset: 2px 0 2px auto;
+  height: auto;
+  background: #b0d3ec21;
+  z-index: -1;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button[aria-pressed="true"] {
+  color: var(--accent);
+  background: #f8cf630f;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button[aria-pressed="true"] strong {
+  font-weight: 680;
+}
+.ink.bnb .ds-hub .marketDepth .sizeStops button[aria-pressed="true"] strong i {
+  background: #f5cd6038;
+}
+.ink.bnb .ds-hub .ink-market .ink-options {
+  margin-top: 0;
+}
+.ink.bnb .ds-hub .ink-market .ink-cta {
+  min-height: 36px;
+}
+.ink.bnb .ds-hub .ink-market .feeStrip b {
+  font-size: 15px;
+  color: var(--ink-hi);
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .ds-hub .ink-work.ink-view {
+  margin-top: clamp(12px, 2vh, 30px);
+}
+.ink.bnb .ds-hub .ds-board .ink-empty button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  border: 0;
+  padding: 0 4px;
+  margin-inline-start: 8px;
+  color: var(--accent);
+}
+.ink.bnb .ds-hub .ds-board .ink-empty button svg {
+  margin: 0;
+  color: inherit;
+}
+@container (max-width: 780px) {
+  .ink.bnb .ds-hub .instrumentLine {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr) auto;
+    gap: 6px 9px;
+  }
+  .ink.bnb .ds-hub .instrumentLine .poolStamp {
+    grid-column: 1/-1;
+    grid-row: 2;
+    margin: 0;
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .instrumentLine .refreshRead,
+  .ink.bnb .ds-hub .offlineRead {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .ink.bnb .ds-hub .ink-market .priceGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .ink.bnb .ds-hub .ink-market .priceGrid .ink-quote {
+    display: grid;
+    grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.12fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .ink.bnb .ds-hub .priceGrid .quoteValue span {
+    font-size: 22px;
+    line-height: 1.3;
+  }
+  .ink.bnb .ds-hub .priceGrid .quoteValue span b {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .priceGrid .ink-quote input {
+    font-size: 18px;
+  }
+  .ink.bnb .ds-hub .marketDepth .sizeStops button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
+@container (max-width: 500px) {
+  .ink.bnb .ds-hub .instrumentLine {
+    padding: 2px 0 13px;
+  }
+  .ink.bnb .ds-hub .instrumentLine b {
+    font-size: 17px;
+  }
+  .ink.bnb .ds-hub .instrumentLine .refreshRead {
+    min-height: 38px;
+    font-size: 12px;
+    padding: 0 7px;
+  }
+  .ink.bnb .ds-hub .marketDepth header,
+  .ink.bnb .ds-hub .marketDepth .sizeStops button {
+    padding-left: 2px;
+    gap: 4px;
+    grid-template-columns: 0.82fr 1.05fr 1fr;
+  }
+  .ink.bnb .ds-hub .marketDepth header {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .marketDepth header span:last-child,
+  .ink.bnb .ds-hub .marketDepth .sizeStops button strong {
+    padding-right: 3px;
+  }
+  .ink.bnb .ds-hub .quoteValue .effectiveRate {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-hub .ink-market .priceGrid .ink-quote {
+    gap: 10px;
+  }
+  .ink.bnb .ds-hub .priceGrid .quoteValue span {
+    font-size: 19px;
+  }
+  .ink.bnb .ds-hub .ink-market .feeStrip b {
+    font-size: 13px;
+  }
+}
+@container (max-width:344px) {
+  .ink.bnb .ds-hub .instrumentLine {
+    display: flex;
+    gap: 4px 9px;
+  }
+  .ink.bnb .ds-hub .instrumentLine .poolStamp {
+    order: 2;
+    width: 100%;
+    flex-basis: 100%;
+    min-height: 36px;
+  }
+  .ink.bnb .ds-hub .instrumentLine .poolStamp span {
+    width: 100%;
+  }
+  .ink.bnb .ds-hub .instrumentLine .refreshRead,
+  .ink.bnb .ds-hub .offlineRead {
+    margin-inline-start: auto;
+  }
+  .ink.bnb .ds-hub .instrumentLine .refreshRead {
+    font-size: 0;
+    gap: 0;
+    min-width: 38px;
+  }
+  .ink.bnb .ds-hub .marketDepth .sizeStops button {
+    font-size: 13px;
+  }
+  .ink.bnb .ds-hub .priceGrid .quoteValue span {
+    font-size: 17px;
+  }
+  .ink.bnb .ds-hub .quoteValue .effectiveRate {
+    display: none;
+  }
+}
+
+/* A separate brief per role. The quote is optional evidence, never an order. */
+.ink.bnb .oh-main .marketProfile .personHero {
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--ink-rule);
+}
+.ink.bnb .oh-main .marketProfile .personHero p {
+  max-width: 60ch;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .oh-main .marketProfile .personHero strong {
+  font-weight: 500;
+}
+.ink.bnb .oh-main .marketProfile .personActions button {
+  justify-content: center;
+}
+.ink.bnb .oh-main .marketProfile .roleSession {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: clamp(30px, 5cqw, 64px);
+  margin-block: 32px;
+}
+.ink.bnb .marketProfile :is(.roleDraft, .marketReference, .marketHistory) {
+  min-width: 0;
+}
+.ink.bnb .marketProfile h2,
+.ink.bnb .marketProfile .roleDraft > label:first-child {
+  font-size: 19px;
+  line-height: 1.45;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-weight: 650;
+  margin: 0 0 16px;
+  color: var(--ink-hi);
+}
+.ink.bnb .marketProfile small {
+  color: var(--ink-dim);
+  font-size: 13px;
+  font-weight: 480;
+  line-height: 1.5;
+}
+.ink.bnb .marketProfile .roleDraft textarea {
+  width: 100%;
+  min-height: 134px;
+  resize: vertical;
+  font: inherit;
+  line-height: 1.6;
+  background: var(--ink-box);
+  color: var(--ink-hi);
+  border: 1px solid var(--fine);
+  border-radius: 9px;
+  padding: 14px 16px;
+}
+.ink.bnb .marketProfile textarea::placeholder {
+  color: var(--ink-dim);
+}
+.ink.bnb .marketProfile .roleDraft textarea:focus,
+.ink.bnb .marketProfile .marketReference label span:focus-within {
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
+}
+.ink.bnb .marketProfile .attachQuote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  min-height: 42px;
+  color: var(--ink-sub);
+  cursor: pointer;
+}
+.ink.bnb .marketProfile .attachQuote input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.ink.bnb .marketProfile .roleDraft .personActions {
+  margin: 14px 0 10px;
+}
+.ink.bnb .marketProfile .roleDraft .personActions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ink.bnb .marketProfile .roleDraft .studioMain {
+  background: var(--accent);
+  color: var(--ink-on);
+}
+.ink.bnb .marketProfile .roleDraft .personActions button:disabled {
+  opacity: 0.5;
+}
+.ink.bnb .marketProfile .roleSession > :last-child {
+  border-left: 1px solid var(--ink-rule);
+  padding-left: clamp(30px, 4cqw, 56px);
+}
+.ink.bnb .marketProfile .marketReference h2 {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ink.bnb .marketProfile .marketReference label {
+  font-size: 14px;
+  color: var(--ink-sub);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  justify-content: space-between;
+}
+.ink.bnb .marketProfile .marketReference label span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid var(--fine);
+  background: var(--ink-box);
+  padding: 0 12px;
+  border-radius: 7px;
+  min-width: 0;
+}
+.ink.bnb .marketProfile .marketReference input {
+  font-size: 18px;
+  line-height: 42px;
+  color: var(--ink-hi);
+  padding: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  width: clamp(72px, 13cqw, 185px);
+  border: 0;
+  outline: none;
+  background: none;
+}
+.ink.bnb .marketProfile .marketReference label b {
+  font-weight: 500;
+  color: var(--ink-dim);
+}
+.ink.bnb .marketProfile .marketReference dl {
+  margin: 10px 0 16px;
+}
+.ink.bnb .marketProfile .marketReference dl div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--ink-rule);
+}
+.ink.bnb .marketProfile .marketReference dt {
+  font-size: 14px;
+  color: var(--ink-sub);
+}
+.ink.bnb .marketProfile .marketReference dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .marketProfile .marketReference dl div:first-child dd {
+  font-size: 20px;
+}
+.ink.bnb .marketProfile .marketReference > small {
+  display: block;
+}
+.ink.bnb .marketProfile .marketReference [role="alert"] {
+  font-size: 14px;
+  color: var(--accent);
+}
+.ink.bnb .marketProfile > .marketHistory {
+  border-top: 1px solid var(--ink-rule);
+  padding-top: 24px;
+}
+.ink.bnb .marketProfile .marketHistory button {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  border-bottom: 1px solid var(--ink-rule);
+  color: var(--ink-hi);
+}
+.ink.bnb .marketProfile .marketHistory button span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ink.bnb .marketProfile .marketHistory time,
+.ink.bnb .marketProfile .marketHistory p {
+  color: var(--ink-dim);
+  font-size: 14px;
+  margin: 0;
+}
+.ink.bnb .marketProfile .marketHistory p {
+  line-height: 1.6;
+  word-break: keep-all;
+}
+@container (max-width:760px) {
+  .ink.bnb .oh-main .marketProfile .roleSession {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    margin-block: 22px;
+  }
+  .ink.bnb .marketProfile .roleSession > :last-child {
+    border-left: 0;
+    border-top: 1px solid var(--ink-rule);
+    padding: 18px 0 0;
+  }
+  .ink.bnb .oh-main .marketProfile .personHero {
+    padding-bottom: 18px;
+  }
+  .ink.bnb .marketProfile .roleDraft textarea {
+    min-height: 92px;
+    height: 106px;
+    font-size: 16px;
+  }
+  .ink.bnb .marketProfile .marketHistory button time {
+    font-size: 12px;
+  }
+  .ink.bnb .marketProfile .marketReference input {
+    width: 37cqw;
+  }
+}
+
+/* Price breakdown and team review use the same sticky controls. */
+.ink.bnb .ds-modal:is(:has(.liquidityGrid), :has(.agendaField)) > header {
+  background: var(--ink-bg);
+  margin-top: -14px;
+}
+.ink.bnb
+  .ds-modal:is(:has(.liquidityGrid), :has(.agendaField))
+  :is(input, textarea):not([type="checkbox"]) {
+  background: var(--ink-box);
+  border-color: var(--fine);
+  line-height: 1.48;
+}
+.ink.bnb
+  .ds-modal:is(:has(.liquidityGrid), :has(.agendaField))
+  :is(input, textarea):not([type="checkbox"]):focus {
+  outline: 1px solid var(--accent);
+  outline-offset: 0;
+}
+.ink.bnb .ds-modal .poolInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--ink-rule);
+  padding: 6px 0 18px;
+  justify-content: space-between;
+}
+.ink.bnb .ds-modal .poolInfo .liquidityIntro {
+  gap: 6px 10px;
+}
+.ink.bnb .ds-modal .poolInfo .ds-status {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 14px;
+}
+.ink.bnb .ds-modal .poolInfo .ds-status > div {
+  display: grid;
+  gap: 2px;
+}
+.ink.bnb .ds-modal .liquidityGrid {
+  padding-block: 6px;
+}
+.ink.bnb .ds-modal .tradePreview .ink-result > div:first-child b {
+  font-size: 26px;
+  color: var(--ink-hi);
+  overflow-wrap: anywhere;
+}
+.ink.bnb .ds-modal .tradePreview .ink-result > div:first-child b span {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-sub);
+}
+.ink.bnb .ds-modal .tradePreview .ink-result > div {
+  gap: 14px;
+  font-size: 14px;
+  color: var(--ink-sub);
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-depth h4 {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  color: var(--ink-hi);
+  font-size: 16px;
+  margin: 0;
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-depth h4 small {
+  font-weight: 400;
+  font-size: 12px;
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-depth {
+  padding-top: 0;
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-plot {
+  gap: 0;
+}
+.ink.bnb .ds-modal .liquidityGrid :is(.ds-plot button, .depthHeader) {
+  grid-template-columns: minmax(40px, 0.6fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr);
+  font-variant-numeric: tabular-nums;
+  padding: 8px;
+  gap: 6px;
+  color: var(--ink-sub);
+}
+.ink.bnb .ds-modal .liquidityGrid :is(.ds-plot button, .depthHeader) > span:not(:first-child) {
+  grid-column: auto;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-plot button {
+  border-bottom: 1px solid var(--ink-rule);
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-plot button[aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-weight: 630;
+}
+.ink.bnb .ds-modal .liquidityGrid .ds-plot button svg {
+  display: inline;
+  vertical-align: middle;
+  stroke-width: 2.5;
+}
+.ink.bnb .ds-modal .liquidityGrid .priceBasis {
+  margin: 12px 0 0 8px;
+  font-size: 13px;
+  color: var(--ink-sub);
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .ds-modal .poolAssumptions {
+  line-height: 1.6;
+  word-break: keep-all;
+}
+@media (max-width: 800px) {
+  .ink.bnb .ds-modal .poolInfo .ds-status {
+    width: 100%;
+  }
+  .ink.bnb .ds-modal .liquidityGrid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .ink.bnb .ds-modal .liquidityGrid .ds-depth {
+    border-left: 0;
+    border-top: 1px solid var(--ink-rule);
+    padding: 16px 0 0;
+  }
+}
+@media (max-width: 460px) {
+  .ink.bnb .ds-modal .poolInfo {
+    padding-block: 0 12px;
+  }
+  .ink.bnb .ds-modal .poolInfo .liquidityIntro h3 {
+    font-size: 21px;
+  }
+  .ink.bnb .ds-modal .liquidityGrid {
+    padding: 0;
+  }
+  .ink.bnb .ds-modal .liquidityGrid :is(.ds-plot button, .depthHeader) {
+    gap: 3px;
+    padding: 6px 3px;
+  }
+  .ink.bnb .ds-modal .liquidityGrid .priceBasis {
+    margin-left: 3px;
+  }
+  .ink.bnb .ds-modal .tradePreview .ink-result > div {
+    font-size: 13px;
+  }
+}
+
+/* Meeting agenda, attendees and differences stay legible independently. */
+.ink.bnb dialog:has(.agendaField) {
+  width: min(600px, 96vw);
+  max-width: 100vw;
+}
+.ink.bnb .ds-modal:has(.agendaField) {
+  gap: 12px;
+}
+.ink.bnb .ds-modal .reviewActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.ink.bnb .ds-modal .reviewActions small {
+  grid-column: 1/-1;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.ink.bnb .ds-modal .reviewActions .ds-btn {
+  max-width: none;
+  width: 100%;
+  min-height: 42px;
+}
+.ink.bnb .ds-modal .agendaField > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+  margin-bottom: 6px;
+}
+.ink.bnb .ds-modal .agendaField label {
+  font-size: 14px;
+  color: var(--ink-hi);
+  font-weight: 550;
+}
+.ink.bnb .ds-modal .agendaField button {
+  padding: 4px 2px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.ink.bnb .ds-modal .agendaField textarea {
+  display: block;
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  font-size: 15px;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .ds-modal .ink-participants {
+  gap: 12px;
+}
+.ink.bnb .ds-modal .ink-participants b {
+  margin: 0;
+}
+.ink.bnb .ds-modal .ink-participants button {
+  min-height: 36px;
+}
+.ink.bnb .ds-modal .evidenceSwitch {
+  padding-block: 10px 6px;
+}
+.ink.bnb .ds-modal .readingPair {
+  font-variant-numeric: tabular-nums;
+  margin-top: 6px;
+}
+.ink.bnb .ds-modal .readingPair > header {
+  position: static;
+  background: none;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 0;
+  border: none;
+}
+.ink.bnb .ds-modal .readingPair > div b:last-child {
+  color: var(--ink-hi);
+  font-weight: 500;
+}
+.ink.bnb .ds-modal .readingPair > footer {
+  display: grid;
+  grid-template-columns: 1fr 1.55fr 1.35fr;
+  gap: 9px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink-hi);
+  font-weight: 600;
+  margin: 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--fine);
+}
+.ink.bnb .ds-modal .readingPair > footer > span:not(:first-child) {
+  text-align: right;
+  color: var(--accent);
+}
+.ink.bnb .ds-modal .readingPair :is(div, footer) > * {
+  overflow-wrap: anywhere;
+}
+.ink.bnb .ds-modal .outlineControl {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 32px;
+  font-size: 14px;
+  color: var(--ink-hi);
+  font-weight: 580;
+  padding: 0;
+  gap: 12px;
+}
+.ink.bnb .ds-modal .outlineControl small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.ink.bnb .ds-modal .outlineControl svg {
+  margin-left: auto;
+}
+.ink.bnb .ds-modal .outlineControl[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.ink.bnb .ds-modal .reviewOutline div {
+  margin-top: 10px;
+}
+.ink.bnb .ds-modal .reviewOutline div p {
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .ds-modal .reviewOutline div p strong {
+  margin-bottom: 1px;
+}
+.ink.bnb .ds-modal .reviewOutline div:last-child {
+  margin-bottom: 3px;
+}
+@media (max-width: 610px) {
+  .ink.bnb dialog:has(.agendaField),
+  .ink.bnb dialog:has(.liquidityGrid) {
+    width: 100vw;
+    max-width: 100vw;
+    border-radius: 0;
+  }
+  .ink.bnb .ds-modal .ink-participants {
+    gap: 6px;
+  }
+  .ink.bnb .ds-modal .ink-participants button {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-modal .agendaField textarea {
+    font-size: 16px;
+  }
+  .ink.bnb .ds-modal .reviewActions small {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-modal .readingPair :is(div, footer) {
+    font-size: 14px;
+  }
+  .ink.bnb .ds-modal .readingPair :is(div, footer, header) {
+    grid-template-columns: 0.78fr 1.48fr 1.32fr;
+    gap: 6px;
+  }
+}
+@media (max-width: 359px) {
+  .ink.bnb .ds-modal .ink-participants b {
+    margin-right: auto;
+    font-size: 12px;
+  }
+  .ink.bnb .ds-modal .readingPair :is(div, footer) {
+    font-size: 13px;
+  }
+}
+@media (hover: hover) {
+  .ink.bnb .ds-modal .liquidityGrid .ds-plot button:not([aria-pressed="true"]):hover,
+  .ink.bnb .marketProfile .marketHistory button:hover {
+    background: var(--ink-box);
+    color: var(--ink-hi);
+  }
+  .ink.bnb .ds-modal .outlineControl:hover,
+  .ink.bnb .ds-modal .agendaField button:hover {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink.bnb .ds-modal .outlineControl svg {
+    transition: transform 150ms ease-out;
+  }
+  .ink.bnb .ds-modal .liquidityGrid .ds-plot button {
+    transition: background-color 120ms ease-out;
+  }
+}
+
+/* A compact sell ticket. The selected amount and the comparative depth
+   table share a single set of reserves, with no change to the read policy. */
+.ink.bnb .ds-hub .tradeSheet {
+  & .instrumentLine {
+    padding-block: 4px 19px;
+  }
+  & .priceGrid {
+    align-items: stretch;
+    margin-bottom: 14px;
+    gap: clamp(25px, 4.7cqw, 60px);
+    grid-template-columns: minmax(0, 0.87fr) minmax(0, 1.28fr);
+  }
+  & .priceGrid .ink-quote {
+    gap: 11px;
+  }
+  & .priceGrid .ink-quote label {
+    min-width: 0;
+    align-self: stretch;
+  }
+  & .priceGrid input {
+    min-width: 0;
+  }
+  & .priceGrid .ink-quote label:focus-within span {
+    border-color: var(--accent);
+  }
+  & .priceGrid .ink-quote label span {
+    background: var(--ink-field);
+    border-color: #455b65;
+  }
+  & #quote-error {
+    color: #ffa98c;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  & .tradeFigures {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .tradeFigures > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: baseline;
+    padding: 0;
+  }
+  & .tradeFigures dt {
+    color: var(--ink-dim);
+    font-weight: 460;
+  }
+  & .tradeFigures dd,
+  & .tradeFigures .feeStrip b {
+    margin: 0;
+    text-align: right;
+    font-size: 14px;
+    font-weight: 560;
+    color: var(--ink-hi);
+  }
+  & .marketDepth {
+    min-width: 0;
+    display: grid;
+    grid-template-rows: auto 1fr;
+  }
+  & .marketDepth .sizeStops {
+    display: grid;
+    grid-auto-rows: 1fr;
+  }
+  & .marketDepth header,
+  & .marketDepth .sizeStops button {
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.1fr) minmax(0, 1.45fr);
+    padding-inline: 10px;
+    gap: 10px;
+  }
+  & .marketDepth .sizeStops button {
+    min-height: 44px;
+    overflow-wrap: anywhere;
+  }
+  & .marketDepth .sizeStops button[aria-pressed="true"] {
+    box-shadow: inset 2px 0 var(--accent);
+    color: #ffe099;
+    background: #f6c8520f;
+  }
+  & .marketDepth .sizeStops button b {
+    font-size: inherit;
+    text-align: left;
+  }
+  & .marketDepth .sizeStops button b svg {
+    flex-shrink: 0;
+  }
+  & .marketDepth .sizeStops button strong {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(10ch, auto);
+    gap: 12px;
+    align-items: center;
+    padding: 0;
+    line-height: 1.4;
+  }
+  & .marketDepth header span:last-child {
+    padding: 0;
+  }
+  & .marketDepth .sizeStops button strong em {
+    display: block;
+    margin-left: 9px;
+    background: #20333c;
+    height: 4px;
+    border-radius: 1px;
+  }
+  & .marketDepth .sizeStops button strong i {
+    position: static;
+    background: #7393a2;
+    height: 4px;
+    border-radius: 1px;
+  }
+  & .marketDepth .sizeStops button[aria-pressed="true"] strong i {
+    background: var(--accent);
+  }
+  & .ink-options .ink-cta {
+    border: 1px solid #475b63;
+    border-radius: 7px;
+    padding: 0 13px;
+    min-height: 38px;
+    color: var(--ink-hi);
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  & .ink-options .ink-cta:hover {
+    background: var(--ink-box);
+    border-color: var(--accent);
+  }
+  & .ink-options .feeStrip span {
+    word-break: keep-all;
+    line-height: 1.5;
+  }
+}
+.ink.bnb .ds-hub .tradeTools.ds-board > button {
+  grid-template-columns: minmax(0, 1fr) 17% 17% 16% 18px;
+  padding-inline: 3px;
+  gap: 12px;
+  & > svg {
+    display: block;
+    color: var(--ink-dim);
+    width: 16px;
+    height: 16px;
+    margin: 0;
+  }
+  & > span:first-child {
+    text-align: left;
+  }
+  & > span:nth-child(2) {
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+@container (max-width:760px) {
+  .ink.bnb .ds-hub .tradeSheet {
+    & .priceGrid {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 18px;
+    }
+    & .priceGrid .ink-quote {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.12fr);
+      align-items: start;
+      gap: 12px 17px;
+    }
+    & .tradeFigures {
+      grid-column: 1/-1;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    & .tradeFigures > div {
+      display: grid;
+      gap: 4px;
+    }
+    & .tradeFigures > div:not(:first-child) {
+      text-align: end;
+      justify-content: end;
+    }
+    & .tradeFigures dt {
+      font-size: 12px;
+    }
+    & .tradeFigures dd,
+    & .tradeFigures .feeStrip b {
+      text-align: inherit;
+      font-size: 13px;
+      overflow-wrap: anywhere;
+    }
+    & .priceGrid .quoteValue {
+      text-align: right;
+    }
+    & .priceGrid .quoteValue span {
+      margin-top: 10px;
+      font-size: clamp(18px, 5.5cqw, 26px);
+    }
+    & .priceGrid .quoteValue span b {
+      font-size: 12px;
+    }
+    & .ink-options {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 12px;
+    }
+    & .ink-options .feeStrip {
+      display: flex;
+      min-width: 0;
+    }
+    & .ink-options .feeStrip span {
+      font-size: 12px;
+    }
+    & .ink-options .ink-cta {
+      font-size: 13px;
+      padding-inline: 10px;
+    }
+  }
+  .ink.bnb .ds-hub .tradeTools.ds-board > button {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    gap: 4px 7px;
+    min-height: 64px;
+    height: auto;
+    padding: 10px 0;
+    & > span:nth-child(2) {
+      display: none;
+    }
+    & > span:nth-child(3) {
+      grid-column: 2;
+      grid-row: 1/3;
+    }
+    & > span:nth-child(4) {
+      display: block;
+      grid-column: 1;
+      grid-row: 2;
+      text-align: left;
+      margin: 0;
+      font-size: 12px;
+    }
+    & > svg {
+      grid-column: 3;
+      grid-row: 1/3;
+    }
+    & > span:first-child svg {
+      display: none;
+    }
+  }
+}
+@container (max-width:500px) {
+  .ink.bnb .ds-hub .tradeSheet {
+    & .instrumentLine {
+      padding-block: 0 13px;
+    }
+    & .marketDepth header,
+    & .marketDepth .sizeStops button {
+      grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.1fr) minmax(0, 1.05fr);
+      padding-inline: 6px;
+      gap: 4px;
+    }
+    & .marketDepth .sizeStops button strong {
+      grid-template-columns: 1fr;
+      gap: 3px;
+    }
+    & .marketDepth .sizeStops button strong em {
+      grid-row: 2;
+      height: 2px;
+      margin-left: 0;
+    }
+    & .marketDepth .sizeStops button strong i {
+      height: 2px;
+    }
+    & .tradeFigures {
+      gap: 5px;
+      grid-template-columns: 1.2fr 1.1fr 0.95fr;
+    }
+    & .tradeFigures dd,
+    & .tradeFigures .feeStrip b {
+      font-size: 12px;
+    }
+    & .tradeFigures dd {
+      word-break: keep-all;
+    }
+  }
+}
+@container (max-width:357px) {
+  .ink.bnb .ds-hub .tradeSheet {
+    & .tradeFigures {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    & .tradeFigures > div,
+    & .tradeFigures > div:not(:first-child) {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 9px;
+    }
+    & .ink-options .ink-cta {
+      font-size: 12px;
+      gap: 5px;
+      padding-inline: 7px;
+    }
+  }
+}
+
+/* An employee question is editable until the draft is explicitly sent. */
+.ink.bnb .marketProfile {
+  & .questionPad {
+    background: var(--ink-box);
+    border: 1px solid #455b65;
+    overflow: hidden;
+    border-radius: 8px;
+    padding: 0 16px;
+  }
+  & .questionPad:focus-within {
+    border-color: var(--accent);
+  }
+  & .roleDraft .questionPad textarea {
+    display: block;
+    min-height: 142px;
+    margin: 0;
+    resize: none;
+    outline: none;
+    border: none;
+    background: transparent;
+    border-radius: 0;
+    padding: 14px 0;
+    font-size: 16px;
+  }
+  & .questionTools,
+  & .questionReset {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  & .questionTools {
+    border-top: 1px solid var(--ink-rule);
+    min-height: 48px;
+    gap: 2px 8px;
+  }
+  & .questionTools .questionReset {
+    margin-left: auto;
+  }
+  & .questionReset button {
+    font-size: 13px;
+    color: var(--ink-sub);
+    padding: 0 2px;
+    min-height: 38px;
+  }
+  & .questionReset button:hover {
+    color: var(--accent);
+  }
+  & .questionReset small {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  & .questionReset small[data-full="true"] {
+    color: var(--accent);
+  }
+  & .marketReference h2 .quoteAttachment {
+    font-weight: 520;
+  }
+  & .quoteAttachment[data-included="true"] {
+    color: var(--accent);
+  }
+  & .quoteAttachment[data-included="true"]::before {
+    content: "✓";
+    margin-right: 5px;
+  }
+  & .quickSizes {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    margin-top: 12px;
+    border: 1px solid var(--ink-rule);
+    border-radius: 6px;
+  }
+  & .quickSizes button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    height: 35px;
+    border-right: 1px solid var(--ink-rule);
+    color: var(--ink-sub);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    border-radius: 0;
+  }
+  & .quickSizes button:last-child {
+    border: 0;
+  }
+  & .quickSizes button[aria-pressed="true"],
+  & .quickSizes button:hover {
+    background: var(--ink-tint);
+    color: var(--accent);
+  }
+  & .marketReference dl div {
+    padding-block: 8px;
+  }
+  & .marketReference dl div:first-child {
+    padding-bottom: 12px;
+  }
+  & .marketReference dl div:last-child {
+    border: none;
+  }
+  & .marketHistory .starterAsk {
+    grid-template-columns: 1fr auto auto;
+    color: var(--ink-hi);
+    font-size: 15px;
+    line-height: 1.5;
+    border-top: 1px solid var(--ink-rule);
+    padding: 12px 0;
+  }
+  & .marketHistory .starterAsk span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  & .marketHistory .starterAsk small {
+    color: var(--accent);
+  }
+  & .marketHistory .starterAsk:hover span {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & .marketHistory .starterAsk:disabled {
+    opacity: 0.64;
+  }
+}
+@container (max-width:760px) {
+  .ink.bnb .marketProfile {
+    & .roleDraft .questionPad textarea {
+      min-height: 95px;
+      height: 110px;
+    }
+    & .questionPad {
+      padding-inline: 12px;
+    }
+    & .questionPad .attachQuote {
+      font-size: 13px;
+      gap: 6px;
+    }
+    & .quickSizes button {
+      height: 42px;
+    }
+    & .marketHistory .starterAsk {
+      font-size: 14px;
+    }
+  }
+}
+/* Size is the x axis of the same-block estimate, never time or a forecast. */
+.ink.bnb .ds-modal .liquidityGrid {
+  & .tradePreview .sizedAmount {
+    display: block;
+    position: relative;
+  }
+  & .tradePreview .sizedAmount input {
+    padding-right: 78px;
+    min-height: 46px;
+  }
+  & .tradePreview .sizedAmount > b {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ink-dim);
+    font-size: 14px;
+    font-weight: 500;
+    pointer-events: none;
+  }
+  & .tradeCost {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+    margin-top: 13px;
+    padding: 14px 0 0;
+    border-top: 1px solid var(--ink-rule);
+    color: var(--ink-hi);
+    font-size: 14px;
+  }
+  & .tradeCost small {
+    display: block;
+    margin-top: 4px;
+    color: var(--ink-dim);
+    font-size: 12px;
+  }
+  & .tradeCost > b {
+    font-size: 16px;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  & .priceBasis {
+    display: flex;
+    justify-content: space-between;
+    margin: 7px 0 9px;
+    gap: 4px 12px;
+    flex-wrap: wrap;
+  }
+  & .priceBasis b {
+    color: var(--ink-hi);
+    font-weight: 610;
+  }
+  & .executionCurve {
+    margin: 0 0 8px;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    column-gap: 10px;
+  }
+  & .priceTicks {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: end;
+    color: var(--ink-sub);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  & .executionCurve figcaption {
+    grid-column: 2;
+    position: relative;
+  }
+  & .executionCurve figcaption b {
+    position: absolute;
+    top: 0;
+    color: var(--accent);
+    font-weight: 600;
+    transform: translateX(-50%);
+  }
+  @media (max-width: 540px) {
+    & .executionCurve figcaption b {
+      display: none;
+    }
+  }
+  & .executionCurve svg {
+    display: block;
+    width: 100%;
+    height: 54px;
+    overflow: visible;
+    color: var(--accent);
+  }
+  & .executionCurve figcaption {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 12px;
+    color: var(--ink-dim);
+    font-variant-numeric: tabular-nums;
+    margin-top: 3px;
+  }
+  & :is(.ds-plot button, .depthHeader) {
+    padding: 7px 5px;
+  }
+  & .ds-plot button {
+    font-size: 14px;
+    min-height: 38px;
+  }
+  & .ds-plot button span:first-child {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  & .ds-plot button[aria-pressed="true"] span:nth-child(3) {
+    font-size: 12px;
+  }
+}
+@media (max-width: 520px) {
+  .ink.bnb .ds-modal .liquidityGrid {
+    & .tradeCost {
+      margin-top: 8px;
+      padding-top: 10px;
+    }
+    & .tradeCost small {
+      display: inline;
+      margin-right: 5px;
+    }
+    & .tradeCost small::before {
+      content: " · ";
+    }
+    & .tradeCost > b {
+      font-size: 14px;
+    }
+    & .executionCurve svg {
+      height: 36px;
+    }
+    & :is(.ds-plot button, .depthHeader) {
+      padding: 6px 2px;
+      gap: 3px;
+    }
+    & .ds-plot button {
+      font-size: 13px;
+      min-height: 42px;
+    }
+  }
+}
+
+.ink.bnb .ds-modal:has(.agendaField) {
+  & .agendaField > div > small {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-dim);
+  }
+  & .agendaField > div > small[data-full="true"] {
+    color: var(--accent);
+  }
+  & .agendaField textarea {
+    resize: none;
+    field-sizing: content;
+    max-height: 175px;
+    line-height: 1.5;
+  }
+  & .ink-participants {
+    justify-content: space-between;
+    gap: 14px;
+    min-width: 0;
+  }
+  & .ink-participants button {
+    min-height: 40px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  & .ink-participants button.attendanceNames {
+    flex: 0 1 auto;
+    min-width: 0;
+    justify-content: start;
+    gap: 8px;
+    padding-left: 0;
+    color: var(--ink-hi);
+  }
+  & .ink-participants .attendanceNames svg {
+    flex: none;
+    color: var(--ink-dim);
+    width: 16px;
+    height: 16px;
+  }
+  & .attendanceNames b {
+    flex: none;
+    white-space: nowrap;
+  }
+  & .attendanceNames span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--ink-sub);
+  }
+  & .ink-participants button.attendanceNames:hover span {
+    color: var(--accent);
+  }
+  & .ink-participants + .ds-chips button {
+    min-height: 42px;
+  }
+  & .evidenceSwitch {
+    border-block: 1px solid var(--ink-rule);
+    padding-top: 8px;
+  }
+  & .evidenceSwitch .ds-include {
+    gap: 9px;
+    min-height: 40px;
+    flex-wrap: wrap;
+    font-size: 14px;
+  }
+  & .ds-include input {
+    margin: 0;
+  }
+  & .ds-include span {
+    margin-left: auto;
+    font-weight: 560;
+    color: var(--ink-sub);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .readingPair {
+    margin: 2px 0 4px;
+    padding: 6px 14px 10px;
+    background: var(--ink-field);
+    border-radius: 7px;
+  }
+  & .readingPair > header {
+    background: none;
+  }
+  & .readingPair > footer > span small {
+    display: inline;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--accent);
+    font-weight: 500;
+  }
+  & .readingPair > footer {
+    padding-bottom: 5px;
+  }
+  & .readingPair > small {
+    display: block;
+    font-size: 12px;
+    color: var(--ink-dim);
+    line-height: 1.5;
+    padding-top: 3px;
+  }
+  & .evidenceSwitch .ink-source summary {
+    color: var(--ink-dim);
+    min-height: 38px;
+    line-height: 1.6;
+  }
+  & .evidenceSwitch .ink-source small {
+    display: block;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    padding: 4px 0 12px;
+  }
+  & .reviewOutline .outlineControl {
+    font-size: 15px;
+    min-height: 37px;
+  }
+  & .reviewOutline div p {
+    font-size: 14px;
+    color: var(--ink-sub);
+  }
+  & .reviewOutline div p strong {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px 9px;
+    color: var(--ink-hi);
+    font-size: 14px;
+  }
+  & .reviewOutline div p strong span {
+    font-size: 13px;
+    color: var(--ink-dim);
+  }
+}
+@media (max-width: 610px) {
+  .ink.bnb .ds-modal:has(.agendaField) {
+    gap: 8px;
+    & .ink-participants button {
+      font-size: 13px;
+      padding-inline: 1px;
+    }
+    & .ink-participants .attendanceNames {
+      gap: 6px;
+    }
+    & .reviewOutline div {
+      margin-top: 8px;
+    }
+    & .readingPair {
+      padding-inline: 10px;
+    }
+    & .readingPair > footer {
+      font-size: 13px;
+    }
+    & .readingPair > footer > span small {
+      font-size: 10px;
+      display: inline;
+    }
+    & .reviewOutline .outlineControl {
+      font-size: 14px;
+    }
+    & .evidenceSwitch .ink-source summary {
+      font-size: 12px;
+    }
+    & .evidenceSwitch {
+      padding-bottom: 1px;
+    }
+  }
+}
+@media (max-width: 359px) {
+  .ink.bnb .ds-modal:has(.agendaField) .readingPair > footer > span small {
+    display: none;
+  }
+  .ink.bnb .ds-modal:has(.agendaField) .reviewOutline .outlineControl small {
+    display: none;
+  }
+  .ink.bnb .ds-modal:has(.agendaField) .ds-include {
+    gap: 5px;
+    font-size: 13px;
+  }
+  .ink.bnb .ds-modal:has(.agendaField) .ds-include span {
+    font-size: 12px;
+  }
+}

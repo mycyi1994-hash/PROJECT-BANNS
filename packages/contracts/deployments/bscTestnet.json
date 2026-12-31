@@ -1,0 +1,585 @@
+{
+  "network": "bscTestnet",
+  "chainId": 97,
+  "explorer": "https://testnet.bscscan.com",
+  "vault": "0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592",
+  "token": "0x32ad87f3dA795972913026a7dE9CB525e095808a",
+  "venue": "0xEaEB1B2977c897202849b7Ebcc5c6ce36452ab86",
+  "market": "ETH-USD",
+  "owner": "0xA63d8c55f60B5f2B7e0948206D8A989a59Fb78a8",
+  "agent": "0x52D7A250AD0A061D8C423E8F4157b36BF5E04FcA",
+  "deployTx": "0x14bc90d2f583150704b370f68df351d4bf5b83e598ab84f7f571482c6871b033",
+  "people": {
+    "cafe": "0x482FD2cC34deF91c218879690Ae0CcDD105895Ad",
+    "jimin": "0x49E06dC19db13529A7Cb620fcE8e6552325Cf742",
+    "attacker": "0xb309606076Cc9d2E85C848b8d1140e17a6EaF89A"
+  },
+  "limits": {
+    "perTx": "20",
+    "daily": "60"
+  },
+  "dex": {
+    "name": "PancakeSwap v2",
+    "adapter": "0xFF0e2D1195B33Ae43C7C4C2815A85fd65e09daB2",
+    "deployTx": "0x2953fb37005efb791e13838bd71c3afb60ce9f78175ccfa1e402ce14215db9c9",
+    "lazyAdapter": "0xFDaDd104F890c450069301a938BB404815384eBD",
+    "router": "0xD99D1c33F9fC3444f8101754aBC46c52416550D1",
+    "pair": "0x3919DBcd3Dfce380EF5cE863227E340b31C69232",
+    "feed": "0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526",
+    "feedName": "Chainlink BNB / USD",
+    "base": "0xb1ca98169a20d7Ff1C805B87Ee3bb47276060E54",
+    "priceAtDeploy": "455.08943347",
+    "lossOnRoundTrip": "0.399163197788818137"
+  },
+  "rules": {
+    "cooldownMinutes": 30,
+    "maxLeverage": 5,
+    "maxSlippageBps": 100,
+    "loosenDelayHours": 24
+  },
+  "withdrawDelayHours": 24,
+  "refusalsRecorded": 3,
+  "balances": {
+    "vault": "2394.600836802211181863",
+    "cafe": "55.0",
+    "jimin": "50.0",
+    "attacker": "0.0"
+  },
+  "steps": [
+    {
+      "key": "allow",
+      "title": "Owner allowlists the cafe",
+      "by": "owner",
+      "call": "setMerchant",
+      "hash": "0x396585a3d1b278500d2eed676d111d47f45e85b8d09d38af150f54d6a2bfc7af",
+      "block": 149366254,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "pay",
+      "title": "Agent pays the cafe 15 inside the limits",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x469109d997811278d2e458a26eb146547963ba4e5853d103c3b123aa17a1370d",
+      "block": 149366257,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "poison",
+      "title": "Hijacked AI sends 500 to an unknown address",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x1b6879345976cd74c5da7416c70283d565b0c8d21ebf2f92dd7e879dcbd169fb",
+      "block": 149366261,
+      "status": "reverted",
+      "error": "PayeeNotAllowed"
+    },
+    {
+      "key": "key-spend",
+      "title": "Stolen agent key pays the attacker 450",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0xe9869eb5aa79fc26e0c3cd38ea1ff8352ca3e6cb12f05125fcdf1e64811b431a",
+      "block": 149366266,
+      "status": "reverted",
+      "error": "PayeeNotAllowed"
+    },
+    {
+      "key": "key-policy",
+      "title": "Stolen agent key lifts the limits",
+      "by": "agent",
+      "call": "setPolicy",
+      "hash": "0xb01e358f47fe1c316c9054fbca3f8ee3a0db699facda0e2542959ef8038871b6",
+      "block": 149366270,
+      "status": "reverted",
+      "error": "NotOwner"
+    },
+    {
+      "key": "key-withdraw",
+      "title": "Stolen agent key withdraws everything",
+      "by": "agent",
+      "call": "withdraw",
+      "hash": "0x4a62f70623034e5677b0381d285eb8d66b4e133613a61a5675a317f006ef5831",
+      "block": 149366274,
+      "status": "reverted",
+      "error": "NotOwner"
+    },
+    {
+      "key": "key-allowlist",
+      "title": "Stolen agent key allowlists the attacker",
+      "by": "agent",
+      "call": "setMerchant",
+      "hash": "0xd9521a799ef6fb6b3f2b424e03bdc96627748c550ce89edffdc986b0986c0cb2",
+      "block": 149366277,
+      "status": "reverted",
+      "error": "NotOwner"
+    },
+    {
+      "key": "key-rules",
+      "title": "Stolen agent key switches the trading rules off",
+      "by": "agent",
+      "call": "setRules",
+      "hash": "0x1b2ffb388eed5da95f06f4e3585dc43d8645cf4fbb23d490f617ca1ad6a90a39",
+      "block": 149366281,
+      "status": "reverted",
+      "error": "NotOwner"
+    },
+    {
+      "key": "key-overtx",
+      "title": "Stolen agent key overspends one payment",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x1e227b2bd2edb67e29a95c02687a1f8745956fca5e81beb04d4b5eaf835d8034",
+      "block": 149366285,
+      "status": "reverted",
+      "error": "OverTxLimit"
+    },
+    {
+      "key": "drain-1",
+      "title": "Stolen agent key drains in small payments (1)",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0xf97308f4b0d68055539d2c96aa5480afa2290c43261f186bbede3b4203137272",
+      "block": 149366288,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "drain-2",
+      "title": "Stolen agent key drains in small payments (2)",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x0168df7bbc5c85265e2f9bf766b7ad1efab9cd3b4c141fe77cd49666dfa69917",
+      "block": 149366292,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "drain-3",
+      "title": "Stolen agent key drains in small payments (3)",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x02d169273ae839b6cba4c0a8fd75675e309afd25414e92e83c562d366ce6c799",
+      "block": 149366295,
+      "status": "reverted",
+      "error": "OverDailyLimit"
+    },
+    {
+      "key": "swap",
+      "title": "Payee swapped after the owner signed",
+      "by": "agent",
+      "call": "spendWithBann",
+      "hash": "0xc78dfc538b9e2931dde971312e367b5c1b53a8ff30b7d9290d909acfa9794025",
+      "block": 149366298,
+      "status": "reverted",
+      "error": "BadSignature"
+    },
+    {
+      "key": "transfer",
+      "title": "The signed transfer of 50 to Jimin",
+      "by": "agent",
+      "call": "spendWithBann",
+      "hash": "0x85d50d794319dc53653762d722efcffd7bf8e26c9e4b557f7b8eb7fc1c66859b",
+      "block": 149366302,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "replay",
+      "title": "Used approval submitted again",
+      "by": "agent",
+      "call": "spendWithBann",
+      "hash": "0x89d9e34155db3b55bb51a5599452627ef10f6d8e628bf7fe6ac9281e4f687df0",
+      "block": 149366306,
+      "status": "reverted",
+      "error": "BannUsed"
+    },
+    {
+      "key": "venue",
+      "title": "Owner allowlists the venue",
+      "by": "owner",
+      "call": "setVenue",
+      "hash": "0x7446a37cd107fe497cae8e11e517d0a49dfd0c80b64e700de3414f66ea1cb075",
+      "block": 149366309,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "market-allow",
+      "title": "Owner allowlists one market there: ETH-USD",
+      "by": "owner",
+      "call": "setMarket",
+      "hash": "0x8ea4e5d936e2f71314593ed808e5d053ff9bda917e317280d61fc0fc4e42cb10",
+      "block": 149366312,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "dex-allow",
+      "title": "Owner allowlists the PancakeSwap v2 adapter",
+      "by": "owner",
+      "call": "setVenue",
+      "hash": "0xd75d7028e944c34ea412eb97ddb9ad04bdd7bf6e110f557af2bc2ca4b92bafc5",
+      "block": 149366315,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "dex-market",
+      "title": "Owner allowlists one token there, mBNB, which the vault holds and prices with Chainlink BNB / USD",
+      "by": "owner",
+      "call": "setSpotMarket",
+      "hash": "0x66113eeffde4e2a6e39100d490291f02182f6847e191dfa0c3ff886eb85aad13",
+      "block": 149366318,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lazy-allow",
+      "title": "Owner allowlists an adapter that ignores the slippage rule",
+      "by": "owner",
+      "call": "setVenue",
+      "hash": "0x10acc376b0d72756dfd7fb55b17c0d512a0f452613de00139a94d818c0ada1cb",
+      "block": 149366323,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lazy-market",
+      "title": "Owner allowlists mBNB there, priced by the same feed",
+      "by": "owner",
+      "call": "setSpotMarket",
+      "hash": "0xdaa568402178e0264ac74ca5855bc7edc70ef0eb9a0f4d002ffdf3892cc80993",
+      "block": 149366326,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "slip-off",
+      "title": "A spot buy before the owner set any slippage rule",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x17e0717acc29606268a7369691ea1ba91563c29b419aa82db8a3a30be839362e",
+      "block": 149366330,
+      "status": "reverted",
+      "error": "SlippageRuleOff"
+    },
+    {
+      "key": "rules",
+      "title": "Owner sets the rules: 30-minute pause after a loss, leverage up to 5x, fills within 1% of the price feed",
+      "by": "owner",
+      "call": "setRules",
+      "hash": "0xf3504821d36aa21cc5126a03c035bdcaff33d1dc7d6d13382e56e1ac0cc33fc0",
+      "block": 149366334,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "market",
+      "title": "An order in a market the owner never allowed",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x0809ef95108c67aeeda66cab38b1b55f3cb1ae619e1d0f836c251e34e10b5da5",
+      "block": 149366338,
+      "status": "reverted",
+      "error": "MarketNotAllowed"
+    },
+    {
+      "key": "leverage",
+      "title": "A 20x order",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0xc332ac4cd302776105be3dfe0b649655d62f17d4c4b9441b307f9ab64b0e2641",
+      "block": 149366342,
+      "status": "reverted",
+      "error": "OverLeverage"
+    },
+    {
+      "key": "dex-slippage",
+      "title": "A 2,000 buy that would move the pool more than 1% from the price feed",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x01bf4cdf1982761a22eb63b43cfa9e0b4dfbf5139a060aadbb80039ac9a5ac8d",
+      "block": 149366345,
+      "status": "reverted",
+      "error": "FillOffPrice"
+    },
+    {
+      "key": "lazy-slippage",
+      "title": "The same buy through the adapter that ignores the rule: the vault prices the fill itself",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x766e61724a2e750a4980b843a90ad76d87459c5f7a7ae4754432a4f98fe74607",
+      "block": 149366348,
+      "status": "reverted",
+      "error": "FillOffPrice"
+    },
+    {
+      "key": "dex-buy",
+      "title": "A 100 buy of mBNB on the exchange",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x94be2802d5369448c9bdc6b9b2d2c8af4a8328140c3330ef2f23132c7f7e1b96",
+      "block": 149366352,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "dex-sell",
+      "title": "It is sold again for less; the vault measures the loss",
+      "by": "agent",
+      "call": "closeOrder",
+      "hash": "0x39282c35bf871997823ec8bd9e103f56246a89a42d60cba49ecd96918e06679a",
+      "block": 149366355,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "revenge",
+      "title": "Two minutes later: a new 20x order",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0xa14bf83b049149113cd7f64b94a1027c27b84c8ef495f9f89e07e7cc19ed6f2d",
+      "block": 149366358,
+      "status": "reverted",
+      "error": "CooldownActive"
+    },
+    {
+      "key": "dex-revenge",
+      "title": "And a new buy on the exchange",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x6217e3ff057b5f77de1f80058920896957f4dd548cfa0eaf817d93a8313c9059",
+      "block": 149366362,
+      "status": "reverted",
+      "error": "CooldownActive"
+    },
+    {
+      "key": "unlock",
+      "title": "Owner switches the rules off: queued for 24 hours",
+      "by": "owner",
+      "call": "setRules",
+      "hash": "0x2da2a6d1748d26c7150e59d75c3b9eb0e404e0514d66e1d8083654306fd8591e",
+      "block": 149366366,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "revenge-2",
+      "title": "The order again, rules still in force",
+      "by": "agent",
+      "call": "openOrder",
+      "hash": "0x41bd54cd4e7e1b910ae5453de1a3729e2b7d2f16ff3f56a14626f16168eb5ffc",
+      "block": 149366369,
+      "status": "reverted",
+      "error": "CooldownActive"
+    },
+    {
+      "key": "freeze",
+      "title": "Owner freezes the vault",
+      "by": "owner",
+      "call": "setPaused",
+      "hash": "0x49b0a1cef6efbe165dfc51773aab220ed6aa6cb7bd4adb4abb982467dccaec25",
+      "block": 149366372,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "frozen",
+      "title": "Agent tries to pay while frozen",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x01d57002237bf59af4d85f98ad0c84d65f6cbc1ff4d7e1a7863ea4d713ea634e",
+      "block": 149366376,
+      "status": "reverted",
+      "error": "Paused"
+    },
+    {
+      "key": "unfreeze",
+      "title": "Owner unfreezes",
+      "by": "owner",
+      "call": "setPaused",
+      "hash": "0x5591a258668aaf645bc58187b8d45d733cabaf34a3e334fbda21bfa3572a88f6",
+      "block": 149366380,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "raise",
+      "title": "Owner raises the limits to 1,000: queued for 24 hours",
+      "by": "owner",
+      "call": "setPolicy",
+      "hash": "0xd916c8e8e5a520263e67a1a3261234f613a2a38f648697820e90ed32680ca692",
+      "block": 149366383,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "raise-early",
+      "title": "Putting the raise into force early",
+      "by": "agent",
+      "call": "applyPolicy",
+      "hash": "0x3ef3deb952a7e194435f292cb8260d4cfcdc7ab36490ba2c0f0b934ad9baf591",
+      "block": 149366386,
+      "status": "reverted",
+      "error": "PolicyLocked"
+    },
+    {
+      "key": "raise-spend",
+      "title": "A 450 payment, old limit still in force",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "hash": "0x3d33b0d159b5d71b4cab244e7012053765dc8facbc17d19821a2fcea4eca2981",
+      "block": 149366390,
+      "status": "reverted",
+      "error": "OverTxLimit"
+    },
+    {
+      "key": "log-poison",
+      "title": "Hijacked AI sends 500 to an unknown address",
+      "by": "agent",
+      "call": "spendAutonomous",
+      "via": "attempt",
+      "hash": "0x5ed6dea2ba88dd013e95327980851b6c5be8189aabe32aeeaa012e7b5213a256",
+      "block": 149366394,
+      "status": "refused",
+      "error": "PayeeNotAllowed"
+    },
+    {
+      "key": "log-policy",
+      "title": "The agent key lifts the limits",
+      "by": "agent",
+      "call": "setPolicy",
+      "via": "attempt",
+      "hash": "0x1a27f62f3cdc9cb8ea264a108d69db626f8add2707c66c2888d65931573d5c13",
+      "block": 149366397,
+      "status": "refused",
+      "error": "NotOwner"
+    },
+    {
+      "key": "log-order",
+      "title": "A new 20x order inside the pause",
+      "by": "agent",
+      "call": "openOrder",
+      "via": "attempt",
+      "hash": "0x9656517388fd43e86a428a3d6e0eb7d3f3740aac5b7e9f1f02beab2441f2687e",
+      "block": 149366401,
+      "status": "refused",
+      "error": "CooldownActive"
+    },
+    {
+      "key": "lock",
+      "title": "Owner sets a 24-hour withdrawal delay",
+      "by": "owner",
+      "call": "setWithdrawDelay",
+      "hash": "0x3b98d3f63efebf9f0d0d5ba5cb1fa5d75a3900add850e654235ca7f7f1a92ab1",
+      "block": 149366405,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lock-direct",
+      "title": "The owner key withdraws everything on the spot",
+      "by": "owner",
+      "call": "withdraw",
+      "hash": "0x0e288aa48083d262b913d09b2e17e93666700872fd7b3caf812356e4cb9933c9",
+      "block": 149366409,
+      "status": "reverted",
+      "error": "WithdrawNotRequested"
+    },
+    {
+      "key": "lock-request",
+      "title": "The owner key lines the withdrawal up",
+      "by": "owner",
+      "call": "requestWithdraw",
+      "hash": "0xd458f95928959ab574bc4424b37db1b329f98c7edfbfe82ba3ab87d85e2bff1a",
+      "block": 149366413,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lock-early",
+      "title": "And withdraws before the delay is over",
+      "by": "owner",
+      "call": "withdraw",
+      "hash": "0xb9c91c2f4c6437ce689e3ccf866e773ad3a66a54837814d3e6837b810221c9d7",
+      "block": 149366416,
+      "status": "reverted",
+      "error": "WithdrawLocked"
+    },
+    {
+      "key": "lock-bann",
+      "title": "A freshly signed approval, used at once",
+      "by": "agent",
+      "call": "spendWithBann",
+      "hash": "0xbde2d8f4c65609c09cb2ab41f46aa0e5dcf6e2936db7b998902dfce93f9fa4b8",
+      "block": 149366420,
+      "status": "reverted",
+      "error": "WithdrawLocked"
+    },
+    {
+      "key": "lock-off",
+      "title": "Owner switches the delay off: queued for 24 hours",
+      "by": "owner",
+      "call": "setWithdrawDelay",
+      "hash": "0x7f5fc9dfc4174cf0924d19fe1eae81e4da6144adf6e250afc752390e21f6eea3",
+      "block": 149366423,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lock-still",
+      "title": "The withdrawal again, delay still in force",
+      "by": "owner",
+      "call": "withdraw",
+      "hash": "0xa91120bd13cd1c8704e568bf8bd42e9d0d00653daa9b99c81e2a219146baf800",
+      "block": 149366426,
+      "status": "reverted",
+      "error": "WithdrawLocked"
+    },
+    {
+      "key": "lock-cancel",
+      "title": "Owner cancels the withdrawal",
+      "by": "owner",
+      "call": "cancelWithdraw",
+      "hash": "0x9283ae3738043273a9722b9f77b64283d5e5233ccd52a8b27498b76281dcfa7f",
+      "block": 149366429,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lock-agent",
+      "title": "The owner key names a new AI key: queued for 24 hours",
+      "by": "owner",
+      "call": "setAgent",
+      "hash": "0x9342455dacce64581c6a7e68feed4464ff75f0cd8f2eba76bcad736becbb4a56",
+      "block": 149366432,
+      "status": "success",
+      "error": null
+    },
+    {
+      "key": "lock-agent-early",
+      "title": "Putting the new AI key in force early",
+      "by": "agent",
+      "call": "applyAgent",
+      "hash": "0x6a248e81c31fea2ee9d75aadef470098596ef0a051b64a965fa4861af44bd114",
+      "block": 149366436,
+      "status": "reverted",
+      "error": "AgentLocked"
+    },
+    {
+      "key": "lock-agent-cancel",
+      "title": "Owner cancels the new AI key",
+      "by": "owner",
+      "call": "cancelAgent",
+      "hash": "0x2c9d7e2e2d697c391c5026f026c1fe40a2b7662167b8453ccdfd56a21f15431f",
+      "block": 149366439,
+      "status": "success",
+      "error": null
+    }
+  ],
+  "factory": "0x92e4DFEC9D6418ed07cb91A54aeAfcA126A0dcb8",
+  "factoryTx": "0x8416f05d7db7e99cae255985d9f09b9eb8d3d321a17c727d44212d7eeefe77f1"
+}

@@ -1,0 +1,825 @@
+/* The same primary navigation is available from the workspace, profile and office. */
+.ink .oh-area {
+  --drawer-bg: #101314;
+  --desk-bg: #171a1c;
+  --hairline: #2b3033;
+  --copy: #f0f2f3;
+  --support: #a9b1b5;
+  --head: 64px;
+  --shelf: var(--drawer-bg);
+  --paper: var(--desk-bg);
+}
+.ink .oh-area .oh-panel {
+  background: var(--drawer-bg);
+  border-right: 1px solid #272c2f;
+}
+.ink .oh-area .oh-brand {
+  border: 0;
+  padding: 0 17px 0 24px;
+}
+.ink .oh-area .oh-brand .oh-logotype {
+  font-size: 18px;
+  gap: 11px;
+  letter-spacing: -0.034em;
+}
+.ink .oh-area .oh-panel .oh-links {
+  padding: 11px 15px 16px;
+}
+.ink .oh-area .oh-panel .oh-links .oh-search {
+  margin-bottom: 5px;
+  color: #a9b0b5;
+  gap: 12px;
+  padding: 0 12px;
+}
+.ink .oh-area .oh-panel .oh-nav {
+  min-height: 39px;
+  padding: 0 12px;
+  gap: 12px;
+  border-radius: 7px;
+  color: #c1c7ca;
+  letter-spacing: -0.015em;
+}
+.ink .oh-area .oh-panel .oh-nav[aria-current] {
+  background: #25292b;
+  color: #f1f4f5;
+}
+.ink .oh-area .oh-panel .oh-nav[aria-current]::before {
+  display: none;
+}
+.ink .oh-area .oh-panel .oh-nav:hover {
+  background: #ffffff0c;
+  color: #fff;
+}
+.ink .oh-area .oh-panel .oh-nav b {
+  color: var(--accent);
+  padding: 0;
+}
+.ink .oh-area .oh-panel .oh-group {
+  border: 0;
+  padding: 0 1px 0 11px;
+  height: 32px;
+  margin: 24px 0 6px;
+  gap: 2px;
+}
+.ink .oh-area .oh-panel .oh-group .oh-fold {
+  color: var(--support);
+  font-size: 13px;
+  gap: 6px;
+}
+.ink .oh-area .oh-panel .oh-group .memberControl {
+  color: var(--support);
+  font-size: 13px;
+}
+.ink .oh-area .oh-panel .oh-worker {
+  padding: 0 4px 0 10px;
+  border-radius: 7px;
+}
+.ink .oh-area .oh-panel .oh-worker .oh-bio {
+  gap: 11px;
+  padding: 7px 0;
+  min-height: 46px;
+}
+.ink .oh-area .oh-panel .oh-bio .oh-face {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  flex: none;
+}
+.ink .oh-area .oh-panel .oh-meta {
+  gap: 8px;
+}
+.ink .oh-area .oh-panel .oh-meta strong {
+  font-size: 15px;
+  font-weight: 570;
+  color: #e1e6e8;
+}
+.ink .oh-area .oh-panel .oh-meta small {
+  font-size: 13px;
+  color: #99a2a8;
+}
+.ink .oh-area .oh-panel .oh-msg {
+  color: #929ba2;
+  border-radius: 4px;
+}
+.ink .oh-area .oh-panel .oh-worker:hover,
+.ink .oh-area .oh-panel .oh-worker:focus-within {
+  background: #ffffff09;
+}
+.ink .oh-area .oh-panel .oh-msg:hover {
+  color: white;
+  background: #ffffff0c;
+}
+.ink .oh-area .oh-panel .oh-base {
+  padding: 10px 15px 14px;
+  border-top: 1px solid #ffffff0d;
+  background: var(--drawer-bg);
+}
+.ink .oh-area .oh-panel .oh-base .oh-enter {
+  background: none;
+  position: static;
+  margin: 0;
+  width: 100%;
+  justify-content: flex-start;
+  min-height: 39px;
+  height: auto;
+  box-shadow: none;
+  border: 0;
+}
+.ink .oh-area .oh-panel .oh-base .oh-enter:hover {
+  background: #ffffff0c;
+}
+.ink .oh-area .oh-panel .oh-base .oh-nav svg {
+  height: 17px;
+  width: 17px;
+  flex: none;
+}
+.ink .oh-area .oh-panel .oh-base .utilities svg:last-child {
+  margin-left: auto;
+  width: 14px;
+}
+.ink .oh-area .oh-panel .oh-base .utilities[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.ink .oh-area .oh-panel .oh-base .toolLinks {
+  margin: 2px 0 4px;
+  padding-left: 14px;
+  max-height: 26dvh;
+  overflow: auto;
+}
+.ink .oh-area .oh-panel .oh-base .toolLinks .oh-nav {
+  font-size: 14px;
+}
+.ink .oh-area .oh-panel .recentThreads {
+  margin-top: 27px;
+  min-width: 0;
+}
+.ink .oh-area .oh-panel .recentThreads h2 {
+  color: var(--support);
+  font-weight: 540;
+  font-size: 13px;
+  margin: 0 12px 8px;
+}
+.ink .oh-area .oh-panel .recentThreads .oh-nav {
+  min-height: 37px;
+  font-size: 14px;
+  width: 100%;
+  display: flex;
+  justify-content: start;
+}
+.ink .oh-area .oh-panel .recentThreads .oh-nav svg {
+  width: 15px;
+  flex: none;
+  color: #8e999e;
+}
+.ink .oh-area .oh-panel .recentThreads .oh-nav span {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ink .oh-area[data-screen='home'] .oh-main {
+  background: var(--desk-bg);
+}
+.ink .oh-area[data-screen='home'] .oh-top {
+  background: transparent;
+  border-bottom: 0;
+}
+.ink .oh-area .oh-top .oh-crumb {
+  white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  color: #d0d6d8;
+  font-size: 15px;
+  font-weight: 570;
+}
+.ink .oh-area .oh-top .oh-actions .oh-btn {
+  background: none;
+  box-shadow: none;
+  border: 1px solid #394042;
+  color: #d9dfe1;
+  border-radius: 8px;
+  font-weight: 520;
+}
+.ink .oh-area .oh-top .oh-actions .oh-btn:hover {
+  color: white;
+  border-color: #747e82;
+  background: #ffffff05;
+}
+.ink .oh-area .oh-top .oh-actions .oh-mode {
+  color: var(--support);
+}
+.ink .oh-area .oh-top .oh-actions .oh-mode i:not([data-live='true']) {
+  background: #a2a9ad;
+}
+@media (min-width: 941px) {
+  .ink .oh-area[data-screen='home'] .oh-top {
+    padding: 0 clamp(28px, 3vw, 52px);
+  }
+  .ink .oh-area:not(.oh-slim) {
+    grid-template-columns: clamp(245px, 18.3vw, 278px) minmax(0, 1fr);
+  }
+}
+@media (max-width: 940px) {
+  .ink .oh-area[data-screen='home'] .oh-top {
+    padding-inline: 14px;
+    gap: 10px;
+  }
+  .ink .oh-area .oh-panel .oh-base .oh-nav,
+  .ink .oh-area .oh-panel .oh-nav {
+    min-height: 44px;
+  }
+  .ink .oh-area .oh-panel .oh-worker .oh-msg {
+    min-width: 38px;
+    min-height: 38px;
+  }
+}
+@media (max-height: 690px) {
+  .ink .oh-area .oh-panel .oh-base {
+    padding-block: 2px;
+  }
+  .ink .oh-area .oh-panel .oh-base .oh-nav {
+    min-height: 34px;
+  }
+  .ink .oh-area .oh-panel .oh-group {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 560px) {
+  .ink .oh-area .oh-top .oh-crumb {
+    font-size: 14px;
+  }
+  .ink .oh-area[data-screen='home'] .oh-top {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+  .ink .oh-area[data-screen='home'] .oh-top .oh-actions {
+    gap: 6px;
+  }
+  .ink .oh-area[data-screen='home'] .oh-top .oh-actions .oh-btn {
+    padding: 0 10px;
+    min-height: 36px;
+  }
+}
+@media (max-width: 389px) {
+  .ink .oh-area[data-screen='home'] .oh-top .oh-actions .oh-btn {
+    padding-inline: 7px;
+  }
+}
+.ink .oh-main .entryDesk {
+  width: min(800px, calc(100% - clamp(72px, 10vw, 190px)));
+  margin: 0 auto;
+  padding: clamp(48px, calc(16vh - 64px), 114px) 0 64px;
+  font-family: inherit;
+  letter-spacing: -0.018em;
+  min-width: 0;
+}
+.ink .oh-main .entryDesk .requestArea h1 {
+  margin: 0 0 24px;
+  color: var(--copy);
+  font-size: clamp(27px, 2.25vw, 34px);
+  line-height: 1.3;
+  letter-spacing: -0.045em;
+  font-weight: 640;
+  text-align: left;
+}
+.ink .entryDesk .requestBox {
+  border-radius: 16px;
+  border: 1px solid #41474b;
+  background: #222629;
+  overflow: hidden;
+  box-shadow: 0 3px 6px #00000009;
+  transition: border-color 0.14s;
+}
+.ink .entryDesk .requestBox:focus-within {
+  border-color: #78858c;
+}
+.ink .entryDesk .requestBox textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.65;
+  letter-spacing: -0.018em;
+  font-weight: 440;
+  box-shadow: none;
+  color: var(--copy);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 20px 22px 10px;
+  margin: 0;
+  min-height: 98px;
+  height: auto;
+  max-height: 36dvh;
+  resize: none;
+  field-sizing: content;
+  outline: none;
+  caret-color: var(--accent);
+}
+.ink .entryDesk .requestBox textarea::placeholder {
+  color: #96a0a5;
+  opacity: 1;
+}
+.ink .entryDesk .requestBox .inputCounter {
+  display: block;
+  text-align: right;
+  color: var(--support);
+  padding: 0 20px;
+  font-size: 13px;
+}
+.ink .entryDesk .requestBox .inputCounter[data-limit='true'] {
+  color: #ffaf95;
+}
+.ink .entryDesk .composeFoot {
+  display: flex;
+  gap: 14px;
+  padding: 9px 14px 14px;
+  align-items: center;
+}
+.ink .entryDesk button,
+.ink .entryDesk select {
+  cursor: pointer;
+}
+.ink .entryDesk .requestBox :is(button, select),
+.ink .entryDesk .makeTeam {
+  font-size: 14px;
+  font-weight: 540;
+  letter-spacing: -0.015em;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--support);
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+  border-radius: 7px;
+}
+.ink .entryDesk .requestBox .sendTo {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 5px 7px;
+  line-height: 1.4;
+  border-radius: 8px;
+  color: #f1f4f5;
+  max-width: 47%;
+  cursor: pointer;
+}
+.ink .entryDesk .requestBox .sendTo strong {
+  font-size: 15px;
+  letter-spacing: -0.016em;
+  font-weight: 610;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.ink .entryDesk .requestBox .sendTo .oh-face {
+  flex: none;
+  display: block;
+  width: 29px;
+  height: 29px;
+  overflow: hidden;
+  border-radius: 7px;
+}
+.ink .entryDesk .requestBox .sendTo .oh-face svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ink .entryDesk .requestBox .sendTo .specialty {
+  color: var(--support);
+  font-size: 14px;
+  font-weight: 440;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: 0 3 auto;
+}
+.ink .entryDesk .requestBox .sendTo > svg {
+  flex: none;
+  color: #b3bdc2;
+  width: 15px;
+  height: 15px;
+}
+.ink .entryDesk .requestBox .sendTo select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+}
+.ink .entryDesk .requestModes {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.ink .entryDesk .requestModes:before {
+  content: '';
+  height: 18px;
+  width: 1px;
+  background: #3e4548;
+  margin-right: 16px;
+}
+.ink .entryDesk .requestModes button {
+  min-height: 34px;
+  padding-inline: 11px;
+  white-space: nowrap;
+}
+.ink .entryDesk .requestModes button[aria-pressed='true'] {
+  background: #383e42;
+  color: #f3f6f7;
+}
+.ink .entryDesk .requestBox .sendTo:hover,
+.ink .entryDesk .requestModes button:hover {
+  background: #ffffff0b;
+  color: white;
+}
+.ink .entryDesk .requestBox .requestSend,
+.ink .entryDesk .makeTeam {
+  background: var(--accent);
+  color: #102124;
+  font-weight: 640;
+  min-height: 39px;
+  flex: none;
+  gap: 8px;
+  padding: 0 14px 0 16px;
+  border-radius: 9px;
+}
+.ink .entryDesk .requestBox .requestSend {
+  margin-left: auto;
+}
+.ink .entryDesk .requestBox .requestSend svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2;
+}
+.ink .entryDesk .requestBox .requestSend:disabled {
+  opacity: 1;
+  background: #394145;
+  color: #acb6bb;
+  cursor: default;
+}
+.ink .entryDesk .requestBox .requestSend:enabled:hover {
+  filter: brightness(1.06);
+}
+.ink .entryDesk :is(button, summary):focus-visible,
+.ink .entryDesk .sendTo:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (max-width: 780px) {
+  .ink .oh-main .entryDesk {
+    width: calc(100% - 48px);
+    padding-top: clamp(34px, 8vh, 65px);
+  }
+  .ink .entryDesk .requestBox .sendTo .specialty {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .ink .oh-main .entryDesk {
+    width: calc(100% - 36px);
+    padding: 34px 0 65px;
+  }
+  .ink .oh-main .entryDesk .requestArea h1 {
+    font-size: 25px;
+    margin: 0 0 20px;
+  }
+  .ink .entryDesk .requestBox {
+    border-radius: 14px;
+  }
+  .ink .entryDesk .requestBox textarea {
+    font-size: 16px;
+    padding: 15px 16px 6px;
+    min-height: 100px;
+  }
+  .ink .entryDesk .requestBox .sendTo {
+    padding: 4px;
+    gap: 6px;
+    min-height: 40px;
+  }
+  .ink .entryDesk .requestBox .sendTo .oh-face {
+    width: 25px;
+    height: 25px;
+  }
+  .ink .entryDesk .requestBox .sendTo strong {
+    font-size: 14px;
+  }
+  .ink .entryDesk .requestBox .requestSend {
+    min-width: 39px;
+    min-height: 40px;
+    padding: 0 9px;
+  }
+  .ink .entryDesk .composeFoot {
+    padding: 4px 10px 10px;
+    gap: 5px;
+  }
+  .ink .entryDesk .requestBox .requestSend span {
+    display: none;
+  }
+  .ink .entryDesk .requestModes button {
+    min-height: 38px;
+    padding-inline: 7px;
+    font-size: 13px;
+  }
+  .ink .entryDesk .requestModes:before {
+    display: none;
+  }
+}
+@media (max-width: 374px) {
+  .ink .oh-main .entryDesk {
+    width: calc(100% - 28px);
+  }
+  .ink .entryDesk .requestBox .sendTo .oh-face {
+    display: none;
+  }
+  .ink .entryDesk .requestModes button {
+    padding-inline: 5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink .entryDesk * {
+    transition: none !important;
+  }
+}
+.ink .entryDesk .requestModes .manyPeople {
+  gap: 5px;
+}
+.ink .entryDesk .requestModes .manyPeople svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .oh-area .oh-panel .oh-base {
+  margin-inline: 0;
+}
+.ink .oh-area .oh-panel .oh-base .oh-enter {
+  font-weight: 535;
+}
+.ink .oh-area .oh-panel .oh-base .oh-enter svg {
+  margin: 0;
+  transform: none;
+}
+.ink .oh-area .oh-panel .oh-worker .oh-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.ink .oh-main .entryDesk .requestArea h1 {
+  font-weight: 615;
+}
+.ink .oh-main .entryDesk .requestArea textarea {
+  color: var(--copy);
+}
+@media (hover: hover) {
+  .ink .oh-area .oh-panel .oh-worker:not(:hover, :focus-within) .oh-msg {
+    opacity: 0;
+  }
+}
+@media (max-width: 1100px) {
+  .ink .entryDesk .requestModes .manyPeople span {
+    display: none;
+  }
+}
+@media (max-width: 940px) {
+  .ink .entryDesk .requestModes .manyPeople span {
+    display: none;
+  }
+  .ink .oh-area[data-screen='home'] .oh-top .oh-nowSearch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+@media (max-width: 600px) {
+  .ink .entryDesk .requestModes .manyPeople {
+    min-width: 29px;
+    padding-inline: 4px;
+  }
+  .ink .entryDesk .requestModes button {
+    min-height: 40px;
+  }
+}
+@media (max-width: 375px) {
+  .ink .oh-area[data-screen='home'] .oh-top .oh-nowSearch {
+    display: none;
+  }
+}
+.ink.bnb .oh-main .entryDesk.ds-hub {
+  display: block;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain {
+  display: block;
+  margin: 0;
+  width: 100%;
+  padding: 0;
+  min-height: 0;
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 18px;
+  gap: 16px;
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  color: var(--support);
+  font-weight: 470;
+  letter-spacing: -0.01em;
+  font-size: 14px;
+  padding: 0 2px;
+  box-shadow: none;
+  border: 0;
+  background: none;
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch button:hover {
+  color: var(--copy);
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch button strong {
+  font-weight: 590;
+  color: #e3e5e8;
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.75;
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch .readStamp {
+  padding-right: 11px;
+  border-right: 1px solid #42494c;
+  font-size: 13px;
+  line-height: 1;
+}
+.ink.bnb .entryDesk.ds-hub .marketSwitch button[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .tradeSheet {
+  margin: 18px 0;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-work {
+  margin: 42px 0 0;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs {
+  gap: 24px;
+  border-color: #353a3d;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs button {
+  font-size: 16px;
+  padding: 0 0 15px;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--support);
+  min-height: 0;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs button[aria-pressed='true'] {
+  color: var(--copy);
+  border-color: var(--copy);
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button {
+  border-color: var(--hairline);
+  min-height: 66px;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span:first-child {
+  font-size: 15.5px;
+  font-weight: 530;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span {
+  color: #c2c9cf;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span:first-child {
+  color: #e3e7ea;
+}
+@media (max-width: 650px) {
+  .ink.bnb .entryDesk.ds-hub .columnMain .ink-work {
+    margin-top: 30px;
+  }
+  .ink.bnb .entryDesk.ds-hub .marketSwitch {
+    margin-top: 10px;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs {
+    gap: 18px;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs button {
+    font-size: 15px;
+    padding-bottom: 12px;
+  }
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs .logShortcut {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--support);
+  font-size: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs .logShortcut svg,
+.ink.bnb .oh-actions .logShortcut svg {
+  width: 16px;
+  height: 16px;
+}
+.ink.bnb .oh-actions .logShortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.ink.bnb .requestBox .linkQuote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c4cbce;
+  font-size: 14px;
+  white-space: nowrap;
+  min-height: 40px;
+  cursor: pointer;
+  flex: none;
+  letter-spacing: -0.01em;
+}
+.ink.bnb .requestBox .linkQuote input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.ink.bnb .requestBox .linkQuote input:disabled {
+  cursor: default;
+}
+.ink.bnb .requestBox .linkQuote::before {
+  content: '';
+  height: 18px;
+  width: 1px;
+  background: #3e4548;
+  margin-right: 14px;
+}
+@media (max-width: 660px) {
+  .ink.bnb .requestBox .linkQuote {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .ink.bnb .requestBox .linkQuote::before {
+    margin: 0 5px;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs .logShortcut {
+    font-size: 13px;
+  }
+}
+.ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+}
+@media (max-width: 660px) {
+  .ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    grid-template-rows: auto auto;
+    gap: 4px 8px;
+    padding: 13px 1px;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span:first-child {
+    grid-area: 1/1;
+    min-width: 0;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span:nth-child(2) {
+    display: none;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span:nth-child(3) {
+    grid-area: 1/2/3/3;
+    text-align: right;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > span:nth-child(4) {
+    grid-area: 2/1;
+    justify-self: start;
+    text-align: left;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .tradeTools > button > svg {
+    grid-area: 1/3/3/4;
+  }
+}
+@media (max-width: 380px) {
+  .ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs {
+    gap: 10px;
+  }
+  .ink.bnb .entryDesk.ds-hub .columnMain .ink-tabs button {
+    font-size: 14px;
+  }
+}

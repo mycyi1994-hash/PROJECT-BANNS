@@ -1,0 +1,32 @@
+Chromium · local production build /PROJECT-BANNS/ · check-desk.mjs · public read-only BSC RPC
+
+PASS workspace request, Korean IME and draft retained while comparing prices
+PASS per-role drafts, evidence opt-out, invalid quote, meeting handoff and agenda suggestion
+PASS search focus, arrows, empty results, Korean IME, enter and return
+PASS pixel office, role tools, zoom, roster, languages and phone
+PASS compact English toolbar across breakpoints
+RPC read complete
+PASS BSC pool, sizing, meeting, saved decision, reload, review
+RPC read complete
+PASS BSC testnet receipts, no silent fallback on RPC failure
+PASS quote deltas, live chart selection, attendance, template preview, team search and vault labels
+PASS capacity, swap and night view after reload
+PASS 10 roles, edit, search, one-to-one and group drafts
+PASS records, night watch, mobile navigation, deep link
+PASS office shortcut and return to home
+
+Chromium · standalone demo · check-request.mjs, check-seats.mjs · offline
+
+PASS Korean IME, Enter repeat protection, one send and exact 10 WBNB estimate
+PASS disabled price attachment and rapid double-click create just one conversation
+PASS original answer and request preserved on reload and reopening
+PASS buy request cannot be answered with a sell estimate
+PASS teammate shortcut and unsent draft survive reading another conversation
+PASS mobile invalid amount, history and return, no external requests or browser errors
+PASS saved pool, 4 sizes, bidirectional price selection, meeting provenance
+PASS spatial keyboard navigation, explicit swap, undo
+PASS 16 widths, full room fit, phone seat selection, no network
+
+Walkthrough · local demo
+
+PASS b desktop and mobile, IME, direct request, return, recent conversation restored, profile, optional office, drawer tools, 0 POST

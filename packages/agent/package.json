@@ -1,0 +1,47 @@
+{
+  "name": "@banns/agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The financial assistant's server-side parts: per-user agent keys, vault client, finance tools, the number rule and the chat loop.",
+  "exports": {
+    "./keys": "./src/keys.ts",
+    "./clock": "./src/clock.ts",
+    "./chain": "./src/chain.ts",
+    "./tools": "./src/tools.ts",
+    "./brain": "./src/brain.ts",
+    "./numbers": "./src/numbers.ts",
+    "./advice": "./src/advice.ts",
+    "./brief": "./src/brief.ts",
+    "./habits": "./src/habits.ts",
+    "./market": "./src/market.ts",
+    "./aster": "./src/aster.ts",
+    "./pause": "./src/pause.ts",
+    "./order": "./src/order.ts",
+    "./walletview": "./src/walletview.ts",
+    "./talk": "./src/talk.ts",
+    "./sentences": "./src/sentences.ts",
+    "./record": "./src/record.ts",
+    "./act": "./src/act.ts",
+    "./structure": "./src/structure.ts",
+    "./readings": "./src/readings.ts",
+    "./nano": "./src/nano.ts"
+  },
+  "scripts": {
+    "test": "node --import tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "lab": "tsx scripts/attack-lab.ts",
+    "talk:check": "node --env-file-if-exists=../../apps/server/.env --import tsx scripts/talk-check.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@banns/core": "0.1.0",
+    "@noble/hashes": "^2.5.0",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}

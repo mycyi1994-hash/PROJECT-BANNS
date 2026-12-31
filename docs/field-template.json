@@ -1,0 +1,22 @@
+[
+  {
+    "channel": "C01",
+    "priceCents": null,
+    "invited": null,
+    "declined": null,
+    "started": null,
+    "dueDay7": null,
+    "missingDay7": null,
+    "voluntarySecondNight": null,
+    "offered": null,
+    "paidContinuations": null,
+    "paidAfterReuse": null,
+    "receivedCents": null,
+    "completedCalls": null,
+    "failedCalls": null,
+    "carrierCents": null,
+    "speechCents": null,
+    "modelCents": null,
+    "failureCents": null
+  }
+]

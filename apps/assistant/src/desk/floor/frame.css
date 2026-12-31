@@ -1,0 +1,732 @@
+.ink .homeContent,
+.ink .ds-body {
+  max-width: calc(950px + 2 * var(--ink-gutter));
+  padding-block: clamp(32px, 5.8vh, 66px) 48px;
+}
+.ink .ink-mast.studioTitle {
+  min-height: 0;
+  padding: 0;
+  margin: 0 0 25px;
+  align-items: center;
+  gap: 10px;
+}
+.ink .studioTitle h1,
+.ink .personHero h1 {
+  font-size: clamp(27px, 3.6cqw, 34px);
+  line-height: 1.25;
+  font-weight: 670;
+  letter-spacing: -0.045em;
+  margin: 0;
+  color: var(--ink-hi);
+}
+.ink .studioTitle .dateLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.ink .dateLine svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .ink-brief {
+  border: 1px solid var(--fine);
+  border-radius: 15px;
+  padding: 20px 21px 15px;
+  background: linear-gradient(135deg, var(--softEdge), transparent 74%), var(--ink-box);
+  box-shadow:
+    inset 0 1px 0 var(--softEdge),
+    var(--shade);
+}
+.ink .ink-brief:focus-within:not(.ink-market) {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--ink-rule));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 7%, transparent);
+}
+.ink .ink-brief textarea {
+  font-size: 17px;
+  line-height: 1.6;
+  min-height: 58px;
+}
+.ink .ink-brief textarea::placeholder {
+  color: var(--ink-sub);
+}
+.ink .ink-options .pickBtn {
+  font-weight: 570;
+  gap: 8px;
+}
+.ink .ink-options .ink-secondary:before {
+  background: var(--fine);
+}
+.ink .ink-options button.ink-cta,
+.ink button.studioMain,
+.ink button.studioSoft {
+  min-height: 39px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 15px;
+  font-weight: 640;
+  font-size: 14px;
+  border-radius: 9px;
+  border: 1px solid var(--softEdge);
+  background: var(--ink-color);
+  color: var(--ink-on);
+  box-shadow:
+    0 1px 2px #0002,
+    inset 0 1px 0 #ffffff24;
+  white-space: nowrap;
+}
+.ink button.studioSoft {
+  background: var(--ink-box);
+  color: var(--ink-hi);
+  border-color: var(--fine);
+  font-weight: 510;
+  box-shadow: none;
+}
+.ink button.studioSoft:hover {
+  background: var(--ink-field);
+}
+.ink button.studioMain:hover {
+  filter: brightness(1.08);
+}
+.ink :is(.studioMain, .studioSoft) svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .ink-work {
+  margin-top: 40px;
+}
+.ink .ink-view {
+  border-color: var(--fine);
+}
+.ink .ink-tabs button {
+  font-size: 15px;
+  min-height: 48px;
+  gap: 7px;
+}
+.ink .ink-tabs button[aria-pressed='true'] {
+  color: var(--ink-hi);
+  border-color: var(--accent);
+}
+.ink .ink-tabs button b {
+  color: var(--ink-sub);
+  background: var(--ink-field);
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 6px;
+}
+.ink .ink-view .ink-link {
+  font-size: 13.5px;
+}
+.ink .jobTable .taskRow,
+.ink .ds-board > button {
+  min-height: 70px;
+  border-color: var(--ink-rule);
+  padding-inline: 2px;
+}
+.ink .jobTable .taskRow:hover,
+.ink .ds-board > button:hover {
+  background: var(--softEdge);
+}
+.ink .jobTable .taskRow .jobTitle,
+.ink .ds-board > button > span:first-child {
+  font-size: 15px;
+  font-weight: 540;
+  letter-spacing: -0.015em;
+}
+.ink .taskGlyph,
+.ink .ds-board > button > span:first-child > svg {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 9px;
+  vertical-align: middle;
+  width: 34px;
+  height: 34px;
+  background: var(--softEdge);
+  color: var(--ink-sub);
+  flex: none;
+}
+.ink .ds-board > button > span:first-child > svg {
+  padding: 8px;
+}
+.ink .jobTable .taskRow .jobTitle .taskGlyph svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+  color: inherit;
+}
+.ink .taskGlyph:has(.lucide-file-text),
+.ink .ds-board > button > span:first-child > svg.lucide-chart-candlestick {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.ink .taskGlyph:has(.lucide-video),
+.ink .ds-board > button > span:first-child > svg.lucide-moon {
+  color: #aba3ed;
+  background: #9482fc18;
+}
+.ink .taskGlyph:has(.lucide-messages-square),
+.ink .ds-board > button > span:first-child > svg.lucide-shield-check {
+  color: #8cbaf2;
+  background: #478bfa1a;
+}
+.ink .ownerFaces .portrait {
+  box-shadow: 0 0 0 2px var(--ink-bg);
+}
+.ink .jobTable .stage {
+  font-weight: 530;
+}
+.ink .jobTable .stage3 {
+  color: #90cabc;
+}
+.ink .ink-sample {
+  margin-top: 17px;
+  color: var(--ink-dim);
+}
+/* Employee workspace and the contextual inspector */
+.ink .studioProfile {
+  padding-top: 30px;
+}
+.ink .personBack {
+  background: none;
+  padding: 3px 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: var(--ink-sub);
+}
+.ink .personBack svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .personHero {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 19px;
+  padding: 27px 0 30px;
+}
+.ink .personHero > :first-child {
+  border-radius: 21px;
+  box-shadow: 0 0 0 1px var(--fine);
+  flex: none;
+}
+.ink .personHero .who {
+  flex: 1;
+  min-width: 200px;
+  overflow-wrap: anywhere;
+}
+.ink .personHero .who > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ink .personHero h1 {
+  font-size: 31px;
+}
+.ink .personHero .who strong {
+  color: var(--accent);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-weight: 560;
+  line-height: 1.4;
+  background: var(--ink-tint);
+  font-size: 13px;
+}
+.ink .personHero .who p,
+.ink .spotlight p {
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink-sub);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  margin: 7px 0 0;
+}
+.ink .personActions {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.ink .personActions button:last-child {
+  padding: 0 11px;
+}
+.ink .personFocus {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  border-radius: 15px;
+  background: var(--ink-box);
+  border: 1px solid var(--ink-rule);
+  overflow: hidden;
+}
+.ink .personFocus button.spotlight {
+  min-width: 0;
+  border-radius: 0;
+  background: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 22px 24px;
+  text-align: left;
+  line-height: 1.55;
+  white-space: normal;
+  font-weight: 440;
+}
+.ink .personFocus button + button {
+  border-left: 1px solid var(--ink-rule);
+}
+.ink .personFocus button:hover {
+  background: var(--softEdge);
+}
+.ink .spotlight small,
+.ink .spotlight > span,
+.ink .studioProfile .ink-bio summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 510;
+  color: var(--ink-dim);
+  font-size: 13px;
+}
+.ink .spotlight svg,
+.ink .studioProfile .ink-bio svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .spotlight strong {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  margin-top: 15px;
+  color: var(--ink-hi);
+  font-weight: 630;
+  font-size: 18px;
+}
+.ink .spotlight p {
+  font-size: 14px;
+  margin-bottom: 17px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ink .spotlight > span {
+  margin-top: auto;
+  color: var(--accent);
+  font-size: 14px;
+}
+.ink .studioProfile details.ink-bio {
+  margin: 8px 0 24px;
+}
+.ink .studioProfile .ink-bio summary {
+  width: 100%;
+  font-size: 14px;
+  color: var(--ink-sub);
+  padding: 12px 2px;
+  cursor: pointer;
+}
+.ink .studioProfile .ink-bio summary span {
+  color: var(--ink-dim);
+  margin-left: auto;
+  font-size: 13px;
+}
+.ink details.ink-bio[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.ink .ink-bio .bioLines {
+  background: var(--ink-box);
+  border-radius: 10px;
+  padding: 18px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ink .homeContent.taoFloor,
+.ink .ds-body:has(.pf-office) {
+  max-width: 1440px;
+  padding: 30px clamp(26px, 3vw, 50px) 38px;
+}
+.ink .pf-office {
+  --pf-text: var(--ink-hi);
+  --pf-sub: var(--ink-sub);
+  --pf-muted: var(--ink-dim);
+  --pf-edge: var(--ink-rule);
+  --pf-accent: var(--accent);
+}
+.ink .pf-office .pf-layout {
+  display: grid;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.ink .pf-scene {
+  min-width: 0;
+  align-self: start;
+}
+.ink .pf-office .pf-stage {
+  box-shadow:
+    0 0 0 1px var(--fine),
+    var(--shade);
+  border: 0;
+}
+.ink .pf-space:before {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(180deg, #181b2333, #22283933 37%, #11141c73 73%, #10111790);
+  backdrop-filter: saturate(0.69);
+  pointer-events: none;
+  box-shadow: inset 0 -22px 46px #10121835;
+}
+.ink .pf-office .pf-desk .pf-label {
+  min-width: 0;
+  padding: 3px 10px;
+  line-height: 1.4;
+  border-radius: 6px;
+  background: #0d1119ce;
+  box-shadow: 0 2px 7px #0002;
+  font-size: 12px;
+  border-color: #ffffff26;
+  color: #f6f6fa;
+}
+.ink .pf-office .pf-desk[aria-pressed='true'] .pf-label {
+  background: var(--ink-color);
+  border-color: var(--ink-color);
+  color: var(--ink-on);
+}
+.ink .pf-office .pf-desk[aria-pressed='true'] .pf-label b {
+  font-weight: 690;
+}
+.ink .pf-office .pf-desk:not([aria-pressed='true']) canvas {
+  filter: saturate(0.82) brightness(0.93);
+}
+.ink .pf-office .pf-desk[aria-pressed='true'] canvas {
+  filter: drop-shadow(0 0 7px #fff2);
+}
+.ink .pf-office .pf-side-toggle {
+  padding: 0 7px;
+  min-width: 30px;
+  color: var(--ink-sub);
+}
+.ink .pf-office .pf-header .pf-primary {
+  background: var(--ink-box);
+  border-color: var(--fine);
+}
+.ink .pf-office .pf-details {
+  background: var(--ink-box);
+  border: 1px solid var(--ink-rule);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 16px;
+  border-radius: 14px;
+  margin: 0;
+}
+.ink .pf-office .pf-member {
+  width: 100%;
+  flex: none;
+  height: auto;
+  padding: 0;
+  min-height: 48px;
+}
+.ink .pf-office .pf-member > span:first-child {
+  border-radius: 14px;
+}
+.ink .pf-office .pf-member b {
+  font-size: 19px;
+}
+.ink .pf-office .pf-member svg {
+  width: 18px;
+}
+.ink .pf-office .pf-role {
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--ink-sub);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.ink .pf-office .pf-assignment {
+  flex: none;
+  display: block;
+  border: 0;
+  border-top: 1px solid var(--fine);
+  border-radius: 0;
+  margin: 0;
+  padding: 16px 0 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.ink .pf-office .pf-assignment button {
+  width: 100%;
+  padding: 0;
+  min-height: 40px;
+  height: auto;
+}
+.ink .pf-office .pf-assignment b {
+  white-space: normal;
+  line-height: 1.5;
+  font-weight: 570;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.ink .pf-office .pf-assignment small {
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+.ink .pf-office .pf-assignment b svg {
+  width: 15px;
+  vertical-align: middle;
+}
+.ink .pf-quick {
+  display: flex;
+  gap: 8px;
+}
+.ink .pf-office .pf-quick button {
+  flex: 1;
+  padding-inline: 7px;
+  background: var(--ink-field);
+  color: var(--ink-hi);
+  border: 1px solid var(--fine);
+  font-weight: 540;
+  font-size: 13px;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ink .pf-office .pf-quick button:hover {
+  background: var(--fine);
+}
+.ink .pf-office .pf-quick button svg {
+  width: 15px;
+}
+.ink .pf-office .compactBrief {
+  display: flex;
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  margin-top: auto;
+  box-shadow: none;
+  background: var(--ink-bg);
+}
+.ink .pf-office .compactBrief textarea {
+  min-height: 48px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.ink .pf-office .compactBrief button.ink-cta {
+  min-height: 34px;
+  height: 34px;
+  font-size: 13.5px;
+  padding-inline: 12px;
+}
+.ink .pf-office .pf-roster {
+  margin-bottom: 0;
+}
+@container (min-width:930px) {
+  .ink .pf-office[data-panel='true'] .pf-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(280px, 27cqw, 350px);
+  }
+  .ink .pf-office .pf-details {
+    gap: 17px;
+  }
+}
+@container (max-width:929px) {
+  .ink .pf-office .pf-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 15px;
+    align-items: start;
+  }
+  .ink .pf-office .pf-assignment {
+    border: 0;
+    padding: 0;
+  }
+  .ink .pf-office .pf-quick {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ink .pf-office .compactBrief {
+    grid-column: 1/-1;
+    flex-direction: row;
+    align-items: center;
+  }
+  .ink .pf-office .compactBrief textarea {
+    min-height: 26px;
+  }
+}
+@container (max-width:640px) {
+  .ink .ink-mast.studioTitle {
+    margin-bottom: 17px;
+  }
+  .ink .studioTitle h1 {
+    font-size: 25px;
+  }
+  .ink .studioTitle .dateLine {
+    font-size: 12px;
+    gap: 5px;
+  }
+  .ink .studioTitle .dateLine svg {
+    display: none;
+  }
+  .ink .ink-brief {
+    padding: 15px 13px 11px;
+  }
+  .ink .ink-options button.ink-cta {
+    font-size: 13px;
+    padding: 0 11px;
+  }
+  .ink .ink-work {
+    margin-top: 22px;
+  }
+  .ink .ink-brief textarea {
+    min-height: 52px;
+    font-size: 16px;
+  }
+  .ink .jobTable .taskRow,
+  .ink .ds-board > button {
+    min-height: 63px;
+  }
+  .ink .ink-view .ink-link,
+  .ink .ink-tabs button {
+    font-size: 13px;
+  }
+  .ink .jobTable .taskRow .jobTitle,
+  .ink .ds-board > button > span:first-child {
+    font-size: 14px;
+    gap: 8px;
+  }
+  .ink .taskGlyph,
+  .ink .ds-board > button > span:first-child > svg {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+    margin-right: 0;
+  }
+  .ink .ds-board > button > span:first-child > svg {
+    margin-right: 7px;
+    padding: 6px;
+  }
+  .ink .personHero {
+    gap: 12px;
+    padding: 17px 0 20px;
+  }
+  .ink .personHero h1 {
+    font-size: 25px;
+  }
+  .ink .personHero .who {
+    min-width: 145px;
+  }
+  .ink .personHero .who p {
+    font-size: 14px;
+  }
+  .ink .personActions {
+    width: 100%;
+  }
+  .ink .personActions button {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+  .ink .personActions button:not(:last-child) {
+    flex: 1;
+  }
+  .ink .personFocus {
+    grid-template-columns: 1fr;
+  }
+  .ink .personFocus button.spotlight {
+    padding: 16px;
+    position: relative;
+  }
+  .ink .personFocus button + button {
+    border-left: none;
+    border-top: 1px solid var(--ink-rule);
+  }
+  .ink .spotlight strong {
+    margin-top: 8px;
+    font-size: 16px;
+  }
+  .ink .spotlight p {
+    margin: 4px 0;
+  }
+  .ink .spotlight > span {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    font-size: 13px;
+  }
+  .ink .pf-office .pf-layout {
+    gap: 14px;
+  }
+  .ink .pf-office .pf-details {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 15px;
+  }
+  .ink .pf-office .pf-details .pf-quick,
+  .ink .pf-office .pf-details .compactBrief {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .ink .pf-office .pf-details .pf-role {
+    display: none;
+  }
+  .ink .pf-office .pf-details .compactBrief {
+    padding: 9px;
+    gap: 7px;
+  }
+  .ink .pf-office .compactBrief textarea {
+    font-size: 16px;
+    min-height: 42px;
+  }
+  .ink .pf-office .pf-count {
+    font-size: 12px;
+  }
+  .ink .pf-office .pf-header {
+    gap: 4px;
+  }
+  .ink .pf-office .pf-header .pf-side-toggle {
+    display: none;
+  }
+}
+@container (max-width:370px) {
+  .ink .ink-view .ink-link svg,
+  .ink .studioProfile .ink-view > small {
+    display: none;
+  }
+  .ink .ink-options button.ink-cta {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .ink .studioTitle .dateLine {
+    font-size: 11px;
+  }
+  .ink .personActions {
+    gap: 5px;
+  }
+  .ink .personActions button {
+    font-size: 12px;
+  }
+  .ink .ink-tabs button {
+    gap: 4px;
+  }
+  .ink .jobTable .taskRow .jobTitle {
+    font-size: 13px;
+  }
+}
+@media (max-width: 380px) {
+  .ink .studioBar .barEnd {
+    gap: 10px;
+  }
+  .ink .studioBar .barMode svg {
+    display: none;
+  }
+}

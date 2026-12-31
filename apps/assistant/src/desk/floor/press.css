@@ -1,0 +1,1366 @@
+/* Office palette. Actions, tables, and document views inherit these colors. */
+:root .ink:is(.app, .bnb) {
+  --ink-bg: #0b151c;
+  --ink-rail: var(--ink-bg);
+  --ink-box: #111e26;
+  --ink-field: #182933;
+  --ink-rule: #253740;
+  --ink-hi: #f1f5f6;
+  --ink-sub: #becbd1;
+  --ink-dim: #9eafb9;
+  --fine: #324751;
+  --softEdge: #ffffff08;
+  --ink-color: #60deca;
+  --ink-tint: #163438;
+  --ink-on: #092921;
+  --shade: none;
+  --accent: var(--ink-color);
+  --green: #68d8b3;
+  --light: var(--accent);
+  --text: var(--ink-hi);
+  --fg: var(--ink-hi);
+  --surface: var(--ink-box);
+  --paper: var(--ink-box);
+  --sub: var(--ink-sub);
+  --border: var(--ink-rule);
+  --rule: var(--ink-rule);
+  --muted: var(--ink-dim);
+  --dim: var(--ink-dim);
+  --input: #0b161d;
+  --solid: var(--ink-bg);
+  --softbox: var(--ink-field);
+  --selected: var(--ink-tint);
+  --gold: #e9bc37;
+  --ink-gutter: clamp(32px, 3.7vw, 72px);
+  --pg: 1216px;
+  --mast: 76px;
+  color-scheme: dark;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  background: var(--ink-bg);
+  color: var(--ink-hi);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.018em;
+  -webkit-font-smoothing: antialiased;
+}
+:root .ink.bnb {
+  --ink-color: #f5cc61;
+  --ink-tint: #352f21;
+  --gold: #f4c44d;
+  --ink-on: #291f08;
+}
+.ink:is(.app, .bnb) > main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  background: transparent;
+  border: none;
+  overflow: hidden;
+  margin: 0;
+}
+.ink :is(.pageScroll, .ds-scroll) {
+  flex: 1;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fine) transparent;
+}
+.ink:is(.app, .bnb) :is(.homeContent, .ds-body) {
+  padding: clamp(34px, 5.6vh, 65px) var(--ink-gutter) 64px;
+  margin: 0 auto;
+  width: 100%;
+  max-width: calc(var(--pg) + 2 * var(--ink-gutter));
+}
+.ink button:hover {
+  color: var(--accent);
+}
+.ink :is(.mast, .teamIndex) {
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+  color: var(--ink-hi);
+  margin: 0;
+  border: none;
+}
+.ink .mast {
+  position: relative;
+  flex: none;
+  z-index: 8;
+  border-bottom: 1px solid var(--ink-rule);
+  background: var(--ink-bg);
+}
+.ink .mastInner {
+  height: var(--mast);
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  max-width: calc(var(--pg) + 2 * var(--ink-gutter));
+  padding-inline: var(--ink-gutter);
+  margin: auto;
+}
+.ink .mast button,
+.ink .mast summary,
+.ink .teamIndex button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  background: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  height: auto;
+  min-height: 0;
+  width: auto;
+  font-size: 14.5px;
+  font-weight: 550;
+  line-height: 1.45;
+  gap: 7px;
+  color: var(--ink-sub);
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.ink .mast :is(button, summary):hover,
+.ink .teamIndex button:hover {
+  background: transparent;
+  color: var(--accent);
+}
+.ink .mast :is(.studioBar, .navigation, nav) {
+  border: none;
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 2vw, 34px);
+  height: 100%;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.ink .mast .signature {
+  color: var(--ink-hi);
+  font-size: 23px;
+  letter-spacing: -0.055em;
+  font-weight: 810;
+  gap: 0;
+  white-space: nowrap;
+  margin-right: clamp(8px, 2vw, 44px);
+}
+.ink .signature span {
+  font-weight: 480;
+  letter-spacing: -0.04em;
+  margin-left: 5px;
+}
+.ink .signature .logotype {
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+  color: var(--accent);
+}
+.ink .mast .navigation {
+  flex: auto;
+}
+.ink .mast nav > button,
+.ink .mast .ink-more summary,
+.ink .peopleDrop summary {
+  height: 100%;
+  color: var(--ink-sub);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.ink .mast .railLink[aria-current='page'] {
+  color: var(--ink-hi);
+  font-weight: 700;
+  box-shadow: inset 0 -3px var(--accent);
+}
+.ink .mast .railLink sup {
+  position: static;
+  font-size: 12px;
+  align-self: center;
+  color: var(--accent);
+  font-weight: 760;
+}
+.ink .mast .menuSwitch {
+  display: none;
+}
+.ink .mast :is(.ink-more, .peopleDrop) {
+  position: relative;
+  height: 100%;
+  background: none;
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+.ink .mast summary {
+  cursor: pointer;
+  list-style: none;
+}
+.ink .mast summary::-webkit-details-marker {
+  display: none;
+}
+.ink .mast summary svg {
+  width: 14px;
+  height: 14px;
+}
+.ink .mast details > div {
+  position: absolute;
+  top: calc(100% - 5px);
+  left: -18px;
+  background: var(--ink-box);
+  box-shadow: 0 8px 28px #181b1212;
+  border: 1px solid var(--ink-rule);
+  padding: 8px;
+  min-width: 190px;
+  max-height: calc(100dvh - var(--mast) - 18px);
+  overflow: auto;
+}
+.ink .mast .ink-more div button {
+  padding: 10px 12px;
+  display: flex;
+  width: 100%;
+  font-size: 15px;
+}
+.ink .mast .ink-more div button:hover {
+  background: var(--ink-field);
+}
+.ink .mast .peopleDrop > div {
+  right: 0;
+  left: auto;
+  width: 300px;
+  padding: 22px;
+}
+.ink .mast .peopleDrop summary {
+  gap: 6px;
+}
+.ink .mast .peopleDrop summary svg:first-child {
+  width: 17px;
+  height: 17px;
+}
+.ink .mast .studioBar {
+  gap: 18px;
+  flex: none;
+}
+.ink .mast .studioBar button,
+.ink .mast .settingsTrigger {
+  font-size: 13.5px;
+  min-height: 38px;
+  justify-content: center;
+  color: var(--ink-sub);
+}
+.ink .mast .studioBar button:hover,
+.ink .mast .settingsTrigger:hover {
+  color: var(--accent);
+}
+.ink .mast .studioBar .barCompany {
+  overflow: hidden;
+  max-width: 120px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  display: none;
+}
+.ink .mast .barMode i {
+  display: block;
+  width: 6px;
+  height: 6px;
+  background: #b96620;
+  border-radius: 50%;
+}
+.ink .mast .barMode[data-live='true'] i {
+  background: var(--green);
+}
+.ink .mast .barMode svg {
+  width: 13px;
+  height: 13px;
+}
+.ink .mast .topSearch svg,
+.ink .mast .settingsTrigger svg,
+.ink .menuSwitch svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.7;
+}
+.ink .newsGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(244px, 23%, 294px);
+  gap: clamp(42px, 6vw, 94px);
+  align-items: start;
+}
+.ink .columnMain {
+  min-width: 0;
+  container-type: inline-size;
+}
+.ink .teamIndex .indexTitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 45px;
+  border-bottom: 1.5px solid var(--ink-hi);
+}
+.ink .indexTitle strong {
+  font-size: 19px;
+  font-weight: 670;
+  letter-spacing: -0.035em;
+}
+.ink .indexTitle strong b {
+  font-size: 14px;
+  font-weight: 520;
+  color: var(--ink-dim);
+  padding-left: 4px;
+}
+.ink .teamIndex .indexTitle button {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink-sub);
+}
+.ink .teamIndex .railPeople {
+  display: grid;
+  gap: 0;
+  margin: 5px 0;
+}
+.ink .teamIndex .railItem {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-bottom: 1px solid var(--ink-rule);
+  padding: 2px 0;
+}
+.ink .teamIndex .railItem button:first-child {
+  flex: 1;
+  min-width: 0;
+  min-height: 75px;
+  padding: 8px 0;
+  gap: 15px;
+}
+.ink .teamIndex .railItem button:first-child > span:last-child {
+  min-width: 0;
+}
+.ink .teamIndex .railItem :is(b, small) {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ink .teamIndex .railItem b {
+  font-size: 16px;
+  font-weight: 655;
+  color: var(--ink-hi);
+}
+.ink .teamIndex .railItem small {
+  font-size: 13.5px;
+  font-weight: 440;
+  color: var(--ink-dim);
+  margin-top: 2px;
+}
+.ink .teamIndex .railItem:hover b,
+.ink .teamIndex .railItem[data-selected='true'] b {
+  color: var(--accent);
+}
+.ink .teamIndex .railItem .railTalk {
+  padding: 10px;
+  justify-content: center;
+  color: var(--ink-dim);
+}
+.ink .teamIndex .railItem .railTalk:hover {
+  background: var(--ink-field);
+  color: var(--accent);
+}
+.ink .railTalk svg,
+.ink .hireLine svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.6;
+}
+.ink .teamIndex .hireLine {
+  font-size: 14px;
+  color: var(--ink-sub);
+  min-height: 44px;
+  gap: 7px;
+}
+.ink .teamIndex .saveText {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-dim);
+  margin-top: 20px;
+}
+.ink .teamIndex .railPeople:has(.railItem:nth-child(7)) .railItem button:first-child {
+  min-height: 55px;
+  padding-block: 3px;
+}
+.ink .teamIndex .railPeople:has(.railItem:nth-child(7)) .railItem {
+  padding: 0;
+}
+.ink .teamIndex .railPeople:has(.railItem:nth-child(7)) .railItem :is(.face, .ds-face) {
+  width: 37px !important;
+  height: 37px !important;
+}
+.ink .teamIndex .railPeople:has(.railItem:nth-child(7)) .railItem small {
+  margin-top: 0;
+}
+.ink .teamIndex .railPeople:has(.railItem:nth-child(7)) .railItem b {
+  font-size: 15px;
+}
+.ink .teamIndex .railItem :is(.face, .ds-face) {
+  width: 47px !important;
+  height: 47px !important;
+}
+.ink :is(.face, .ds-face) {
+  border-radius: 3px;
+  overflow: hidden;
+  flex: none;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.ink :is(.face, .ds-face) svg {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.ink :is(.face, .ds-face):has(svg) {
+  background: none;
+}
+.ink .columnMain .ink-mast.studioTitle {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-direction: row;
+  gap: 10px;
+  margin-bottom: 26px;
+}
+.ink .columnMain .ink-mast.studioTitle h1 {
+  font-size: clamp(30px, 5cqw, 42px);
+  font-weight: 720;
+  line-height: 1.18;
+  letter-spacing: -0.055em;
+}
+.ink .tradingSource {
+  color: var(--ink-dim);
+  font-size: 14px;
+  font-weight: 500;
+}
+.ink .columnMain .ink-brief,
+.ink .pf-office .compactBrief {
+  box-shadow: none;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+}
+.ink.app .columnMain .ink-brief {
+  border-block: 1px solid var(--fine);
+  padding: 16px 0 15px;
+}
+.ink.app .columnMain .ink-brief textarea,
+.ink.app .pf-office .compactBrief textarea {
+  background: none;
+  border: none;
+  font-size: 18px;
+  padding: 1px 0;
+  color: var(--ink-hi);
+  line-height: 1.6;
+  min-height: 54px;
+}
+.ink.app .ink-brief textarea::placeholder {
+  color: var(--ink-dim);
+}
+.ink.app .columnMain .ink-brief:focus-within,
+.ink.app .pf-office .ink-brief:focus-within {
+  box-shadow: none;
+  border-color: var(--accent);
+}
+.ink .ink-options .ink-cta,
+.ink :is(.studioMain, .studioSoft),
+.ink :is(.sheet, .ds-modal) button:is(.primary, .soft, .ds-btn) {
+  box-shadow: none;
+  border-radius: 4px;
+  min-height: 41px;
+}
+.ink:is(.app, .bnb) :is(.ink-options, .pf-office) button.ink-cta,
+.ink button.studioMain,
+.ink .sheet .primary,
+.ink.bnb .ds-modal .ds-btn.gold {
+  color: var(--ink-on);
+  background: var(--accent);
+  border: none;
+  border-radius: 4px;
+  box-shadow: none;
+}
+.ink :is(.ink-cta, .studioMain, .primary, .ds-btn.gold):hover {
+  filter: brightness(0.88);
+}
+.ink .ink-view .ink-sample {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-dim);
+}
+.ink .ink-work {
+  margin-top: 37px;
+}
+.ink .ink-tabs button[aria-pressed='true'] {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+.ink .ink-tabs button b {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-size: 13px;
+}
+.ink .jobTable .tableLine {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 16% 14% 19%;
+  gap: 8px;
+  text-align: left;
+  padding: 0 4px;
+}
+.ink .jobTable .tableLabels {
+  font-size: 12px;
+  color: var(--ink-dim);
+  min-height: 42px;
+  font-weight: 510;
+  border-bottom: 1px solid var(--ink-rule);
+}
+.ink .jobTable .tableLabels span:last-child {
+  text-align: right;
+}
+.ink .jobTable .taskRow .jobTitle .subject {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: unset;
+  font-size: 16.5px;
+  color: var(--ink-hi);
+  font-weight: 620;
+}
+.ink .jobTable .taskRow .jobTitle .subject small {
+  display: block;
+  font-size: 13.5px;
+  color: var(--ink-dim);
+  font-weight: 430;
+  line-height: 1.55;
+  margin-top: 5px;
+  white-space: normal;
+}
+.ink .jobTable .taskRow .taskOwner,
+.ink .jobTable .taskRow .updated {
+  font-size: 13.5px;
+  color: var(--ink-sub);
+}
+.ink .jobTable .taskRow .stage {
+  font-size: 13px;
+  background: transparent;
+  padding: 0;
+  gap: 6px;
+}
+.ink .jobTable .stage i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.ink .jobTable .stage.stage0 {
+  color: #94b5b0;
+}
+.ink .jobTable .stage.stage1,
+.ink .jobTable .stage.stage2 {
+  color: #f4c37d;
+}
+.ink .jobTable .stage.stage3 {
+  color: var(--ink-dim);
+}
+.ink .jobTable .taskRow {
+  min-height: 66px;
+  border-bottom: 1px solid var(--ink-rule);
+  padding-block: 16px;
+}
+.ink .jobTable .taskArrow {
+  display: none;
+}
+.ink .jobTable .taskRow:hover .subject {
+  color: var(--accent);
+}
+.ink .jobTable .taskRow:hover,
+.ink .ds-board > button:hover {
+  background: none;
+}
+@media (max-width: 1150px) {
+  .ink .mastInner {
+    gap: 14px;
+  }
+  .ink .mast .navigation,
+  .ink .mast nav,
+  .ink .mast .studioBar {
+    gap: 14px;
+  }
+  .ink .mast .signature {
+    margin-right: 4px;
+  }
+  .ink .mast nav > button,
+  .ink .mast .ink-more summary,
+  .ink .mast .peopleDrop summary {
+    font-size: 14px;
+  }
+  :root .ink:is(.app, .bnb) {
+    --ink-gutter: 30px;
+  }
+}
+@media (max-width: 960px) {
+  :root .ink:is(.app, .bnb) {
+    --mast: 60px;
+    --ink-gutter: 22px;
+  }
+  .ink .newsGrid {
+    display: block;
+  }
+  .ink .teamIndex.fixedIndex {
+    margin-top: 40px;
+  }
+  .ink .mast:not(.open) .navigation {
+    display: none;
+  }
+  .ink .mast .navigation {
+    position: absolute;
+    display: block;
+    inset: 100% auto auto 0;
+    width: min(360px, 100%);
+    max-height: calc(100dvh - var(--mast));
+    overflow-y: auto;
+    padding: 20px;
+    background: var(--ink-bg);
+    border: 1px solid var(--ink-rule);
+    height: auto;
+    box-shadow: 0 14px 25px #0001;
+  }
+  .ink .mast nav {
+    display: block;
+    height: auto;
+  }
+  .ink .mast nav > button,
+  .ink .mast .ink-more summary {
+    width: 100%;
+    font-size: 16px;
+    min-height: 42px;
+  }
+  .ink .mast .railLink[aria-current='page'] {
+    box-shadow: none;
+    color: var(--accent);
+  }
+  .ink .mast details > div {
+    position: static;
+    border: none;
+    padding: 0;
+    box-shadow: none;
+    max-height: none;
+  }
+  .ink .mast .teamIndex.floating {
+    margin-top: 18px;
+  }
+  .ink .mast .studioBar {
+    margin-left: auto;
+  }
+  .ink .mast .menuSwitch {
+    display: flex;
+    min-height: 40px;
+  }
+  .ink .mast .signature {
+    font-size: 19px;
+  }
+  .ink .mast .signature .logotype {
+    width: 24px;
+    height: 24px;
+    margin-right: 7px;
+  }
+  .ink:is(.app, .bnb) :is(.homeContent, .ds-body) {
+    padding-block: 28px 38px;
+  }
+  .ink .mast.open + main .fixedIndex {
+    display: none;
+  }
+  .ink .mast.open {
+    z-index: 110;
+  }
+}
+@media (max-width: 570px) {
+  :root .ink:is(.app, .bnb) {
+    --ink-gutter: 18px;
+  }
+  .ink .mastInner {
+    gap: 10px;
+  }
+  .ink .mast .studioBar {
+    gap: 12px;
+  }
+  .ink .mast .studioBar button {
+    font-size: 12px;
+  }
+  .ink .mast .settingsTrigger {
+    display: none;
+  }
+  .ink .mast.open .settingsTrigger {
+    display: flex;
+  }
+  .ink .mast.open .topSearch {
+    display: none;
+  }
+  .ink .columnMain .ink-mast.studioTitle {
+    margin-bottom: 19px;
+  }
+  .ink .tradingSource {
+    font-size: 12px;
+  }
+  .ink .ink-options button.ink-cta {
+    padding-inline: 11px;
+  }
+}
+@container (max-width:715px) {
+  .ink .jobTable .tableLine {
+    grid-template-columns: minmax(0, 1fr) 100px 88px;
+  }
+  .ink .jobTable .tableLabels span:last-child,
+  .ink .jobTable .updated {
+    display: none;
+  }
+}
+@container (max-width:535px) {
+  .ink .jobTable .taskRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 7px 14px;
+    align-items: start;
+  }
+  .ink .jobTable .tableLabels {
+    display: none;
+  }
+  .ink .jobTable .taskRow .jobTitle {
+    grid-column: 1/-1;
+    grid-row: 1;
+    display: block;
+  }
+  .ink .jobTable .taskRow .taskOwner {
+    grid-column: 1;
+    grid-row: 2;
+    display: flex;
+  }
+  .ink .jobTable .taskRow .stage {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .ink .ink-tabs {
+    gap: 14px;
+  }
+  .ink .ink-tabs button {
+    font-size: 14px;
+    gap: 4px;
+  }
+  .ink .ink-view .ink-sample {
+    font-size: 12px;
+  }
+  .ink.app .columnMain .ink-brief textarea {
+    font-size: 16px;
+  }
+}
+/* Individual assignment pages */
+.ink .studioProfile {
+  display: grid;
+  grid-template-columns: clamp(224px, 24%, 284px) minmax(0, 1fr);
+  gap: clamp(50px, 7vw, 108px);
+  align-items: start;
+  position: relative;
+}
+.ink .studioProfile :is(.resume, .folio) {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  margin: 0;
+}
+.ink :is(.resume, .folio) {
+  container-type: inline-size;
+}
+.ink .studioProfile .personBack {
+  padding: 0;
+  min-height: 34px;
+  margin: 0 0 22px;
+  font-size: 14px;
+}
+.ink .studioProfile .personHero {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+.ink .studioProfile .personHero > :is(.portrait, .ds-face) {
+  width: 156px !important;
+  height: 156px !important;
+  border-radius: 3px;
+  box-shadow: none;
+}
+.ink .studioProfile .personHero .who {
+  padding-block: 22px;
+}
+.ink .studioProfile .personHero .who div {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.ink .studioProfile .personHero h1 {
+  font-size: 36px;
+  letter-spacing: -0.05em;
+  font-weight: 720;
+}
+.ink .studioProfile .personHero strong {
+  background: none;
+  color: var(--ink-hi);
+  font-size: 16px;
+  font-weight: 540;
+  padding: 0;
+}
+.ink .studioProfile .personHero p {
+  margin: 6px 0 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--ink-sub);
+}
+.ink .studioProfile .personActions {
+  display: flex;
+  margin: 0;
+  gap: 8px;
+  align-self: stretch;
+  grid-template-columns: none;
+  justify-content: flex-start;
+}
+.ink .studioProfile .personActions button {
+  border-radius: 4px;
+  font-size: 14px;
+  padding-inline: 12px;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+.ink .studioProfile .personActions button:last-child {
+  position: absolute;
+  right: 0;
+  top: 0;
+  min-width: 38px;
+  padding: 0;
+  background: transparent;
+}
+.ink .studioProfile .ink-bio {
+  margin: 27px 0 0;
+  border-block: 1px solid var(--ink-rule);
+  border-radius: 0;
+  background: none;
+}
+.ink .studioProfile .ink-bio summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 17px 0;
+  background: none;
+  gap: 7px;
+  line-height: 1.4;
+  color: var(--ink-hi);
+  font-size: 14.5px;
+}
+.ink .studioProfile .ink-bio summary > span {
+  display: block;
+  order: 4;
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--ink-dim);
+  font-size: 13.5px;
+}
+.ink .studioProfile .ink-bio summary svg:last-child {
+  margin-left: auto;
+}
+.ink .studioProfile .ink-bio summary svg:first-child {
+  display: none;
+}
+.ink .studioProfile .bioLines {
+  grid-template-columns: 1fr;
+  gap: 15px;
+  padding: 4px 0 19px;
+}
+.ink .studioProfile .folio .ink-tabs {
+  gap: 24px;
+}
+.ink .studioProfile .folio .ink-view {
+  border-bottom: 1px solid var(--fine);
+  margin: 0;
+}
+.ink .folio .leadReport {
+  border-bottom: 1px solid var(--ink-rule);
+  padding: 30px 0 29px;
+}
+.ink .folio .reportLabel,
+.ink .folio .threadLink {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.ink .folio .reportLabel span {
+  color: var(--accent);
+  font-weight: 580;
+}
+.ink .folio h2 {
+  font-size: clamp(25px, 4cqw, 34px);
+  margin: 12px 0 18px;
+  line-height: 1.3;
+  font-weight: 680;
+  letter-spacing: -0.044em;
+}
+.ink .folio .reportExtract {
+  max-height: 270px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.ink .folio p {
+  font-size: 16.5px;
+  line-height: 1.82;
+  max-width: 44em;
+  word-break: keep-all;
+  margin: 0 0 12px;
+  color: var(--ink-sub);
+  overflow-wrap: anywhere;
+}
+.ink .folio .reportExtract p:only-child {
+  color: var(--ink-hi);
+}
+.ink .folio .reportExtract p:first-child:not(:only-child) {
+  font-weight: 610;
+  color: var(--ink-hi);
+  margin-bottom: 6px;
+}
+.ink .fineLink,
+.ink .threadLink span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 650;
+  padding: 0;
+  min-height: 35px;
+}
+.ink .fineLink svg,
+.ink .threadLink svg {
+  width: 17px;
+}
+.ink .fineLink:hover,
+.ink .threadLink:hover span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ink .folio .letterThread {
+  margin-top: 26px;
+}
+.ink .folio .threadLink {
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 0;
+  min-height: 0;
+}
+.ink .folio .threadLink b,
+.ink .folio .personalHistory h3 {
+  font-weight: 660;
+  font-size: 19px;
+  color: var(--ink-hi);
+}
+.ink .folio .letterThread p {
+  display: flex;
+  gap: 18px;
+  font-size: 15px;
+  max-width: 100%;
+  margin-bottom: 7px;
+}
+.ink .folio .letterThread p b {
+  min-width: 48px;
+  color: var(--ink-hi);
+  font-weight: 550;
+}
+.ink .jobTable .tableLabels {
+  background: transparent;
+  color: var(--ink-dim);
+  border-bottom: 1px solid var(--ink-rule);
+}
+.ink .jobTable .taskRow {
+  height: auto;
+}
+.ink .jobTable .taskRow .jobTitle .subject small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ink .folio .jobTable .tableLabels {
+  display: none;
+}
+.ink .teamIndex .railItem button :is(.ds-face, .face) svg {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: none;
+}
+/* Keep the desk and its physical seat in the same field of view. */
+.ink .pf-office .pf-layout {
+  gap: clamp(26px, 3cqw, 47px);
+}
+.ink .pf-office :is(.pf-stage, .pf-scroll, .pf-space) {
+  border-radius: 3px;
+  box-shadow: none;
+}
+.ink .pf-office .pf-header {
+  margin-bottom: 22px;
+}
+.ink .pf-office .pf-primary {
+  box-shadow: none;
+  border-radius: 3px;
+}
+.ink .pf-office .pf-details {
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  border-block: 1.5px solid var(--ink-hi);
+  padding: 22px 0;
+  gap: 16px;
+}
+.ink .pf-office .pf-details .pf-member {
+  gap: 15px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.ink .pf-office .pf-details .pf-member :is(.portrait, .ds-face) {
+  width: 72px !important;
+  height: 72px !important;
+  border-radius: 3px;
+  box-shadow: none;
+}
+.ink .pf-office .pf-details .pf-member b {
+  font-size: 25px;
+  font-weight: 690;
+  letter-spacing: -0.04em;
+}
+.ink .pf-office .pf-details .pf-member small {
+  color: var(--ink-sub);
+  font-size: 15px;
+}
+.ink .pf-office .pf-details .pf-role {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.55;
+}
+.ink .pf-office .pf-quick {
+  gap: 18px;
+}
+.ink .pf-office .pf-details .pf-quick button {
+  flex: none;
+  background: transparent;
+  color: var(--accent);
+  padding: 0;
+  border: 0;
+  font-size: 14.5px;
+  min-height: 32px;
+}
+.ink .pf-office .pf-details .pf-quick button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ink .pf-office .pf-assignment {
+  border-color: var(--ink-rule);
+  padding-top: 14px;
+}
+.ink .pf-office .pf-assignment b {
+  font-size: 17px;
+  margin-top: 5px;
+  font-weight: 620;
+}
+.ink.app .pf-office .pf-details .compactBrief {
+  gap: 9px;
+  padding: 15px 0 0;
+  border-top: 1px solid var(--ink-rule);
+  align-items: stretch;
+}
+.ink.app .pf-office .pf-details .compactBrief textarea {
+  min-height: 70px;
+  line-height: 1.52;
+  font-size: 16px;
+}
+.ink .pf-office .pf-space .pf-desk .pf-label {
+  border-radius: 3px;
+  box-shadow: none;
+}
+.ink .pf-office .pf-space .pf-desk[aria-pressed='true'] .pf-label {
+  background: var(--ink-box);
+  border-color: var(--ink-box);
+  color: var(--ink-hi);
+  box-shadow: inset 0 -3px var(--accent);
+}
+.ink .pf-office .pf-space .pf-desk[aria-pressed='true'] .pf-label b {
+  color: var(--ink-hi);
+}
+.ink .pf-office .pf-space .pf-desk .pf-label:hover {
+  color: white;
+}
+.ink .pf-office .pf-tools {
+  background: var(--ink-field);
+  border-radius: 3px;
+  border: 0;
+}
+.ink .floorNext h2 {
+  font-size: 19px;
+}
+@media (max-width: 900px) {
+  .ink .studioProfile {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .ink .studioProfile .personHero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 18px;
+  }
+  .ink .studioProfile .personHero > :is(.portrait, .ds-face) {
+    width: 85px !important;
+    height: 85px !important;
+  }
+  .ink .studioProfile .personHero .who {
+    padding: 0;
+  }
+  .ink .studioProfile .personHero h1 {
+    font-size: 26px;
+  }
+  .ink .studioProfile .personHero .who p {
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .ink .studioProfile .personHero strong {
+    font-size: 14px;
+  }
+  .ink .studioProfile .personActions {
+    grid-column: 1/-1;
+  }
+  .ink .studioProfile .personActions button:last-child {
+    position: static;
+    flex: none;
+    min-width: 44px;
+  }
+  .ink .studioProfile .ink-bio summary > span {
+    display: none;
+  }
+  .ink .studioProfile .ink-bio {
+    margin-top: 15px;
+  }
+  .ink .studioProfile .ink-bio summary {
+    padding-block: 12px;
+  }
+  .ink .studioProfile .folio .ink-tabs {
+    gap: 15px;
+  }
+  .ink .folio .leadReport {
+    padding: 18px 0;
+  }
+  .ink .folio .reportLabel {
+    font-size: 12.5px;
+  }
+  .ink .folio p {
+    font-size: 15px;
+  }
+}
+@container (max-width:929px) {
+  .ink .pf-office .pf-layout {
+    gap: 20px;
+  }
+  .ink .pf-office .pf-details {
+    padding: 15px 0;
+    gap: 12px;
+  }
+  .ink .pf-office .pf-details .pf-member :is(.portrait, .ds-face) {
+    width: 51px !important;
+    height: 51px !important;
+  }
+  .ink .pf-office .pf-details .pf-member b {
+    font-size: 20px;
+  }
+  .ink .pf-office .pf-details .pf-member small {
+    font-size: 13px;
+  }
+}
+.ink .columnMain .ink-mast.studioTitle {
+  align-items: center;
+}
+.ink .columnMain .ink-mast.studioTitle p {
+  margin: 9px 0 0;
+  color: var(--ink-sub);
+  line-height: 1.4;
+  font-size: 15px;
+}
+.ink .studioTitle svg.inTray {
+  width: 168px;
+  height: 84px;
+  display: block;
+  flex: none;
+}
+.ink .teamIndex .railItem :is(.face, .ds-face) {
+  max-width: none;
+  max-height: none;
+}
+.ink .pf-office .pf-details .compactBrief .ink-options {
+  justify-content: flex-end;
+}
+.ink.app .pf-office .pf-details .compactBrief:before {
+  content: '새 업무 지시';
+  font-size: 13px;
+  color: var(--ink-dim);
+  font-weight: 510;
+}
+.ink.app .pf-office .pf-details .compactBrief {
+  display: flex;
+  flex-direction: column;
+}
+.ink.app .pf-office .pf-details .compactBrief .ink-options button {
+  margin-left: 0;
+}
+.ink .sheet .sheetHead .symbol svg {
+  width: 22px;
+}
+.ink .sheet .sheetHead .symbol {
+  padding: 0;
+}
+.ink.app .sheet.side .chatActions button:nth-child(2) {
+  white-space: nowrap;
+}
+.ink.app .sheet .side .answerNote {
+  margin-bottom: 0;
+}
+.ink.app .sheet.side .chatRow .bubble {
+  white-space: normal;
+}
+.ink.app .sheet .sheetBody .chatRow .bubble:not(:has(.phase)) {
+  white-space: pre-wrap;
+}
+.ink.app .sheet .sheetBody .bubble .phase {
+  white-space: normal;
+}
+.ink .pf-office .pf-tools button[aria-pressed='true'] {
+  background: var(--ink-tint);
+  color: var(--accent);
+}
+.ink .sheet .seg button:disabled {
+  opacity: 0.64;
+}
+.ink.app .sheet .foot .soft:hover {
+  color: var(--ink-hi);
+}
+@container (max-width:535px) {
+  .ink .columnMain .ink-mast.studioTitle svg.inTray {
+    width: 104px;
+    height: 52px;
+  }
+  .ink .columnMain .ink-mast.studioTitle p {
+    font-size: 13px;
+  }
+}
+@container (max-width:355px) {
+  .ink .columnMain .ink-mast.studioTitle svg.inTray {
+    width: 84px;
+    height: 42px;
+  }
+}
+.ink .studioProfile .personHero .staffPortrait :is(.portrait, .ds-face) {
+  width: 156px !important;
+  height: 156px !important;
+  border-radius: 3px;
+  box-shadow: none;
+  display: block;
+}
+.ink .studioProfile .personActions button:last-child {
+  position: static;
+  padding-inline: 10px;
+  flex: 1;
+}
+.ink .personHero button.staffEdit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink-dim);
+  padding: 7px 0 0;
+  margin: 6px 0 0;
+  border: 0;
+  background: none;
+}
+.ink .personHero button.staffEdit:hover {
+  color: var(--accent);
+}
+.ink .staffEdit svg {
+  width: 15px;
+  height: 15px;
+}
+.ink .pf-meeting button[aria-pressed='true'] span {
+  color: var(--ink-hi);
+  background: var(--ink-box);
+  border-radius: 3px;
+  box-shadow: inset 0 -3px var(--accent);
+}
+.ink.app .meetingNotebook .sourceNote {
+  margin-top: 30px;
+  border-block: 1px solid var(--fine);
+  padding: 16px 0;
+  display: grid;
+  gap: 5px;
+  font-size: 15px;
+}
+.ink.app .meetingNotebook .sourceNote :is(b, small) {
+  font-size: 13px;
+  font-weight: 450;
+  color: var(--ink-dim);
+}
+.ink.app .meetingNotebook .rollCall {
+  background: none;
+  margin: 10px 0;
+  padding: 0;
+  border: 0;
+}
+.ink.app .meetingNotebook .rollCall summary {
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 7px 0;
+}
+.ink.app .meetingNotebook .voiceNote {
+  padding: 6px 0;
+}
+.ink.app .meetingNotebook textarea {
+  min-height: 180px;
+  font-size: 16px;
+  line-height: 1.7;
+}
+.ink .studioProfile .folio .letterThread p {
+  max-height: 190px;
+  overflow: auto;
+}
+@media (max-width: 900px) {
+  .ink .studioProfile .personHero .staffPortrait :is(.portrait, .ds-face) {
+    width: 90px !important;
+    height: 90px !important;
+  }
+  .ink .staffEdit {
+    min-height: 29px;
+  }
+}

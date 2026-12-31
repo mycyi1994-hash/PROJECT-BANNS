@@ -1,0 +1,30 @@
+{
+  "observed": "2026-12-31T02:08:18.162Z",
+  "pool": {
+    "chain": 56,
+    "block": 142476963,
+    "hash": "0x5a73f75409291cd70343727d32f3764c55555f960f19da89c9c37625f76b62a5",
+    "at": 1798682895000,
+    "pair": "0x16b9a82891338f9ba80e2d6970fdda79d1eb0dae",
+    "usdt": "6322574723996933479683399",
+    "bnb": "13463826756174305809553"
+  },
+  "receipts": [
+    {
+      "step": "pay",
+      "hash": "0x469109d997811278d2e458a26eb146547963ba4e5853d103c3b123aa17a1370d",
+      "block": 149366257,
+      "status": "0x1",
+      "chain": 97,
+      "vault": "0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592"
+    },
+    {
+      "step": "poison",
+      "hash": "0x1b6879345976cd74c5da7416c70283d565b0c8d21ebf2f92dd7e879dcbd169fb",
+      "block": 149366261,
+      "status": "0x0",
+      "chain": 97,
+      "vault": "0x6076a5B0Ed7C4415d2DF16C57a36eC010Eb5d592"
+    }
+  ]
+}

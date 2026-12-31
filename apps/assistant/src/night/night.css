@@ -1,0 +1,272 @@
+/* One phone, one theme. Use the assistant's palette, type, sheet and button styles. */
+.night-link, .nw-chat .card-head > span, .nw-item, .nw-row, .nw-mode, .nw-coin, .nw-edit, .nw-pair, .nw-panel h2, .nw-input, .nw-options, .nw-icon, .nw-actions, .nw-phone, .nw-warning, .nw-proactive, .nw-foot, .nw-figure, .nw-check {
+  display:flex; align-items:center; gap:9px;
+}
+.night-link {
+  width:100%; padding:14px 15px; margin:14px 0; border-radius:20px;
+  box-shadow:inset 0 0 0 1px var(--line); gap:12px; line-height:1.34; text-align:left;
+  background:var(--bg); transition:var(--ui);
+}
+.overview .night-link { margin:4px 0 0; }
+.main > .night-link { margin:6px 16px; width:auto; padding:8px 12px; flex:none; }
+.night-link > span:nth-child(2) { flex:1; display:grid; gap:3px; }
+.night-link > svg, .night-link small, .nw-item > span, .nw-item > svg:last-child { color:var(--muted); }
+.night-link small { font-size:.9375rem; }
+.night-link.has-alert, .nw-warning { background:var(--warn-soft); color:var(--warn-ink); }
+.night-link.has-alert small { color:var(--ink-2); }
+.nw-chat .btn {margin-top:10px;}
+.page.nw {padding-bottom:calc(24px + env(safe-area-inset-bottom, 0px));}
+.nw small, .nw .fine, .nw-item > span, .nw p {font-size:.9375rem; color:var(--muted);}
+.nw-welcome {text-align:center; padding:0 0 17px;}
+.nw-welcome h1 {font-size:1.4375rem; line-height:1.3; font-weight:700; letter-spacing:-.033em; text-wrap:balance;}
+.nw-welcome p {margin:7px 0 0; font-size:.9375rem;}
+.nw-row,.nw-pair,.nw-figure {justify-content:space-between;}
+.nw-mode {justify-content:center; flex-wrap:wrap; margin:6px 0 12px; }
+.nw-mode small {font-size:.9375rem;}
+.nw-tag,.nw-kicker {
+  display:inline-flex;align-items:center;gap:6px;border-radius:999px; padding:5px 10px;
+  font-size:.9375rem; font-weight:600; background:var(--soft); color:var(--ink-2);
+}
+.nw-tag.is-phone {background:var(--warn-soft);color:var(--warn-ink);}
+.nw-warning,.nw-proactive {gap:10px; padding:13px; border-radius:16px; margin:4px 0 12px; font-size:.9375rem;}
+.nw-proactive {background:var(--y-soft);}
+.nw-warning svg,.nw-proactive svg {flex:none;}
+.nw-setup,.nw-stack,.nw-grid,.nw-gate,.nw-gate form,.nw-editor {display:flex; flex-direction:column; gap:13px; }
+.nw-editor {gap:17px;}
+.nw-gate {align-items:center;padding-top:40px;}
+.nw-gate form {width:100%;}
+.nw-rule.card {margin:0; width:100%; text-align:left; padding:16px 18px 10px; transition:var(--ui);}
+.nw-rule .card-head {margin-bottom:9px; padding-bottom:13px; border-bottom:1px solid var(--line);}
+.nw-edit {font-size:.9375rem; font-weight:500; color:var(--muted);gap:3px;}
+.nw-coin {font-weight:650;gap:7px;}
+.nw-coin small {font-weight:500; font-size:.9375rem; background:var(--soft); padding:3px 7px; border-radius:8px;}
+.nw-pair { padding:6px 0; font-size:0.9375rem; color:var(--muted); }
+.nw-pair > b,.nw-pair > strong {color:var(--ink); text-align:right; font-weight:600; font-variant-numeric:tabular-nums;}
+.nw-try {margin-top:9px;}
+.nw .nw-skip {font-size:.9375rem; text-align:center;margin:8px 0 0;}
+.nw-links {margin:20px 3px 0;border-top:1px solid var(--line);}
+.nw-item { width:100%;min-height:53px;gap:12px;font-size:0.9375rem;font-weight:500;}
+.nw-item > span {flex:1;text-align:right;font-weight:400;}
+.nw-item + .nw-item {border-top:1px solid var(--line);}
+.nw .nw-foot {justify-content:center;font-size:.9375rem;gap:5px;margin:17px 0 0;}
+.nw-foot svg {flex:none;}
+.nw-proactive + .nw-setup, .nw-panel + .nw-setup {margin-top:12px;}
+.nw .nw-position {margin:0; background:linear-gradient(160deg,var(--y-soft),var(--bg) 70%);padding:16px 18px;}
+.nw-big,.nw-count {font-size:2.375rem;letter-spacing:-.035em;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;}
+.nw-count {color:var(--warn-ink);}
+.nw-values,.nw-scenes,.nw-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px;}
+.nw-values {border-top:1px solid var(--line); padding-top:12px;margin-top:12px;}
+.nw-values b,.nw-stats b {display:block;font-variant-numeric:tabular-nums;}
+.nw-values small,.nw-stats small,.nw-stamp {font-size:.9375rem;color:var(--muted);}
+.nw-stamp {margin-top:11px;text-align:right;}
+.nw .nw-grid .nw-panel {margin-top:0;}
+.nw-panel h2 {font-size:1.0625rem; font-weight:600; line-height:1.45;}
+.nw-panel h3 {font-size:1.125rem;}
+.nw-panel > * + *, .nw details > * + *, .nw-incident > * + *, .nw-rating > * + * {margin-top:12px;}
+.nw-panel.nw-bad {background:var(--warn-soft);}
+.nw-panel details, .nw-call details {font-size:.9375rem; color:var(--muted);}
+.nw summary {cursor:pointer; padding:11px 0;min-height:44px;}
+.nw-panel .btn {font-size:0.9375rem;}
+.nw-stats {grid-template-columns:1fr 1fr;}
+.nw-stats > div {background:var(--soft); border-radius:14px; padding:11px 14px;}
+.nw-stats b {font-size:1.3125rem;}
+.nw-hours {height:66px;display:flex;gap:3px;align-items:flex-end;}
+.nw-hours i {flex:1;display:block;border-radius:6px;background:var(--y-deep);}
+.nw-insight.card {background:var(--y-soft);box-shadow:none;}
+.nw-insight p {color:var(--ink-2);}
+.nw-incident,.nw-divider {padding-top:12px; border-top:1px solid var(--line);}
+.nw-incident small {display:block;}
+.nw-rating b {font-size:0.9375rem;}
+.nw-log {display:grid;grid-template-columns:64px 1fr auto;align-items:center;gap:8px;font-size:.9375rem;}
+.nw-log span,.nw-log em {font-size:.9375rem;font-variant-numeric:tabular-nums;font-style:normal;color:var(--muted);}
+.nw-delete {padding:10px 0; color:var(--down-ink);font-size:.9375rem;font-weight:600;margin-right:18px;}
+.nw-form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.nw label {display:block;min-width:0;font-size:.9375rem;color:var(--ink-2);}
+.nw label.nw-check {display:flex;align-items:flex-start;gap:8px;line-height:1.5;}
+.nw-check input {flex:none;width:18px;height:18px;accent-color:var(--gold-text);margin:1px 0 0;}
+.nw input:not([type=checkbox]),.nw select {width:100%;min-width:0;max-width:100%;padding:10px 12px;border:0;border-radius:14px;background:var(--soft);box-shadow:inset 0 0 0 1px var(--control);color:var(--ink);font-size:1rem;height:44px;}
+.nw label input:not([type=checkbox]) {margin-top:6px;}
+.nw select {width:auto;max-width:65%;font-size:0.9375rem;}
+.nw details select {max-width:100%;}
+.nw input:disabled {opacity:.5;}
+.nw-input {
+  flex-wrap:wrap; background:var(--soft);box-shadow:inset 0 0 0 1px var(--control);padding:6px;border-radius:24px;gap:4px;text-align:left;
+}
+.nw .nw-input input:not([type=checkbox]) {flex:1;width:auto;min-width:0;border-radius:0;background:none;box-shadow:none;padding:4px;height:44px;}
+.nw-input input::placeholder {color:var(--muted);}
+.nw-input:focus-within {box-shadow:0 0 0 2px var(--y);}
+.nw .nw-input input:focus {outline:none;}
+.nw-input button:not(.nw-icon),.nw-text {padding:8px 9px;font-size:.9375rem;font-weight:600;}
+.nw-input button:disabled {color:var(--muted);}
+.nw-icon {flex:none;justify-content:center;width:44px;height:44px;border-radius:50%;color:var(--ink-2);}
+.nw-icon.enabled,.nw-icon.listening,.nw-input button[type=submit]:not(:disabled),.nw-input .nw-icon:last-child:not(:disabled) {background:var(--y);color:var(--y-ink);}
+.nw .nw-mic-error {flex-basis:100%;order:4;color:var(--down-ink);padding:2px 10px 6px;font-size:.9375rem;}
+.nw-options {gap:6px;flex-wrap:wrap;}
+.nw-options button, .nw-scenes button {
+  text-align:center; border-radius:999px; padding:9px 13px;
+  background:var(--soft);font-size:.9375rem; font-weight:500;min-height:44px;min-width:44px;transition:var(--ui);
+}
+.nw-scenes button {padding:10px 2px;border-radius:15px;font-size:.9375rem;}
+.nw-scenes strong {display:block;font-size:1.0625rem;}
+.nw-options button[aria-pressed=true],.nw-scenes button[aria-pressed=true] {color:var(--y-ink);background:var(--y);}
+.nw-rating button,.nw-panel > .nw-options button {flex:1;padding:9px 7px;white-space:nowrap;font-size:.9375rem;}
+.nw-panel > .nw-options button {flex-basis:auto;}
+.nw .nw-options button:active,.night-link:active,.nw-rule:active,.nw-item:active {transform:scale(.98);}
+
+/* Native dialog follows the real .device rectangle, including the keyboard inset. */
+.nw-call {
+  position:fixed; inset:auto; max-width:none;max-height:none;margin:0;
+  padding:calc(16px + env(safe-area-inset-top,0px)) 20px calc(24px + env(safe-area-inset-bottom,0px));
+  overflow-y:auto; overscroll-behavior:contain;scrollbar-width:none;outline:none !important;
+  /* A call is always dark, light or dark theme: it rings at night, often in a dark room. */
+  --bg:#1c1c1e; --ink:#fff; --ink-2:#c7c7cc; --muted:#98989f; --soft:#2c2c2e; --soft-2:#3a3a3c; --line:#38383a;
+  --glass:rgba(255,255,255,.08); --control:#8a8db0; color-scheme:dark;
+  color:var(--ink);background:#000;border:none;
+  text-align:center;
+}
+/* Rings out from the caller while the phone rings, the one place the screen moves on its own. */
+.nw-call.is-ringing .nw-caller .character::before,
+.nw-call.is-ringing .nw-caller .character::after {
+  content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid rgba(255,255,255,.28);
+  animation:nw-ring 2.2s var(--out) infinite;pointer-events:none;
+}
+.nw-call.is-ringing .nw-caller .character::after {animation-delay:1.1s;}
+@keyframes nw-ring {from {transform:scale(.72);opacity:.9;} to {transform:scale(1.32);opacity:0;}}
+@media (prefers-reduced-motion: reduce) {
+  .nw-call.is-ringing .nw-caller .character::before {animation:none;opacity:.45;transform:scale(1.05);}
+  .nw-call.is-ringing .nw-caller .character::after {display:none;}
+}
+.nw-call[open] {display:flex;flex-direction:column;gap:15px;align-items:stretch;}
+.nw-call::backdrop {background:transparent;}
+.nw-call > * {flex:none;}
+.nw-call-head {min-height:38px;}
+.nw-kicker {background:var(--glass);}
+.nw-call .nw-icon:not(.enabled,.listening) {background:var(--bg);}
+.nw-caller {display:flex;flex-direction:column;align-items:center;gap:20px;margin-top:auto;}
+.nw-caller h2 {font-size:1.75rem;letter-spacing:-.04em;line-height:1.15;}
+.nw-call > p {font-size:1rem; color:var(--ink-2);padding:0 7px;}
+.nw-call > p[role=alert] {color:var(--down-ink);}
+.nw-call .nw-actions {gap:12px;margin-top:auto;padding-top:10px;}
+.nw-phone {
+  flex:1;justify-content:center; min-height:54px; border-radius:999px;
+  background:var(--y);color:var(--y-ink);font-weight:600;transition:var(--ui);
+}
+.nw-call .nw-actions {justify-content:space-evenly;}
+.nw-call .nw-phone {flex:none;display:grid;justify-items:center;gap:10px;min-width:92px;background:none;color:var(--ink-2);font-size:.9375rem;font-weight:500;}
+.nw-phone i {display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#1a7f4f;color:#fff;transition:var(--ui);}
+.nw-phone svg {width:30px;height:30px;}
+.nw-phone:active i {transform:scale(.92);}
+.nw-phone:disabled i {opacity:.5;}
+.nw-phone.reject i {background:#e5383b;}
+.nw-phone.reject svg {transform:rotate(135deg);}
+.nw-call:has(.nw-verify) .nw-actions {margin-top:0;padding-top:0;}
+.nw-call.is-verify > form {display:flex;flex-direction:column;gap:10px;margin-top:auto;}
+.nw-call.is-verify input {text-align:center;letter-spacing:8px;height:52px;}
+.nw-call.is-talk[open] {gap:11px;}
+.nw-call.is-talk .nw-caller {gap:20px;}
+.nw-reply {text-align:left;line-height:1.55;font-size:1rem;color:var(--ink);padding:4px 3px;}
+.nw-call small,.nw-call .nw-move {font-size:.9375rem;color:var(--muted);}
+.nw-call .nw-move {text-align:center;padding:7px;min-height:44px;text-decoration:underline;text-underline-offset:4px;}
+@media (max-width:355px), (max-height:700px) {
+  .nw-welcome h1 {font-size:1.25rem;}
+  .nw-call {padding-left:14px;padding-right:14px;}
+  .nw-call.is-talk .character {width:72px!important;height:72px!important;}
+  .nw-pair {font-size:.9375rem;}
+  .nw-rule.card {padding:12px 14px 8px;}
+  .nw-rating button {white-space:normal;}
+}
+@media (prefers-reduced-motion:reduce) {
+  .nw * {animation:none!important;transition:none!important;}
+}
+/* Why we called and what happened, per incident */
+.nw-sum {text-align:left;}
+.nw-sum > * + * {margin-top:10px;}
+.nw-sum-why,.nw-sum-after {margin:0;font-size:.9375rem;line-height:1.5;color:var(--ink);}
+.nw-sum-after {color:var(--muted);font-size:.9375rem;}
+.nw-sum-why b,.nw-sum-after b {display:block;font-size:.9375rem;font-weight:600;color:var(--muted);margin-bottom:2px;}
+.nw-sum-steps {list-style:none;margin:0;padding:0 0 0 2px;display:flex;flex-direction:column;}
+.nw-sum-steps li {display:flex;gap:10px;align-items:baseline;font-size:.9375rem;padding:4px 0 4px 14px;position:relative;border-left:2px solid var(--line);}
+.nw-sum-steps li::before {content:"";position:absolute;left:-5px;top:10px;width:8px;height:8px;border-radius:999px;background:var(--muted);}
+.nw-sum-steps li:last-child {border-left-color:transparent;}
+.nw-sum-steps time {flex:none;font-variant-numeric:tabular-nums;color:var(--muted);font-size:.9375rem;min-width:58px;}
+.nw-needs {list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:.9375rem;color:var(--muted);}
+.nw-needs li {display:flex;align-items:center;gap:8px;}
+.nw-needs li.is-ok {color:var(--up-ink);}
+.nw-needs-dot {width:15px;height:15px;flex:none;border-radius:999px;border:2px solid var(--line);}
+/* With nothing running, the night watch is the overview's main action. */
+.nw-admin {font-size:.9375rem;color:var(--muted);margin-top:8px;}
+.nw-admin summary {cursor:pointer;padding:12px 4px;min-height:44px;}
+.nw-admin form {margin-top:8px;}
+/* The call screen slides up on arrival, its stages fade in, and it slides away when it ends. */
+@keyframes nw-stage-a {from{opacity:0;transform:translateY(8px);}}
+@keyframes nw-stage-b {from{opacity:0;transform:translateY(8px);}}
+.nw-call[open] {animation:up var(--t-3) var(--out);}
+.nw-call.is-verify > * {animation:nw-stage-a var(--t-2) var(--out);}
+.nw-call.is-talk > * {animation:nw-stage-b var(--t-2) var(--out);}
+.nw-call.is-leaving {z-index:1000;pointer-events:none;animation:fade-out var(--t-2) var(--in) both;}
+.nw-call.is-leaving > * {animation:none;}
+/* Risk moments stay still: the mascot next to the number does not move, and nothing loops behind a call. */
+.nw-position .character * {animation-play-state:paused;}
+:root:has(.nw-call[open]) .main .character * {animation-play-state:paused;}
+/* Entering the risk state: the number changes colour and pulses twice, then stays still. */
+@keyframes nw-tick {50% {transform:scale(1.06);}}
+.nw-big {transition:color var(--t-2) var(--out);transform-origin:left center;}
+.nw-big.down {animation:nw-tick var(--t-3) var(--out) 2;}
+.nw-expect { margin-top:12px; padding:10px 12px; border-radius:12px; background:var(--bg); color:var(--ink-2); font-size:.9375rem; line-height:1.5; }
+.nw-confirm {border-radius:16px;padding:12px;background:var(--soft);}
+.nw-confirm p {margin:0 0 10px;font-size:.9375rem;}
+.nw-confirm .nw-actions > .btn {flex:1;}
+/* The call buttons stay reachable on short and landscape screens. */
+.nw-call .nw-actions {position:sticky;bottom:0;background:linear-gradient(180deg,rgba(11,12,24,0),#10100f 28%);padding-bottom:max(10px, env(safe-area-inset-bottom));z-index:1;}
+
+/* The three readings are discrete observations. Don't interpolate a price chart between them. */
+.nw-trace {width:100%; border-radius:18px; padding:14px 10px 12px; background:var(--bg); margin-top:12px; text-align:center;}
+.nw-trace-points {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));font-variant-numeric:tabular-nums;}
+.nw-trace-points > div {position:relative;display:grid;gap:4px;}
+.nw-trace-points > div + div::before {content:"›";font-size:1.25rem;color:var(--muted);position:absolute;left:-3px;bottom:.09em;}
+.nw-trace-points b {font-size:clamp(.92rem,4.5vw,1.25rem);letter-spacing:-.03em;line-height:1.3;}
+.nw-trace-points span {font-size:.9375rem;color:var(--muted);}
+.nw-trace-points .inside:last-child b {color:var(--down-ink);}
+.nw-trace-caption {border-top:1px solid var(--line);padding-top:9px;margin-top:10px;color:var(--ink-2);font-size:.9375rem;}
+.nw-call .nw-private {display:flex;align-items:center;gap:6px;color:#ece9de;font-size:.9375rem;}
+.nw-call.is-verify .nw-caller {gap:10px;}
+.nw-call .nw-verify h3 {font-size:1.2rem;}
+.nw-verify p {font-size:.9375rem;line-height:1.6;color:var(--ink-2);text-wrap:pretty;}
+.nw-verify p[role=alert] {color:#ffb6a8;}
+.nw-call .nw-verify input:not([type=checkbox]) {font-size:1.55rem;letter-spacing:16px;padding-left:28px;font-variant-numeric:tabular-nums;background:#121210;border:1px solid #aaa69a;min-height:58px;}
+.nw-call .nw-verify input:focus {outline:2px solid #ffe89d;outline-offset:2px;}
+.nw-verify .btn.is-yellow {background:#fcd535;color:#181a20;min-height:52px;}
+.nw-verify .btn:disabled {background:#383835;color:#b3b3cc;opacity:1;}
+.nw-changes {display:grid;gap:10px;font-size:.9375rem;background:var(--soft);padding:15px;border-radius:18px;}
+.nw-changes div {display:grid;grid-template-columns:1.4fr 1fr 2em;align-items:center;gap:8px;}
+.nw-changes div b {text-align:right;font-variant-numeric:tabular-nums;}
+.nw-changes meter {width:100%;accent-color:var(--y);}
+.nw-changes small {font-size:.9375rem;color:var(--muted);line-height:1.5;}
+@media (max-height:720px) {
+  .nw-call:has(.nw-verify) .nw-caller .character,.nw-call:has(.nw-verify) .nw-caller h2 {display:none;}
+  .nw-call.is-verify[open] {gap:8px;padding-block:10px;}
+  .nw-call.is-verify .nw-verify {gap:8px;}
+  .nw-call.is-talk[open] {gap:7px;}
+}
+.nw-call .nw-verify .btn.is-yellow:is(:active,:hover):not(:disabled) {background:#f0b90b;color:#181a20;}
+.nw-call .nw-move:disabled {text-decoration:none;color:#b4b6cd;}
+
+/* The call reads as one column: who, how close, what was said. */
+.nw-call .nw-kicker {padding:0;background:none;color:var(--muted);font-weight:500;}
+.nw-call .nw-private {background:none;padding:0;color:var(--muted);}
+.nw-call .character-body {animation:none;}
+.nw-call .nw-actions {background:#000;box-shadow:none;}
+.nw-call .nw-icon.enabled {background:#fff;color:#000;}
+.nw-dist {display:grid;gap:6px;}
+.nw-call .nw-dist b {color:var(--ink);font-size:4rem;line-height:1;font-weight:700;letter-spacing:-.05em;font-variant-numeric:tabular-nums;}
+.nw-dist span {font-size:1rem;color:var(--muted);}
+.nw-call .nw-ask {font-size:1.2rem;font-weight:600;color:var(--ink);}
+.nw-call .nw-reply {max-width:20em;margin-inline:auto;min-height:5.6em;text-align:center;font-size:1.2rem;font-weight:600;line-height:1.4;letter-spacing:-.02em;word-break:keep-all;text-wrap:balance;}
+.nw-call .nw-reply.is-mine {color:var(--muted);}
+.nw-call .nw-actions {gap:4px;}
+.nw-phone.is-plain i,.nw-phone.is-mic i {background:var(--soft);}
+.nw-phone.is-mic.is-hearing i {background:var(--y);color:var(--y-ink);}
+@media (max-height:680px) {
+  .nw-call:has(.nw-input) .nw-caller .character {display:none;}
+  .nw-call .nw-reply {min-height:0;}
+}
