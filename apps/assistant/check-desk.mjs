@@ -41,7 +41,7 @@ const back = async () => {
 const layout = async () => {
   const bad = await p
     .locator(
-      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,.ds-modal,.topbar,.app",
+      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,dialog,.ds-modal,.marketDepth,.roleSession,.roleDraft,.marketReference,.marketHistory,.liquidityGrid,.ds-plot,.agendaField,.readingPair,.ink-participants,.topbar,.app",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -94,6 +94,36 @@ try {
   await p.keyboard.press("Enter");
   await p.locator(".studioProfile").waitFor();
   assert.match(await p.locator(".personHero h1").innerText(), /루나/);
+  // A request belongs to the selected teammate. It remains editable until sent.
+  const brief = p.locator(".roleDraft textarea");
+  const question = "평균 단가와 현물가의 차이는?";
+  const optional = p.locator(".attachQuote input");
+  await brief.fill(question);
+  await p.locator(".marketReference input").fill("0");
+  assert(await p.locator(".roleDraft .studioMain").isDisabled());
+  await optional.uncheck();
+  assert(await p.locator(".roleDraft .studioMain").isEnabled());
+  await p.locator(".marketReference input").fill("1");
+  await click("레오 프로필");
+  assert.equal(await brief.inputValue(), "");
+  await click("루나 프로필");
+  assert.equal(await brief.inputValue(), question);
+  assert(!(await optional.isChecked()));
+  for (const width of [320, 390, 820, 1440]) {
+    await p.setViewportSize({ width, height: width === 1440 ? 940 : 844 });
+    await layout();
+  }
+  await p.locator(".roleDraft .studioSoft").click();
+  assert.equal(await dialog.locator("#review-topic").inputValue(), question);
+  assert(!(await dialog.locator(".ds-include input").isChecked()));
+  await dialog.locator("#review-topic").fill("");
+  await press("수량 비교 안건 쓰기");
+  assert.equal(await dialog.locator(".readingPair div").count(), 2);
+  await dialog.locator("#review-topic").fill("");
+  await press("닫기");
+  await brief.fill("");
+  await optional.check();
+  console.log("PASS per-role drafts, evidence opt-out, invalid quote, meeting handoff and agenda suggestion");
   await p.locator(".personBack").click();
   await p.locator(".oh-window").waitFor();
   console.log("PASS search focus, arrows, empty results, Korean IME, enter and return");
@@ -155,12 +185,34 @@ try {
   await p.locator(".pf-home").click();
   console.log("PASS pixel office, role tools, zoom, roster, languages and phone");
 
+  // Catch truncated headings even when the bar's overall width still fits.
+  for (const width of [320, 374, 375, 390, 490, 491, 620, 621, 1440]) {
+    await p.setViewportSize({ width, height: width === 1440 ? 940 : 844 });
+    await layout();
+    const cut = await p
+      .locator(".oh-crumb,.oh-language,.oh-actions button")
+      .evaluateAll((items) =>
+        items
+          .filter((el) => el.clientWidth > 0 && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2))
+          .map((el) => el.className),
+      );
+    assert.deepEqual(cut, [], "Clipped header at " + width);
+  }
+  console.log("PASS compact English toolbar across breakpoints");
   await shot("bhome");
   await click("Decisions");
   await p.locator(".ds-board .ink-empty").waitFor();
+  await click("Log your first decision");
+  assert.match(await dialog.locator("textarea").first().inputValue(), /BSC #.*Saved read.*PancakeSwap V2/);
+  await p.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await click("All");
   await p.locator(".sizeStops button").nth(2).click();
   assert.equal(await p.getByLabel("Sell size").inputValue(), "10");
+  const chosen = p.locator('.marketDepth button[aria-pressed="true"]');
+  assert.equal(await chosen.getAttribute("aria-label"), "10 WBNB");
+  assert((await p.locator(".quoteValue").innerText()).includes(await chosen.locator("span").innerText()));
+  assert((await p.locator(".feeStrip b").innerText()).includes(await chosen.locator("strong").innerText()));
   await p.getByLabel("Sell size").fill("3");
   assert.match(await p.locator(".feeStrip b").innerText(), /Impact/);
   await p.locator(".ink-market .ink-cta").click();
@@ -172,12 +224,36 @@ try {
   await dialog.locator("input").fill("-5");
   assert(await button("Log decision", dialog).isDisabled());
   await press("10 WBNB");
+  assert.match(await dialog.locator(".priceBasis").innerText(), /10 WBNB/);
+  const [output, spot, fee, impact] = (await dialog.locator(".ink-result > div > b").allTextContents()).map(
+    (value) => parseFloat(value.replaceAll(",", "").replace("−", "-")),
+  );
+  assert(fee < 0 && impact < 0);
+  assert(
+    Math.abs(spot + fee + impact - output) < 0.00021,
+    "Fees and pool impact reconcile to displayed output",
+  );
+  assert(Math.abs(spot * 0.0025 + fee) < 0.0001);
+  await layout();
   await dialog.locator("summary").click();
   assert.equal(await dialog.locator(".ds-plot button").count(), 4);
   assert.match(await dialog.innerText(), /Spot ratio/);
   await dialog.locator("summary").click();
   await shot("bactual");
   await press("Team review");
+  assert.match(await dialog.locator("textarea").inputValue(), /10 WBNB.*100 WBNB/);
+  const delta = dialog.locator(".readingPair footer");
+  assert.match(await delta.innerText(), /100 − 10/);
+  assert.match(await delta.innerText(), /−[0-9.]+/);
+  assert.match(await delta.innerText(), /[+][0-9.]+%p/);
+  await dialog.locator(".outlineControl").click();
+  assert.equal(await dialog.locator(".reviewOutline strong").count(), 0);
+  await dialog.locator(".outlineControl").click();
+  await dialog.locator(".ds-include input").uncheck();
+  assert(await delta.isHidden());
+  await dialog.locator(".ds-include input").check();
+  assert(await delta.isVisible());
+  await layout();
   await dialog.locator("textarea").fill("Check the depth of 10 WBNB versus 100 WBNB.");
   assert.deepEqual(await dialog.locator(".readingPair div b:first-child").allTextContents(), ["10", "100"]);
   await shot("bmeeting");
@@ -189,6 +265,11 @@ try {
   await dialog.getByRole("radio", { name: "Now", exact: true }).click();
   await press("Save decision");
   await p.locator(".ds-board").getByText("Review due").waitFor();
+  await click(/^Due 1$/);
+  assert.equal(await p.locator(".ds-board button").count(), 1);
+  await click("Luna profile");
+  assert.match(await p.locator(".marketHistory").innerText(), /Check the depth/);
+  await p.locator(".personBack").click();
   await p.reload();
   await home();
   await p.locator(".ds-board button").first().click();
@@ -206,6 +287,7 @@ try {
   await dialog.getByRole("alert").waitFor();
   assert.match(await dialog.innerText(), /Previous read/);
   await press("Close");
+  assert.match(await p.locator(".poolStamp").innerText(), /Refresh failed · prior read/);
   console.log("PASS BSC testnet receipts, no silent fallback on RPC failure");
   await click("Manage team");
   await press("Team templates");
@@ -261,9 +343,14 @@ try {
   await dialog.getByRole("searchbox").fill("Unit Test");
   await press(/Unit Test/);
   await p.locator(".studioProfile").waitFor();
+  await brief.fill("Explain these two quotes.");
+  await optional.uncheck();
   await click("Chat");
   await p.waitForFunction(() => !!document.querySelector(".composer textarea")?.value);
-  assert.match(await p.locator(".composer textarea").inputValue(), /Focus on data/);
+  const submittedDraft = await p.locator(".composer textarea").inputValue();
+  assert.match(submittedDraft, /Focus on data/);
+  assert.match(submittedDraft, /Explain these two quotes/);
+  assert.doesNotMatch(submittedDraft, /PancakeSwap V2/);
   await p.locator(".ds-group .ds-face svg").first().waitFor();
   await shot("bchat");
   await back();

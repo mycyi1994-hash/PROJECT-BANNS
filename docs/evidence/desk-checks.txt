@@ -1,10 +1,9 @@
-Chromium · BASE_PATH=/PROJECT-BANNS/ · production build
+Chromium · production build · BASE_PATH=/PROJECT-BANNS/ · check-desk.mjs
 
-> @banns/assistant@0.1.0 test:desk
-> node check-desk.mjs
-
+PASS per-role drafts, evidence opt-out, invalid quote, meeting handoff and agenda suggestion
 PASS search focus, arrows, empty results, Korean IME, enter and return
 PASS pixel office, role tools, zoom, roster, languages and phone
+PASS compact English toolbar across breakpoints
 RPC read complete
 PASS BSC pool, sizing, meeting, saved decision, reload, review
 RPC read complete | #149366257 · 0x1 · 0x469109d9…a1370d | #149366261 · 0x0 · 0x1b687934…d169fb
@@ -13,3 +12,15 @@ PASS capacity, swap and night view after reload
 PASS 10 roles, edit, search, one-to-one and group drafts
 PASS records, night watch, mobile navigation, deep link
 PASS office shortcut and return to home
+
+Offline demo · check-seats.mjs and header labels
+PASS saved pool, 4 sizes, bidirectional price selection, meeting provenance
+PASS spatial keyboard navigation, explicit swap, undo
+PASS 16 widths, full room fit, phone seat selection, no network
+PASS header labels ko-KR 23 widths
+PASS header labels en-US 23 widths
+
+Local Chromium interactions
+b 1440 no-preference initial CLS 0.0012 flow 0.0012 press opacity 0.78 search, detail, office toolbar, meeting, 0 POSTs OK
+b 390 no-preference initial CLS 0.0017 flow 0.0017 press opacity 0.78 search, detail, office toolbar, meeting, 0 POSTs OK
+b 320 reduce initial CLS 0.0011 flow 0.0011 press opacity 0.78 search, detail, office toolbar, meeting, 0 POSTs OK

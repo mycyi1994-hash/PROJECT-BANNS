@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Ellipsis,
   House,
+  SlidersHorizontal,
   Menu,
   MessageSquare,
   PanelLeft,
@@ -90,6 +91,7 @@ export function WorkspaceShell({
   const t = (ko: string, en: string) => (english ? en : ko)
   const [collapsed, collapse] = useState(false)
   const [bar, attach] = useState<HTMLDivElement | null>(null)
+  const [rosterShown, setRoster] = useState(true)
   const office = page === 'office'
   const more = useRef<HTMLDetailsElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -107,6 +109,18 @@ export function WorkspaceShell({
         options.open = false
     }
     function escape(event: KeyboardEvent) {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        event.code === 'Backslash' &&
+        !event.repeat &&
+        window.matchMedia('(min-width:941px)').matches &&
+        !document.querySelector('dialog[open]')
+      ) {
+        event.preventDefault()
+        collapse((previous) => !previous)
+        return
+      }
       const options = more.current
       if (event.key === 'Escape' && options?.open) {
         event.stopPropagation()
@@ -159,6 +173,8 @@ export function WorkspaceShell({
           </button>
           <button
             className="oh-icon oh-collapse"
+            aria-keyshortcuts={'Control+\\ Meta+\\'}
+            title={t('사이드바 전환', 'Toggle sidebar') + ' · ' + shortcut.replace('K', '\\')}
             aria-label={t('사이드바 접기', 'Collapse sidebar')}
             onClick={() => collapse(true)}
           >
@@ -191,12 +207,21 @@ export function WorkspaceShell({
           {links.map(link)}
           <div className="oh-group">
             <button
+              className="oh-fold"
+              aria-controls="member-list"
+              aria-expanded={rosterShown}
+              onClick={() => setRoster((shown) => !shown)}
+            >
+              {t('팀원', 'Team')} <span>{members.length}</span>
+              <ChevronDown />
+            </button>
+            <button
+              className="oh-icon"
               title={t('팀 관리', 'Manage team')}
               onClick={manage}
               aria-label={t('팀 관리', 'Manage team')}
             >
-              {t('팀원', 'Team')}
-              <span>{members.length}</span>
+              <SlidersHorizontal />
             </button>
             <button
               className="oh-icon"
@@ -208,7 +233,7 @@ export function WorkspaceShell({
               <Plus />
             </button>
           </div>
-          <div className="oh-staff">
+          <div id="member-list" className="oh-staff" hidden={!rosterShown}>
             {members.map((m, index) => (
               <div className="oh-worker" key={index} data-selected={m.selected}>
                 <button
@@ -285,6 +310,8 @@ export function WorkspaceShell({
           {collapsed && (
             <button
               className="oh-icon oh-collapse"
+              aria-keyshortcuts={'Control+\\ Meta+\\'}
+              title={t('사이드바 전환', 'Toggle sidebar') + ' · ' + shortcut.replace('K', '\\')}
               aria-label={t('사이드바 펼치기', 'Expand sidebar')}
               onClick={() => collapse(false)}
             >

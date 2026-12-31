@@ -532,7 +532,7 @@
 @container (max-width:345px) {
   .pf-office .pf-header .pf-line,
   .pf-office .pf-header .pf-primary svg,
-  .pf-tools button:first-child svg {
+  .pf-tools > button:first-child svg {
     display: none;
   }
   .pf-office .pf-tools {
@@ -685,5 +685,458 @@
   }
   .pf-meeting > div > button {
     width: 70px;
+  }
+}
+
+/* The person, their current work and the handoff stay together across seat changes. */
+.ink .oh-main .pf-office .pf-details.pf-work {
+  padding: 20px;
+  border-radius: 10px;
+  gap: 15px;
+  min-width: 0;
+}
+.pf-work .pf-identity,
+.pf-work .pf-action {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+.pf-work .pf-contact {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.ink .oh-main .pf-work .pf-contact .pf-member {
+  flex: 1;
+  min-width: 0;
+  gap: 11px;
+}
+.ink .oh-main .pf-work .pf-contact .pf-member :is(.portrait, .ds-face) {
+  width: 48px !important;
+  height: 48px !important;
+  flex-shrink: 0;
+}
+.ink .oh-main .pf-work .pf-contact .pf-member b {
+  font-size: 19px;
+}
+.ink .pf-work .pf-contact .pf-member b svg {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-dim);
+  vertical-align: baseline;
+  margin-left: 1px;
+}
+.ink .pf-work .pf-contact .pf-member:hover b,
+.ink .pf-work .pf-contact .pf-member:hover b svg {
+  color: var(--accent);
+}
+.ink .pf-work .pf-contact .pf-chat {
+  flex: none;
+  gap: 5px;
+  border-radius: 7px;
+  min-height: 36px;
+  color: var(--ink-hi);
+  border: 1px solid var(--fine);
+  background: transparent;
+  padding: 0 10px;
+  font-weight: 530;
+}
+.ink .pf-work .pf-contact .pf-chat svg {
+  width: 15px;
+  height: 15px;
+}
+.ink .pf-work .pf-contact .pf-chat:hover {
+  background: var(--ink-field);
+  color: var(--accent);
+}
+.ink .oh-main .pf-work .pf-identity .pf-assignment {
+  border: 0;
+  border-top: 1px solid var(--ink-rule);
+  padding: 13px 0 0;
+  margin: 0;
+}
+.ink .pf-work .pf-assignment button:hover {
+  background: none;
+}
+.ink .pf-work .pf-assignment button:hover b {
+  color: var(--accent);
+  text-decoration: none;
+}
+.ink .pf-work .pf-assignment b svg {
+  color: var(--ink-dim);
+}
+.ink .oh-main .pf-office .pf-details.pf-work .pf-role {
+  display: block;
+  margin: 0;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.ink .pf-work .pf-action {
+  margin-top: auto;
+}
+.ink .pf-office .pf-desk .pf-pencil,
+.ink .pf-office .pf-roster .pf-pencil {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2;
+}
+.ink .oh-main .pf-office .pf-desk[aria-pressed='true'] .pf-pencil {
+  color: var(--ink-on);
+}
+.ink .oh-main .pf-office .pf-space .pf-desk:focus-visible .pf-label {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+}
+.ink .pf-office .pf-space .pf-desk:focus-visible {
+  outline: 0;
+}
+.ink .pf-office .pf-roster button {
+  min-height: 44px;
+  gap: 6px;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+.ink .pf-office .pf-roster button:focus-visible {
+  outline-offset: -3px;
+}
+.ink .pf-office .pf-roster button > span:nth-child(2) {
+  max-width: 11em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ink .pf-office .pf-hint[data-undo='true'] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 8px 4px 16px;
+  pointer-events: auto;
+}
+.ink .pf-office .pf-hint[data-undo='true'] span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ink .pf-office .pf-hint[data-undo='true'] button {
+  color: var(--accent);
+  font-size: 14px;
+  padding-inline: 8px;
+}
+@container (max-width:929px) {
+  .ink .oh-main .pf-office .pf-details.pf-work {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+  }
+  .ink .pf-work .pf-action {
+    margin-top: 0;
+  }
+}
+@container (max-width:620px) {
+  .ink .oh-main .pf-office .pf-details.pf-work {
+    display: flex;
+    align-items: stretch;
+    padding: 16px;
+    gap: 14px;
+  }
+  .ink .pf-work .pf-identity {
+    gap: 10px;
+  }
+  .ink .pf-work .pf-contact .pf-chat {
+    min-height: 44px;
+  }
+
+  .ink .pf-office .pf-tools .pf-icon,
+  .ink .pf-office .pf-tools .pf-text,
+  .ink .pf-office .pf-tools .pf-ambient,
+  .ink .pf-office .pf-tools .pf-zoom button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  .ink .pf-office .pf-tools .pf-zoom .pf-percent {
+    width: 48px;
+  }
+  .ink .pf-office .pf-hint[data-undo='true'] {
+    font-size: 12px;
+    top: 4px;
+    padding: 0 4px 0 9px;
+  }
+  .ink .pf-office .pf-hint[data-undo='true'] button {
+    font-size: 13px;
+  }
+}
+.ink .oh-main .pf-office .pf-space[data-small='true'] .pf-desk .pf-label {
+  top: 85%;
+  font-size: 11px;
+  line-height: 1.25;
+  padding: 2px 4px;
+  max-width: 100%;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .ink .pf-work .pf-contact .pf-member b svg {
+    transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .ink:not(.quiet) .pf-work .pf-contact .pf-member:hover b svg {
+    transform: translateX(2px);
+  }
+}
+.ink .oh-main .pf-office .pf-work .pf-identity .pf-assignment b {
+  position: relative;
+  padding-right: 21px;
+}
+.ink .oh-main .pf-work .pf-identity .pf-assignment b svg {
+  position: absolute;
+  right: 1px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.ink .pf-work .pf-identity .pf-assignment button:hover svg {
+  color: var(--accent);
+}
+.ink .pf-work details.pf-role summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.ink .pf-work details.pf-role summary::-webkit-details-marker {
+  display: none;
+}
+.ink .pf-work details.pf-role summary span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.ink .pf-work details.pf-role summary svg {
+  width: 14px;
+}
+.ink .pf-work details.pf-role[open] summary span {
+  display: block;
+}
+.ink .pf-work details.pf-role[open] summary svg {
+  transform: rotate(180deg);
+}
+@media (min-width: 941px) {
+  .ink .oh-area:not(.oh-slim) .pf-office .pf-roster {
+    display: none;
+  }
+}
+@container (min-width:930px) and (max-width:1010px) {
+  .ink .oh-main .pf-office .pf-details.pf-work {
+    gap: 10px;
+    padding: 15px 17px;
+  }
+  .ink .pf-work .pf-identity,
+  .ink .pf-work .pf-action {
+    gap: 9px;
+  }
+  .ink .oh-main .pf-work .pf-identity .pf-assignment {
+    padding-top: 10px;
+  }
+}
+
+/* Keep the selected amount and estimated proceeds adjacent to review. */
+.ink.bnb .pf-office .pf-work .pf-openTool {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 7px;
+  padding-inline: 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .pf-estimate {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid var(--ink-rule);
+  padding-top: 14px;
+  font-size: 14px;
+  color: var(--ink-sub);
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .pf-estimate label,
+.ink.bnb .pf-estimate [role='status'] > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.ink.bnb .pf-estimate select {
+  font-size: 14px;
+  padding: 7px 8px;
+  background: var(--input);
+  border: 1px solid var(--fine);
+  border-radius: 6px;
+  color: var(--ink-hi);
+  max-width: 60%;
+  min-width: 0;
+}
+.ink.bnb .pf-estimate [role='status'] {
+  display: grid;
+  gap: 5px;
+  line-height: 1.45;
+}
+.ink.bnb .pf-estimate strong {
+  color: var(--ink-hi);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.ink.bnb .pf-estimate [role='status'] > div:first-child strong {
+  font-size: 15px;
+}
+.ink.bnb .pf-market-table {
+  margin-top: 28px;
+  container-type: inline-size;
+}
+.ink.bnb .pf-market-table header {
+  display: flex;
+  align-items: baseline;
+  gap: 6px 14px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--fine);
+  padding-bottom: 10px;
+}
+.ink.bnb .pf-market-table h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.ink.bnb .pf-market-table header span,
+.ink.bnb .pf-market-table p {
+  color: var(--ink-dim);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ink.bnb .pf-market-table p {
+  margin: 11px 0 0;
+}
+.ink.bnb .pf-market-table header button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 35px;
+  font-size: 14px;
+  color: var(--ink-sub);
+  margin-left: auto;
+}
+.ink.bnb .pf-market-table header button:hover {
+  color: var(--accent);
+}
+.ink.bnb .pf-market-table header svg {
+  width: 16px;
+  height: 16px;
+}
+.ink.bnb .pf-market-table :is(.pf-row-head, .pf-price-row) {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr 1fr 1fr 1fr;
+  gap: 12px;
+  padding: 0 14px;
+  width: 100%;
+  border-radius: 0;
+  border-bottom: 1px solid var(--ink-rule);
+  text-align: right;
+  min-height: 44px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--ink-hi);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .pf-market-table .pf-row-head {
+  min-height: 38px;
+  font-size: 13px;
+  color: var(--ink-dim);
+  font-weight: 470;
+}
+.ink.bnb .pf-market-table .pf-row-head span:first-child {
+  padding-left: 24px;
+}
+.ink.bnb .pf-market-table :is(.pf-row-head, .pf-price-row) > span:first-child {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  text-align: left;
+}
+.ink.bnb .pf-market-table .pf-price-row i {
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--ink-dim);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+}
+.ink.bnb .pf-market-table .pf-price-row:hover {
+  background: var(--ink-box);
+}
+.ink.bnb .pf-market-table .pf-price-row[aria-pressed='true'] {
+  background: var(--ink-tint);
+  color: var(--accent);
+}
+.ink.bnb .pf-market-table .pf-price-row[aria-pressed='true'] i {
+  border-color: currentColor;
+}
+.ink.bnb .pf-market-table .pf-price-row[aria-pressed='true'] i::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+}
+@container (max-width:655px) {
+  .ink.bnb .pf-market-table header span {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .ink.bnb .pf-market-table :is(.pf-row-head, .pf-price-row) {
+    grid-template-columns: 1fr 1.25fr 1fr;
+    padding-inline: 6px;
+    gap: 5px;
+    font-size: 14px;
+  }
+  .ink.bnb .pf-market-table .pf-row-head {
+    font-size: 12px;
+  }
+  .ink.bnb .pf-market-table .pf-unit-price {
+    display: none;
+  }
+  .ink.bnb .pf-market-table header button {
+    min-height: 44px;
+  }
+  .ink.bnb .pf-estimate select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+@container (max-width:355px) {
+  .ink.bnb .pf-market-table :is(.pf-row-head, .pf-price-row) {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .ink.bnb .pf-market-table .pf-row-head {
+    font-size: 11px;
+  }
+  .ink.bnb .pf-market-table .pf-price-row i {
+    width: 12px;
+    height: 12px;
+  }
+  .ink.bnb .pf-market-table .pf-row-head span:first-child {
+    padding-left: 16px;
+  }
+  .ink.bnb .pf-market-table :is(.pf-row-head, .pf-price-row) > span:first-child {
+    gap: 4px;
+  }
+}
+@container (min-width:621px) and (max-width:929px) {
+  .ink.bnb .pf-estimate {
+    border: none;
+    padding: 0;
   }
 }

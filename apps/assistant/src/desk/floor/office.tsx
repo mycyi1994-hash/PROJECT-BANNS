@@ -1,11 +1,20 @@
 'use client'
 import { createPortal } from 'react-dom'
 import { FloorBar } from '../workspaceShell'
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKey,
+  type ReactNode,
+} from 'react'
 import {
   ArrowLeft,
   PanelRight,
-  ArrowUpRight,
+  PencilLine,
+  Undo2,
   Armchair,
   SlidersHorizontal,
   Check,
@@ -36,6 +45,7 @@ interface FloorProps {
   onChat: () => void
   onProfile: () => void
   renderFace: (member: Occupant, size: number) => ReactNode
+  draftIds?: string[]
   context?: string
   assignment: ReactNode
   children?: ReactNode
@@ -80,6 +90,7 @@ export function PixelOffice({
   onChat,
   onProfile,
   renderFace,
+  draftIds = [],
   context,
   assignment,
   children,
@@ -92,13 +103,16 @@ export function PixelOffice({
   onLight,
 }: FloorProps) {
   const t = (ko: string, en: string) => (english ? en : ko)
+  const seatGuide = useId()
   const stations = layout(team)
   const current = team.find((p) => p.id === selected) ?? team[0]
   const [hiddenFor, hideFor] = useState<string>()
   const [tools, options] = useState(false)
   const [edit, arrange] = useState(false)
   const [target, mark] = useState<string>()
-  const [zoom, scale] = useState<number | null>(1)
+  // Small screens open on the full room. Actual size remains available in View settings.
+  const [zoom, scale] = useState<number | null>(null)
+  const [exchange, remember] = useState<{ from: Occupant; to: Occupant }>()
   const [width, resize] = useState(0)
   const [reduced, motion] = useState(false)
   const [announcement, announce] = useState('')
@@ -106,6 +120,11 @@ export function PixelOffice({
   const roster = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; left: number; top: number } | undefined>(undefined)
   const origin = team.find((p) => p.id === target)
+  // Offer an undo only while both occupants still occupy the swapped seats.
+  const reversible =
+    exchange &&
+    team.some((p) => p.id === exchange.from.id && p.seat === exchange.to.seat) &&
+    team.some((p) => p.id === exchange.to.id && p.seat === exchange.from.seat)
   const dayParts = [t('노을', 'Dusk'), t('아침', 'Morning'), t('심야', 'Night')]
   const SkyIcon = [Sunset, Sunrise, Moon][light] ?? Sunset
   const short = width > 0 && width < 670
@@ -155,7 +174,7 @@ export function PixelOffice({
       if (target) mark(undefined)
       else if (edit) arrange(false)
       else if (tools) options(false)
-      else scale(1)
+      else scale(null)
     }
     window.addEventListener('keydown', cancel)
     return () => window.removeEventListener('keydown', cancel)
@@ -172,6 +191,7 @@ export function PixelOffice({
       return
     }
     if (origin.id !== p.id) {
+      remember({ from: origin, to: p })
       onMove(origin.seat, p.seat)
       announce(
         t(
@@ -181,6 +201,36 @@ export function PixelOffice({
       )
     }
     mark(undefined)
+  }
+  // The team order differs from the visual seat order. Move to the closest
+  // physical desk, without moving an occupant until Enter or Space is pressed.
+  function navigate(event: ReactKey<HTMLButtonElement>, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const { key } = event
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return
+    event.preventDefault()
+    const desk = stations[index]
+    const row = stations.filter((s) => Math.abs(s.y - desk.y) < HEIGHT / 5).sort((a, b) => a.x - b.x)
+    const column = row.indexOf(desk)
+    const next =
+      key === 'Home'
+        ? row[0]
+        : key === 'End'
+          ? row.at(-1)
+          : key === 'ArrowLeft'
+            ? row[column - 1]
+            : key === 'ArrowRight'
+              ? row[column + 1]
+              : stations
+                  .filter((s) => !row.includes(s) && (key === 'ArrowUp' ? s.y < desk.y : s.y > desk.y))
+                  .sort((a, b) => Math.abs(a.x - desk.x) - Math.abs(b.x - desk.x))[0]
+    if (!next || next === desk) return
+    const el =
+      event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('.pf-desk')[
+        stations.indexOf(next)
+      ]
+    el?.focus({ preventScroll: !edit })
+    if (!edit) choose(next.person)
   }
   const bar = useContext(FloorBar)
   const controls = (
@@ -250,6 +300,7 @@ export function PixelOffice({
             onClick={() => {
               arrange(!edit)
               mark(undefined)
+              remember(undefined)
               announce('')
             }}
             aria-pressed={edit}
@@ -360,11 +411,15 @@ export function PixelOffice({
             >
               <div
                 className="pf-space"
+                role="group"
+                aria-label={t('직원 좌석', 'Team seats')}
+                aria-describedby={seatGuide}
                 data-small={frameWidth < 550}
                 data-light={light}
                 style={{ width: frameWidth || '100%' }}
               >
-                {stations.map(({ person: p, x, y, width: w, flip }) => {
+                {stations.map(({ person: p, x, y, width: w, flip }, index) => {
+                  const hasDraft = draftIds.includes(p.id)
                   const focused = edit ? origin?.id === p.id : current?.id === p.id
                   return (
                     <button
@@ -374,7 +429,15 @@ export function PixelOffice({
                         p.name + t(edit ? ' 자리 선택' : ' 좌석', edit ? ' swap seat' : ' seat')
                       }
                       aria-pressed={focused}
-                      title={p.name + ' · ' + p.role}
+                      aria-describedby={seatGuide + '-desk-' + index}
+                      tabIndex={edit || focused ? 0 : -1}
+                      onKeyDown={(event) => navigate(event, index)}
+                      title={
+                        p.name +
+                        ' · ' +
+                        p.role +
+                        (hasDraft ? t(' · 미전송 초안', ' · Unsent brief') : '')
+                      }
                       onClick={() => choose(p)}
                       style={{
                         left: (x / WIDTH) * 100 + '%',
@@ -384,9 +447,14 @@ export function PixelOffice({
                       data-flip={flip}
                     >
                       <Sprite person={p} market={market} frozen={quiet || paused || reduced} />
+                      <span className="pf-sr" id={seatGuide + '-desk-' + index}>
+                        {p.role}
+                        {hasDraft ? t(' · 보내지 않은 초안', ' · Unsent brief') : ''}
+                      </span>
                       <span className="pf-label">
                         {p.busy && <i />}
                         {edit && focused && <Check />}
+                        {!edit && hasDraft && <PencilLine className="pf-pencil" aria-hidden />}
                         <b>{p.name}</b>
                       </span>
                     </button>
@@ -401,10 +469,30 @@ export function PixelOffice({
               </div>
             </div>
             {edit && (
-              <div className="pf-hint" role="status">
-                {hint}
+              <div className="pf-hint" data-undo={!!(reversible && !origin)}>
+                {reversible && !origin ? (
+                  <>
+                    <span>{announcement}</span>
+                    <button
+                      aria-label={t('자리 교환 되돌리기', 'Undo seat swap')}
+                      onClick={() => {
+                        onMove(exchange.from.seat, exchange.to.seat)
+                        remember(undefined)
+                        announce(t('이전 자리로 복원했습니다.', 'Restored previous seats.'))
+                      }}
+                    >
+                      <Undo2 />
+                      {t('되돌리기', 'Undo')}
+                    </button>
+                  </>
+                ) : (
+                  <span role="status">{hint}</span>
+                )}
               </div>
             )}
+            <span className="pf-sr" id={seatGuide}>
+              {t('방향키로 옆자리로 이동합니다.', 'Use arrow keys to move between desks.')}
+            </span>
             <span className="pf-sr" aria-live="polite">
               {announcement}
             </span>
@@ -418,39 +506,74 @@ export function PixelOffice({
                   onClick={() => choose(p)}
                 >
                   {renderFace(p, 26)}
-                  {p.name}
+                  <span>{p.name}</span>
+                  {draftIds.includes(p.id) && (
+                    <PencilLine className="pf-pencil" aria-label={t('미전송 초안', 'Unsent brief')} />
+                  )}
                 </button>
               ))}
             </div>
           )}
         </div>
         {current && !hidden && (
-          <div className="pf-details">
-            <button
-              className="pf-member"
-              onClick={onProfile}
-              title={t('직원 업무 공간', 'Member workspace')}
-            >
-              {renderFace(current, 52)}
-              <span>
-                <b>{current.name}</b>
-                <small>{current.role}</small>
-              </span>
-              <ChevronRight />
-            </button>
-            {context && <p className="pf-role">{context}</p>}
-            <div className="pf-assignment">{assignment}</div>
-            <div className="pf-quick">
-              <button className="pf-chat" onClick={onChat}>
-                <MessageSquareText />
-                {t('1:1 대화', 'Chat')}
-              </button>
-              <button onClick={onProfile}>
-                {t('업무 공간', 'Workspace')}
-                <ArrowUpRight />
-              </button>
+          <div
+            className="pf-details pf-work"
+            role="region"
+            aria-label={current.name + t(' 담당 업무', ' assignments')}
+          >
+            <div className="pf-identity">
+              <div className="pf-contact">
+                <button
+                  className="pf-member"
+                  onClick={onProfile}
+                  title={t('직원 업무 공간', 'Member workspace')}
+                  aria-label={current.name + t(' 업무 공간', ' workspace')}
+                >
+                  {renderFace(current, 52)}
+                  <span>
+                    <b>
+                      {current.name} <ChevronRight aria-hidden />
+                    </b>
+                    <small>{current.role}</small>
+                  </span>
+                </button>
+                <button
+                  className="pf-chat"
+                  aria-label={t('1:1 대화', 'Chat')}
+                  onClick={onChat}
+                  title={t('1:1 대화', 'Chat')}
+                >
+                  <MessageSquareText />
+                  {t('대화', 'Chat')}
+                </button>
+              </div>
+              {context &&
+                (context.length > (english ? 95 : 58) ? (
+                  <details key={current.id} className="pf-role">
+                    <summary>
+                      <span>{context}</span>
+                      <ChevronDown />
+                    </summary>
+                  </details>
+                ) : (
+                  <p className="pf-role">{context}</p>
+                ))}
+              <div className="pf-assignment">{assignment}</div>
             </div>
-            {children}
+            <div className="pf-action">
+              {!market && (
+                <div className="pf-brief-caption">
+                  <span>새 업무 지시</span>
+                  {draftIds.includes(current.id) && (
+                    <span>
+                      <PencilLine aria-hidden />
+                      미전송 초안
+                    </span>
+                  )}
+                </div>
+              )}
+              {children}
+            </div>
           </div>
         )}
       </div>

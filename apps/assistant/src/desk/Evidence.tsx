@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, BookOpen, RefreshCw, UsersRound, ShieldCheck, CircleX } from "lucide-react";
+import { Check, ArrowUpRight, BookOpen, RefreshCw, UsersRound, ShieldCheck, CircleX } from "lucide-react";
 import { locale, t } from "../i18n";
 import { estimate, PAIR, readPool, readReceipts } from "./bsc";
 import { standalone } from "../night/client";
@@ -40,7 +40,34 @@ export function useEvidence() {
   return { pool, receipts, size, amount, region, error, readAt, refresh, quote, line };
 }
 
-type Evidence = ReturnType<typeof useEvidence>;
+export type Evidence = ReturnType<typeof useEvidence>;
+
+// Every conversion uses the same signed display precision as the comparison rows.
+export function signed(value: number, digits = 5) {
+  if (!value) return "0";
+  return (
+    (value < 0 ? "−" : "+") +
+    (Math.abs(value) < 10 ** -digits ? "<" + number(10 ** -digits, digits) : number(Math.abs(value), digits))
+  );
+}
+
+export function RefreshRead({ e, kind }: { e: Evidence; kind: "pool" | "vault" }) {
+  const updating = e.region === kind;
+  if (standalone) return <small className="offlineRead">{t("오프라인", "Offline")}</small>;
+  return (
+    <button
+      className="ds-btn refreshRead"
+      aria-label={updating ? t("조회 중", "Reading…") : t("다시 조회", "Refresh")}
+      aria-busy={updating}
+      disabled={!!e.region}
+      onClick={() => void e.refresh(kind)}
+    >
+      <RefreshCw size={15} />
+      {updating ? t("조회 중", "Reading…") : t("다시 조회", "Refresh")}
+    </button>
+  );
+}
+
 function Status({ e, kind }: { e: Evidence; kind: "pool" | "vault" }) {
   const when = e.readAt[kind];
   return (
@@ -56,14 +83,7 @@ function Status({ e, kind }: { e: Evidence; kind: "pool" | "vault" }) {
           </b>
           <small>{utc(when || Date.parse(snapshot.observed))}</small>
         </div>
-        <button className="ds-btn" disabled={standalone || !!e.region} onClick={() => void e.refresh(kind)}>
-          <RefreshCw size={15} />
-          {standalone
-            ? t("오프라인", "Offline")
-            : e.region === kind
-              ? t("조회 중", "Reading…")
-              : t("다시 조회", "Refresh")}
-        </button>
+        <RefreshRead e={e} kind={kind} />
       </div>
       {e.error[kind] && (
         <p role="alert">
@@ -77,42 +97,40 @@ function Status({ e, kind }: { e: Evidence; kind: "pool" | "vault" }) {
   );
 }
 
+function dollar(value: number) {
+  if (value > 0 && value < 0.00000001) return "<0.00000001";
+  return number(value, value > 0 && value < 0.01 ? 8 : 4);
+}
+
 export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log: () => void }) {
   const { pool, quote, size, amount } = e;
+  // Express the input-token fee in USDT at the pre-trade spot. These two
+  // deductions are disjoint. Their sum reconciles spot notional to net output.
+  const spotValue = quote ? quote.spot * Number(size) : 0;
+  const fee = spotValue * 0.0025;
+  const priceCost = quote ? Math.max(0, spotValue - fee - quote.out) : 0;
   return (
     <>
-      <div className="liquidityIntro">
-        <h3>WBNB / USDT</h3>
-        <small>PancakeSwap V2 · BSC 56</small>
+      <div className="poolInfo">
+        <div className="liquidityIntro">
+          <h3>WBNB / USDT</h3>
+          <small>PancakeSwap V2 · BSC 56</small>
+        </div>
+        <Status e={e} kind="pool" />
       </div>
-      <Status e={e} kind="pool" />
       <div className="liquidityGrid">
         <div className="tradePreview">
           <label>
-            {t("가정한 매도 수량", "Hypothetical size")} · WBNB
+            {t("모의 매도 수량", "Hypothetical size")} · WBNB
             <input
               inputMode="decimal"
               maxLength={16}
               value={size}
+              aria-invalid={!quote}
               onChange={(ev) => amount(ev.target.value)}
             />
           </label>
-          {quote ? (
-            <div className="ds-box ink-result" aria-live="polite">
-              <div>
-                {t("예상 수령액", "Estimated output")}
-                <b>≈ {number(quote.out, quote.out < 0.01 ? 8 : 4)} USDT</b>
-              </div>
-              <div>
-                {t("평균 매도 단가", "Average per WBNB")}
-                <b>{number(quote.out / Number(size), 5)} USDT</b>
-              </div>
-              <div>
-                {t("가격 영향", "Price impact")}
-                <b>{number(quote.impact, 6)}%</b>
-              </div>
-            </div>
-          ) : (
+          {!quote && (
             <p role="alert">
               {t(
                 "0보다 큰 수량을 입력하세요. 정수 7자리, 소수 8자리까지 지원합니다.",
@@ -120,21 +138,54 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
               )}
             </p>
           )}
+          <div className="ds-box ink-result" aria-live="polite" aria-atomic="true">
+            <div>
+              {t("예상 수령액", "Estimated output")}
+              <b>
+                {quote ? dollar(quote.out) : "—"} <span>USDT</span>
+              </b>
+            </div>
+            <div>
+              {t("현물가 환산액", "At spot price")}
+              <b>{quote ? dollar(spotValue) : "—"}</b>
+            </div>
+            <div>
+              {t("수수료", "Fee")} · 0.25%
+              <b>{quote ? "−" + dollar(fee) : "—"}</b>
+            </div>
+            <div>
+              {t("가격 영향", "Impact")}
+              {quote ? " · " + number(quote.impact, 6) + "%" : ""}
+              <b>{quote ? "−" + dollar(priceCost) : "—"}</b>
+            </div>
+          </div>
         </div>
         <section className="ds-depth">
-          <small>{t("수량을 선택해 가격 영향 비교", "Choose a size to compare impact")}</small>
+          <h4>
+            {t("수량별 평균 단가", "Average price by size")} <small>USDT / WBNB</small>
+          </h4>
           <div className="depthHeader">
             <span>WBNB</span>
-            <span>{t("평균 단가 · USDT", "Avg · USDT")}</span>
+            <span>{t("단가", "Avg price")}</span>
+            <span>{t("단가 차이", "Difference")}</span>
             <span>{t("가격 영향", "Impact")}</span>
           </div>
           <Depth e={e} />
+          <p className="priceBasis">
+            {quote ? (
+              <>
+                {t("기준 단가", "Baseline")} <b>{number(quote.out / Number(size), 5)} USDT</b> · {size} WBNB
+              </>
+            ) : (
+              t("수량을 골라 기준을 바꾸세요.", "Select a size as your baseline.")
+            )}
+          </p>
         </section>
       </div>
-      <small>
+      <small className="poolAssumptions">
         {t(
-          "조회 전용 · 수령액은 수수료 0.25% 가정 · 가격 영향은 수수료 제외",
-          "Read only · Output assumes 0.25% fee · Price impact excludes fees",
+          "수령액과 단가는 수수료 차감 후, 가격 영향은 수수료 제외 기준입니다. 가스비는 제외하며 계산 후 반올림합니다.",
+          "Output and average price are net of the fee. Price impact excludes fees. Gas excluded. Values are rounded after calculation.",
         )}
       </small>
       <details className="ink-source">
@@ -248,25 +299,28 @@ export function VaultPanel({ e, lab }: { e: Evidence; lab: () => void }) {
 
 export function Depth({ e }: { e: Evidence }) {
   const sizes = ["0.1", "1", "10", "100"].map((size) => ({ size, ...estimate(e.pool, size)! }));
-  const max = sizes.at(-1)!.impact;
+  const baseline = e.quote && e.quote.out / Number(e.size);
   return (
     <div className="ds-plot">
-      {sizes.map((r) => (
-        <button
-          key={r.size}
-          aria-label={r.size + " WBNB"}
-          aria-description={number(r.impact, 6) + "%"}
-          aria-pressed={Number(r.size) === Number(e.size)}
-          onClick={() => e.amount(r.size)}
-        >
-          <span>{r.size}</span>
-          <span>{number(r.out / Number(r.size), 5)}</span>
-          <i>
-            <b style={{ width: (r.impact / max) * 100 + "%" }} />
-          </i>
-          <span>{number(r.impact, 6)}%</span>
-        </button>
-      ))}
+      {sizes.map((r) => {
+        const selected = Number(r.size) === Number(e.size);
+        const average = r.out / Number(r.size);
+        const delta = baseline === undefined ? undefined : average - baseline;
+        return (
+          <button
+            key={r.size}
+            aria-label={r.size + " WBNB"}
+            aria-description={number(average, 5) + " USDT / WBNB, " + number(r.impact, 6) + "%"}
+            aria-pressed={selected}
+            onClick={() => e.amount(r.size)}
+          >
+            <span>{r.size}</span>
+            <span>{number(average, 5)}</span>
+            <span>{selected ? <Check size={15} /> : delta === undefined ? "—" : signed(delta)}</span>
+            <span>{number(r.impact, 6)}%</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

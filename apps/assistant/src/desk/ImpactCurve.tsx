@@ -1,31 +1,39 @@
+import { Check } from "lucide-react";
 import { t } from "../i18n";
 import { estimate } from "./bsc";
-import { number, type useEvidence } from "./Evidence";
-// Exact values remain visible even when the smallest differences are subpixel.
-export function ImpactCurve({ e }: { e: ReturnType<typeof useEvidence> }) {
-  const amounts = ["0.1", "1", "10", "100"];
-  const maximum = estimate(e.pool, "100")!.impact;
+import { number, type Evidence } from "./Evidence";
+
+// Values are all from one block. The fill is relative to the largest
+// displayed impact, never a time series or a probability.
+export function ImpactCurve({ e }: { e: Evidence }) {
+  const rows = ["0.1", "1", "10", "100"].map((size) => ({ size, ...estimate(e.pool, size)! }));
+  const maximum = rows.at(-1)!.impact;
   return (
-    <section className="impactScale">
+    <section className="marketDepth">
       <header>
-        <span>{t("수량 · WBNB", "Size · WBNB")}</span>
+        <span>{t("수량", "Size")} · WBNB</span>
+        <span>{t("수령액", "Output")} · USDT</span>
         <span>{t("가격 영향", "Price impact")}</span>
       </header>
       <div className="sizeStops">
-        {amounts.map((s) => {
-          const q = estimate(e.pool, s)!;
+        {rows.map(({ size, impact, out }) => {
+          const selected = Number(e.size) === Number(size);
           return (
             <button
-              key={s}
-              aria-label={s + " WBNB"}
-              aria-pressed={Number(e.size) === Number(s)}
-              onClick={() => e.amount(s)}
+              key={size}
+              aria-label={size + " WBNB"}
+              aria-pressed={selected}
+              aria-description={number(out, 4) + " USDT, " + number(impact, 6) + "%"}
+              onClick={() => e.amount(size)}
             >
-              <b>{s}</b>
-              <span>
-                <i style={{ width: (q.impact * 100) / maximum + "%" }} />
-              </span>
-              <strong>{number(q.impact, 6)}%</strong>
+              <b>
+                {size} {selected && <Check size={15} />}
+              </b>
+              <span>{number(out, 4)}</span>
+              <strong>
+                <i aria-hidden style={{ width: (impact * 100) / maximum + "%" }} />
+                {number(impact, 6)}%
+              </strong>
             </button>
           );
         })}

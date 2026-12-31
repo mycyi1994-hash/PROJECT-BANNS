@@ -8,13 +8,13 @@
   --ocean: var(--ink-color);
   --line: #23333e;
   --paper: var(--ink-bg);
-  --shelf: #101d24;
+  --shelf: #0f1b22;
   --head: 68px;
   --inset: clamp(32px, 3.7vw, 72px);
   color-scheme: dark;
   color: var(--bright);
   display: grid;
-  grid-template-columns: clamp(260px, 19.45vw, 304px) minmax(0, 1fr);
+  grid-template-columns: clamp(246px, 18.6vw, 285px) minmax(0, 1fr);
   background: var(--paper);
   height: 100%;
   flex: 1;
@@ -94,10 +94,10 @@
 }
 .oh-brand {
   justify-content: space-between;
-  padding: 0 18px 0 26px;
+  padding: 0 16px 0 23px;
 }
 .oh-area .oh-logotype {
-  font-size: 22px;
+  font-size: 21px;
   font-weight: 680;
   letter-spacing: -0.042em;
   gap: 10px;
@@ -135,7 +135,7 @@
   height: 38px;
   gap: 11px;
   padding: 0 10px 0 13px;
-  margin-bottom: 20px;
+  margin-bottom: 15px;
   color: var(--quiet);
   font-size: 14px;
 }
@@ -164,8 +164,8 @@
   justify-content: start;
   border-radius: 8px;
   color: #c7d2d4;
-  gap: 13px;
-  padding: 0 14px;
+  gap: 12px;
+  padding: 0 12px;
   margin: 1px 0;
   font-weight: 530;
 }
@@ -194,7 +194,7 @@
   justify-content: space-between;
   color: var(--quiet);
   height: 34px;
-  margin: 21px 4px 7px 14px;
+  margin: 18px 2px 5px 12px;
 }
 .oh-area .oh-group,
 .oh-area .oh-group button {
@@ -217,8 +217,8 @@
   flex: 1 1 auto;
   min-width: 0;
   justify-content: flex-start;
-  padding: 6px 5px 6px 12px;
-  gap: 13px;
+  padding: 6px 3px 6px 11px;
+  gap: 11px;
 }
 .oh-face {
   display: inline-flex;
@@ -253,7 +253,7 @@
   gap: 2px;
 }
 .oh-meta strong {
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
   color: #e3ebed;
 }
@@ -286,7 +286,64 @@
   color: var(--ocean);
 }
 .oh-group.oh-tools {
-  margin-bottom: 3px;
+  margin-bottom: 2px;
+}
+.oh-area .oh-group {
+  gap: 2px;
+}
+.oh-area .oh-fold {
+  align-self: stretch;
+  flex: 1;
+  justify-content: flex-start;
+}
+.oh-area .oh-fold span {
+  font-variant-numeric: tabular-nums;
+}
+.oh-area .oh-fold svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.8;
+}
+.oh-area .oh-fold[aria-expanded='false'] svg {
+  transform: rotate(-90deg);
+}
+.oh-panel .oh-group button.oh-icon svg {
+  width: 16px;
+  height: 16px;
+}
+.oh-panel .oh-staff[hidden] {
+  display: none;
+}
+.oh-panel .oh-bio .oh-face {
+  width: 40px;
+  border-radius: 8px;
+}
+.oh-panel .oh-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.oh-area .oh-panel .oh-phone {
+  display: none;
+}
+@media (max-width: 940px) {
+  .oh-area .oh-panel .oh-phone {
+    display: inline-flex;
+  }
+  .oh-area .oh-panel .oh-collapse {
+    display: none;
+  }
+  .oh-area .oh-group {
+    min-height: 38px;
+  }
+  .oh-panel .oh-group .oh-icon,
+  .oh-area .oh-msg {
+    min-width: 38px;
+    min-height: 38px;
+  }
+  .oh-area .oh-panel .oh-nav {
+    min-height: 43px;
+  }
 }
 .oh-base {
   margin: 0 15px;
@@ -985,5 +1042,35 @@
   .oh-area .oh-enter {
     padding-inline: 9px;
     gap: 6px;
+  }
+}
+
+/* Keep the language label intact and preserve the full action names for assistive tech. */
+.ink.bnb .oh-top .oh-actions {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+@media (max-width: 490px) {
+  .ink.bnb .oh-area .oh-top .oh-mode {
+    display: none;
+  }
+  .ink.bnb .oh-area .oh-top .oh-btn {
+    height: 40px;
+    min-width: 40px;
+  }
+}
+@media (max-width: 374px) {
+  .ink.bnb .oh-area .oh-top .oh-btn.oh-new {
+    font-size: 0;
+    gap: 0;
+    width: 40px;
+  }
+  .ink.bnb .oh-area .oh-top .oh-btn.oh-new svg {
+    width: 19px;
+    height: 19px;
+  }
+  .ink.bnb .oh-top .oh-language {
+    height: 40px;
+    min-width: 39px;
   }
 }
