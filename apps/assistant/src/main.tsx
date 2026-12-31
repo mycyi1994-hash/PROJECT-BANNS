@@ -12,6 +12,8 @@ import "./desk/floor/office.css";
 import "./desk/floor/workspace.css";
 import "./desk/floor/frame.css";
 import "./desk/trading.css";
+import "./desk/floor/press.css";
+import "./desk/secondary.css";
 
 registerServiceWorker();
 

@@ -1,0 +1,145 @@
+/* Team administration, search, data sources and vault receipts only. */
+.ink.bnb
+  dialog:has(
+    .ds-modal > .directory,
+    .ds-modal > .ds-receipt,
+    .ds-modal > form .ds-faces,
+    .ds-modal > input[type="search"],
+    .ds-modal > header + h3
+  ) {
+  --control-line: #878b80;
+
+  & .ds-modal :is(input, select, textarea) {
+    border-color: var(--control-line);
+    background: var(--ink-box);
+  }
+  & .ds-modal :is(input, textarea)::placeholder {
+    color: var(--ink-dim);
+    opacity: 1;
+  }
+  & :is(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  & .ds-modal :is(.ds-receipt, .ds-result, .ds-faces button, .directory article button) {
+    border-radius: 4px;
+  }
+  &
+    .ds-modal
+    :is(.ds-receipt, .ds-result, .ds-faces button, .directory article button, .ds-btn:not(.gold)):hover:not(
+      :disabled
+    ):not([aria-pressed="true"]) {
+    background: var(--ink-field);
+    color: var(--ink-hi);
+  }
+  & .ds-modal .ds-btn:disabled {
+    background: var(--ink-field);
+    color: var(--ink-dim);
+    border: 1px solid var(--ink-rule);
+    opacity: 1;
+  }
+  & .ds-modal .ds-btn:not(.gold):enabled {
+    border-color: var(--control-line);
+  }
+
+  & .directory article {
+    gap: 3px;
+    padding: 8px 0;
+  }
+  & .directory article button:not(.rowName) {
+    width: 38px;
+  }
+  & .directory article .rowName {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 1px 10px;
+    text-align: left;
+    height: auto;
+  }
+  & .rowName .ds-face {
+    grid-row: 1 / 3;
+  }
+  & .directory article .rowName :is(b, small) {
+    display: block;
+    max-width: 100%;
+    line-height: 1.4;
+  }
+  & .directory article .rowName small {
+    font-size: 13px;
+  }
+
+  & .ds-modal [aria-pressed="true"] {
+    background: var(--ink-tint);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  & button.ds-receipt {
+    font-size: 14px;
+    justify-content: flex-start;
+    text-align: left;
+    border-color: var(--control-line);
+  }
+  & button.ds-receipt svg {
+    margin-left: 0;
+  }
+  & button.ds-receipt[aria-pressed="true"]::after {
+    content: "";
+    width: 6px;
+    height: 11px;
+    margin: 0 4px 3px auto;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    flex: none;
+  }
+  & .ds-modal .ds-result {
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  & .ds-modal .ds-result svg {
+    color: var(--ink-dim);
+  }
+  & .ds-modal .ds-status button {
+    white-space: nowrap;
+    flex: none;
+  }
+  & .ds-modal [role="alert"] {
+    color: #94381f;
+  }
+  & a.ds-receipt {
+    border-color: var(--fine);
+    background: var(--ink-box);
+  }
+  & a.ds-receipt small {
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  & a.ds-receipt > svg:first-child {
+    stroke: #176849;
+  }
+  & a.ds-receipt + a.ds-receipt > svg:first-child {
+    stroke: #94381f;
+  }
+
+  @media (max-width: 420px) {
+    & .ds-status > div {
+      display: grid;
+    }
+    & .ds-modal a.ds-receipt {
+      padding: 10px;
+      gap: 8px;
+    }
+    & .ds-modal a.ds-receipt small {
+      font-size: 12px;
+    }
+  }
+  @media (max-width: 355px) {
+    & .directory article button:not(.rowName) {
+      width: 33px;
+    }
+    & .directory .ds-actions {
+      grid-template-columns: 1fr;
+      gap: 6px;
+    }
+  }
+}

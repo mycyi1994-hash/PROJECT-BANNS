@@ -79,6 +79,7 @@ try {
   await shot("bofficeko");
   await click("업무 패널");
   assert.equal(await p.locator(".pf-details").count(), 0);
+  await p.locator(".peopleDrop summary").click();
   await click("노아 좌석으로 이동");
   await p.locator(".pf-member").click();
   await p.locator(".studioProfile").waitFor();
@@ -142,12 +143,13 @@ try {
   await dialog.locator("summary").click();
   await shot("bactual");
   await press("Team review");
-  await dialog.locator("textarea").fill("Check the depth before raising the size.");
+  await dialog.locator("textarea").fill("Check the depth of 10 WBNB versus 100 WBNB.");
+  assert.deepEqual(await dialog.locator(".readingPair div b:first-child").allTextContents(), ["10", "100"]);
   await shot("bmeeting");
   assert.equal(await dialog.locator(".ds-review strong").count(), 3);
   await press("Log decision");
   const thesis = await dialog.locator("textarea").first().inputValue();
-  assert.match(thesis, /10 WBNB/);
+  assert.match(thesis, /10 WBNB.*100 WBNB.*Δ/);
   await dialog.locator("textarea").last().fill("Impact exceeds the limit");
   await dialog.getByRole("radio", { name: "Now", exact: true }).click();
   await press("Save decision");
@@ -191,17 +193,19 @@ try {
   await click("Done");
   await p.getByLabel("Window view").selectOption("2");
   await click("View settings");
+  await p.locator(".peopleDrop summary").click();
   assert(
     await p
       .locator(".railPeople .railItem")
       .last()
       .evaluate((el) => {
-        const list = el.closest(".railBody");
+        const list = el.closest(".peopleDrop > div");
         return (
           el.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom && list.scrollTop === 0
         );
       }),
   );
+  await p.keyboard.press("Escape");
   await shot("bten");
   await p.reload();
   await home();
