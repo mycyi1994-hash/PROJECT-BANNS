@@ -154,7 +154,7 @@
 }
 .pf-space {
   position: relative;
-  aspect-ratio: 960/458;
+  aspect-ratio: 960/536;
   background: center/100% 100% no-repeat var(--pf-dusk);
   color-scheme: dark;
 }

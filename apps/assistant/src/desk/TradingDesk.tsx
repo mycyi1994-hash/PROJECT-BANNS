@@ -8,15 +8,11 @@ import {
   ArrowRight,
   ChartCandlestick,
   ChevronRight,
-  CircleUserRound,
-  Ellipsis,
-  Globe2,
   House,
   LayoutTemplate,
   ListChecks,
   MessageSquareText,
   Moon,
-  PanelLeft,
   Plus,
   Search,
   Settings2,
@@ -25,7 +21,9 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Skyline } from "./floor/skyline";
+import { Rail, TopBar, PersonHeader } from "./floor/frame";
+import { ImpactCurve } from "./ImpactCurve";
+import { CalendarDays, History, NotebookText } from "lucide-react";
 import { clearOfficeShortcut } from "./floor/entry";
 import { estimate } from "./bsc";
 import { useBack } from "../back";
@@ -44,7 +42,7 @@ const PixelMeeting = lazy(() =>
   import("./floor/meeting").then(({ PixelMeeting }) => ({ default: PixelMeeting })),
 );
 
-type Panel = "directory" | "pool" | "vault" | "profile" | "edit" | "search" | "meeting" | "team" | "about";
+type Panel = "directory" | "pool" | "vault" | "edit" | "search" | "meeting" | "team" | "about";
 type Props = {
   open: (view: View) => void;
   settings: Preferences;
@@ -197,6 +195,8 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   const lang = useLang();
   const [panel, setPanel] = useState<Panel>();
   const [floor, setFloor] = useState(() => new URLSearchParams(location.search).get("office") === "1");
+  const [workspace, visit] = useState<number>();
+  const personal = workspace !== undefined && workspace < settings.count;
   const [focus, setFocus] = useState(0);
   const [nav, showNav] = useState(false);
   const [narrow, collapse] = useState(false);
@@ -208,6 +208,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   const [attend, invite] = useState<number[]>([0, 1, 3]);
   const [attach, include] = useState(true);
   const [plan, propose] = useState<number>();
+  const [editingRoster, editRoster] = useState(false);
   const [picture, showPicture] = useState(false);
   const [recordTab, seeRecords] = useState(false);
   const [clock, update] = useState(Date.now);
@@ -252,11 +253,15 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
       to === "team" ||
       to === "meeting" ||
       to === "about" ||
-      to === "edit" ||
-      to === "profile"
+      to === "edit"
     ) {
       if (to === "search") query("");
-      if (to === "meeting") showPicture(false);
+      if (to === "meeting") {
+        showPicture(false);
+        editRoster(false);
+        if (personal && workspace !== undefined && !attend.includes(workspace))
+          invite([...attend, workspace]);
+      }
       if (to === "team") propose(undefined);
       if (to === "meeting" && !e.line) include(false);
       setPanel(to);
@@ -264,7 +269,10 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   };
   const profile = (i: number) => {
     pick(i);
-    jump("profile");
+    visit(i);
+    setPanel(undefined);
+    showNav(false);
+    document.querySelector(".ds-scroll")?.scrollTo(0, 0);
   };
   const start = () => {
     pick(team.length);
@@ -288,6 +296,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   };
   useEffect(clearOfficeShortcut, []);
   useBack(floor, () => setFloor(false));
+  useBack(personal, () => visit(undefined));
   useBack(nav, () => showNav(false));
   useEffect(() => {
     const timer = window.setInterval(() => update(Date.now()), 60000);
@@ -313,6 +322,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
       () => {
         setPanel(undefined);
         showNav(false);
+        visit(undefined);
         setFloor(false);
         document.querySelector(".ds-scroll")?.scrollTo(0, 0);
       },
@@ -327,6 +337,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   const enterOffice = () => {
     setPanel(undefined);
     showNav(false);
+    visit(undefined);
     setFloor(true);
     document.querySelector(".ds-scroll")?.scrollTo(0, 0);
   };
@@ -336,11 +347,22 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
     vault: label.vault,
     search: t("검색", "Search"),
     meeting: t("팀 회의", "Team review"),
-    profile: p.name,
+
     team: t("조직 템플릿", "Team templates"),
     edit: t("팀원 설정", "Edit teammate"),
     about: t("연결과 데이터", "Connections and data"),
   };
+  const self = team[workspace ?? 0] ?? team[0] ?? preset[0];
+  const prompt = (a: Person) => a.name + " · " + a.role + "\n" + a.prompt;
+  const one = (a: Person) => chat(prompt(a), [a]);
+  const related = recent.filter((c) =>
+    c.messages.some((m) => m.role === "user" && m.text.startsWith(self.name + " · " + self.role + "\n")),
+  );
+  const source = e.error.pool
+    ? t("이전 조회 · 갱신 실패", "Refresh failed · prior read")
+    : e.readAt.pool
+      ? t("직접 조회", "RPC read")
+      : t("저장된 조회", "Saved read");
   const members = team.filter((_, i) => attend.includes(i));
   const review = members.map((a) => {
     if (!attach || !e.quote) return a.prompt;
@@ -349,7 +371,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
     switch (a.job) {
       case "pool":
         return t(
-          `수량을 반영한 평균 비율은 WBNB당 ${average} USDT입니다. 풀의 현물 비율은 ${number(e.quote.spot, 5)}입니다.`,
+          `예상 평균 단가는 ${average} USDT입니다. 거래 전 풀의 현물 단가는 ${number(e.quote.spot, 5)} USDT입니다.`,
           `Estimated average is ${average} USDT per WBNB against a pool spot ratio of ${number(e.quote.spot, 5)}.`,
         );
       case "rules":
@@ -466,124 +488,64 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
           onClick={() => showNav(false)}
         />
       )}
-      <aside>
-        <button className="ds-brand" onClick={actions[0][2]}>
-          <i />
-          Banns
-        </button>
-        <div className="ds-nav">
-          <button className="ds-find" onClick={() => jump("search")}>
-            <Search />
-            {titles.search}
-            <kbd>Ctrl K</kbd>
-          </button>
-          <nav>
-            <button onClick={actions[0][2]} aria-current={!floor ? "page" : undefined}>
-              <House />
-              {home()}
-            </button>
-            <button onClick={enterOffice} aria-current={floor ? "page" : undefined}>
-              <Box />
-              {officeTitle()}
-            </button>
-            {[3, 4].map((i) => {
-              const [Icon, name, run] = actions[i];
-              return (
-                <button key={name} onClick={run}>
-                  <Icon />
-                  {name}
-                  {i === 3 && !!book.due.length && <b>{book.due.length}</b>}
-                </button>
-              );
-            })}
-            <details className="ink-more">
-              <summary>
-                <Ellipsis />
-                {t("더보기", "More")}
-              </summary>
-              {[1, 2, 5, 6].map((i) => {
-                const [Icon, name, run] = actions[i];
-                return (
-                  <button key={name} onClick={run}>
-                    <Icon />
-                    {name}
-                  </button>
-                );
-              })}
-              <button onClick={() => open("trade")}>
-                <BriefcaseBusiness />
-                {t("Aster 모의 거래", "Aster testnet")}
-              </button>
-            </details>
-          </nav>
-          <div className="ds-teamhead ink-teamhead">
-            <button onClick={() => jump("directory")} aria-label={titles.directory}>
-              {t("AI 팀", "AI team")} <span>{team.length}</span>
-              <ChevronRight />
-            </button>
-            <button disabled={team.length === 10} aria-label={t("팀원 추가", "Add member")} onClick={start}>
-              <Plus />
-            </button>
-          </div>
-          {team.map((a, i) => (
-            <button
-              key={i}
-              className="ds-person"
-              aria-label={a.name + (floor ? t(" 좌석으로 이동", " locate") : t(" 프로필", " profile"))}
-              aria-pressed={floor ? i === active : undefined}
-              onClick={() => {
-                if (floor) {
-                  setFocus(i);
-                  showNav(false);
-                } else profile(i);
-              }}
-            >
-              <Face face={a.face} />
-              <b>{a.name}</b>
-              <small>{a.role}</small>
-            </button>
-          ))}
-        </div>
-        <footer>
-          <button onClick={() => open("settings")}>
-            <CircleUserRound />
-            <span>
-              {t("내 설정", "Settings")}
-              <small>{remote ? t("서버 모드", "Server mode") : t("이 기기 저장", "On this device")}</small>
-            </span>
-            <Settings2 />
-          </button>
-        </footer>
-      </aside>
-      <main>
-        <header className="ds-top">
-          <div>
-            <button
-              aria-label={t("메뉴", "Menu")}
-              onClick={() => (matchMedia("(max-width:860px)").matches ? showNav(!nav) : collapse(!narrow))}
-            >
-              <PanelLeft />
-            </button>
-            <i />
-            <button className="ds-net" onClick={() => jump("about")}>
-              <span />
-              BNB Chain
-            </button>
-            <ChevronRight />
-            <b>{floor ? officeTitle() : home()}</b>
-          </div>
-          <div>
-            <button aria-label={t("English", "한국어")} onClick={() => setLang(lang === "ko" ? "en" : "ko")}>
-              <Globe2 />
-              {lang === "ko" ? "EN" : "한국어"}
-            </button>
-            <i />
-            <button className="ds-mode" onClick={() => jump("about")}>
-              <span />
-              {mode}
-            </button>
-          </div>
-        </header>
+      <Rail
+        market
+        english={lang === "en"}
+        drawer={nav}
+        close={() => showNav(false)}
+        home={actions[0][2]}
+        search={() => jump("search")}
+        account={() => open("settings")}
+        manage={() => jump("directory")}
+        add={start}
+        floor={floor && !personal}
+        saved={remote ? t("서버 모드", "Server mode") : t("이 기기 저장", "On this device")}
+        links={[
+          { icon: House, title: home(), open: actions[0][2], current: !floor && !personal },
+          { icon: Box, title: officeTitle(), open: enterOffice, current: floor && !personal },
+          ...[3, 4, 1, 2, 5, 6].map((i) => ({
+            icon: actions[i][0],
+            title: actions[i][1],
+            open: actions[i][2],
+            count: i === 3 ? book.due.length : 0,
+          })),
+          {
+            icon: BriefcaseBusiness,
+            title: t("Aster 모의 거래", "Aster testnet"),
+            open: () => open("trade"),
+          },
+        ]}
+        team={team.map((a, i) => ({
+          id: String(i),
+          name: a.name,
+          role: a.role,
+          face: <Face face={a.face} size={34} />,
+          active: personal ? workspace === i : floor && i === active,
+          chat: () => one(a),
+          select: () => {
+            if (floor && !personal) {
+              setFocus(i);
+              showNav(false);
+            } else profile(i);
+          },
+        }))}
+      />
+      <main inert={nav}>
+        <TopBar
+          market
+          english={lang === "en"}
+          collapsed={narrow}
+          drawer={nav}
+          toggle={(mobile) => (mobile ? showNav(!nav) : collapse(!narrow))}
+          workspace="BNB Chain"
+          name={personal ? self.name : floor ? officeTitle() : home()}
+          configure={() => jump("about")}
+          mode={mode}
+          onMode={() => jump("about")}
+          live={ready}
+          search={() => jump("search")}
+          onLang={() => setLang(lang === "ko" ? "en" : "ko")}
+        />
         <div className="ds-scroll">
           <div className="ds-body">
             {storageError && (
@@ -595,7 +557,131 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
               </p>
             )}
 
-            {floor ? (
+            {personal ? (
+              <div className="studioProfile">
+                <PersonHeader
+                  english={lang === "en"}
+                  back={floor ? officeTitle() : home()}
+                  onBack={() => visit(undefined)}
+                  avatar={<Face face={self.face} size={78} />}
+                  name={self.name}
+                  role={self.role}
+                  description={t("담당 도구", "Assigned tool") + " · " + label[self.job]}
+                  edit={() => {
+                    pick(workspace!);
+                    jump("edit");
+                  }}
+                  actions={
+                    <>
+                      <button className="studioMain" onClick={() => one(self)}>
+                        <MessageSquareText />
+                        {t("1:1 대화", "Chat")}
+                      </button>
+                      <button className="studioSoft" onClick={() => jump("meeting")}>
+                        <UsersRound />
+                        {titles.meeting}
+                      </button>
+                    </>
+                  }
+                />
+                <div className="personFocus">
+                  <button className="spotlight" onClick={() => jump(self.job)}>
+                    <small>
+                      <ListChecks />
+                      {t("담당 업무", "Assignment")}
+                    </small>
+                    <strong>{label[self.job]}</strong>
+                    <p>{self.prompt}</p>
+                    <span>
+                      {t("도구 열기", "Open tool")}
+                      <ArrowRight />
+                    </span>
+                  </button>
+                  <button
+                    className="spotlight"
+                    onClick={() => (related.length ? resume(related[0].id) : one(self))}
+                  >
+                    <small>
+                      <History />
+                      {t("최근 대화", "Last conversation")}
+                    </small>
+                    <strong>
+                      {related.length ? tx(related[0].title) : t("첫 대화 준비", "Start a conversation")}
+                    </strong>
+                    <p>
+                      {related.length
+                        ? related[0].messages.at(-1)?.text
+                        : t(
+                            "담당자의 검토 지침이 담긴 초안을 열고 질문을 추가하세요.",
+                            "Open a draft with the role instructions and add your question.",
+                          )}
+                    </p>
+                    <span>
+                      {related.length ? t("이어서 대화", "Resume") : t("초안 열기", "Open draft")}
+                      <ArrowRight />
+                    </span>
+                  </button>
+                </div>
+                <details className="ink-bio">
+                  <summary>
+                    <NotebookText />
+                    {t("검토 지침과 역할", "Role and instructions")}
+                    <span>{mode}</span>
+                    <ChevronRight />
+                  </summary>
+                  <div className="bioLines">
+                    <p>{self.prompt}</p>
+                    <button
+                      className="ink-link"
+                      onClick={() => {
+                        pick(workspace!);
+                        jump("edit");
+                      }}
+                    >
+                      <Settings2 />
+                      {titles.edit}
+                    </button>
+                  </div>
+                </details>
+                {self.job === "pool" && (
+                  <button className="personalQuote" onClick={() => jump("pool")}>
+                    <small>
+                      {source} · BSC #{e.pool.block}
+                    </small>
+                    <b>WBNB / USDT</b>
+                    <span>{e.quote ? e.size + " WBNB → " + number(e.quote.out, 5) + " USDT" : "—"}</span>
+                    <ArrowUpRight />
+                  </button>
+                )}
+                <div className="personalHistory">
+                  <h3>{t("함께 검토한 기록", "Shared reviews")}</h3>
+                  {related.map((c) => (
+                    <button key={c.id} onClick={() => resume(c.id)}>
+                      {tx(c.title)} <ChevronRight />
+                    </button>
+                  ))}
+                  {book.items
+                    .filter((d) => d.thesis.split("\n").at(-1)?.split(", ").includes(self.name))
+                    .map((d) => (
+                      <button
+                        key={d.thesis + d.due}
+                        onClick={() => (d.reviewed ? open("records") : log(d.thesis, d))}
+                      >
+                        {d.thesis.split("\n")[0]} <ChevronRight />
+                      </button>
+                    ))}
+                  {!related.length &&
+                    !book.items.some((d) => d.thesis.split("\n").at(-1)?.split(", ").includes(self.name)) && (
+                      <p>
+                        {t(
+                          "이 역할로 시작한 대화와 함께 저장한 회의 기록이 여기에 표시됩니다.",
+                          "Chats started with this role and saved team decisions will appear here.",
+                        )}
+                      </p>
+                    )}
+                </div>
+              </div>
+            ) : floor ? (
               <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
                 <PixelOffice
                   team={occupants}
@@ -611,6 +697,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                     chat(assignee.name + " · " + assignee.role + "\n" + assignee.prompt, [assignee])
                   }
                   onProfile={() => profile(active)}
+                  context={assignee.prompt}
                   renderFace={(a, size) => <Face face={a.face} size={size} />}
                   market
                   english={lang === "en"}
@@ -636,52 +723,95 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                       </b>
                     </button>
                   }
-                />
+                >
+                  <button
+                    className="studioMain pf-openTool"
+                    onClick={() => {
+                      if (!attend.includes(active)) invite([...attend, active]);
+                      jump("meeting");
+                    }}
+                  >
+                    <UsersRound />
+                    {t("함께 검토하기", "Review together")}
+                  </button>
+                </PixelOffice>
+                <section className="floorMarket">
+                  <h2>
+                    {t("풀 유동성", "Pool depth")}{" "}
+                    <small>
+                      WBNB / USDT · {source} · #{e.pool.block}
+                    </small>
+                  </h2>
+                  <div>
+                    {["0.1", "1", "10", "100"].map((size) => {
+                      const sample = estimate(e.pool, size)!;
+                      return (
+                        <button
+                          key={size}
+                          onClick={() => {
+                            e.amount(size);
+                            jump("pool");
+                          }}
+                          aria-label={size + " WBNB " + t("분석", "analysis")}
+                        >
+                          <span>
+                            {size} WBNB
+                            <ArrowUpRight />
+                          </span>
+                          <b>
+                            {number(sample.out, 2)} <small>USDT</small>
+                          </b>
+                          <small>
+                            {t("가격 영향", "Impact")} {number(sample.impact, 5)}%
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
               </Suspense>
             ) : (
               <>
-                <div className="ink-mast">
-                  <div>
-                    <span className="dateLine">
-                      {new Date(clock).toLocaleDateString(locale(), { dateStyle: "full" })}
-                    </span>
-                    <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
-                  </div>
-                  <button
-                    className="ink-picture"
-                    aria-label={t("좌석 보기", "View seats")}
-                    title={officeTitle()}
-                    onClick={enterOffice}
-                  >
-                    <Skyline gold />
-                  </button>
+                <div className="ink-mast studioTitle">
+                  <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
+                  <span className="dateLine">
+                    <CalendarDays />
+                    {new Date(clock).toLocaleDateString(locale(), { dateStyle: "full" })}
+                  </span>
                 </div>
                 <section className="ink-brief ink-market">
-                  <div className="ink-quote">
-                    <label>
-                      <small>{t("매도 가정", "Sell estimate")}</small>
-                      <span>
-                        <input
-                          aria-label={t("매도 수량", "Sell size")}
-                          aria-invalid={!e.quote}
-                          inputMode="decimal"
-                          maxLength={16}
-                          value={e.size}
-                          onChange={(ev) => e.amount(ev.target.value)}
-                          onKeyDown={(ev) => {
-                            if (ev.key === "Enter" && e.quote) jump("pool");
-                          }}
-                        />
-                        <b>WBNB</b>
-                      </span>
-                    </label>
-                    <ArrowRight />
-                    <div aria-live="polite">
-                      <small>{t("예상 수령액", "Estimated output")}</small>
-                      <span>
-                        {e.quote ? number(e.quote.out, e.quote.out < 0.001 ? 8 : 4) : "—"} <b>USDT</b>
-                      </span>
+                  <div className="priceGrid">
+                    <div className="ink-quote">
+                      <div className="pairHeadline">
+                        <i aria-hidden="true" />
+                        <b>WBNB / USDT</b>
+                        <small>PancakeSwap V2</small>
+                      </div>
+                      <label>
+                        <small>{t("매도 가정", "Sell estimate")}</small>
+                        <span>
+                          <input
+                            aria-label={t("매도 수량", "Sell size")}
+                            aria-invalid={!e.quote}
+                            inputMode="decimal"
+                            maxLength={16}
+                            value={e.size}
+                            onChange={(ev) => e.amount(ev.target.value)}
+                            onKeyDown={(ev) => {
+                              if (ev.key === "Enter" && e.quote) jump("pool");
+                            }}
+                          />
+                          <b>WBNB</b>
+                        </span>
+                      </label>
+                      <div aria-live="polite" className="quoteValue">
+                        <small>{t("예상 수령액", "Estimated output")}</small>
+                        <span>
+                          {e.quote ? number(e.quote.out, e.quote.out < 0.001 ? 8 : 4) : "—"} <b>USDT</b>
+                        </span>
+                      </div>
                     </div>
+                    <ImpactCurve e={e} />
                   </div>
                   {!e.quote && (
                     <small role="alert">
@@ -833,38 +963,6 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
             />
           )}
           {panel === "vault" && <VaultPanel e={e} lab={() => open("lab")} />}
-          {panel === "profile" && (
-            <>
-              <div className="ds-person">
-                <Face face={p.face} size={68} />
-                <h3>{p.role}</h3>
-              </div>
-              <p>{p.prompt}</p>
-              <small>
-                {t(
-                  "대화 지침을 입력창에 준비합니다. 내용을 확인한 다음 직접 보내세요.",
-                  "Review the role instructions in the composer before sending.",
-                )}
-              </small>
-              <button className="ds-btn gold" onClick={() => jump(p.job)}>
-                <ListChecks />
-                {label[p.job]}
-              </button>
-              <div className="ds-actions">
-                <button
-                  className="ds-btn"
-                  onClick={() => chat(p.name + " · " + p.role + "\n" + p.prompt, [p])}
-                >
-                  <MessageSquareText />
-                  {t("대화", "Chat")}
-                </button>
-                <button className="ds-btn" onClick={() => jump("edit")}>
-                  <Settings2 />
-                  {titles.edit}
-                </button>
-              </div>
-            </>
-          )}
           {panel === "edit" && (
             <Edit
               p={p}
@@ -955,10 +1053,25 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                 <b>
                   {t("참석자", "Participants")} · {members.length}/{team.length}
                 </b>
-                <button aria-pressed={picture} onClick={() => showPicture(!picture)}>
+                <button
+                  aria-pressed={picture}
+                  onClick={() => {
+                    showPicture(!picture);
+                    editRoster(false);
+                  }}
+                >
                   <Box />
                   {picture ? t("목록 보기", "List view") : t("픽셀 보기", "Pixel view")}
                 </button>
+                {!picture && (
+                  <button
+                    className="rosterEdit"
+                    aria-expanded={editingRoster}
+                    onClick={() => editRoster(!editingRoster)}
+                  >
+                    {editingRoster ? t("완료", "Done") : t("참석자 변경", "Edit attendees")}
+                  </button>
+                )}
               </div>
               {picture ? (
                 <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
@@ -972,7 +1085,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                   />
                 </Suspense>
               ) : (
-                <div className="ds-chips">
+                <div className="ds-chips" hidden={!editingRoster}>
                   {team.map((a, i) => (
                     <button key={i} aria-pressed={attend.includes(i)} onClick={() => toggleAttendee(i)}>
                       <Face face={a.face} size={23} />
@@ -986,50 +1099,48 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                   {t("참석자를 두 명 이상 선택하세요.", "Choose at least two participants.")}
                 </small>
               )}
-              <label className="ds-include">
-                <input
-                  type="checkbox"
-                  disabled={!e.line}
-                  checked={attach}
-                  onChange={(ev) => include(ev.target.checked)}
-                />
-                {t("풀 조회 결과 포함", "Include pool evidence")}
-              </label>
-              {attach && e.line && (
-                <details className="ink-source">
-                  <summary>
-                    {e.error.pool
-                      ? t("이전 기록 · 갱신 실패", "Prior read · refresh failed")
-                      : e.readAt.pool
-                        ? t("직접 조회", "RPC read")
-                        : t("저장된 조회", "Saved read")}{" "}
-                    · {e.size} WBNB · {t("가격 영향", "Impact")} {number(e.quote!.impact, 5)}%
-                  </summary>
-                  <small>{e.line}</small>
-                </details>
-              )}
-              {members.length > 0 && (
-                <details className="ds-review">
-                  <summary>
-                    {t("역할별 검토 내용", "Role checks")} · {members.length}
-                  </summary>
+              <div className="evidenceSwitch">
+                <label className="ds-include">
+                  <input
+                    type="checkbox"
+                    disabled={!e.line}
+                    checked={attach}
+                    onChange={(ev) => include(ev.target.checked)}
+                  />
+                  {t("풀 조회 결과 포함", "Include pool evidence")}
+                </label>
+                {attach && e.line && (
+                  <details className="ink-source">
+                    <summary>
+                      {e.error.pool
+                        ? t("이전 기록 · 갱신 실패", "Prior read · refresh failed")
+                        : e.readAt.pool
+                          ? t("직접 조회", "RPC read")
+                          : t("저장된 조회", "Saved read")}{" "}
+                      · {e.size} WBNB · {t("가격 영향", "Impact")} {number(e.quote!.impact, 5)}%
+                    </summary>
+                    <small>{e.line}</small>
+                  </details>
+                )}
+              </div>
+              {!!members.length && !picture && !editingRoster && (
+                <section className="ds-review reviewOutline">
                   <small>
-                    {t("역할별 점검 · 계산과 설정 지침", "Role checks · Calculations and instructions")}
+                    {t("역할별 검토 · 계산과 설정 지침", "Role checks · Calculations and instructions")}
                   </small>
                   {members.map((member, i) => (
                     <div key={i}>
-                      <Face face={member.face} />
+                      <Face face={member.face} size={32} />
                       <p>
                         <strong>
-                          {member.name} · {member.role}
+                          {member.name} <span>{member.role}</span>
                         </strong>
                         {review[i]}
                       </p>
                     </div>
                   ))}
-                </details>
+                </section>
               )}
-
               <small>
                 {t(
                   "초안은 직접 전송합니다. 주문은 실행되지 않습니다.",

@@ -41,7 +41,7 @@ const back = async () => {
 const layout = async () => {
   const bad = await p
     .locator(
-      "html,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.ds-top,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,.ds-modal,.topbar,.app",
+      "html,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,.ds-modal,.topbar,.app",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -77,6 +77,13 @@ try {
   await p.locator(".pf-desk").first().waitFor();
   assert.equal(await p.locator(".pf-desk").count(), 5);
   await shot("bofficeko");
+  await click("업무 패널");
+  assert.equal(await p.locator(".pf-details").count(), 0);
+  await click("노아 좌석으로 이동");
+  await p.locator(".pf-member").click();
+  await p.locator(".studioProfile").waitFor();
+  await layout();
+  await p.locator(".personBack").click();
   await click("노아 좌석");
   assert.match(await p.locator(".pf-assignment").innerText(), /금고 검증/);
   await p.locator(".pf-assignment button").click();
@@ -117,6 +124,8 @@ try {
   await click("Decisions");
   await p.locator(".ds-board .ink-empty").waitFor();
   await click("All");
+  await p.locator(".sizeStops button").nth(2).click();
+  assert.equal(await p.getByLabel("Sell size").inputValue(), "10");
   await p.getByLabel("Sell size").fill("3");
   await p.locator(".ink-market .ink-cta").click();
   assert.equal(await dialog.locator("input").inputValue(), "3");
@@ -182,6 +191,17 @@ try {
   await click("Done");
   await p.getByLabel("Window view").selectOption("2");
   await click("View settings");
+  assert(
+    await p
+      .locator(".railPeople .railItem")
+      .last()
+      .evaluate((el) => {
+        const list = el.closest(".railBody");
+        return (
+          el.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom && list.scrollTop === 0
+        );
+      }),
+  );
   await shot("bten");
   await p.reload();
   await home();
@@ -203,7 +223,8 @@ try {
   await p.keyboard.press("Control+k");
   await dialog.getByRole("searchbox").fill("Unit Test");
   await press(/Unit Test/);
-  await press("Chat");
+  await p.locator(".studioProfile").waitFor();
+  await click("Chat");
   await p.waitForFunction(() => !!document.querySelector(".composer textarea")?.value);
   assert.match(await p.locator(".composer textarea").inputValue(), /Focus on data/);
   await shot("bchat");
@@ -240,7 +261,11 @@ try {
     await press("닫기");
     await click("팀 회의");
     await layout();
-    assert.equal(await dialog.locator(".ds-chips button").count(), 10);
+    assert(await dialog.locator(".ds-chips").isHidden());
+    await press("참석자 변경");
+    assert.equal(await dialog.locator(".ds-chips button:visible").count(), 10);
+    await press("완료");
+    assert(await dialog.locator(".reviewOutline").isVisible());
     assert(
       await dialog
         .locator(".ink-fixed button")

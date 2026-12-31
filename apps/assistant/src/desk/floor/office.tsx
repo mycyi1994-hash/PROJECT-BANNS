@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
+  PanelRight,
+  ArrowUpRight,
   Armchair,
   SlidersHorizontal,
   Check,
@@ -32,6 +34,7 @@ interface FloorProps {
   onChat: () => void
   onProfile: () => void
   renderFace: (member: Occupant, size: number) => ReactNode
+  context?: string
   assignment: ReactNode
   children?: ReactNode
   market?: boolean
@@ -75,6 +78,7 @@ export function PixelOffice({
   onChat,
   onProfile,
   renderFace,
+  context,
   assignment,
   children,
   market = false,
@@ -88,6 +92,7 @@ export function PixelOffice({
   const t = (ko: string, en: string) => (english ? en : ko)
   const stations = layout(team)
   const current = team.find((p) => p.id === selected) ?? team[0]
+  const [hiddenFor, hideFor] = useState<string>()
   const [tools, options] = useState(false)
   const [edit, arrange] = useState(false)
   const [target, mark] = useState<string>()
@@ -102,6 +107,7 @@ export function PixelOffice({
   const dayParts = [t('노을', 'Dusk'), t('아침', 'Morning'), t('심야', 'Night')]
   const SkyIcon = [Sunset, Sunrise, Moon][light] ?? Sunset
   const short = width > 0 && width < 670
+  const hidden = !!current && hiddenFor === current.id && !short
   const base = short ? Math.max(width, team.length > 7 ? 720 : 620) : width
   const fit = width ? width / base : 1
   const limit = Math.max(fit, zoom ?? fit)
@@ -155,6 +161,7 @@ export function PixelOffice({
 
   function choose(p: Occupant) {
     if (!edit) {
+      hideFor(undefined)
       onSelect(p.id)
       return
     }
@@ -182,6 +189,7 @@ export function PixelOffice({
   return (
     <section
       className={'pf-office' + (market ? ' pf-market' : '')}
+      data-panel={!!current && !hidden}
       aria-label={t('픽셀 오피스', 'Pixel office')}
     >
       <div className="roomBar pf-header">
@@ -206,6 +214,17 @@ export function PixelOffice({
           <SlidersHorizontal />
           {t('공간 설정', 'View settings')}
         </button>
+        {current && (
+          <button
+            className="pf-side-toggle"
+            title={t('업무 패널', 'Work panel')}
+            aria-label={t('업무 패널', 'Work panel')}
+            aria-expanded={!hidden}
+            onClick={() => hideFor(hidden ? undefined : current.id)}
+          >
+            <PanelRight />
+          </button>
+        )}
         <button className="pf-primary" onClick={onMeeting} disabled={team.length === 0}>
           <Video />
           {t(market ? '팀 회의' : '회의 소집', 'Team review')}
@@ -294,87 +313,94 @@ export function PixelOffice({
           </div>
         </div>
       )}
-      <div className="pf-stage" data-edit={edit}>
-        <div
-          className="pf-scroll"
-          ref={scroll}
-          style={{
-            height: width ? Math.round((base * Math.min(limit, 1) * HEIGHT) / WIDTH) : undefined,
-            cursor: limit > fit ? 'grab' : 'default',
-          }}
-          onPointerDown={(event) => {
-            if (
-              event.pointerType !== 'mouse' ||
-              event.button !== 0 ||
-              limit <= fit ||
-              (event.target as HTMLElement).closest('button')
-            )
-              return
-            const el = event.currentTarget
-            el.setPointerCapture(event.pointerId)
-            drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop }
-          }}
-          onPointerMove={(event) => {
-            if (!drag.current) return
-            const { x, y, left, top } = drag.current
-            event.currentTarget.scrollTo(left + x - event.clientX, top + y - event.clientY)
-          }}
-          onLostPointerCapture={() => {
-            drag.current = undefined
-          }}
-        >
-          <div
-            className="pf-space"
-            data-small={frameWidth < 550}
-            data-light={light}
-            style={{ width: frameWidth || '100%' }}
-          >
-            {stations.map(({ person: p, x, y, width: w, flip }) => {
-              const focused = edit ? origin?.id === p.id : current?.id === p.id
-              return (
-                <button
-                  key={p.id}
-                  className="pf-desk"
-                  aria-label={p.name + t(edit ? ' 자리 선택' : ' 좌석', edit ? ' swap seat' : ' seat')}
-                  aria-pressed={focused}
-                  title={p.name + ' · ' + p.role}
-                  onClick={() => choose(p)}
-                  style={{
-                    left: (x / WIDTH) * 100 + '%',
-                    top: (y / HEIGHT) * 100 + '%',
-                    width: (w / WIDTH) * 100 + '%',
-                  }}
-                  data-flip={flip}
-                >
-                  <Sprite person={p} market={market} frozen={quiet || paused || reduced} />
-                  <span className="pf-label">
-                    {p.busy && <i />}
-                    {edit && focused && <Check />}
-                    <b>{p.name}</b>
-                  </span>
-                </button>
-              )
-            })}
-            {!team.length && (
-              <button className="pf-primary pf-empty" onClick={onAdd}>
-                <Plus />
-                {t('첫 직원 채용', 'Add first member')}
-              </button>
+      <div className="pf-layout">
+        <div className="pf-scene">
+          <div className="pf-stage" data-edit={edit}>
+            <div
+              className="pf-scroll"
+              ref={scroll}
+              style={{
+                height: width ? Math.round((base * Math.min(limit, 1) * HEIGHT) / WIDTH) : undefined,
+                cursor: limit > fit ? 'grab' : 'default',
+              }}
+              onPointerDown={(event) => {
+                if (
+                  event.pointerType !== 'mouse' ||
+                  event.button !== 0 ||
+                  limit <= fit ||
+                  (event.target as HTMLElement).closest('button')
+                )
+                  return
+                const el = event.currentTarget
+                el.setPointerCapture(event.pointerId)
+                drag.current = {
+                  x: event.clientX,
+                  y: event.clientY,
+                  left: el.scrollLeft,
+                  top: el.scrollTop,
+                }
+              }}
+              onPointerMove={(event) => {
+                if (!drag.current) return
+                const { x, y, left, top } = drag.current
+                event.currentTarget.scrollTo(left + x - event.clientX, top + y - event.clientY)
+              }}
+              onLostPointerCapture={() => {
+                drag.current = undefined
+              }}
+            >
+              <div
+                className="pf-space"
+                data-small={frameWidth < 550}
+                data-light={light}
+                style={{ width: frameWidth || '100%' }}
+              >
+                {stations.map(({ person: p, x, y, width: w, flip }) => {
+                  const focused = edit ? origin?.id === p.id : current?.id === p.id
+                  return (
+                    <button
+                      key={p.id}
+                      className="pf-desk"
+                      aria-label={
+                        p.name + t(edit ? ' 자리 선택' : ' 좌석', edit ? ' swap seat' : ' seat')
+                      }
+                      aria-pressed={focused}
+                      title={p.name + ' · ' + p.role}
+                      onClick={() => choose(p)}
+                      style={{
+                        left: (x / WIDTH) * 100 + '%',
+                        top: (y / HEIGHT) * 100 + '%',
+                        width: (w / WIDTH) * 100 + '%',
+                      }}
+                      data-flip={flip}
+                    >
+                      <Sprite person={p} market={market} frozen={quiet || paused || reduced} />
+                      <span className="pf-label">
+                        {p.busy && <i />}
+                        {edit && focused && <Check />}
+                        <b>{p.name}</b>
+                      </span>
+                    </button>
+                  )
+                })}
+                {!team.length && (
+                  <button className="pf-primary pf-empty" onClick={onAdd}>
+                    <Plus />
+                    {t('첫 직원 채용', 'Add first member')}
+                  </button>
+                )}
+              </div>
+            </div>
+            {edit && (
+              <div className="pf-hint" role="status">
+                {hint}
+              </div>
             )}
+            <span className="pf-sr" aria-live="polite">
+              {announcement}
+            </span>
           </div>
-        </div>
-        {edit && (
-          <div className="pf-hint" role="status">
-            {hint}
-          </div>
-        )}
-        <span className="pf-sr" aria-live="polite">
-          {announcement}
-        </span>
-      </div>
-      {current && (
-        <>
-          {short && (
+          {current && short && (
             <div ref={roster} className="pf-roster">
               {team.map((p) => (
                 <button
@@ -388,26 +414,37 @@ export function PixelOffice({
               ))}
             </div>
           )}
+        </div>
+        {current && !hidden && (
           <div className="pf-details">
-            <div className="pf-row">
-              <button className="pf-member" onClick={onProfile} title={t('프로필 보기', 'View profile')}>
-                {renderFace(current, 50)}
-                <span>
-                  <b>{current.name}</b>
-                  <small>{current.role}</small>
-                </span>
-                <ChevronRight />
-              </button>
-              <div className="pf-assignment">{assignment}</div>
+            <button
+              className="pf-member"
+              onClick={onProfile}
+              title={t('직원 업무 공간', 'Member workspace')}
+            >
+              {renderFace(current, 52)}
+              <span>
+                <b>{current.name}</b>
+                <small>{current.role}</small>
+              </span>
+              <ChevronRight />
+            </button>
+            {context && <p className="pf-role">{context}</p>}
+            <div className="pf-assignment">{assignment}</div>
+            <div className="pf-quick">
               <button className="pf-chat" onClick={onChat}>
                 <MessageSquareText />
                 {t('1:1 대화', 'Chat')}
               </button>
+              <button onClick={onProfile}>
+                {t('업무 공간', 'Workspace')}
+                <ArrowUpRight />
+              </button>
             </div>
             {children}
           </div>
-        </>
-      )}
+        )}
+      </div>
     </section>
   )
 }

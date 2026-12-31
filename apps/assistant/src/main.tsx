@@ -10,6 +10,8 @@ import "./product.css";
 import "./desk/desk.css";
 import "./desk/floor/office.css";
 import "./desk/floor/workspace.css";
+import "./desk/floor/frame.css";
+import "./desk/trading.css";
 
 registerServiceWorker();
 

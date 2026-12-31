@@ -11,7 +11,7 @@ export type Occupant = {
   busy?: boolean
 }
 export const WIDTH = 960,
-  HEIGHT = 458
+  HEIGHT = 536
 export function layout(team: Occupant[]) {
   const sorted = [...team].sort((a, b) => a.seat - b.seat)
   const back = team.length <= 3 ? 0 : Math.ceil(team.length / 2)
@@ -22,11 +22,13 @@ export function layout(team: Occupant[]) {
     // Keep the first employee near the middle even as new people are hired.
     const slots = [[0], [0, 1], [1, 0, 2], [1, 2, 0, 3], [2, 1, 3, 0, 4]][count - 1]
     const step = Math.min(940 / count, count === 2 ? 343 : 288)
-    const x = Math.round(480 + (slots[column] - (count - 1) / 2) * step)
+    const slot = slots[column]
+    const shift = count === 1 ? 0 : count === 5 ? (far ? -5 : 5) : far ? -17 : 19
+    const x = Math.round(480 + shift + (slot - (count - 1) / 2) * step)
     // Leave clearance below the far row for labels even when desks line up.
-    const y = !back ? 350 : far ? 253 : 413
+    const y = !back ? 383 + (slot % 2) * 18 : far ? 278 + (slot % 2) * 14 : 482 - (slot % 2) * 17
     const width = !back ? 224 : count === 5 ? (far ? 157 : 173) : far ? 180 : 188
-    return { person, x, y, width, flip: x > 510 }
+    return { person, x, y, width, flip: count >= 4 ? slot % 2 === 1 || slot === count - 1 : x > 510 }
   })
 }
 
@@ -422,8 +424,9 @@ function plant({ r, line, ellipse }: Pen, x: number, y: number) {
 }
 function table(p: Pen, member: Occupant, tick: number, market: boolean) {
   const { r, shape, ellipse, line, halo } = p
-  const brass = '#efa968',
-    wood = '#9b5a39'
+  const dark = market || member.seat % 3 === 2
+  const brass = dark ? '#b2a486' : '#dfad7f',
+    wood = dark ? '#474755' : '#80503c'
   const phase = tick + member.seat * 7,
     active = member.busy
   // Steel feet, storage pedestal and a bevelled walnut top.
@@ -457,11 +460,11 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
       [157, 69],
       [38, 69],
     ],
-    '#bd7950',
+    dark ? '#726961' : '#b78465',
   )
   r(39, 69, 118, 6, wood)
-  r(39, 70, 118, 2, '#76422b')
-  r(39, 69, 118, 1, '#f8b06c')
+  r(39, 70, 118, 2, dark ? '#383949' : '#70452f')
+  r(39, 69, 118, 1, dark ? '#a7aaab' : '#e2ac76')
   line(45, 56, 144, 56, brass)
   for (let i = 0; i < 22; i++)
     r(46 + ((i * 31) % 89), 57 + ((i * 5) % 11), 3 + (i % 11), 1, i % 2 ? '#feca742b' : '#52253633')
@@ -524,42 +527,75 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
   r(69, 59, 4, 5, '#e8dfcc')
   r(73, 59 - ty, 9, 4, '#df9972')
   r(77, 59 - ty, 7, 2, '#ffd29f')
-  // Ultra-wide monitor. No numbers or synthetic order data.
-  ellipse(115, 59, 16, 2, '#19151c88')
-  r(104, 57, 22, 2, '#2c3037')
-  r(113, 45, 5, 12, ink)
-  r(114, 47, 1, 10, '#6d7886')
-  r(88, 21, 51, 30, ink)
-  r(89, 20, 49, 1, '#b99a79')
-  r(87, 22, 1, 28, '#343d51')
-  r(90, 23, 46, 25, '#0c2637')
-  r(91, 24, 44, 2, '#33637a')
-  r(92, 28, 6, 19, '#1c3b4e')
-  r(93, 29, 3, 2, member.color)
-  if (market || member.seat % 3 === 1) {
-    for (let i = 0; i < 3; i++) r(100, 30 + i * 6, 34, 1, '#1d3946')
-    for (let i = 0; i < 16; i++) {
-      const y = 39 - Math.floor(i * 0.51 + Math.sin(i * 1.6 + member.seat) * 2)
-      r(101 + 2 * i, y, 1, 4, i % 4 ? '#54d2b5' : '#f38c74')
-      r(101 + 2 * i, 46 - (i % 5), 1, (i % 5) + 1, '#36627c')
-    }
+  if (!market && member.seat % 4 === 2) {
+    // Folded laptop and a paper notebook.
+    shape(
+      [
+        [86, 38],
+        [124, 38],
+        [118, 62],
+        [81, 62],
+      ],
+      ink,
+    )
+    shape(
+      [
+        [88, 40],
+        [122, 40],
+        [117, 59],
+        [83, 59],
+      ],
+      '#23394b',
+    )
+    for (let i = 0; i < 5; i++)
+      r(90 - i, 43 + i * 3, 12 + ((i * 7) % 13), 1, i % 2 ? '#83cecf' : '#9aa8cb')
+    r(80, 62, 40, 2, '#a2a9b2')
+    r(123, 59, 13, 5, '#e8d1ac')
   } else {
-    for (let i = 0; i < 6; i++) {
-      r(101, 28 + i * 3, 4, 1, '#6c9ba8')
-      r(
-        107,
-        28 + i * 3,
-        8 + ((i * 7 + member.seat) % 15),
-        1,
-        [member.color, '#81b4ca', '#86dfc0'][i % 3],
-      )
+    // Ultra-wide monitor. No numbers or synthetic order data.
+    ellipse(115, 59, 16, 2, '#19151c88')
+    r(104, 57, 22, 2, '#2c3037')
+    r(113, 45, 5, 12, ink)
+    r(114, 47, 1, 10, '#6d7886')
+    r(88, 21, 51, 30, ink)
+    r(89, 20, 49, 1, '#b99a79')
+    r(87, 22, 1, 28, '#343d51')
+    r(90, 23, 46, 25, '#0c2637')
+    r(91, 24, 44, 2, '#33637a')
+    r(92, 28, 6, 19, '#1c3b4e')
+    r(93, 29, 3, 2, member.color)
+    if (market || member.seat % 3 === 1) {
+      for (let i = 0; i < 3; i++) r(100, 30 + i * 6, 34, 1, '#1d3946')
+      for (let i = 0; i < 16; i++) {
+        const y = 39 - Math.floor(i * 0.51 + Math.sin(i * 1.6 + member.seat) * 2)
+        r(101 + 2 * i, y, 1, 4, i % 4 ? '#54d2b5' : '#f38c74')
+        r(101 + 2 * i, 46 - (i % 5), 1, (i % 5) + 1, '#36627c')
+      }
+    } else {
+      for (let i = 0; i < 6; i++) {
+        r(101, 28 + i * 3, 4, 1, '#6c9ba8')
+        r(
+          107,
+          28 + i * 3,
+          8 + ((i * 7 + member.seat) % 15),
+          1,
+          [member.color, '#81b4ca', '#86dfc0'][i % 3],
+        )
+      }
     }
+    if (active) r(108 + (phase % 16), 45, 2, 2, '#a2fbe5')
+    r(135, 49, 2, 1, '#52dfbd')
+    halo(102, 35, 33, active ? '#76e7fd4f' : '#6fceff29')
+    // Individual desks have different tools and practical lighting.
   }
-  if (active) r(108 + (phase % 16), 45, 2, 2, '#a2fbe5')
-  r(135, 49, 2, 1, '#52dfbd')
-  halo(102, 35, 33, active ? '#76e7fd4f' : '#6fceff29')
-  // Individual desks have different tools and practical lighting.
-  if (member.seat % 3 === 0) plant(p, 146, 65)
+  if (market && member.seat % 2 === 0) {
+    // Vertical companion display for analysts.
+    r(143, 49, 4, 11, ink)
+    r(137, 13, 23, 40, ink)
+    r(139, 15, 19, 35, '#203244')
+    r(140, 16, 17, 2, '#dab674')
+    for (let n = 0; n < 9; n++) r(141, 21 + n * 3, 4 + ((n * 7) % 12), 1, n % 3 ? '#78bbaa' : '#c2877d')
+  } else if (member.seat % 3 === 0) plant(p, 146, 65)
   else if (member.seat % 3 === 1) {
     r(141, 61, 12, 3, '#402730')
     r(141, 60, 12, 2, '#ecd4a9')
@@ -595,7 +631,18 @@ export function drawStation(c: Context, person: Occupant, tick: number, market: 
   p.ellipse(88, 106, 79, 9, '#03081250')
   p.ellipse(89, 106, 71, 6, '#06081060')
   chair(p)
+  c.save()
+  const offset = [0, -3, 3, 1, -2][person.seat % 5]
+  c.translate(offset, Math.abs(offset))
   colleague(p, person, tick)
+  if (person.seat % 4 === 1) {
+    p.line(41, 22, 44, 9, ink, 3)
+    p.line(43, 9, 54, 7, ink, 3)
+    p.ellipse(47, 28, 6, 7, ink)
+    p.ellipse(46, 27, 4, 5, '#596174')
+    p.r(44, 24, 2, 5, '#98a5b5')
+  }
+  c.restore()
   table(p, person, tick, market)
 }
 

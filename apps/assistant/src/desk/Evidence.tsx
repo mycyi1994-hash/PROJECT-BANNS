@@ -81,35 +81,56 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
   const { pool, quote, size, amount } = e;
   return (
     <>
-      <h3>WBNB / USDT · PancakeSwap V2</h3>
+      <div className="liquidityIntro">
+        <h3>WBNB / USDT</h3>
+        <small>PancakeSwap V2 · BSC 56</small>
+      </div>
       <Status e={e} kind="pool" />
-      <label>
-        {t("가정한 매도 수량", "Hypothetical size")} · WBNB
-        <input inputMode="decimal" maxLength={16} value={size} onChange={(ev) => amount(ev.target.value)} />
-      </label>
-      {quote ? (
-        <div className="ds-box ink-result" aria-live="polite">
-          <div>
-            {t("예상 수령액", "Estimated output")}
-            <b>≈ {number(quote.out, 6)} USDT</b>
-          </div>
-          <div>
-            {t("가격 영향", "Price impact")}
-            <b>{number(quote.impact, 6)}%</b>
-          </div>
-        </div>
-      ) : (
-        <p role="alert">
-          {t(
-            "0보다 큰 수량을 입력하세요. 정수 7자리, 소수 8자리까지 지원합니다.",
-            "Enter a positive amount with up to 7 whole digits and 8 decimals.",
+      <div className="liquidityGrid">
+        <div className="tradePreview">
+          <label>
+            {t("가정한 매도 수량", "Hypothetical size")} · WBNB
+            <input
+              inputMode="decimal"
+              maxLength={16}
+              value={size}
+              onChange={(ev) => amount(ev.target.value)}
+            />
+          </label>
+          {quote ? (
+            <div className="ds-box ink-result" aria-live="polite">
+              <div>
+                {t("예상 수령액", "Estimated output")}
+                <b>≈ {number(quote.out, quote.out < 0.01 ? 8 : 4)} USDT</b>
+              </div>
+              <div>
+                {t("평균 매도 단가", "Average per WBNB")}
+                <b>{number(quote.out / Number(size), 5)} USDT</b>
+              </div>
+              <div>
+                {t("가격 영향", "Price impact")}
+                <b>{number(quote.impact, 6)}%</b>
+              </div>
+            </div>
+          ) : (
+            <p role="alert">
+              {t(
+                "0보다 큰 수량을 입력하세요. 정수 7자리, 소수 8자리까지 지원합니다.",
+                "Enter a positive amount with up to 7 whole digits and 8 decimals.",
+              )}
+            </p>
           )}
-        </p>
-      )}
-      <section className="ds-depth">
-        <small>{t("수량별 가격 영향 비교", "Compare price impact by size")}</small>
-        <Depth e={e} />
-      </section>
+        </div>
+        <section className="ds-depth">
+          <small>{t("수량별 가격 영향 비교", "Compare price impact by size")}</small>
+          <div className="depthHeader">
+            <span>WBNB</span>
+            <span>{t("평균 단가 · USDT", "Avg · USDT")}</span>
+            <span>{t("가격 영향", "Impact")}</span>
+          </div>
+          <Depth e={e} />
+        </section>
+      </div>
       <small>
         {t(
           "조회 전용 · 수령액은 수수료 0.25% 가정 · 가격 영향은 수수료 제외",
@@ -121,6 +142,11 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
           BNB Smart Chain · {t("메인넷", "Mainnet")} 56 · #{pool.block} · {t("산출 근거", "Sources")}
         </summary>
         <div className="ink-proof">
+          {quote && (
+            <p>
+              {t("계산 수령액", "Calculated output")} · {number(quote.out, 8)} USDT
+            </p>
+          )}
           {quote && (
             <p>
               {t("현물 비율", "Spot ratio")} · {number(quote.spot, 5)} USDT / WBNB
@@ -221,7 +247,7 @@ export function VaultPanel({ e, lab }: { e: Evidence; lab: () => void }) {
 }
 
 export function Depth({ e }: { e: Evidence }) {
-  const sizes = ["0.1", "1", "10", "100"].map((size) => ({ size, impact: estimate(e.pool, size)!.impact }));
+  const sizes = ["0.1", "1", "10", "100"].map((size) => ({ size, ...estimate(e.pool, size)! }));
   const max = sizes.at(-1)!.impact;
   return (
     <div className="ds-plot">
@@ -233,7 +259,8 @@ export function Depth({ e }: { e: Evidence }) {
           aria-pressed={r.size === e.size}
           onClick={() => e.amount(r.size)}
         >
-          <span>{r.size} WBNB</span>
+          <span>{r.size}</span>
+          <span>{number(r.out / Number(r.size), 4)}</span>
           <i>
             <b style={{ width: (r.impact / max) * 100 + "%" }} />
           </i>

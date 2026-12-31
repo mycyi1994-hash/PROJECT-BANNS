@@ -18,10 +18,15 @@ it("keeps desk hit targets separate for every team size", () => {
     desks.forEach(({ x, y, width }, j) => {
       expect(x - width / 2).toBeGreaterThan(0);
       expect(x + width / 2).toBeLessThan(WIDTH);
+      const top = y - (width * 118) / 174;
+      expect(top).toBeGreaterThan(0);
       expect(y + 32).toBeLessThan(HEIGHT);
       for (const prev of desks.slice(0, j)) {
-        if (y === prev.y) expect(Math.abs(x - prev.x)).toBeGreaterThan(width);
-        else expect(y - (width * 118) / 174).toBeGreaterThan(prev.y + 30);
+        // Desks in the same row are staggered. Include the label below each sprite.
+        const horizontalGap = Math.abs(x - prev.x) - (width + prev.width) / 2;
+        const prevTop = prev.y - (prev.width * 118) / 174;
+        const verticalGap = Math.max(top - prev.y, prevTop - y) - 32;
+        expect(Math.max(horizontalGap, verticalGap)).toBeGreaterThan(0);
       }
     });
   }

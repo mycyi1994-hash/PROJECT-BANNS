@@ -14,7 +14,11 @@ Bring a thesis to Banns. Separate your observations from your interpretation, lo
 
 [Open the pixel office](https://mycyi1994-hash.github.io/PROJECT-BANNS/?office=1) · [Five seats](docs/evidence/pixel-office.png) · [Ten seats](docs/evidence/pixel-ten.png) · [Team review](docs/evidence/pixel-meeting.png)
 
-Select a desk to open its assigned tool or draft a one-to-one conversation. Choose View settings to swap seats. Select attendees in the list or switch to Pixel view. Open AI team to change the team template. The small charts on each monitor are illustrative. Open the BSC control to distinguish a saved snapshot, a fresh RPC read and a failed refresh.
+[Role workspace](docs/evidence/profile.png) · [Quote comparison](docs/evidence/pool.png) · [Mobile review](docs/evidence/review-mobile.png)
+
+The home curve uses reserves from a single BSC block. Its horizontal axis is sell size on a log scale. Select a size to update output and compare average USDT per WBNB. The source line shows the time and status of the read. Each role opens a workspace with instructions, its assigned tool and recent matching conversations.
+
+Select a desk to open its assigned tool or draft a one-to-one conversation. Choose View settings to swap seats. Choose Review together to include this role, then Edit attendees or switch to Pixel view. Open AI team to change the team template. The small charts on each monitor are illustrative. Open the BSC control to distinguish a saved snapshot, a fresh RPC read and a failed refresh.
 
 **Try it in one minute.** Enter a WBNB amount and choose **Compare impact**. Refresh the pool, compare 1 and 100 WBNB, then bring one estimate into a team review. Save a decision, set review to Now and revisit it on the board. Vault proof checks two existing BSC testnet receipts. No wallet is required.
 
