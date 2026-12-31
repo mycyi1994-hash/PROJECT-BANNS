@@ -23,9 +23,10 @@ import {
 } from "lucide-react";
 import { RoleBrief, type Brief } from "./RoleBrief";
 import { WorkspaceShell } from "./workspaceShell";
-import { DotWindow } from "./dotWindow";
+import { type ReviewSource, sellSizes, isBuyRequest } from "../reviewQuote";
+import { RequestBox } from "./requestBox";
 import { DotFace } from "./dotFaces";
-import { StudioIcon } from "./dotIcons";
+
 import { Box, Video, Network } from "lucide-react";
 
 import { compareTopic } from "./impact";
@@ -43,21 +44,28 @@ import { PoolPanel, VaultPanel, RefreshRead, signed, useEvidence, number } from 
 
 const loadOffice = () => import("./floor/office");
 const PixelOffice = lazy(() => loadOffice().then(({ PixelOffice }) => ({ default: PixelOffice })));
-// Only warm the local JS chunk. No wallet, RPC or AI work until an explicit action.
-function prepareOffice() {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  if (!connection?.saveData) void loadOffice().catch(() => {});
-}
 const PixelMeeting = lazy(() =>
   import("./floor/meeting").then(({ PixelMeeting }) => ({ default: PixelMeeting })),
 );
 
 type Panel = "directory" | "pool" | "vault" | "edit" | "search" | "meeting" | "team" | "about";
+// Keep the draft in the signed-in app instance, including when navigation
+// unmounts this screen. No request text is written to browser storage.
+export function useDeskDraft() {
+  const [text, write] = useState("");
+  const [recipient, select] = useState("0");
+  const [source, attach] = useState<boolean>();
+  const [briefs, setBriefs] = useState<Record<number, Brief>>({});
+  return { text, write, recipient, select, source, attach, briefs, setBriefs };
+}
+
 type Props = {
+  draft: ReturnType<typeof useDeskDraft>;
   open: (view: View) => void;
   settings: Preferences;
   save: (p: Preferences) => void;
-  chat: (prompt: string, team: Person[]) => void;
+  chat: (prompt: string, team: Person[], sendNow?: boolean, source?: ReviewSource) => void;
+  directChat: boolean;
   resume: (id: string) => void;
   book: Book;
   recent: Conversation[];
@@ -200,10 +208,12 @@ function Edit({ p, onSave }: { p: Person; onSave: (p: Person) => void }) {
   );
 }
 export function TradingDesk({
+  draft,
   settings,
   save,
   open,
   chat,
+  directChat,
   resume,
   book,
   recent,
@@ -228,13 +238,29 @@ export function TradingDesk({
   const [editingRoster, editRoster] = useState(false);
   const [picture, showPicture] = useState(false);
   const [board, showBoard] = useState<"all" | "decisions" | "due">("all");
-  const [briefs, setBriefs] = useState<Record<number, Brief>>({});
+  const {
+    text: homeDraft,
+    write: compose,
+    recipient,
+    select: setRecipient,
+    source: withSource,
+    attach: setSource,
+    briefs,
+    setBriefs,
+  } = draft;
+  const [showPrices, prices] = useState(false);
   const [showOutline, setShowOutline] = useState(true);
   const suggested = useRef("");
 
   const e = useEvidence();
   const preset = defaults();
   const team = preset.slice(0, settings.count).map((p, i) => ({ ...p, ...settings.overrides[i] }));
+  const reviewerIndex = team[Number(recipient)] ? Number(recipient) : 0;
+  const reviewer = team[reviewerIndex];
+  const linking = withSource ?? reviewer.job === "pool";
+  const homeSize = sellSizes(homeDraft)[0] ?? e.size;
+  const homeLine = e.lineFor(homeSize);
+  const withData = linking && !!homeLine && !isBuyRequest(homeDraft);
   const p = team[who] ?? preset[who];
   const label = labels();
   const seats = settings.seats ?? preset.map((_, i) => i);
@@ -373,7 +399,19 @@ export function TradingDesk({
   };
   const self = team[workspace ?? 0] ?? team[0] ?? preset[0];
   const prompt = (a: Person) => a.name + " · " + a.role + "\n" + a.prompt;
-  const one = (a: Person) => chat(prompt(a) + (a.job === "pool" && e.line ? "\n" + e.line : ""), [a]);
+  const chooseRecipient = (id: string) => {
+    if (id !== recipient) {
+      setRecipient(id);
+      setSource(undefined);
+    }
+  };
+  const one = (index: number) => {
+    actions[0][2]();
+    chooseRecipient(String(index));
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLTextAreaElement>(".requestBox textarea")?.focus(),
+    );
+  };
   const related = recent.filter((c) =>
     c.messages.some((m) => m.role === "user" && m.text.startsWith(self.name + " · " + self.role + "\n")),
   );
@@ -591,6 +629,8 @@ export function TradingDesk({
         />
       )}
       <WorkspaceShell
+        workspace={t("트레이딩 데스크", "Trading desk")}
+        recent={recent.map((c) => ({ name: tx(c.title), open: () => resume(c.id) }))}
         enterOffice={enterOffice}
         english={lang === "en"}
         drawer={nav}
@@ -603,7 +643,7 @@ export function TradingDesk({
         members={team.map((a, i) => ({
           ...a,
           selected: personal ? workspace === i : floor && i === active,
-          chat: () => one(a),
+          chat: () => one(i),
           open: () => {
             if (floor && !personal) {
               setFocus(i);
@@ -611,8 +651,8 @@ export function TradingDesk({
             } else profile(i);
           },
         }))}
-        links={[[BookOpen, label.records, () => jump("records"), book.due.length], actions[4]]}
-        tools={[actions[2], actions[5]]}
+        links={[[BookOpen, label.records, () => jump("records"), book.due.length]]}
+        tools={[actions[2], actions[4], actions[5]]}
         bottom={[Network, t("연결과 데이터", "Connections"), () => jump("about")]}
         extra={
           <>
@@ -650,24 +690,43 @@ export function TradingDesk({
         actions={
           <>
             {!personal && (
-              <button className="oh-btn" aria-label={titles.meeting} onClick={() => jump("meeting")}>
+              <button
+                className="oh-btn"
+                aria-label={titles.meeting}
+                disabled={!floor && homeDraft.trim().length > 180}
+                title={
+                  !floor && homeDraft.trim().length > 180
+                    ? t("회의 안건은 180자까지 입력하세요", "Review agenda is limited to 180 characters")
+                    : titles.meeting
+                }
+                onClick={() => {
+                  if (!floor && homeDraft.trim()) {
+                    write(homeDraft.trim());
+                    if (!attend.includes(reviewerIndex)) invite([reviewerIndex, ...attend]);
+                    include(withData && !!e.line);
+                  }
+                  jump("meeting");
+                }}
+              >
                 <Video />
                 <span>{titles.meeting}</span>
               </button>
             )}
-            <button
-              className="oh-btn oh-new"
-              aria-label={t("새 기록", "Log decision")}
-              onClick={() => log("")}
-            >
-              <Plus />
-              {t("새 기록", "Log decision")}
-            </button>
+            {personal && (
+              <button
+                className="logShortcut"
+                aria-label={t("새 기록", "Log decision")}
+                onClick={() => log("")}
+              >
+                <Plus />
+                {t("새 기록", "Log decision")}
+              </button>
+            )}
           </>
         }
       >
         <div className="ds-scroll" key={personal ? "person" + workspace : floor ? "floor" : "desk"}>
-          <div className={personal || floor ? "ds-body" : "oh-body ds-hub"}>
+          <div className={personal || floor ? "ds-body" : "entryDesk ds-hub"}>
             {storageError && (
               <p role="alert">
                 {t(
@@ -713,6 +772,7 @@ export function TradingDesk({
             ) : floor ? (
               <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
                 <PixelOffice
+                  market
                   team={occupants}
                   selected={String(active)}
                   onSelect={(id) => setFocus(Number(id))}
@@ -728,7 +788,6 @@ export function TradingDesk({
                   onProfile={() => profile(active)}
                   context={assignee.prompt}
                   renderFace={(a, size) => <Face face={a.face} size={size} />}
-                  market
                   english={lang === "en"}
                   paused={!!panel || !!book.seed || nav}
                   light={settings.light ?? 0}
@@ -872,106 +931,150 @@ export function TradingDesk({
               </Suspense>
             ) : (
               <>
-                <div className="oh-window">
-                  <DotWindow />
-                  <div className="oh-sign">
-                    <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
-                    <div className="oh-desc">
-                      {t("BNB Chain · 모의 매도", "BNB Chain · Sell simulation")}
-                    </div>
-                    <button
-                      className="oh-enter"
-                      onFocus={prepareOffice}
-                      onPointerEnter={prepareOffice}
-                      onClick={enterOffice}
+                <RequestBox
+                  english={lang === "en"}
+                  people={team.map((a, i) => ({ ...a, id: String(i) }))}
+                  draft={homeDraft}
+                  write={compose}
+                  confirmChat={!directChat}
+                  add={() => jump("directory")}
+                  recipient={String(reviewerIndex)}
+                  onSelect={chooseRecipient}
+                  accessory={
+                    <label
+                      className="linkQuote"
+                      title={
+                        isBuyRequest(homeDraft)
+                          ? t("매도 계산만 지원합니다", "Sell estimates only")
+                          : homeLine || t("유효한 수량을 입력하세요", "Enter a valid amount")
+                      }
                     >
-                      <StudioIcon />
-                      {officeTitle()}
-                      <ArrowUpRight />
+                      <input
+                        type="checkbox"
+                        checked={linking}
+                        onChange={(ev) => setSource(ev.target.checked)}
+                      />
+                      {t("시세 첨부", "Attach quote")}
+                    </label>
+                  }
+                  send={(request) => {
+                    const text = [prompt(reviewer), request, withData ? homeLine : ""]
+                      .filter(Boolean)
+                      .join("\n");
+                    if (directChat || ready) compose("");
+                    chat(
+                      text,
+                      [reviewer],
+                      directChat,
+                      linking ? { pool: e.pool, size: homeSize } : undefined,
+                    );
+                  }}
+                />
+                <div className="columnMain">
+                  {homeDraft.trim().length > 180 && (
+                    <small className="limitNotice">
+                      {t(
+                        "회의 안건은 180자까지 사용할 수 있습니다.",
+                        "Limit the agenda to 180 characters to start a team review.",
+                      )}
+                    </small>
+                  )}
+                  <div className="marketSwitch">
+                    <button
+                      aria-expanded={showPrices}
+                      onClick={() => prices(!showPrices)}
+                      aria-label={t("시세 비교", "Compare prices")}
+                    >
+                      <ChartCandlestick />
+                      <strong>WBNB / USDT</strong>
+                      <span className="readStamp">{source}</span>
+                      <span>{t("시세 비교", "Compare prices")}</span>
+                      <ChevronDown />
                     </button>
                   </div>
-                </div>
-                <div className="columnMain">
-                  <section className="ink-brief ink-market tradeSheet">
-                    <div className="instrumentLine">
-                      <b>WBNB / USDT</b>
-                      <span>PancakeSwap V2</span>
-                      <span className="poolStamp" role="status">
-                        {e.region === "pool" ? t("조회 중 · 기존 값", "Reading · prior data") : source} ·{" "}
-                        <time dateTime={new Date(e.pool.at).toISOString()}>{blockTime}</time>
-                        <span>BSC #{e.pool.block}</span>
-                      </span>
-                      <RefreshRead e={e} kind="pool" />
-                    </div>
-                    <div className="priceGrid">
-                      <div className="ink-quote">
-                        <label>
-                          <small>{t("매도 수량", "Sell size")}</small>
+                  {showPrices && (
+                    <section className="ink-brief ink-market tradeSheet">
+                      <div className="instrumentLine">
+                        <b>WBNB / USDT</b>
+                        <span>PancakeSwap V2</span>
+                        <span className="poolStamp" role="status">
+                          {e.region === "pool" ? t("조회 중 · 기존 값", "Reading · prior data") : source}{" "}
+                          · <time dateTime={new Date(e.pool.at).toISOString()}>{blockTime}</time>
+                          <span>BSC #{e.pool.block}</span>
+                        </span>
+                        <RefreshRead e={e} kind="pool" />
+                      </div>
+                      <div className="priceGrid">
+                        <div className="ink-quote">
+                          <label>
+                            <small>{t("매도 수량", "Sell size")}</small>
+                            <span>
+                              <input
+                                aria-label={t("매도 수량", "Sell size")}
+                                aria-invalid={!e.quote}
+                                aria-describedby={e.quote ? undefined : "quote-error"}
+                                inputMode="decimal"
+                                maxLength={16}
+                                value={e.size}
+                                onChange={(ev) => e.amount(ev.target.value)}
+                                onKeyDown={(ev) => {
+                                  if (ev.key === "Enter" && !ev.nativeEvent.isComposing && e.quote)
+                                    jump("pool");
+                                }}
+                              />
+                              <b>WBNB</b>
+                            </span>
+                            {!e.quote && (
+                              <small id="quote-error" role="alert">
+                                {t(
+                                  "양수만 입력하세요. 정수 7자리, 소수 8자리까지 가능합니다.",
+                                  "Use a positive size. Up to 7 whole digits and 8 decimals.",
+                                )}
+                              </small>
+                            )}
+                          </label>
+                          <div aria-live="polite" className="quoteValue">
+                            <small>{t("예상 수령액", "Estimated output")}</small>
+                            <span>
+                              {e.quote ? number(e.quote.out, e.quote.out < 0.01 ? 8 : 4) : "—"}{" "}
+                              <b>USDT</b>
+                            </span>
+                          </div>
+                          <dl className="tradeFigures">
+                            <div>
+                              <dt>{t("평균 단가", "Avg price")}</dt>
+                              <dd>{e.quote ? number(e.quote.out / Number(e.size), 5) : "—"} USDT</dd>
+                            </div>
+                            <div>
+                              <dt>{t("현물가 대비 차액", "Net vs. spot")}</dt>
+                              <dd>{drawdown === undefined ? "—" : signed(-drawdown, 4)} USDT</dd>
+                            </div>
+                            <div className="feeStrip">
+                              <dt>{t("가격 영향", "Impact")}</dt>
+                              <dd>
+                                <b>{e.quote ? number(e.quote.impact, 6) + "%" : "—"}</b>
+                              </dd>
+                            </div>
+                          </dl>
+                        </div>
+                        <ImpactCurve e={e} />
+                      </div>
+                      <div className="ink-options">
+                        <div className="feeStrip">
                           <span>
-                            <input
-                              aria-label={t("매도 수량", "Sell size")}
-                              aria-invalid={!e.quote}
-                              aria-describedby={e.quote ? undefined : "quote-error"}
-                              inputMode="decimal"
-                              maxLength={16}
-                              value={e.size}
-                              onChange={(ev) => e.amount(ev.target.value)}
-                              onKeyDown={(ev) => {
-                                if (ev.key === "Enter" && !ev.nativeEvent.isComposing && e.quote)
-                                  jump("pool");
-                              }}
-                            />
-                            <b>WBNB</b>
-                          </span>
-                          {!e.quote && (
-                            <small id="quote-error" role="alert">
-                              {t(
-                                "양수만 입력하세요. 정수 7자리, 소수 8자리까지 가능합니다.",
-                                "Use a positive size. Up to 7 whole digits and 8 decimals.",
-                              )}
-                            </small>
-                          )}
-                        </label>
-                        <div aria-live="polite" className="quoteValue">
-                          <small>{t("예상 수령액", "Estimated output")}</small>
-                          <span>
-                            {e.quote ? number(e.quote.out, e.quote.out < 0.01 ? 8 : 4) : "—"} <b>USDT</b>
+                            {t(
+                              "수령액에 수수료 0.25% 반영 · 가격 영향은 수수료 제외",
+                              "Output includes the 0.25% fee. Price impact excludes fees.",
+                            )}
                           </span>
                         </div>
-                        <dl className="tradeFigures">
-                          <div>
-                            <dt>{t("평균 단가", "Avg price")}</dt>
-                            <dd>{e.quote ? number(e.quote.out / Number(e.size), 5) : "—"} USDT</dd>
-                          </div>
-                          <div>
-                            <dt>{t("현물가 대비 차액", "Net vs. spot")}</dt>
-                            <dd>{drawdown === undefined ? "—" : signed(-drawdown, 4)} USDT</dd>
-                          </div>
-                          <div className="feeStrip">
-                            <dt>{t("가격 영향", "Impact")}</dt>
-                            <dd>
-                              <b>{e.quote ? number(e.quote.impact, 6) + "%" : "—"}</b>
-                            </dd>
-                          </div>
-                        </dl>
+                        <button className="ink-cta" onClick={() => jump("pool")}>
+                          {t("가격 영향 비교", "Compare impact")}
+                          <ArrowUpRight />
+                        </button>
                       </div>
-                      <ImpactCurve e={e} />
-                    </div>
-                    <div className="ink-options">
-                      <div className="feeStrip">
-                        <span>
-                          {t(
-                            "수령액에 수수료 0.25% 반영 · 가격 영향은 수수료 제외",
-                            "Output includes the 0.25% fee. Price impact excludes fees.",
-                          )}
-                        </span>
-                      </div>
-                      <button className="ink-cta" onClick={() => jump("pool")}>
-                        {t("가격 영향 비교", "Compare impact")}
-                        <ArrowUpRight />
-                      </button>
-                    </div>
-                  </section>
+                    </section>
+                  )}
                   <div className="ink-work ink-view">
                     <div className="ink-tabs">
                       <button
@@ -992,6 +1095,14 @@ export function TradingDesk({
                           {t("복기 필요", "Due")} <b>{book.due.length}</b>
                         </button>
                       )}
+                      <button
+                        className="logShortcut"
+                        aria-label={t("새 기록", "Log decision")}
+                        onClick={() => log("")}
+                      >
+                        <Plus />
+                        {t("새 기록", "Log decision")}
+                      </button>
                     </div>
                   </div>
                   {book.error && (

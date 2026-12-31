@@ -11,6 +11,7 @@ import "../desk/secondary.css";
 import "../desk/teamHome.css";
 import "../desk/deskFinish.css";
 import "../desk/marketHome.css";
+import "../desk/entry.css";
 import "../viewport";
 import "../theme";
 import App from "../App";

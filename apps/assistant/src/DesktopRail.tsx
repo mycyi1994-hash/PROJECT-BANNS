@@ -1,5 +1,5 @@
 import { Brand } from "./desk/workspaceShell";
-import { House } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useApp, type View } from "./app-context";
 import { t, tx } from "./i18n";
 import { IconGear, IconList, IconMenu, IconGrid, IconPlus, IconWave } from "./icons";
@@ -38,8 +38,8 @@ export function DesktopRail({
       </button>
       <nav>
         <button onClick={home}>
-          <House size={20} />
-          {t("팀 홈", "Team home")}
+          <ArrowLeft size={18} />
+          {t("워크스페이스", "Workspace")}
         </button>
         {items.map(([id, label, Icon]) => (
           <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>

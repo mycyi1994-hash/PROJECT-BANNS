@@ -28,6 +28,7 @@ import { useStore } from "./store";
 import { HoldButton, Sheet, SheetHead, Stars } from "./ui";
 
 type Props = {
+  opening?: string;
   messages: Msg[];
   streamingId: string | null;
   speakingId: string | null;
@@ -68,8 +69,14 @@ export function Thread(p: Props) {
           <div key={m.id} className="msg-user">
             <div className="bubble">
               {m.voice && <IconWave size={14} />}
-              <span>{shortAddresses(m.text)}</span>
+              <span>{shortAddresses(m === p.messages[0] && p.opening ? p.opening : m.text)}</span>
             </div>
+            {m === p.messages[0] && p.opening && p.opening !== m.text && (
+              <details className="review-input">
+                <summary>{t("검토 요청 원문", "Original request")}</summary>
+                <div>{shortAddresses(m.text)}</div>
+              </details>
+            )}
           </div>
         ) : (
           <Assistant key={m.id} m={m} isLast={m.id === last?.id} {...p} />
@@ -104,7 +111,7 @@ const did = (m: Msg) => (m.actions ?? []).flatMap((a) => {
   return [state === "done" ? t(...DID[tool]) : t("요청을 막았어요", "Request stopped")];
 });
 
-function Assistant({ m, streamingId, speakingId, onSpeak, onRetry, onApprove, onObject, onAsk, isLast, messages, onPlan, onOffer }: Props & { m: Msg; isLast: boolean }) {
+function Assistant({ m, opening, streamingId, speakingId, onSpeak, onRetry, onApprove, onObject, onAsk, isLast, messages, onPlan, onOffer }: Props & { m: Msg; isLast: boolean }) {
   const streaming = streamingId === m.id;
   const thinking = streaming && !m.text;
   // Nothing to show and nothing on the way: the answer failed, or was stopped before its first word.
@@ -138,7 +145,7 @@ function Assistant({ m, streamingId, speakingId, onSpeak, onRetry, onApprove, on
           <button aria-label={t("읽어주기", "Read aloud")} className={speakingId === m.id ? "is-on" : ""} onClick={() => onSpeak(m)}>
             <IconSpeaker size={17} />
           </button>
-          {onPlan && !m.cards?.length && <button className="log-it" onClick={() => onPlan(messages.filter(x => x.role === "user")[0]?.text ?? "")}>
+          {onPlan && !m.cards?.length && <button className="log-it" onClick={() => onPlan(opening ?? messages.find(x => x.role === "user")?.text ?? "")}>
             {t("판단 기록", "Log a decision")}
           </button>}
         </div>

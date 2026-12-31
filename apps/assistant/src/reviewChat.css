@@ -1,0 +1,162 @@
+/* Continue the workspace palette in its discussion view. */
+:root[data-theme="dark"] .device .app:has(.main[data-discussion]) {
+  --bg: #101314;
+  --soft: #222629;
+  --soft-2: #2b3033;
+  --ink: #f0f2f3;
+  --ink-2: #c1c7ca;
+  --muted: #a9b1b5;
+  --line: #2b3033;
+}
+:root[data-theme="dark"] .device .app .main[data-discussion] {
+  background: #171a1c;
+}
+.app:has(.main[data-discussion]) .desk-rail nav button[aria-current] {
+  color: var(--ink);
+  background: var(--soft);
+}
+.app:has(.main[data-discussion]) .desk-rail button.brand {
+  height: 64px;
+  font-size: 18px;
+}
+.app:has(.main[data-discussion]) .desk-rail .brand .oh-mark {
+  width: 23px;
+  height: 23px;
+}
+
+/* Team questions keep their reviewer attached when a conversation is resumed. */
+.app .main[data-discussion] .chat-mode {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  width: min(100%, 680px);
+  padding: 7px 20px;
+  gap: 18px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.app .main[data-discussion] .reviewer-profile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+.app .reviewer-profile > span:first-child {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  overflow: hidden;
+  flex: none;
+}
+.app .reviewer-profile svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.app .reviewer-profile :is(strong, span:last-child) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app .reviewer-profile strong {
+  font-size: 16px;
+  color: var(--ink);
+  font-weight: 600;
+  flex: 0 0 auto;
+  max-width: 50%;
+}
+.app .main[data-discussion] .chat-mode:has(.reviewer-profile) {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.app .main[data-discussion] .chat-mode:not(:has(.reviewer-profile)) {
+  justify-content: center;
+  min-height: auto;
+}
+.app .main[data-discussion] .dock .composer {
+  border-radius: 14px;
+}
+@media (max-width: 899px) {
+  .app .main[data-discussion] .topbar {
+    gap: 4px;
+    padding-inline: 14px;
+  }
+  .app .main[data-discussion] .topbar .ds-return {
+    width: auto;
+    min-height: 44px;
+    display: flex;
+    gap: 7px;
+    color: var(--ink-2);
+    font-size: 15px;
+    margin-right: auto;
+  }
+  .app .main[data-discussion] .topbar .tabs {
+    display: none;
+  }
+  .app .main[data-discussion] .topbar .round-btn {
+    width: 44px;
+    height: 44px;
+  }
+  .app .main[data-discussion] .topbar .round-spacer {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  /* The desktop rail already offers new chat, tools and the workspace link. */
+  .app .main[data-discussion] .topbar {
+    display: none;
+  }
+  .app .main[data-discussion] :is(.scroll > .thread, .dock, .chat-mode) {
+    width: min(100% - 64px, 832px);
+    max-width: none;
+  }
+  .app .main[data-discussion] .chat-mode {
+    padding: 16px;
+  }
+}
+.app .main .review-input {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.65;
+  max-width: min(100%, 520px);
+  overflow-wrap: anywhere;
+}
+.app .main .review-input summary {
+  text-align: right;
+  padding-block: 8px;
+  cursor: pointer;
+}
+.app .review-input div {
+  padding: 8px 0 12px;
+  white-space: pre-wrap;
+}
+.app .main[data-discussion] .msg-user .bubble {
+  border-radius: 13px;
+  word-break: keep-all;
+}
+.app .main[data-discussion] .msg-ai .rich {
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+.app .main[data-discussion] .dock .composer {
+  background: var(--soft);
+  border: 1px solid var(--line);
+}
+.app .main[data-discussion] .dock .composer:focus-within {
+  border-color: var(--control);
+  box-shadow: none;
+}
+.app .main[data-discussion].partner-start .draft-hint {
+  display: none;
+}
+.app .main[data-discussion] .scroll > .thread .msg-ai {
+  margin-block: 14px 28px;
+}
+.app .main[data-discussion] :is(summary, button):focus-visible {
+  outline: 2px solid var(--gold-text);
+  outline-offset: 2px;
+}

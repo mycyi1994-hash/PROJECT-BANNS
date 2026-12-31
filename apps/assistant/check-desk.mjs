@@ -30,9 +30,20 @@ const dialog = p.getByRole("dialog");
 const button = (name, root = p) => root.getByRole("button", { name, exact: typeof name === "string" });
 const press = (name, root = dialog) => button(name, root).click();
 const click = (name) => press(name, p);
+const request = p.locator(".requestBox textarea");
+const market = p.locator(".ink-market");
 const home = async () => {
-  await p.locator(".oh-window").waitFor();
+  await request.waitFor();
   await p.evaluate(() => document.fonts.ready);
+};
+const showPrices = async () => {
+  if (!(await market.isVisible())) await click(/^(시세 비교|Compare prices)$/);
+  await market.waitFor();
+};
+const openTool = async (name) => {
+  const panel = p.locator(".oh-panel");
+  if (!(await button(name, panel).isVisible())) await press(/^(업무 도구|Tools)$/, panel);
+  await press(name, panel);
 };
 const back = async () => {
   await p.locator(".desk-rail nav button,.ds-return").filter({ visible: true }).first().click();
@@ -41,7 +52,7 @@ const back = async () => {
 const layout = async () => {
   const bad = await p
     .locator(
-      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,dialog,.ds-modal,.marketDepth,.roleSession,.roleDraft,.marketReference,.marketHistory,.liquidityGrid,.ds-plot,.agendaField,.readingPair,.ink-participants,.quickSizes,.questionPad,.staffSearch,.directory article,.staffPreview,.planOptions,.tradeCost,.executionCurve,.vaultLedger,.vaultFoot,.topbar,.app",
+      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.requestBox,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,dialog,.ds-modal,.marketDepth,.roleSession,.roleDraft,.marketReference,.marketHistory,.liquidityGrid,.ds-plot,.agendaField,.readingPair,.ink-participants,.quickSizes,.questionPad,.staffSearch,.directory article,.staffPreview,.planOptions,.tradeCost,.executionCurve,.vaultLedger,.vaultFoot,.topbar,.app",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -67,15 +78,30 @@ const refresh = async () => {
 try {
   await p.goto(base);
   await home();
+  assert(await request.isEditable());
+  assert(await market.isHidden());
   for (const width of [320, 360, 390, 620, 820, 861, 1024, 1280, 1440]) {
     await p.setViewportSize({ width, height: width === 1440 ? 940 : 844 });
     await layout();
+    const box = await request.boundingBox();
+    assert(
+      box && box.y >= 0 && box.y + box.height <= p.viewportSize().height,
+      "Request offscreen at " + width,
+    );
     if (width === 390) await shot("bmob");
   }
   await shot("bhomeko");
   assert(await p.locator(".oh-brand .oh-phone").isHidden());
+  const draft = "10 WBNB 매도 시 예상 수령액은?";
+  await request.fill(draft);
+  await request.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+  assert.equal(await request.inputValue(), draft);
+  await showPrices();
+  assert.equal(await request.inputValue(), draft);
+  await request.clear();
   assert.match(await p.locator(".ink-options .feeStrip").innerText(), /0.25%/);
   assert.match(await p.locator(".poolStamp").innerText(), /저장된 조회/);
+  console.log("PASS workspace request, Korean IME and draft retained while comparing prices");
 
   await p.keyboard.press("Control+k");
   const searchField = dialog.getByRole("searchbox");
@@ -151,7 +177,7 @@ try {
     "PASS per-role drafts, evidence opt-out, invalid quote, meeting handoff and agenda suggestion",
   );
   await p.locator(".personBack").click();
-  await p.locator(".oh-window").waitFor();
+  await home();
   console.log("PASS search focus, arrows, empty results, Korean IME, enter and return");
   await click("사이드바 접기");
   assert(await p.locator(".oh-panel").isHidden());
@@ -240,6 +266,7 @@ try {
   await p.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await click("All");
+  await showPrices();
   await p.locator(".sizeStops button").nth(2).click();
   assert.equal(await p.getByLabel("Sell size").inputValue(), "10");
   const chosen = p.locator('.marketDepth button[aria-pressed="true"]');
@@ -259,7 +286,7 @@ try {
   assert.equal(await chosen.getAttribute("aria-label"), "3 WBNB");
   assert.equal(await p.locator(".sizeStops button").nth(2).getAttribute("aria-pressed"), "true");
   assert.match(await p.locator(".tradeFigures .feeStrip").innerText(), /Impact/);
-  await p.locator(".ink-market .ink-cta").click();
+  await market.locator(".ink-cta").click();
   assert.equal(await dialog.locator("input").inputValue(), "3");
   await refresh();
   const measured = await dialog.locator(".ds-box").innerText();
@@ -341,7 +368,8 @@ try {
   assert.match(await dialog.locator(".vaultNotes").innerText(), /PayeeNotAllowed/);
   await shot("bvault");
   await press("Close");
-  await p.locator(".ink-market .ink-cta").click();
+  await showPrices();
+  await market.locator(".ink-cta").click();
   await p.route("https://bsc-dataseed.bnbchain.org/**", (r) => r.abort());
   await press("Refresh");
   await dialog.getByRole("alert").waitFor();
@@ -442,7 +470,7 @@ try {
     .first()
     .waitFor();
   await back();
-  await press("Night watch", p.locator(".oh-panel"));
+  await openTool("Night watch");
   await p.locator(".main").waitFor();
   await shot("bwatch");
   await back();
@@ -451,10 +479,12 @@ try {
     await p.setViewportSize({ width, height: 844 });
     await click("메뉴");
 
-    await click("금고 검증");
+    await openTool("금고 검증");
     await layout();
     await press("닫기");
-    await p.locator(".ink-market .ink-cta").click();
+    await showPrices();
+    await layout();
+    await market.locator(".ink-cta").click();
     await layout();
     await press("닫기");
     await click("팀 회의");

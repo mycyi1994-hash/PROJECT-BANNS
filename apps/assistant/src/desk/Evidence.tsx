@@ -42,10 +42,25 @@ export function useEvidence() {
     : readAt.pool
       ? t("직접 조회", "RPC read")
       : t("저장된 조회", "Saved read");
-  const line = quote
-    ? `BSC #${pool.block} · ${utc(pool.at)} · ${provenance} · PancakeSwap V2 · ${size} WBNB → ≈${number(quote.out, quote.out < 0.01 ? 8 : 4)} USDT · ${t("가격 영향", "Price impact")} ${number(quote.impact, 6)}% · ${t("수수료 가정", "Assumed fee")} 0.25%`
-    : "";
-  return { pool, receipts, size, amount, region, error, readAt, refresh, quote, line };
+  const lineFor = (size: string) => {
+    const quote = estimate(pool, size);
+    return quote
+      ? `BSC #${pool.block} · ${utc(pool.at)} · ${provenance} · PancakeSwap V2 · ${size} WBNB → ≈${number(quote.out, quote.out < 0.01 ? 8 : 4)} USDT · ${t("가격 영향", "Price impact")} ${number(quote.impact, 6)}% · ${t("수수료 가정", "Assumed fee")} 0.25%`
+      : "";
+  };
+  return {
+    pool,
+    receipts,
+    size,
+    amount,
+    region,
+    error,
+    readAt,
+    refresh,
+    quote,
+    line: lineFor(size),
+    lineFor,
+  };
 }
 
 export type Evidence = ReturnType<typeof useEvidence>;

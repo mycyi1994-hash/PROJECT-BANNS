@@ -18,13 +18,17 @@ Bring a thesis to Banns. Separate your observations from your interpretation, lo
 
 [Screen review in Korean](docs/UX-REVIEW.ko.md)
 
+Start with a question, for example “How much USDT would I get for selling 10 WBNB?” The teammate picker and **Attach quote** are in the composer. The public demo estimates a sale against the attached reserves. It cannot price a buy or place an order. Choose **Compare prices** to open the larger table. Selecting a name focuses a request to that teammate. Use the arrow beside a name for their profile.
+
+[Conversation](docs/evidence/conversation.png) · [Phone](docs/evidence/desk-mobile.png)
+
 The desk compares four sell amounts against reserves from a single BSC block. Each row lists estimated output and price impact. Choose a size to compare other quotes against its average price. In the team review, mention two WBNB amounts to compare their average execution prices and the difference in percentage points. The source line shows the time and status of the read. Each role opens a workspace with instructions, its assigned tool and recent matching conversations. Write a separate draft for each analyst. For pool reviews, decide whether to attach the quote before opening chat.
 
 Press Ctrl/⌘ K to search for a teammate or tool, then use the arrow keys and Enter. Select a desk to open its assigned tool or draft a one-to-one conversation. Use the arrow keys and Enter to select a seat. Open View settings to swap seats or undo the last swap. Choose Review with the selected teammate to include that person, then Edit attendees or switch to Pixel view. Open Manage team to change the team template. The small charts on each monitor are illustrative. Open the BSC control to distinguish a saved snapshot, a fresh RPC read and a failed refresh.
 
-**Try it in one minute.** Enter a WBNB amount and choose **Compare impact**. Refresh the pool, compare 1 and 100 WBNB, then bring one estimate into a team review. Save a decision, set review to Now and revisit it on the board. Vault proof checks two existing BSC testnet receipts. No wallet is required.
+**Try it in one minute.** Open **Compare prices** and enter a WBNB amount. Refresh the pool, compare 1 and 100 WBNB, then bring one estimate into a team review. Save a decision, set review to Now and revisit it on the board. Vault proof checks two existing BSC testnet receipts. No wallet is required.
 
-BNB Chain supplies the actual PancakeSwap pool reserves that determine the price for a given size. A separate BSC testnet vault demonstrates permissions enforced by a contract. The public team organizes up to ten review roles for one assistant. Chat is a simulation on GitHub Pages. All initial chain values are labeled saved observations. The Seoul background is a generated illustration. The pixel portraits are drawn in code.
+BNB Chain supplies the actual PancakeSwap pool reserves that determine the price for a given size. A separate BSC testnet vault demonstrates permissions enforced by a contract. The public team organizes up to ten review roles for one assistant. Chat is a simulation on GitHub Pages. All initial chain values are labeled saved observations. The pixel portraits are drawn in code.
 
 ## Start with a conversation
 

@@ -4,7 +4,9 @@ import {
   ArrowLeft,
   ChevronDown,
   Ellipsis,
-  House,
+  PanelsTopLeft,
+  ArrowUpRight,
+  Wrench,
   Building2,
   ChevronRight,
   Menu,
@@ -47,6 +49,8 @@ type Props = {
   status: string
   live: boolean
   connection: () => void
+  workspace: string
+  recent?: { name: string; open: () => void }[]
   page: 'home' | 'office' | 'person'
   back?: { name: string; run: () => void }
   actions?: ReactNode
@@ -86,6 +90,8 @@ export function WorkspaceShell({
   live,
   connection,
   page,
+  workspace,
+  recent = [],
   back,
   actions,
   english,
@@ -98,6 +104,7 @@ export function WorkspaceShell({
   const [bar, attach] = useState<HTMLDivElement | null>(null)
   const [rosterShown, setRoster] = useState(true)
   const office = page === 'office'
+  const [showTools, toggleTools] = useState(false)
   const more = useRef<HTMLDetailsElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const dismiss = useRef<HTMLButtonElement>(null)
@@ -112,11 +119,14 @@ export function WorkspaceShell({
       if (localStorage.getItem(storageKey) === 'compact') queueMicrotask(() => collapse(true))
     } catch {}
     function close(event: Event) {
+      if (event.target instanceof Element && !event.target.closest('.utilities,.toolLinks'))
+        toggleTools(false)
       const options = more.current
       if (options?.open && event.target instanceof Node && !options.contains(event.target))
         options.open = false
     }
     function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape') toggleTools(false)
       if (
         (event.ctrlKey || event.metaKey) &&
         !event.altKey &&
@@ -166,13 +176,20 @@ export function WorkspaceShell({
     return () => desktop.removeEventListener('change', change)
   }, [menu])
   const link = ([Icon, label, open, count]: Item) => (
-    <button className="oh-nav" key={label} onClick={open}>
+    <button
+      className="oh-nav"
+      key={label}
+      onClick={() => {
+        menu(false)
+        open()
+      }}
+    >
       <Icon />
       <span>{label}</span>
       {!!count && <b>{count}</b>}
     </button>
   )
-  const title = t('팀 홈', 'Team home')
+  const title = t('업무 공간', 'Workspace')
   return (
     <div
       className={'oh-area' + (collapsed ? ' oh-slim' : '') + (drawer ? ' oh-show' : '')}
@@ -210,24 +227,12 @@ export function WorkspaceShell({
             onClick={search}
           >
             <Search />
-            <span>{t('통합 검색', 'Search')}</span>
+            <span>{t('검색', 'Search')}</span>
             <kbd>{shortcut}</kbd>
           </button>
           <button className="oh-nav" onClick={home} aria-current={page === 'home' ? 'page' : undefined}>
-            <House />
+            <PanelsTopLeft />
             <span>{title}</span>
-          </button>
-          <button
-            className="oh-nav"
-            onClick={() => {
-              menu(false)
-              enterOffice()
-            }}
-            aria-label={t('오피스로 이동', 'Open office')}
-            aria-current={page === 'office' ? 'page' : undefined}
-          >
-            <Building2 />
-            <span>{t('픽셀 오피스', 'Pixel office')}</span>
           </button>
           {links.map(link)}
           <div className="oh-group">
@@ -237,7 +242,7 @@ export function WorkspaceShell({
               aria-expanded={rosterShown}
               onClick={() => setRoster((shown) => !shown)}
             >
-              {t('팀원', 'Team')} <span>{members.length} / 10</span>
+              {t('팀원', 'Team')} <span>{members.length}</span>
               <ChevronDown />
             </button>
             <button
@@ -267,12 +272,12 @@ export function WorkspaceShell({
               <div className="oh-worker" key={index} data-selected={m.selected}>
                 <button
                   className="oh-bio"
-                  onClick={m.open}
+                  onClick={office ? m.open : m.chat}
                   aria-current={m.selected ? 'true' : undefined}
                   aria-label={
-                    m.name + (office ? t(' 좌석으로 이동', ' locate') : t(' 프로필', ' profile'))
+                    m.name + (office ? t(' 좌석으로 이동', ' locate') : t('와 바로 대화', ' chat'))
                   }
-                  title={m.name + ' · ' + m.role}
+                  title={m.name + ' · ' + m.role + (office ? '' : t(' · 대화', ' · Chat'))}
                 >
                   <span className="oh-face">
                     <DotFace face={m.face} />
@@ -284,11 +289,11 @@ export function WorkspaceShell({
                 </button>
                 <button
                   className="oh-icon oh-msg"
-                  onClick={m.chat}
-                  aria-label={m.name + t('와 바로 대화', ' chat')}
-                  title={t('1:1 대화', 'Chat')}
+                  onClick={office ? m.chat : m.open}
+                  aria-label={m.name + (office ? t('와 바로 대화', ' chat') : t(' 프로필', ' profile'))}
+                  title={office ? t('1:1 대화', 'Chat') : t('직원 정보', 'Profile')}
                 >
-                  <MessageSquare />
+                  {office ? <MessageSquare /> : <ArrowUpRight />}
                 </button>
               </div>
             ))}
@@ -299,11 +304,54 @@ export function WorkspaceShell({
               </button>
             )}
           </div>
-          <div className="oh-group oh-tools">{t('도구', 'Tools')}</div>
-          {tools.map(link)}
+          {!!recent.length && (
+            <section className="recentThreads">
+              <h2>{t('최근 대화', 'Recent chats')}</h2>
+              {recent.slice(0, 4).map((item, i) => (
+                <button
+                  className="oh-nav"
+                  key={i}
+                  onClick={() => {
+                    menu(false)
+                    item.open()
+                  }}
+                  title={item.name}
+                >
+                  <MessageSquare />
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </section>
+          )}
         </div>
         <div className="oh-base">
-          {bottom && link(bottom)}
+          <button
+            className="oh-nav oh-enter"
+            onClick={() => {
+              menu(false)
+              enterOffice()
+            }}
+            aria-label={t('픽셀 오피스', 'Pixel office')}
+            aria-current={page === 'office' ? 'page' : undefined}
+          >
+            <Building2 />
+            <span>{t('픽셀 오피스', 'Pixel office')}</span>
+          </button>
+          <button
+            className="oh-nav utilities"
+            aria-expanded={showTools}
+            onClick={() => toggleTools(!showTools)}
+          >
+            <Wrench />
+            <span>{t('업무 도구', 'Tools')}</span>
+            <ChevronDown />
+          </button>
+          {showTools && (
+            <div className="toolLinks" onClick={() => toggleTools(false)}>
+              {tools.map(link)}
+              {bottom && link(bottom)}
+            </div>
+          )}
           <div className="oh-settings">
             {link([Settings, t('설정', 'Settings'), settings])}
             {extra && (
@@ -354,7 +402,11 @@ export function WorkspaceShell({
               {back.name}
             </button>
           ) : (
-            !office && <div className="oh-crumb">{title}</div>
+            !office && (
+              <div className="oh-crumb" title={workspace}>
+                {workspace}
+              </div>
+            )
           )}
           {back && selected && (
             <span className="oh-current">

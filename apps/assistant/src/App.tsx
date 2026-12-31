@@ -1,6 +1,9 @@
-import { TradingDesk } from "./desk/TradingDesk";
+import { TradingDesk, useDeskDraft } from "./desk/TradingDesk";
 import { CREW_KEY, loadCrew, type Person } from "./desk/crew";
-import { House } from "lucide-react";
+import { ArrowLeft, House } from "lucide-react";
+import { DotFace } from "./desk/dotFaces";
+import { reviewQuote, isBuyRequest, sellSizes, type ReviewSource } from "./reviewQuote";
+import "./reviewChat.css";
 import { DECISION_KEY, ReviewSheet, useDecisions } from "./DecisionReview";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
@@ -61,6 +64,19 @@ import { Scrim, Toast } from "./ui";
 
 const PROFILE_KEY = "banns.profile.v2";
 const CHATS_KEY = "banns.chats.v3";
+
+// Keep the role as it was when the question was asked, even after a team edit.
+type Reviewer = Person & { source?: ReviewSource };
+type ChatLog = Conversation & { reviewer?: Reviewer };
+const canChatLocally = () => !remote && !sessionToken() && !import.meta.env.VITE_BANNS_API_URL;
+
+function questionBody(text: string, reviewer?: Reviewer) {
+  if (!reviewer) return text;
+  const prefix = reviewer.name + " · " + reviewer.role + "\n" + reviewer.prompt + "\n";
+  if (!text.startsWith(prefix)) return text;
+  const body = text.slice(prefix.length).trim();
+  return (reviewer.source ? body.replace(/\nBSC #\d+ · [^\n]+ · PancakeSwap V2 · [^\n]+$/u, "") : body) || text;
+}
 
 function read<T>(key: string): T | null {
   try {
@@ -145,6 +161,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : [watchEntry ? "overview" : "chat", v]) : ["chat"];
   });
   const [desk, showDesk] = useState(() => !new URLSearchParams(location.search).has("view") && !(multiUser && invited && !sessionToken()));
+  const deskDraft = useDeskDraft();
   const [crew, setCrew] = useState(() => loadCrew(!remote));
   const [tour, setTour] = useState<number | null>(null);
   const [draft, setDraft] = useState<{ text: string; n: number; team?:Person[] }>();
@@ -158,7 +175,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   }, [signedIn, lang]);
   const [features, setFeatures] = useState<{local?: boolean; voice?: boolean; koreanTts?: boolean; live?: boolean; line?: boolean}>({});
   const [ready, setReady] = useState<boolean | null>(null);
-  const [conversations, setConversations] = useState<Conversation[]>(() => remote ? [] : read<Conversation[]>(CHATS_KEY) ?? []);
+  const [conversations, setConversations] = useState<ChatLog[]>(() => remote ? [] : read<ChatLog[]>(CHATS_KEY) ?? []);
   const [notes, setNotes] = useState<Principle[]>(() => remote ? [] : read<Principle[]>(NOTE_KEY) ?? []);
   const [editor, setEditor] = useState<Partial<Principle> | null>(null);
   const recent = useMemo(() => [...conversations].sort((a,b) => b.at - a.at), [conversations]);
@@ -304,6 +321,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const hello = held ? { due: false, text: heldOpening(getLang()) } : opener(isPrivate ? [] : book.items, book.now, getLang());
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = isPrivate ? privateMsgs : active?.messages ?? [];
+  const reviewer = !isPrivate && view === "chat" ? active?.reviewer : undefined;
+  const deskDiscussion = view === "chat" && !!(reviewer || draft?.team?.length);
 
   useEffect(() => {
     if (!remote && !streamingId) write(CHATS_KEY, conversations);
@@ -381,9 +400,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     setStreamingId(null);
   }
 
-  async function send(text: string, opts: { voice?: boolean; into?: string; fresh?: boolean } = {}) {
+  async function send(text: string, opts: { voice?: boolean; into?: string; fresh?: boolean; review?: Reviewer } = {}) {
     const trimmed = text.trim();
-    if (!trimmed || streamingId) return;
+    // A fresh desk question has already cancelled any previous stream via newChat().
+    if (!trimmed || (streamingId && !(opts.fresh && opts.review))) return;
     if (signedIn && !ready) {
       setToast(t("AI 대화 연결을 확인해 주세요.", "Check the AI connection."));
       return;
@@ -402,8 +422,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     const priv = isPrivate && !opts.into && !opts.fresh;
     if (!priv && !convId) {
       convId = remote ? crypto.randomUUID() : uid();
-      const title = trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
-      setConversations((list) => [{ id: convId!, title, at: Date.now(), voice: opts.voice, messages: [] }, ...list]);
+      const subject = opts.review ? questionBody(trimmed, opts.review).split("\n")[0] : trimmed;
+      const title = subject.length > 24 ? `${subject.slice(0, 24)}…` : subject;
+      setConversations((list) => [{ id: convId!, title, at: Date.now(), voice: opts.voice, reviewer: opts.review, messages: [] }, ...list]);
       setActiveId(convId);
     }
     if (!priv) setConversations(list => list.map(c => c.id === convId ? { ...c, at: Date.now() } : c));
@@ -414,7 +435,8 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     // What a sentence does is decided by fixed rules on this device, where the wallet is: it lays out an
     // order, sends it, closes a position, rests or drops it. Said or typed, it is done at once.
     const before = following.current?.thread === convId ? following.current.now : {};
-    const stepped = priv || !funded ? { now: {} as Following, act: undefined } : step(before, trimmed, ground());
+    // A desk review never invokes the wallet's order interpreter.
+    const stepped = opts.review || priv || !funded ? { now: {} as Following, act: undefined } : step(before, trimmed, ground());
     following.current = { thread: convId, now: stepped.now };
     const act = stepped.act;
     if (act) {
@@ -440,9 +462,9 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         return answer(told(outcome, getLang()));
       }
     }
-    const laidCard = orderCard.current;
-    orderCard.current = undefined;
-    const asked = laidCard ? undefined : chartAsk(trimmed);
+    const laidCard = opts.review ? undefined : orderCard.current;
+    if (!opts.review) orderCard.current = undefined;
+    const asked = laidCard || opts.review ? undefined : chartAsk(trimmed);
     writeMessages(
       (m) => [...m, { id: uid(), role: "user", text: trimmed, voice: opts.voice }, { id: replyId, role: "assistant", text: "", mode, ...(laidCard ? { cards: [laidCard] } : asked ? { cards: [{ type: "chart" as const, ...asked }] } : {}) }],
       convId,
@@ -460,12 +482,23 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     };
     let reply: Awaited<ReturnType<typeof ask>>;
     try {
-      [reply] = await Promise.all([ask(trimmed, { signal: request.signal, onText, store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
+      const question = questionBody(trimmed, opts.review);
+      const source = opts.review?.source;
+      const priceQuestion = sellSizes(question).length > 0 || /WBNB|매도|시세|수령액|가격 영향|가격 비교|slippage|sell price|price impact/i.test(question);
+      const useQuote = source && (priceQuestion || isBuyRequest(question));
+      const result: typeof reply | Promise<typeof reply> =
+        useQuote ? { text: reviewQuote(question, source), mode } :
+        opts.review && !source && priceQuestion ? {
+          text: t("이 대화에는 시세가 첨부되지 않았습니다. 업무 공간에서 시세 첨부를 켜면 WBNB 매도 수령액과 가격 영향을 계산할 수 있습니다.",
+                  "There’s no quote in this conversation. Enable Attach quote in the workspace to estimate WBNB sale proceeds and price impact."),
+          mode,
+        } : ask(trimmed, { signal: request.signal, onText, store: storeRef.current, expert: false, name: profile.name, thread: convId ?? undefined, private: priv, useServer: signedIn,
         history: opts.fresh ? [] : priv ? privateMsgs ?? [] : conversations.find(c => c.id === convId)?.messages,
         principles: priv ? [] : notes.map(n => n.body),
-      }), sleep(150)]);
+      });
+      [reply] = await Promise.all([result, sleep(150)]);
     } catch (e) {
-      layOut();
+      if (!opts.review) layOut();
       if (run.current !== mine) return;
       writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, failed: true } : x)), convId, priv);
       setStreamingId(null);
@@ -481,7 +514,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       if (run.current !== mine) return;
     }
     const expiresAt = Date.now() + APPROVAL_WINDOW;
-    layOut();
+    if (!opts.review) layOut();
     const cards = laidCard ? [laidCard] : reply.cards?.map((c) => (c.type === "approval" ? { ...c, approval: { ...c.approval, expiresAt } } : c));
     writeMessages((m) => m.map((x) => (x.id === replyId ? { ...x, ...reply, cards, id: replyId, role: "assistant" } : x)), convId, priv);
     setStreamingId(null);
@@ -605,16 +638,20 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
 
   if (desk && callId === undefined && !watch.showScreen) {
     return <AppCtx.Provider value={app}>
-      <TradingDesk settings={crew} save={setCrew} book={book} recent={isPrivate ? [] : recent} canSave={canSave} ready={!!(signedIn && ready)}
+      <TradingDesk draft={deskDraft} directChat={canChatLocally()} settings={crew} save={setCrew} book={book} recent={isPrivate ? [] : recent} canSave={canSave} ready={!!(signedIn && ready)}
         open={v => {
           showDesk(false);
           setStack(isTab(v) ? [v] : ["overview", v]);
         }}
-        chat={(text,team) => {
+        chat={(text, team, sendNow = false, source?: ReviewSource) => {
           showDesk(false);
           if (multiUser && !(signedIn && ready)) return setStack(["chat", "connect"]);
           newChat();
-          setDraft({text, team, n:Date.now()});
+          if (sendNow && team.length === 1 && canChatLocally() && text.trim() && text.length <= 2000) {
+            void send(text, { fresh: true, review: { ...team[0], source } });
+          } else {
+            setDraft({text, team, n:Date.now()});
+          }
         }}
         resume={id => {showDesk(false); openConversation(id);}}/>
       {book.seed && <ReviewSheet book={book} close={() => book.edit(undefined)} saved={() => book.edit(undefined)}/>}
@@ -665,9 +702,11 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
           setToast(t("내 기록에 저장했어요.", "Saved to Records."));
         }}/>}
         {editor && <NoteEditor seed={editor} close={() => setEditor(null)} save={saveNote}/>}
-        <main className={"main" + (empty ? " partner-start" : "") + (voice && view === "chat" ? " on-voice" : "")}>
+        <main data-discussion={deskDiscussion || undefined} className={"main" + (empty ? " partner-start" : "") + (voice && view === "chat" ? " on-voice" : "")}>
           <header className="topbar">
-            <button className="ds-return" aria-label={t("팀 홈", "Team home")} onClick={returnHome}><House size={19}/></button>
+            <button className="ds-return" aria-label={t("팀 홈", "Team home")} onClick={returnHome}>
+              {deskDiscussion ? <><ArrowLeft size={18}/>{t("워크스페이스", "Workspace")}</> : <House size={19}/>}
+            </button>
             {tab ? (
               <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
                 <IconMenu />
@@ -718,6 +757,13 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             )}
           </header>
           {view === "chat" ? <div className={"chat-mode" + (multiUser && signedIn && ready ? " sr-only" : "")} role="status">
+            {reviewer && (
+              <div className="reviewer-profile">
+                <span aria-hidden="true"><DotFace face={reviewer.face} /></span>
+                <strong>{reviewer.name}</strong>
+                <span>{reviewer.role}</span>
+              </div>
+            )}
             {multiUser ? signedIn ? ready ? features.local ? t("로컬 AI 대화", "Local AI chat") : t("AI 대화", "AI chat") : t("AI 연결 대기", "AI pending") : t("로그인 전", "Signed out")
               : isPrivate ? t("비공개 · 예시 답변", "Private · Sample replies")
               : t("예시 답변", "Sample replies")}
@@ -753,6 +799,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                   <Home team={draft?.team} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
+                    opening={reviewer && messages[0] ? questionBody(messages[0].text, reviewer) : undefined}
                     messages={messages}
                     onPlan={isPrivate || !canSave ? undefined : thesis => book.edit({thesis})}
                     onOffer={isPrivate || !canSave ? undefined : async (m, keep) => {
@@ -769,7 +816,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                       if (!prev) return;
                       // An answer that never came is replaced, not stacked under a second copy of the question.
                       if (!m.text && !m.cards?.length) writeMessages((list) => list.filter((x) => x.id !== m.id && x.id !== prev.id), activeId, isPrivate);
-                      void send(prev.text);
+                      void send(prev.text, reviewer && canChatLocally() ? { review: reviewer } : {});
                     }}
                     onApprove={approve}
                     onObject={object}
@@ -784,7 +831,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                   dark={isPrivate}
                   busy={!!streamingId}
                   speech={speech}
-                  onSend={(x) => void send(x)}
+                  onSend={(x) => void send(x, reviewer && canChatLocally() ? { review: reviewer } : {})}
                   onStop={stop}
                   onVoice={empty && !isPrivate ? undefined : startVoice}
                   draft={draft}
