@@ -40,7 +40,9 @@ const back = async () => {
 };
 const layout = async () => {
   const bad = await p
-    .locator("html,.ds-top,.ds-body,.ds-hero,.ds-heading,.ds-board,.ds-modal,.topbar,.app")
+    .locator(
+      "html,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.ds-top,.ds-body,.ds-hero,.ds-heading,.ds-board,.ds-modal,.topbar,.app",
+    )
     .evaluateAll((nodes) =>
       nodes
         .filter((x) => x.scrollWidth > x.clientWidth + 2)
@@ -71,7 +73,43 @@ try {
     if (width === 390) await shot("bmob");
   }
   await shot("bhomeko");
+  await click("픽셀 오피스");
+  await p.locator(".pf-desk").first().waitFor();
+  assert.equal(await p.locator(".pf-desk").count(), 5);
+  await shot("bofficeko");
+  await click("노아 좌석");
+  assert.match(await p.locator(".pf-assignment").innerText(), /금고 검증/);
+  await p.locator(".pf-assignment button").click();
+  assert.match(await dialog.innerText(), /금고 검증/);
+  await press("닫기");
   await click("English");
+  await click("Luna seat");
+  await p.getByLabel("Window view").selectOption("1");
+  await click("Zoom in");
+  assert.equal(await p.locator(".pf-percent").innerText(), "125%");
+  await click("Fit view");
+  for (const width of [320, 360, 390, 620, 861, 1280, 1440]) {
+    await p.setViewportSize({ width, height: width === 1440 ? 940 : 844 });
+    await layout();
+    if (width === 390) {
+      await p.locator(".pf-percent").click();
+      await p.locator(".pf-roster").getByText("Mint").click();
+      assert.match(await p.locator(".pf-member").innerText(), /Mint/);
+      await shot("bofficemobile");
+    }
+  }
+  await p.getByLabel("Window view").selectOption("0");
+  await click("Luna seat");
+  await shot("boffice");
+  await p.locator(".pf-header .pf-primary").click();
+  await press("Mint attendance");
+  assert.equal(await button("Mint attendance", dialog).getAttribute("aria-pressed"), "true");
+  await shot("bpixelmeeting");
+  await press("Mint attendance");
+  await press("Close");
+  await p.locator(".pf-home").click();
+  console.log("PASS pixel office, role tools, zoom, roster, languages and phone");
+
   await shot("bhome");
   await p.locator(".ds-hero .gold").click();
   await refresh();
@@ -119,6 +157,28 @@ try {
   await press("Apply template");
   assert.equal(await p.locator(".ds-team article").count(), 10);
   assert(await button("Add member").isDisabled());
+  await click("Pixel office");
+  await p.locator(".pf-desk").first().waitFor();
+  assert.equal(await p.locator(".pf-desk").count(), 10);
+  assert(await button("Add member").isDisabled());
+  await click("Arrange");
+  const seat = button("Luna swap seat");
+  const initial = await seat.getAttribute("style");
+  await seat.click();
+  await click("Leo swap seat");
+  const moved = await seat.getAttribute("style");
+  assert.notEqual(moved, initial);
+  await click("Done");
+  await p.getByLabel("Window view").selectOption("2");
+  await shot("bten");
+  await p.reload();
+  await home();
+  await click("Pixel office");
+  await p.locator(".pf-desk").first().waitFor();
+  assert.equal(await button("Luna seat").getAttribute("style"), moved);
+  assert.equal(await p.getByLabel("Window view").inputValue(), "2");
+  await p.locator(".pf-home").click();
+  console.log("PASS capacity, swap and night view after reload");
   await click("Luna Edit teammate");
   await press("Portrait 6");
   await dialog.getByLabel("Name").fill("Unit Test");
@@ -172,6 +232,12 @@ try {
   await p.locator(".main").waitFor();
   await back();
   console.log("PASS records, night watch, mobile navigation, deep link");
+  await p.goto(base + "?office=1");
+  await p.locator(".pf-home").click();
+  await home();
+  await p.reload();
+  await home();
+  console.log("PASS office shortcut and return to home");
   assert.deepEqual(errors, []);
 } catch (e) {
   await shot("bfailure");

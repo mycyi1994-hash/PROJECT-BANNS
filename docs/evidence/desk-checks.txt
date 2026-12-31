@@ -1,10 +1,12 @@
-
 > @banns/assistant@0.1.0 test:desk
 > node check-desk.mjs
 
-RPC read complete | #142478473
+PASS pixel office, role tools, zoom, roster, languages and phone
+RPC read complete | #142482903
 PASS BSC pool, sizing, meeting, saved decision, reload, review
 RPC read complete | #149366257 · 0x1 · 0x469109d9…a1370d | #149366261 · 0x0 · 0x1b687934…d169fb
 PASS BSC testnet receipts, no silent fallback on RPC failure
+PASS capacity, swap and night view after reload
 PASS 10 roles, edit, search, one-to-one and group drafts
 PASS records, night watch, mobile navigation, deep link
+PASS office shortcut and return to home

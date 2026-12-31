@@ -10,3 +10,12 @@
 - 입력 초안이 첫 렌더에 비던 문제를 수정했다. 보낸 뒤에는 자동으로 다시 입력하지 않는다. 팀 지침과 계산 근거, 수량별 영향 비교, 실조회 실패 표시, 영수증의 한계 설명을 보강했다. [시연](docs/BSC.md) · [한영 지원 문안](docs/APPLICATION.md). 기존 제출 답변은 수정하지 않았다.
 - Node 24.22.3 전체 타입 검사와 빌드, 별도 오프라인 빌드, 테스트 391개 통과(계약 60, core 38, Foundry 20, watch 56, agent 79, assistant 27, server 111). Pages와 같은 /PROJECT-BANNS/ 경로로 다시 빌드하고 Chromium 회귀 통과. RPC 관측 블록 142478473. 테스트넷 149366257과 149366261을 확인했다. [검증 로그](docs/evidence/desk-checks.txt).
 - 저장소 기본 브랜치의 Pages 워크플로로 공개한다. 배포 이력은 [Actions](https://github.com/mycyi1994-hash/PROJECT-BANNS/actions)에서 확인한다. 공개본은 예시 대화와 공개 조회 기능을 제공한다. 별도 AI 서버·실제 통화·거래소 실계정·실거래·파일럿·신청서 변경 제출은 이번 작업 범위에서 실행하지 않았다.
+
+## 픽셀 오피스 개편 · 진행 기록
+
+- 기준 b511578의 [Pages 배포](https://github.com/mycyi1994-hash/PROJECT-BANNS/actions/runs/52885498431)가 성공했다. 당시 공개 주소의 브라우저 검증도 통과했다. 현재 팀 홈에서 선택 가능한 픽셀 공간과 BNB 역할 도구 연결, 언어 전환과 좌석 저장을 구현한다.
+- 팀 홈과 같은 서울 전망에 TAO와 공통인 사무실 컴포넌트를 사용했다. 강조색은 골드, 직원별 모니터의 차트는 장식이다. 선택된 팀원의 담당 도구와 지침, 1:1 초안, 팀 검토, BSC 풀·금고 조회로 연결했다. 기본 브랜치 반영 전 양 언어·좌석 유지·화면 폭별 검증을 진행한다.
+- 창가·책상·인물·회의 테이블을 같은 픽셀 스타일로 구성했다. 회의 테이블에서 참석자 선택, 한국어와 영어, 기기 저장과 서버 세션 분리, 좌석 교환 후 외형 유지, 이동이 불편한 사용자의 동작 줄이기를 지원한다. 조명 설정은 브라우저별로 보관한다. 인물·책상은 캔버스로 그리며 서울 창가는 AI로 제작한 배경 세 장이다.
+- 팀 홈에서 필요한 코드부터 불러오도록 분리했다. 처음에는 공유 링크의 쿼리가 브라우저 방문 기록에 남아 홈에서 새로고침하면 오피스가 다시 열렸다. 방문 기록을 쌓기 전에 쿼리를 정리하고 해당 회귀 테스트를 추가했다.
+- Node 24 전체 타입 검사·빌드 및 기존 391개 통과. 신규 2개를 추가한 assistant 테스트 29개를 재검증해 총 393개다. Pages 경로 프로덕션 빌드와 단일 HTML 빌드도 통과했다. Chromium 로그는 [여기](docs/evidence/desk-checks.txt)에 있다. BSC 56 블록 142482903 및 테스트넷 97 영수증 2개를 읽기 전용으로 대조했다. RPC 실패 시 이전 기록, 체험 대화와 실서버를 구분한다. 실주문·송금·서명과 제출은 하지 않았다.
+- [직접 입장](https://mycyi1994-hash.github.io/PROJECT-BANNS/?office=1) · [모바일](docs/evidence/pixel-mobile.png) · [회의](docs/evidence/pixel-meeting.png). 배포 결과는 [기본 브랜치 Pages 워크플로](https://github.com/mycyi1994-hash/PROJECT-BANNS/actions/workflows/pages.yml)에서 확인한다. 추후 두 제품의 공통 UI는 TAO의 app/floor와 여기의 apps/assistant/src/desk/floor를 함께 갱신한다.

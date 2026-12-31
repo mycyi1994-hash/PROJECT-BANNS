@@ -15,7 +15,13 @@ export const tools = [
 ] as const;
 export type Tool = (typeof tools)[number];
 export type Person = { name: string; role: string; face: number; job: Tool; prompt: string };
-export type Preferences = { count: number; overrides: Record<number, Partial<Person>> };
+export type Preferences = {
+  count: number;
+  overrides: Record<number, Partial<Person>>;
+  seats?: number[];
+  light?: number;
+  quiet?: boolean;
+};
 
 export function defaults(): Person[] {
   const people: [string, string, string, string, Tool, string, string][] = [
@@ -146,7 +152,19 @@ export function loadCrew(local: boolean): Preferences {
           job: p.job,
         };
     }
-    return { count: data.count, overrides };
+    const seats = data.seats;
+    const valid =
+      Array.isArray(seats) &&
+      seats.length === 10 &&
+      new Set(seats).size === 10 &&
+      seats.every((n) => Number.isInteger(n) && n >= 0 && n < 10);
+    return {
+      count: data.count,
+      overrides,
+      seats: valid ? seats : undefined,
+      light: [0, 1, 2].includes(data.light) ? data.light : 0,
+      quiet: data.quiet === true,
+    };
   } catch {
     return fresh;
   }

@@ -178,7 +178,7 @@
   background: var(--softbox);
 }
 .ds-nav nav [aria-current],
-.bnb [aria-pressed="true"] {
+.bnb [aria-pressed="true"]:where(:not(.pf-meeting button)) {
   background: var(--selected);
   color: var(--accent);
   font-weight: 600;
@@ -1232,4 +1232,100 @@
 }
 .ds-review div p {
   font-size: 13px;
+}
+.bnb .ds-person[aria-pressed="true"] {
+  background: var(--softbox);
+}
+.bnb .ds-more {
+  bottom: auto;
+  top: 18px;
+}
+.bnb .ds-floor {
+  position: absolute;
+  right: 20px;
+  bottom: 18px;
+  color: white;
+  background: #101d24ba;
+  border-radius: 8px;
+  border: 1px solid #ffffff55;
+  backdrop-filter: blur(12px);
+  height: 35px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.bnb .ds-floor:hover {
+  background: #132529;
+}
+.bnb .ds-floor svg,
+.bnb .pf-assignment svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+}
+.ds-office-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 14px;
+  margin-top: 16px;
+  border-top: 1px solid var(--rule);
+}
+.bnb .pf-office .ds-office-actions button {
+  font-size: 13px;
+  padding: 0 6px;
+}
+.ds-office-actions button:last-child {
+  margin-left: auto;
+}
+@container (max-width:570px) {
+  .bnb .ds-floor {
+    right: 12px;
+    top: 12px;
+    height: 30px;
+    font-size: 12px;
+    gap: 5px;
+    padding: 0 9px;
+  }
+  .bnb .ds-floor svg:last-child {
+    display: none;
+  }
+  .ds-hero > div:first-child {
+    font-size: 12px;
+  }
+  .ds-office-actions {
+    gap: 3px;
+    justify-content: space-between;
+    padding-top: 10px;
+    margin-top: 12px;
+  }
+  .bnb .pf-office .ds-office-actions button {
+    font-size: 12px;
+    padding: 0 2px;
+    gap: 4px;
+  }
+  .bnb .ds-office-actions button:last-child {
+    margin: 0;
+  }
+}
+@container (max-width:380px) {
+  .ds-hero > div:first-child {
+    max-width: calc(100% - 92px);
+    line-height: 1.2;
+  }
+  .ds-hero > div:first-child svg,
+  .bnb .ds-office-actions svg {
+    display: none;
+  }
+}
+
+@container (max-width:635px) {
+  .ds-office-actions button span {
+    display: none;
+  }
+}
+@container (max-width:358px) {
+  .bnb .pf-office .ds-office-actions button {
+    font-size: 11px;
+  }
 }

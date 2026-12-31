@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowUpRight,
   BookOpen,
+  Box,
   BriefcaseBusiness,
   CalendarDays,
   ChartCandlestick,
@@ -24,6 +25,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
+import { clearOfficeShortcut } from "./floor/entry";
 import { estimate } from "./bsc";
 import { useBack } from "../back";
 import { locale, t, tx, setLang, useLang } from "../i18n";
@@ -33,6 +35,13 @@ import type { Book, Decision } from "../DecisionReview";
 import { remote } from "../night/client";
 import { CREW_KEY, defaults, labels, tools, type Person, type Preferences } from "./crew";
 import { PoolPanel, VaultPanel, useEvidence, number } from "./Evidence";
+
+const PixelOffice = lazy(() =>
+  import("./floor/office").then(({ PixelOffice }) => ({ default: PixelOffice })),
+);
+const PixelMeeting = lazy(() =>
+  import("./floor/meeting").then(({ PixelMeeting }) => ({ default: PixelMeeting })),
+);
 
 type Panel = "pool" | "vault" | "profile" | "edit" | "search" | "meeting" | "team" | "about";
 type Props = {
@@ -46,6 +55,19 @@ type Props = {
   canSave: boolean;
   ready: boolean;
 };
+const officeTitle = () => t("픽셀 오피스", "Pixel office");
+const wardrobe = [
+  "#af8aff",
+  "#ff9670",
+  "#50cabc",
+  "#64bafa",
+  "#ff88bc",
+  "#f7c762",
+  "#9caafc",
+  "#88ce70",
+  "#ef7358",
+  "#d0cced",
+];
 const home = () => t("팀 홈", "Team home");
 function Face({ face, size = 32 }: { face: number; size?: number }) {
   return (
@@ -161,7 +183,10 @@ function Edit({ p, onSave }: { p: Person; onSave: (p: Person) => void }) {
               "Saved in this browser. Leave out secrets.",
             )}
       </small>
-      <button className="ds-btn gold" disabled={!form.name.trim() || !form.role.trim() || !form.prompt.trim()}>
+      <button
+        className="ds-btn gold"
+        disabled={!form.name.trim() || !form.role.trim() || !form.prompt.trim()}
+      >
         {t("저장", "Save")}
       </button>
     </form>
@@ -170,6 +195,8 @@ function Edit({ p, onSave }: { p: Person; onSave: (p: Person) => void }) {
 export function TradingDesk({ settings, save, open, chat, resume, book, recent, canSave, ready }: Props) {
   const lang = useLang();
   const [panel, setPanel] = useState<Panel>();
+  const [floor, setFloor] = useState(() => new URLSearchParams(location.search).get("office") === "1");
+  const [focus, setFocus] = useState(0);
   const [nav, showNav] = useState(false);
   const [narrow, collapse] = useState(false);
 
@@ -186,6 +213,20 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   const team = preset.slice(0, settings.count).map((p, i) => ({ ...p, ...settings.overrides[i] }));
   const p = team[who] ?? preset[who];
   const label = labels();
+  const seats = settings.seats ?? preset.map((_, i) => i);
+  const active = team[focus] ? focus : 0;
+  const assignee = team[active];
+  const occupants = team.map((a, i) => ({
+    id: String(i),
+    name: a.name,
+    role: a.role,
+    face: a.face,
+    seat: seats[i],
+    hair: a.face % 6,
+    color: wardrobe[a.face],
+  }));
+  const toggleAttendee = (i: number) =>
+    invite(attend.includes(i) ? attend.filter((j) => j !== i) : [...attend, i]);
   const mode = ready
     ? t("AI 연결", "AI connected")
     : remote
@@ -240,6 +281,8 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
     if (!canSave) return open("connect");
     book.edit({ thesis, item });
   };
+  useEffect(clearOfficeShortcut, []);
+  useBack(floor, () => setFloor(false));
   useBack(nav, () => showNav(false));
   useEffect(() => {
     const timer = window.setInterval(() => update(Date.now()), 60000);
@@ -265,6 +308,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
       () => {
         setPanel(undefined);
         showNav(false);
+        setFloor(false);
         document.querySelector(".ds-scroll")?.scrollTo(0, 0);
       },
     ],
@@ -419,7 +463,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
           </button>
           <nav>
             {actions.map(([Icon, name, run], i) => (
-              <button key={name} onClick={run} aria-current={!i ? "page" : undefined}>
+              <button key={name} onClick={run} aria-current={!i && !floor ? "page" : undefined}>
                 <Icon />
                 {name}
                 {i === 3 && !!book.due.length && <b>{book.due.length}</b>}
@@ -433,7 +477,17 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
             </button>
           </div>
           {team.map((a, i) => (
-            <button key={i} className="ds-person" onClick={() => profile(i)}>
+            <button
+              key={i}
+              className="ds-person"
+              aria-pressed={floor ? i === active : undefined}
+              onClick={() => {
+                if (floor) {
+                  setFocus(i);
+                  showNav(false);
+                } else profile(i);
+              }}
+            >
               <Face face={a.face} />
               <b>{a.name}</b>
               <small>{a.role}</small>
@@ -471,7 +525,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
               BNB Chain
             </button>
             <ChevronRight />
-            <b>{home()}</b>
+            <b>{floor ? officeTitle() : home()}</b>
           </div>
           <div>
             <button aria-label={t("English", "한국어")} onClick={() => setLang(lang === "ko" ? "en" : "ko")}>
@@ -487,28 +541,6 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
         </header>
         <div className="ds-scroll">
           <div className="ds-body">
-            <section className="ds-hero">
-              <div>
-                <CalendarDays />
-                {new Date(clock).toLocaleDateString(locale(), { dateStyle: "full" })}
-              </div>
-              <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
-              <div>
-                <button className="ds-btn gold" onClick={() => jump("pool")}>
-                  <ChartCandlestick />
-                  {label.pool}
-                </button>
-                <button className="ds-btn" onClick={() => jump("meeting")}>
-                  <UsersRound />
-                  {titles.meeting}
-                </button>
-              </div>
-              <button className="ds-more" onClick={() => jump("vault")}>
-                <ShieldCheck />
-                {label.vault}
-                <ArrowUpRight />
-              </button>
-            </section>
             {storageError && (
               <p role="alert">
                 {t(
@@ -517,106 +549,207 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                 )}
               </p>
             )}
-            <div className="ds-heading">
-              <h2>
-                {t("AI 팀", "AI team")} <span>{team.length}</span>
-              </h2>
-              <button onClick={() => jump("team")}>
-                <LayoutTemplate />
-                {titles.team}
-              </button>
-              <i />
-              <button disabled={team.length >= 10} onClick={start}>
-                <Plus />
-                {t("팀원 추가", "Add member")}
-              </button>
-            </div>
-            <section className="ds-team">
-              {team.map((person, i) => (
-                <article key={i}>
-                  <button
-                    className="ds-dots"
-                    aria-label={person.name + " " + titles.edit}
-                    onClick={() => {
-                      pick(i);
-                      jump("edit");
-                    }}
-                  >
-                    <Ellipsis />
-                  </button>
-                  <button className="ds-bio" onClick={() => profile(i)}>
-                    <Face face={person.face} size={64} />
-                    <b>{person.name}</b>
-                    <small>{person.role}</small>
-                  </button>
-                  <div>
-                    <button
-                      onClick={() => chat(person.name + " · " + person.role + "\n" + person.prompt, [person])}
-                      aria-label={person.name + t(" 대화", " chat")}
-                    >
-                      <MessageSquareText />
-                      {t("1:1 대화", "Chat")}
+
+            {floor ? (
+              <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
+                <PixelOffice
+                  team={occupants}
+                  selected={String(active)}
+                  onSelect={(id) => setFocus(Number(id))}
+                  onMove={(a, b) =>
+                    configure({ ...settings, seats: seats.map((n) => (n === a ? b : n === b ? a : n)) })
+                  }
+                  onHome={actions[0][2]}
+                  onAdd={start}
+                  onMeeting={() => jump("meeting")}
+                  onChat={() =>
+                    chat(assignee.name + " · " + assignee.role + "\n" + assignee.prompt, [assignee])
+                  }
+                  onProfile={() => profile(active)}
+                  renderFace={(a, size) => <Face face={a.face} size={size} />}
+                  market
+                  english={lang === "en"}
+                  paused={!!panel || !!book.seed || nav}
+                  light={settings.light ?? 0}
+                  onLight={(light) => configure({ ...settings, light })}
+                  quiet={!!settings.quiet}
+                  onQuiet={(quiet) => configure({ ...settings, quiet })}
+                  assignment={
+                    <button onClick={() => jump(assignee.job)}>
+                      <small>{t("담당 업무", "Assigned tool")}</small>
+                      <b>
+                        {label[assignee.job]} <ArrowUpRight />
+                      </b>
+                    </button>
+                  }
+                >
+                  <div className="ds-office-actions">
+                    <button onClick={() => jump("pool")}>
+                      <ChartCandlestick />
+                      BSC <span>#{e.pool.block} · </span>
+                      {e.error.pool
+                        ? t("갱신 실패", "Read failed")
+                        : e.readAt.pool
+                          ? t("직접 조회", "RPC read")
+                          : t("저장된 조회", "Saved read")}
+                    </button>
+                    <button onClick={() => jump("vault")}>
+                      <ShieldCheck />
+                      {label.vault}
                     </button>
                     <button
-                      title={label[person.job]}
-                      aria-label={person.name + " " + label[person.job]}
-                      onClick={() => jump(person.job)}
+                      onClick={() => {
+                        pick(active);
+                        jump("edit");
+                      }}
                     >
-                      <ListChecks />
+                      <Settings2 />
+                      {titles.edit}
                     </button>
                   </div>
-                </article>
-              ))}
-            </section>
-            <div className="ds-heading">
-              <h2>{t("업무 보드", "Work board")}</h2>
-              <button onClick={() => open("records")}>
-                {label.records}
-                <ChevronRight />
-              </button>
-              <i />
-              <button onClick={() => log("")}>
-                <Plus />
-                {t("판단 기록", "Log decision")}
-              </button>
-            </div>
-            {book.error && (
-              <button onClick={() => void book.update()}>{t("기록 다시 불러오기", "Reload decisions")}</button>
-            )}
-            <section className="ds-board">
-              <div>
-                <span>{t("업무명", "Task")}</span>
-                <span>{t("담당자", "Owner")}</span>
-                <span>{t("상태", "Status")}</span>
-                <span>{t("출처 / 복기 시각", "Source / review time")}</span>
-              </div>
-              {rows.map((r, i) => {
-                const owner = team.find((a) => a.job === preset[r.owner].job);
-                return (
-                  <button key={i} onClick={r.run}>
-                    <span>
-                      <r.icon />
-                      {r.text}
-                    </span>
-                    <span>
-                      {owner ? (
-                        <>
-                          <Face face={owner.face} size={26} />
-                          {owner.name}
-                        </>
-                      ) : (
-                        t("미지정", "Unassigned")
-                      )}
-                    </span>
-                    <span>
-                      <em data-active={r.active}>{r.state}</em>
-                    </span>
-                    <span>{r.detail}</span>
+                </PixelOffice>
+              </Suspense>
+            ) : (
+              <>
+                <section className="ds-hero">
+                  <div>
+                    <CalendarDays />
+                    {new Date(clock).toLocaleDateString(locale(), { dateStyle: "full" })}
+                  </div>
+                  <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
+                  <div>
+                    <button className="ds-btn gold" onClick={() => jump("pool")}>
+                      <ChartCandlestick />
+                      {label.pool}
+                    </button>
+                    <button className="ds-btn" onClick={() => jump("meeting")}>
+                      <UsersRound />
+                      {titles.meeting}
+                    </button>
+                  </div>
+                  <button
+                    className="ds-floor"
+                    onClick={() => {
+                      setFloor(true);
+                      document.querySelector(".ds-scroll")?.scrollTo(0, 0);
+                    }}
+                  >
+                    <Box />
+                    {officeTitle()}
+                    <ArrowUpRight />
+                  </button>
+                  <button className="ds-more" onClick={() => jump("vault")}>
+                    <ShieldCheck />
+                    {label.vault}
+                    <ArrowUpRight />
+                  </button>
+                </section>
+                <div className="ds-heading">
+                  <h2>
+                    {t("AI 팀", "AI team")} <span>{team.length}</span>
+                  </h2>
+                  <button onClick={() => jump("team")}>
+                    <LayoutTemplate />
+                    {titles.team}
+                  </button>
+                  <i />
+                  <button disabled={team.length >= 10} onClick={start}>
+                    <Plus />
+                    {t("팀원 추가", "Add member")}
+                  </button>
+                </div>
+                <section className="ds-team">
+                  {team.map((person, i) => (
+                    <article key={i}>
+                      <button
+                        className="ds-dots"
+                        aria-label={person.name + " " + titles.edit}
+                        onClick={() => {
+                          pick(i);
+                          jump("edit");
+                        }}
+                      >
+                        <Ellipsis />
+                      </button>
+                      <button className="ds-bio" onClick={() => profile(i)}>
+                        <Face face={person.face} size={64} />
+                        <b>{person.name}</b>
+                        <small>{person.role}</small>
+                      </button>
+                      <div>
+                        <button
+                          onClick={() =>
+                            chat(person.name + " · " + person.role + "\n" + person.prompt, [person])
+                          }
+                          aria-label={person.name + t(" 대화", " chat")}
+                        >
+                          <MessageSquareText />
+                          {t("1:1 대화", "Chat")}
+                        </button>
+                        <button
+                          title={label[person.job]}
+                          aria-label={person.name + " " + label[person.job]}
+                          onClick={() => jump(person.job)}
+                        >
+                          <ListChecks />
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </section>
+                <div className="ds-heading">
+                  <h2>{t("업무 보드", "Work board")}</h2>
+                  <button onClick={() => open("records")}>
+                    {label.records}
                     <ChevronRight />
                   </button>
-                );
-              })}
-            </section>
+                  <i />
+                  <button onClick={() => log("")}>
+                    <Plus />
+                    {t("판단 기록", "Log decision")}
+                  </button>
+                </div>
+                {book.error && (
+                  <button onClick={() => void book.update()}>
+                    {t("기록 다시 불러오기", "Reload decisions")}
+                  </button>
+                )}
+                <section className="ds-board">
+                  <div>
+                    <span>{t("업무명", "Task")}</span>
+                    <span>{t("담당자", "Owner")}</span>
+                    <span>{t("상태", "Status")}</span>
+                    <span>{t("출처 / 복기 시각", "Source / review time")}</span>
+                  </div>
+                  {rows.map((r, i) => {
+                    const owner = team.find((a) => a.job === preset[r.owner].job);
+                    return (
+                      <button key={i} onClick={r.run}>
+                        <span>
+                          <r.icon />
+                          {r.text}
+                        </span>
+                        <span>
+                          {owner ? (
+                            <>
+                              <Face face={owner.face} size={26} />
+                              {owner.name}
+                            </>
+                          ) : (
+                            t("미지정", "Unassigned")
+                          )}
+                        </span>
+                        <span>
+                          <em data-active={r.active}>{r.state}</em>
+                        </span>
+                        <span>{r.detail}</span>
+                        <ChevronRight />
+                      </button>
+                    );
+                  })}
+                </section>
+              </>
+            )}
           </div>
         </div>
       </main>
@@ -651,7 +784,10 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                 {label[p.job]}
               </button>
               <div className="ds-actions">
-                <button className="ds-btn" onClick={() => chat(p.name + " · " + p.role + "\n" + p.prompt, [p])}>
+                <button
+                  className="ds-btn"
+                  onClick={() => chat(p.name + " · " + p.role + "\n" + p.prompt, [p])}
+                >
                   <MessageSquareText />
                   {t("대화", "Chat")}
                 </button>
@@ -667,6 +803,7 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
               p={p}
               onSave={(next) =>
                 configure({
+                  ...settings,
                   count: Math.max(settings.count, who + 1),
                   overrides: { ...settings.overrides, [who]: next },
                 })
@@ -700,7 +837,8 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                 onClick={() => {
                   if (plan) {
                     invite(plan === 3 ? [0, 1, 2] : [0, 1, 3]);
-                    configure({ count: plan, overrides: {} });
+                    setFocus(0);
+                    configure({ ...settings, count: plan, overrides: {}, seats: undefined });
                   }
                 }}
               >
@@ -738,18 +876,33 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
                   "Combine role instructions and evidence in one conversation draft. Sending and trading are never automatic.",
                 )}
               </p>
-              <div className="ds-chips">
-                {team.map((a, i) => (
-                  <button
-                    key={i}
-                    aria-pressed={attend.includes(i)}
-                    onClick={() => invite(attend.includes(i) ? attend.filter((j) => j !== i) : [...attend, i])}
-                  >
-                    <Face face={a.face} size={23} />
-                    {a.name}
-                  </button>
-                ))}
-              </div>
+              {floor ? (
+                <>
+                  <small>
+                    {t("이름을 눌러 참석자를 선택하세요", "Select participants by name")} · {members.length}/
+                    {team.length}
+                  </small>
+                  <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
+                    <PixelMeeting
+                      market
+                      english={lang === "en"}
+                      team={occupants}
+                      light={settings.light ?? 0}
+                      selected={attend.map(String)}
+                      onPick={(id) => toggleAttendee(Number(id))}
+                    />
+                  </Suspense>
+                </>
+              ) : (
+                <div className="ds-chips">
+                  {team.map((a, i) => (
+                    <button key={i} aria-pressed={attend.includes(i)} onClick={() => toggleAttendee(i)}>
+                      <Face face={a.face} size={23} />
+                      {a.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               <label>
                 {t("검토할 가설", "Thesis to review")}
                 <textarea

@@ -8,6 +8,7 @@ import { registerServiceWorker } from "./install";
 import "./styles.css";
 import "./product.css";
 import "./desk/desk.css";
+import "./desk/floor/office.css";
 
 registerServiceWorker();
 

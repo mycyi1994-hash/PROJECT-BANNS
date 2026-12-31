@@ -1,0 +1,396 @@
+'use client'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  ArrowLeft,
+  Armchair,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Maximize,
+  MessageSquareText,
+  Minus,
+  Moon,
+  Pause,
+  Play,
+  Plus,
+  Sunrise,
+  Sunset,
+  UserRoundPlus,
+  Video,
+} from 'lucide-react'
+import { drawStation, layout, WIDTH, HEIGHT, type Occupant } from './pixels'
+
+interface FloorProps {
+  team: Occupant[]
+  selected: string
+  onSelect: (id: string) => void
+  onMove: (first: number, second: number) => void
+  onHome: () => void
+  onAdd: () => void
+  onMeeting: () => void
+  onChat: () => void
+  onProfile: () => void
+  renderFace: (member: Occupant, size: number) => ReactNode
+  assignment: ReactNode
+  children?: ReactNode
+  market?: boolean
+  english?: boolean
+  paused: boolean
+  quiet: boolean
+  onQuiet: (value: boolean) => void
+  light: number
+  onLight: (value: number) => void
+}
+
+function Sprite({ person, market, frozen }: { person: Occupant; market: boolean; frozen: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const { id, name, role, seat, hair, face, color, busy } = person
+  useEffect(() => {
+    const c = canvas.current?.getContext('2d')
+    if (!c) return
+    let tick = 0
+    const draw = () => drawStation(c, { id, name, role, seat, hair, face, color, busy }, tick++, market)
+    draw()
+    if (frozen) return
+    const timer = setInterval(
+      () => {
+        if (!document.hidden) draw()
+      },
+      busy ? 190 : 325,
+    )
+    return () => clearInterval(timer)
+  }, [id, name, role, seat, hair, face, color, busy, market, frozen])
+  return <canvas ref={canvas} width={174} height={118} aria-hidden />
+}
+
+export function PixelOffice({
+  team,
+  selected,
+  onSelect,
+  onMove,
+  onHome,
+  onAdd,
+  onMeeting,
+  onChat,
+  onProfile,
+  renderFace,
+  assignment,
+  children,
+  market = false,
+  english = false,
+  paused,
+  quiet,
+  onQuiet,
+  light,
+  onLight,
+}: FloorProps) {
+  const t = (ko: string, en: string) => (english ? en : ko)
+  const stations = layout(team)
+  const current = team.find((p) => p.id === selected) ?? team[0]
+  const [edit, arrange] = useState(false)
+  const [target, mark] = useState<string>()
+  const [zoom, scale] = useState<number | null>(1)
+  const [width, resize] = useState(0)
+  const [reduced, motion] = useState(false)
+  const [announcement, announce] = useState('')
+  const scroll = useRef<HTMLDivElement>(null)
+  const roster = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | undefined>(undefined)
+  const origin = team.find((p) => p.id === target)
+  const dayParts = [t('노을', 'Dusk'), t('아침', 'Morning'), t('심야', 'Night')]
+  const SkyIcon = [Sunset, Sunrise, Moon][light] ?? Sunset
+  const short = width > 0 && width < 670
+  const base = short ? Math.max(width, team.length > 7 ? 720 : 620) : width
+  const fit = width ? width / base : 1
+  const limit = Math.max(fit, zoom ?? fit)
+  const frameWidth = Math.round(base * limit)
+  const activeSeat = stations.find((s) => s.person.id === (origin ?? current)?.id)
+  const focusX = activeSeat?.x ?? WIDTH / 2,
+    focusY = activeSeat?.y ?? HEIGHT * 0.62
+  useEffect(() => {
+    const e = scroll.current!
+    const measure = () => resize(e.clientWidth)
+    const observer = new ResizeObserver(measure)
+    observer.observe(e)
+    measure()
+    const mq = matchMedia('(prefers-reduced-motion: reduce)')
+    const check = () => motion(mq.matches)
+    check()
+    mq.addEventListener('change', check)
+    return () => {
+      observer.disconnect()
+      mq.removeEventListener('change', check)
+    }
+  }, [])
+  useEffect(() => {
+    const e = scroll.current
+    if (!e || !frameWidth) return
+    const selectedTag = roster.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (selectedTag && roster.current) {
+      const rail = roster.current
+      rail.scrollLeft +=
+        selectedTag.getBoundingClientRect().left -
+        rail.getBoundingClientRect().left +
+        (selectedTag.offsetWidth - rail.clientWidth) / 2
+    }
+    // Keep the selected desk in view on a phone and when zooming in.
+    e.scrollTo({
+      left: Math.round((focusX / WIDTH) * frameWidth - e.clientWidth / 2),
+      top: Math.round(((focusY - 46) / WIDTH) * frameWidth - e.clientHeight / 2),
+    })
+  }, [frameWidth, focusX, focusY, width, activeSeat?.person.id])
+  useEffect(() => {
+    function cancel(ev: KeyboardEvent) {
+      if (ev.key !== 'Escape' || paused) return
+      if (target) mark(undefined)
+      else if (edit) arrange(false)
+      else scale(1)
+    }
+    window.addEventListener('keydown', cancel)
+    return () => window.removeEventListener('keydown', cancel)
+  }, [edit, target, paused])
+
+  function choose(p: Occupant) {
+    if (!edit) {
+      onSelect(p.id)
+      return
+    }
+    if (!origin) {
+      mark(p.id)
+      return
+    }
+    if (origin.id !== p.id) {
+      onMove(origin.seat, p.seat)
+      announce(
+        t(
+          origin.name + ' · ' + p.name + ' 자리 교환 완료',
+          origin.name + ' and ' + p.name + ' switched seats',
+        ),
+      )
+      onSelect(origin.id)
+    }
+    mark(undefined)
+  }
+  const hint = origin
+    ? t(
+        origin.name + ' 님과 자리를 바꿀 팀원을 선택하세요',
+        'Choose a teammate to swap with ' + origin.name,
+      )
+    : t('자리를 바꿀 두 사람을 선택하세요', 'Select two people to swap seats')
+  return (
+    <section
+      className={'pf-office' + (market ? ' pf-market' : '')}
+      aria-label={t('픽셀 오피스', 'Pixel office')}
+    >
+      <div className="roomBar pf-header">
+        <button className="pf-home" onClick={onHome}>
+          <ArrowLeft />
+          {t('팀 홈', 'Team home')}
+        </button>
+        <i className="pf-line" />
+        <span className="pf-count">
+          <Armchair />
+          {team.length} / 10
+        </span>
+        <button className="pf-text" disabled={team.length >= 10} onClick={onAdd}>
+          <UserRoundPlus />
+          {t(market ? '팀원 추가' : '직원 추가', 'Add member')}
+        </button>
+        <button className="pf-primary" onClick={onMeeting} disabled={team.length === 0}>
+          <Video />
+          {t(market ? '팀 회의' : '회의 소집', 'Team review')}
+        </button>
+      </div>
+      <div className="pf-stage" data-edit={edit}>
+        <div
+          className="pf-scroll"
+          ref={scroll}
+          style={{
+            height: width ? Math.round((base * Math.min(limit, 1) * HEIGHT) / WIDTH) : undefined,
+            cursor: limit > fit ? 'grab' : 'default',
+          }}
+          onPointerDown={(event) => {
+            if (
+              event.pointerType !== 'mouse' ||
+              event.button !== 0 ||
+              limit <= fit ||
+              (event.target as HTMLElement).closest('button')
+            )
+              return
+            const el = event.currentTarget
+            el.setPointerCapture(event.pointerId)
+            drag.current = { x: event.clientX, y: event.clientY, left: el.scrollLeft, top: el.scrollTop }
+          }}
+          onPointerMove={(event) => {
+            if (!drag.current) return
+            const { x, y, left, top } = drag.current
+            event.currentTarget.scrollTo(left + x - event.clientX, top + y - event.clientY)
+          }}
+          onLostPointerCapture={() => {
+            drag.current = undefined
+          }}
+        >
+          <div
+            className="pf-space"
+            data-small={frameWidth < 550}
+            data-light={light}
+            style={{ width: frameWidth || '100%' }}
+          >
+            {stations.map(({ person: p, x, y, width: w, flip }) => {
+              const focused = edit ? origin?.id === p.id : current?.id === p.id
+              return (
+                <button
+                  key={p.id}
+                  className="pf-desk"
+                  aria-label={p.name + t(edit ? ' 자리 선택' : ' 좌석', edit ? ' swap seat' : ' seat')}
+                  aria-pressed={focused}
+                  title={p.name + ' · ' + p.role}
+                  onClick={() => choose(p)}
+                  style={{
+                    left: (x / WIDTH) * 100 + '%',
+                    top: (y / HEIGHT) * 100 + '%',
+                    width: (w / WIDTH) * 100 + '%',
+                  }}
+                  data-flip={flip}
+                >
+                  <Sprite person={p} market={market} frozen={quiet || paused || reduced} />
+                  <span className="pf-label">
+                    {p.busy && <i />}
+                    {edit && focused && <Check />}
+                    <b>{p.name}</b>
+                  </span>
+                </button>
+              )
+            })}
+            {!team.length && (
+              <button className="pf-primary pf-empty" onClick={onAdd}>
+                <Plus />
+                {t('첫 직원 채용', 'Add first member')}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="pf-tools">
+          <button
+            onClick={() => {
+              arrange(!edit)
+              mark(undefined)
+              announce('')
+            }}
+            aria-pressed={edit}
+            disabled={team.length < 2}
+          >
+            {edit ? <Check /> : <Armchair />}
+            {edit ? t('배치 완료', 'Done') : t('자리 배치', 'Arrange')}
+          </button>
+          <i className="pf-line" />
+          <label className="pf-ambient">
+            <SkyIcon />
+            {dayParts[light]}
+            <ChevronDown />
+            <select
+              aria-label={t('창밖 풍경', 'Window view')}
+              value={light}
+              onChange={(e) => onLight(Number(e.target.value))}
+            >
+              {dayParts.map((name, index) => (
+                <option value={index} key={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!reduced && (
+            <button
+              className="pf-icon"
+              aria-pressed={quiet}
+              title={quiet ? t('움직임 재생', 'Resume motion') : t('움직임 멈추기', 'Pause motion')}
+              aria-label={t('움직임 줄이기', 'Reduce motion')}
+              onClick={() => onQuiet(!quiet)}
+            >
+              {quiet ? <Play /> : <Pause />}
+            </button>
+          )}
+          <div className="pf-zoom">
+            <button
+              className="pf-icon"
+              aria-label={t('축소', 'Zoom out')}
+              disabled={limit <= fit}
+              onClick={() => scale(Math.max(fit, limit - 0.25))}
+            >
+              <Minus />
+            </button>
+            <button
+              className="pf-percent"
+              title={t('기본 크기', 'Actual size')}
+              onClick={() => scale(1)}
+            >
+              {Math.round(limit * 100)}%
+            </button>
+            <button
+              className="pf-icon"
+              aria-label={t('확대', 'Zoom in')}
+              disabled={limit >= 2}
+              onClick={() => scale(Math.min(2, limit + 0.25))}
+            >
+              <Plus />
+            </button>
+            <i className="pf-line" />
+            <button
+              className="pf-icon"
+              title={t('화면에 맞추기', 'Fit view')}
+              aria-label={t('화면에 맞추기', 'Fit view')}
+              onClick={() => scale(null)}
+            >
+              <Maximize />
+            </button>
+          </div>
+        </div>
+        {edit && (
+          <div className="pf-hint" role="status">
+            {hint}
+          </div>
+        )}
+        <span className="pf-sr" aria-live="polite">
+          {announcement}
+        </span>
+      </div>
+      {current && (
+        <>
+          {short && (
+            <div ref={roster} className="pf-roster">
+              {team.map((p) => (
+                <button
+                  key={p.id}
+                  aria-pressed={p.id === (origin ?? current).id}
+                  onClick={() => choose(p)}
+                >
+                  {renderFace(p, 26)}
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="pf-details">
+            <div className="pf-row">
+              <button className="pf-member" onClick={onProfile} title={t('프로필 보기', 'View profile')}>
+                {renderFace(current, 50)}
+                <span>
+                  <b>{current.name}</b>
+                  <small>{current.role}</small>
+                </span>
+                <ChevronRight />
+              </button>
+              <div className="pf-assignment">{assignment}</div>
+              <button className="pf-chat" onClick={onChat}>
+                <MessageSquareText />
+                {t('1:1 대화', 'Chat')}
+              </button>
+            </div>
+            {children}
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
