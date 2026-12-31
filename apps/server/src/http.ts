@@ -89,10 +89,12 @@ const BRIEFS_ON_DEMAND = 3;
  */
 export const SETTINGS_PER_HOUR = 10,
   INBOX_PER_HOUR = 30;
-/** Hosts the app talks to from the browser: the BSC testnet RPCs and Binance's public market data. */
+/** Hosts the app talks to from the browser: the BSC public RPCs and Binance's public market data. */
 const CONNECT = [
   "https://bsc-testnet.bnbchain.org",
   "https://bsc-testnet-rpc.publicnode.com",
+  "https://bsc-dataseed.bnbchain.org",
+  "https://bsc-testnet-dataseed.bnbchain.org",
   "https://data-api.binance.vision",
   // The testnet exchange is asked from the device: the wallet's keys are there and never come here.
   "https://fapi.asterdex-testnet.com",

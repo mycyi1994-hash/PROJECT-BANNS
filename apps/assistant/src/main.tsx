@@ -7,6 +7,7 @@ import { Boundary } from "./Boundary";
 import { registerServiceWorker } from "./install";
 import "./styles.css";
 import "./product.css";
+import "./desk/desk.css";
 
 registerServiceWorker();
 

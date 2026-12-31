@@ -1,3 +1,6 @@
+import { TradingDesk } from "./desk/TradingDesk";
+import { CREW_KEY, loadCrew, type Person } from "./desk/crew";
+import { House } from "lucide-react";
 import { DECISION_KEY, ReviewSheet, useDecisions } from "./DecisionReview";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Boundary } from "./Boundary";
@@ -97,6 +100,7 @@ export default function App() {
             write(CHATS_KEY, null);
             write(NOTE_KEY, null);
             write(DECISION_KEY, null);
+            write(CREW_KEY, null);
             setProfile(guest());
           }}
         />
@@ -140,8 +144,10 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     const v = new URLSearchParams(window.location.search).get("view") as View | null;
     return v && v !== "companion" && VIEWS.includes(v) ? (isTab(v) ? [v] : [watchEntry ? "overview" : "chat", v]) : ["chat"];
   });
+  const [desk, showDesk] = useState(() => !new URLSearchParams(location.search).has("view") && !(multiUser && invited && !sessionToken()));
+  const [crew, setCrew] = useState(() => loadCrew(!remote));
   const [tour, setTour] = useState<number | null>(null);
-  const [draft, setDraft] = useState<{ text: string; n: number }>();
+  const [draft, setDraft] = useState<{ text: string; n: number; team?:Person[] }>();
   const view = stack[stack.length - 1];
   const signedIn = multiUser && !!sessionToken();
   const lang = useLang();
@@ -267,6 +273,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     if (!watch.showScreen) return;
     setSidebarOpen(false);
     setTour(null);
+    showDesk(false);
     setStack(["overview", "watch"]);
     watch.setShowScreen(false);
   }, [watch.showScreen, watch.setShowScreen]);
@@ -275,6 +282,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   inCall.current = callId !== undefined;
   useEffect(() => {
     if (callId !== undefined) {
+      showDesk(false);
       setVoice(false);
       speech.stop();
     }
@@ -284,6 +292,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
       if (e.data?.type !== "banns-open-watch") return;
       setSidebarOpen(false);
       setTour(null);
+      showDesk(false);
       setStack(["overview", "watch"]);
     };
     navigator.serviceWorker?.addEventListener("message", onPush);
@@ -337,7 +346,15 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
   const back = () => withTransition("back", () => setStack((s) => (s.length > 1 ? s.slice(0, -1) : ["chat"])));
 
   // The phone's back button: pages first, then a tab returns to the first one, then it leaves the app.
-  useBackDepth(stack.length - 1 + (stack[0] === "chat" ? 0 : 1), back);
+  function returnHome() {
+    setVoice(false);
+    setSidebarOpen(false);
+    speech.stop();
+    setTour(null);
+    setStack(["chat"]);
+    showDesk(true);
+  }
+  useBackDepth(desk ? 0 : stack.length, () => stack.length > 1 ? back() : returnHome());
   useBack(sidebarOpen, () => setSidebarOpen(false));
   useBack(voice, () => {
     setVoice(false);
@@ -586,6 +603,24 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
     checkup: t("보안 점검", "Security checkup"),
   };
 
+  if (desk && callId === undefined && !watch.showScreen) {
+    return <AppCtx.Provider value={app}>
+      <TradingDesk settings={crew} save={setCrew} book={book} recent={isPrivate ? [] : recent} canSave={canSave} ready={!!(signedIn && ready)}
+        open={v => {
+          showDesk(false);
+          setStack(isTab(v) ? [v] : ["overview", v]);
+        }}
+        chat={(text,team) => {
+          showDesk(false);
+          if (multiUser && !(signedIn && ready)) return setStack(["chat", "connect"]);
+          newChat();
+          setDraft({text, team, n:Date.now()});
+        }}
+        resume={id => {showDesk(false); openConversation(id);}}/>
+      {book.seed && <ReviewSheet book={book} close={() => book.edit(undefined)} saved={() => book.edit(undefined)}/>}
+    </AppCtx.Provider>;
+  }
+
   if (view === "companion") {
     return (
       <AppCtx.Provider value={app}>
@@ -624,7 +659,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         />
         {sidebarOpen && <Scrim onClick={() => setSidebarOpen(false)} />}
 
-        <DesktopRail menu={() => setSidebarOpen(true)} recent={isPrivate ? [] : recent} active={activeId} resume={openConversation} start={newChat}/>
+        <DesktopRail home={returnHome} menu={() => setSidebarOpen(true)} recent={isPrivate ? [] : recent} active={activeId} resume={openConversation} start={newChat}/>
         {book.seed && <ReviewSheet book={book} close={() => book.edit(undefined)} saved={() => {
           book.edit(undefined);
           setToast(t("내 기록에 저장했어요.", "Saved to Records."));
@@ -632,6 +667,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
         {editor && <NoteEditor seed={editor} close={() => setEditor(null)} save={saveNote}/>}
         <main className={"main" + (empty ? " partner-start" : "") + (voice && view === "chat" ? " on-voice" : "")}>
           <header className="topbar">
+            <button className="ds-return" aria-label={t("팀 홈", "Team home")} onClick={returnHome}><House size={19}/></button>
             {tab ? (
               <button className="round-btn" aria-label={t("메뉴", "Menu")} onClick={() => setSidebarOpen((o) => !o)}>
                 <IconMenu />
@@ -714,7 +750,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
             <>
               <div className="scroll">
                 {empty ? (
-                  <Home due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
+                  <Home team={draft?.team} due={book.due.length} hello={hello} review={() => go("records")} isPrivate={isPrivate} startVoice={startVoice} signedIn={signedIn} ready={ready} connect={() => go("connect")}/>
                 ) : (
                   <Thread
                     messages={messages}
@@ -798,6 +834,7 @@ function Main({ profile, onProfile, onRestart }: { profile: Profile; onProfile: 
                     resetJournal();
                     resetInbox();
                     resetTour();
+                    setCrew({ count:5, overrides:{} });
                     onRestart();
                   }}
                   onClearChats={async () => {

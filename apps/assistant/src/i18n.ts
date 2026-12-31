@@ -38,7 +38,7 @@ export function setLang(next: Lang) {
   } catch {
     /* keep in memory */
   }
-  document.documentElement.lang = next;
+  if (typeof document !== "undefined") document.documentElement.lang = next;
   subs.forEach((f) => f());
 }
 

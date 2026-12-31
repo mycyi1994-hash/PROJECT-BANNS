@@ -50,9 +50,9 @@ type ComposerProps = {
 };
 
 export function Composer(p: ComposerProps) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => p.draft?.text ?? "");
   // A suggestion was put in the box: say so, since nothing is sent until the user sends it.
-  const [hint, setHint] = useState(false);
+  const [hint, setHint] = useState(() => !!p.draft);
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (!p.draft) return;

@@ -8,6 +8,14 @@
 
 Bring a thesis to Banns. Separate your observations from your interpretation, look for a competing explanation, and keep a principle in your own words. You can start without an exchange account or wallet.
 
+[Open the trading desk](https://mycyi1994-hash.github.io/PROJECT-BANNS/) · [Why BNB Chain](docs/APPLICATION.md#why-bnb-chain) · [Reproduce both reads](docs/BSC.md)
+
+![Banns team desk](docs/evidence/desk.png)
+
+**Try it in one minute.** Open BNB liquidity, refresh the pool, compare 1 and 100 WBNB, then bring one estimate into a team review. Save a decision, set review to Now and revisit it on the board. Vault proof checks two existing BSC testnet receipts. No wallet is required.
+
+BNB Chain supplies the actual PancakeSwap pool reserves that determine the price for a given size. A separate BSC testnet vault demonstrates permissions enforced by a contract. The public team organizes up to ten review roles for one assistant. Chat is a simulation on GitHub Pages. All initial chain values are labeled saved observations. The underlying Seoul and portrait illustrations were generated for this workspace.
+
 ## Start with a conversation
 
 On x86-64 Linux, run `npm ci` and `npm run partner:local` to download the local model, install voice support and start the server. Use the invite printed in the terminal. No paid model key is required. See [setup and alternatives](docs/PARTNER.md).

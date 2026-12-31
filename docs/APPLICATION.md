@@ -1,65 +1,47 @@
 # Banns · EASY Residency S6
 
-Closes Dec 28, 23:59 GMT-8 (Dec 29, 16:59 in Korea). [Program page](https://www.yzilabs.com/easy-residency). English is the version to paste; the Korean says the same. Founder details do not belong in this file.
+[YZi Labs program](https://www.yzilabs.com/easy-residency) · [Working demo](https://mycyi1994-hash.github.io/PROJECT-BANNS/) · [Technical evidence](BSC.md) · [Previous answers](APPLICATION_SUBMITTED.md)
 
-마감은 12월 28일 23:59 GMT-8, 한국 시간 12월 29일 16:59입니다. 영어가 붙여 넣을 글이고, 한국어는 같은 내용입니다. 창업자 정보는 이 파일에 쓰지 않습니다.
+Draft updated 31 December 2026. The program page lists January 18, 23:59 GMT−8, equivalent to 19 January 2027, 16:59 KST. The earlier answers are preserved as written. This revision has not been submitted.
 
-## One-liner
+## One line
 
-**EN.** Banns is the trading teammate you never had: a wallet you trade from, and an AI that stops you out loud when you are about to act on nerves.
+Banns gives a solo trader a desk that checks the depth of a BNB market, challenges a decision and brings it back for review.
 
-**KO.** Banns는 혼자 매매하는 사람에게 없던 팀원입니다. 매매하는 지갑이 있고, 마음이 급해서 실수하려는 순간 AI가 소리로 말을 겁니다.
+혼자 매매하는 사람이 BNB 시장의 유동성을 확인하고 자기 판단의 반대 근거를 검토한 뒤 결과까지 복기하는 트레이딩 데스크입니다.
 
-## Problem
+## Customer and problem
 
-**EN.** On a trading desk, someone next to you says "wait". People who trade alone do not have that. They rarely talk about their trades with anyone, so nobody notices when a plan turns into chasing. More charts and signals do not fix this. A voice at the right moment might.
+A trader sees a price on an exchange and assumes a larger swap will clear near that price. By the time the result is known, the trader has forgotten what would have changed their mind. We are starting with self-directed BNB traders who already write notes and switch between a DEX, an explorer and a journal.
 
-**KO.** 트레이딩 팀에서는 옆 사람이 "잠깐만"이라고 말해 줍니다. 혼자 매매하는 사람에게는 그 사람이 없습니다. 투자 이야기는 남에게 잘 꺼내지 않으니, 계획이 추격으로 바뀌어도 아무도 모릅니다. 차트와 신호를 더 준다고 풀리지 않습니다. 필요한 순간에 들리는 목소리가 답일 수 있습니다.
+거래소의 한 줄 시세만 보고 주문 수량을 키우면 예상과 실제 체결 조건이 달라집니다. 나중에 결과를 보면 어떤 조건에서 포기하기로 했는지도 기억하기 어렵습니다. DEX와 탐색기, 매매 일지를 따로 쓰는 개인 BNB 트레이더가 첫 고객입니다.
 
 ## Product
 
-**EN.**
-1. **Trade.** Set the price where you would be wrong, write one line on why, and go. Orders are filled on Aster's testnet. No order stands without a stop.
-2. **Banns steps in.** Right after a loss, when your own note sounds like nerves, on the fifth order in an hour, or at twice your usual size after a loss, it fills the screen and says why. Rest ten minutes, talk, or send it anyway.
-3. **Talk.** A voice call about that very order. Banns knows your position, your past trades and the words you wrote going in. Then you choose.
-4. **Look back.** Every trade sits beside your own sentence. So do the ones you let go.
+Start with a WBNB/USDT pool. Compare 1 and 100 WBNB at the same finalized block. Bring the estimate to a team review. The market role explains average price, risk compares price impact, and the on-chain role identifies the source. The trader writes a thesis, a condition that would change it and a review time. The decision returns for an outcome, even if the trader did nothing.
 
-**KO.**
-1. **매매.** 틀렸다고 볼 가격을 정하고, 이유를 한 줄 적고 들어갑니다. 주문은 Aster 테스트넷에서 체결됩니다. 손절 없는 포지션은 두지 않습니다.
-2. **막아서기.** 손절 직후, 이유에 급한 마음이 보일 때, 한 시간에 다섯 번째 주문일 때, 손실 뒤 평소의 두 배로 넣을 때 화면을 채우고 이유를 말합니다. 10분 쉬거나, 얘기하거나, 그래도 넣을 수 있습니다.
-3. **대화.** 바로 그 주문을 두고 음성으로 통화합니다. 반스는 포지션과 지난 매매, 들어갈 때 적은 말을 압니다. 결정은 사용자가 합니다.
-4. **돌아보기.** 매매마다 그때의 내 말이 붙어 있습니다. 참은 주문도 남습니다.
+WBNB/USDT 풀의 한 확정 블록에서 1개와 100개를 비교합니다. 시장 담당자는 예상 평균 가격을, 리스크 담당자는 가격 영향을, 온체인 담당자는 근거를 점검합니다. 사용자는 판단과 이를 바꿀 조건, 다시 볼 시점을 남깁니다. 거래를 포기한 결정도 복기할 수 있습니다.
 
-## Why it gets better with use
+## Why BNB Chain
 
-**EN.** Exchanges have fills. Chat apps have words. Banns has both, tied together: what you said, what you did next, and how it went. That record is what lets it say "you went in like this twice and lost both", and it grows with every decision.
+We need the reserves of the pool the trader actually cares about. An exchange candle cannot reproduce a PancakeSwap V2 swap on BSC. We check the factory and token order against the same block used for reserves, so a review can refer to a specific pool and point in time. On BSC testnet, a separate vault enforces payee permissions outside the language model. Two transaction receipts show a payment that succeeded and one that reverted. The trader can inspect each on BscScan. Aster testnet is a separate practice venue.
 
-**KO.** 거래소에는 체결 기록이, 채팅 앱에는 말이 있습니다. Banns에는 둘이 이어져 있습니다. 무슨 말을 했고, 그다음 무엇을 했고, 어떻게 됐는지. 그래서 "이럴 때 들어간 두 번, 모두 잃었어요"라고 말할 수 있고, 결정할 때마다 기록이 쌓입니다.
+PancakeSwap의 체결 조건을 재현하려면 그 자산이 거래되는 BSC 풀의 실제 준비금이 필요합니다. 풀 주소와 토큰 순서, 준비금을 같은 블록에서 확인하므로 복기할 때 어느 시점의 무엇을 봤는지 알 수 있습니다. 별도 BSC 테스트넷 금고에서는 모델 밖의 계약이 지급 권한을 검사합니다. 성공과 실패 영수증을 탐색기에서 확인할 수 있습니다. Aster 모의 주문은 별도 경로입니다.
 
-## Trust
+## Practical AI and trust
 
-**EN.** Fixed rules decide when Banns steps in, so it can always say why. The AI cannot place an order or withdraw. The wallet keys stay on the user's device, and the order key has no withdrawal right. Every figure Banns says is checked against its source before it is spoken.
+Calculations and receipt checks are deterministic. Roles organize evidence and questions for one assistant. On the public demo, chat replies are examples. Open-ended discussion requires a configured server. A member's instructions cannot grant wallet authority. The public desk never signs a transaction. The existing testnet wallet and optional night watch are separate tools.
 
-**KO.** 언제 막아설지는 정해진 규칙이 판단하므로 항상 이유를 말할 수 있습니다. AI는 주문도 출금도 하지 못합니다. 지갑 키는 사용자 기기에만 있고, 주문 키에는 출금 권한이 없습니다. 반스가 말하는 숫자는 출처와 대조한 뒤에 나갑니다.
+계산과 영수증 대조는 고정된 절차를 따릅니다. 팀원별 지침과 근거를 하나의 어시스턴트에 전달합니다. 공개판은 대화 예시를 제공하며 자유 대화에는 서버가 필요합니다. 지침을 바꿔도 지갑 권한은 늘어나지 않습니다. 데스크 조회는 서명하지 않습니다. 기존 테스트넷 지갑과 야간 감시 도구는 분리되어 있습니다.
 
-## Why BNB Chain and Aster
+## Why users might return
 
-**EN.** A trader's teammate needs a venue where the user keeps the keys and an app can place orders without holding funds. Aster's agent keys allow exactly that, and deposits settle on BNB Chain.
+Each completed review adds a comparison between an earlier belief and an observed outcome. On the next visit, Banns surfaces decisions due for review. We want to learn whether people return to a record of their own decisions and change a rule after seeing a recurring mistake. A paid tier could add recurring reviews, reports and alerts. Basic source checks should remain free.
 
-**KO.** 사용자가 키를 쥐고, 앱은 돈을 맡지 않은 채 주문만 낼 수 있는 거래소가 필요합니다. Aster의 에이전트 키가 그렇게 동작하고, 입금은 BNB 체인에서 이뤄집니다.
+사용자가 남긴 기준과 실제 관찰 결과가 함께 쌓입니다. 다음 방문에서는 복기할 시점이 된 판단을 먼저 보여 줍니다. 자신의 실수가 반복되는 것을 확인한 뒤 실제로 기준을 바꾸는지 검증하려 합니다. 기본 출처 확인은 무료로 두고 정기 복기와 보고서, 알림에 대한 지불 의사를 확인할 계획입니다.
 
-## Where we are
+## Ten-week validation plan
 
-**EN.** Live on testnet with play money: [try it](https://mycyi1994-hash.github.io/PROJECT-BANNS/). On that page Banns' replies are samples; AI conversation and calls run on our server by invite. No real money and no outside users yet.
+Recruit a small group of self-directed BNB traders with consent. Compare their usual process to the desk on matched scenarios. Measure time to identify unacceptable price impact, decisions with an explicit invalidation condition, seven-day review completion and willingness to pay. Include skipped reviews and RPC failures. No external adoption, paid conversions or investment performance are claimed.
 
-**KO.** 연습 돈으로 테스트넷에서 동작합니다: [써 보기](https://mycyi1994-hash.github.io/PROJECT-BANNS/). 이 페이지의 대답은 예시이고, AI 대화와 통화는 초대받은 사람이 우리 서버에서 씁니다. 실제 돈과 외부 사용자는 아직 없습니다.
-
-## Next ten weeks
-
-**EN.** One question: when Banns steps in, do people change their mind, and are they glad later? We count rests, talks and orders sent anyway, and ask again a week later. Real money comes only after a wallet that survives a lost phone and a legal review by country.
-
-**KO.** 질문은 하나입니다. 반스가 막아섰을 때 생각을 바꾸는가, 나중에 잘했다고 느끼는가. 쉰 횟수, 얘기한 횟수, 그래도 넣은 횟수를 세고 일주일 뒤 다시 묻습니다. 실제 돈은 폰을 잃어버려도 되찾을 수 있는 지갑과 나라별 법률 검토가 끝난 뒤에 붙입니다.
-
----
-
-[Earlier submission notes · 이전 제출 설명과 변경 이력](APPLICATION_SUBMITTED.md) · [Night watch study · 야간 감시 실험](NIGHT_WATCH_S6.md) · [Vault experiment · 금고 실험](VAULT.md)
+참여에 동의한 개인 트레이더에게 비슷한 두 상황을 주고 기존 절차와 데스크를 비교합니다. 허용 범위를 넘은 가격 영향을 알아채는 시간, 판단을 바꿀 조건을 남긴 비율, 7일 내 복기율과 지불 의사를 측정합니다. 누락과 조회 실패도 집계합니다. 아직 외부 사용자 성과나 수익성 자료는 없습니다.

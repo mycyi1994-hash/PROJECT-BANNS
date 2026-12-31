@@ -18,3 +18,4 @@ apps/server/data/
 *.sqlite-wal
 *.sqlite-shm
 __pycache__/
+/apps/assistant/checks/
