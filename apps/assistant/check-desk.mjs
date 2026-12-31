@@ -31,7 +31,7 @@ const button = (name, root = p) => root.getByRole("button", { name, exact: typeo
 const press = (name, root = dialog) => button(name, root).click();
 const click = (name) => press(name, p);
 const home = async () => {
-  await p.locator(".ds-team").waitFor();
+  await p.locator(".ink-mast").waitFor();
   await p.evaluate(() => document.fonts.ready);
 };
 const back = async () => {
@@ -41,7 +41,7 @@ const back = async () => {
 const layout = async () => {
   const bad = await p
     .locator(
-      "html,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.ds-top,.ds-body,.ds-hero,.ds-heading,.ds-board,.ds-modal,.topbar,.app",
+      "html,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.ds-top,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,.ds-modal,.topbar,.app",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -84,6 +84,7 @@ try {
   await press("닫기");
   await click("English");
   await click("Luna seat");
+  await click("View settings");
   await p.getByLabel("Window view").selectOption("1");
   await click("Zoom in");
   assert.equal(await p.locator(".pf-percent").innerText(), "125%");
@@ -100,8 +101,10 @@ try {
   }
   await p.getByLabel("Window view").selectOption("0");
   await click("Luna seat");
+  await click("View settings");
   await shot("boffice");
   await p.locator(".pf-header .pf-primary").click();
+  await press("Pixel view");
   await press("Mint attendance");
   assert.equal(await button("Mint attendance", dialog).getAttribute("aria-pressed"), "true");
   await shot("bpixelmeeting");
@@ -111,7 +114,12 @@ try {
   console.log("PASS pixel office, role tools, zoom, roster, languages and phone");
 
   await shot("bhome");
-  await p.locator(".ds-hero .gold").click();
+  await click("Decisions");
+  await p.locator(".ds-board .ink-empty").waitFor();
+  await click("All");
+  await p.getByLabel("Sell size").fill("3");
+  await p.locator(".ink-market .ink-cta").click();
+  assert.equal(await dialog.locator("input").inputValue(), "3");
   await refresh();
   const measured = await dialog.locator(".ds-box").innerText();
   await press("100 WBNB");
@@ -121,6 +129,7 @@ try {
   await press("10 WBNB");
   await dialog.locator("summary").click();
   assert.equal(await dialog.locator(".ds-plot button").count(), 4);
+  assert.match(await dialog.innerText(), /Spot ratio/);
   await dialog.locator("summary").click();
   await shot("bactual");
   await press("Team review");
@@ -141,26 +150,28 @@ try {
   await press("Save review");
   await p.locator(".ds-board").getByText("Reviewed").waitFor();
   console.log("PASS BSC pool, sizing, meeting, saved decision, reload, review");
-  await p.locator(".ds-hero .ds-more").click();
+  await p.locator(".ds-board").getByText("Vault permission checks").click();
   await refresh();
   await shot("bvault");
   await press("Close");
-  await p.locator(".ds-hero .gold").click();
+  await p.locator(".ink-market .ink-cta").click();
   await p.route("https://bsc-dataseed.bnbchain.org/**", (r) => r.abort());
   await press("Refresh");
   await dialog.getByRole("alert").waitFor();
   assert.match(await dialog.innerText(), /Previous read/);
   await press("Close");
   console.log("PASS BSC testnet receipts, no silent fallback on RPC failure");
-  await click("Team templates");
+  await click("Manage team");
+  await press("Team templates");
   await press(/Full desk/);
   await press("Apply template");
-  assert.equal(await p.locator(".ds-team article").count(), 10);
+  assert.equal(await p.locator(".ds-nav .ds-person").count(), 10);
   assert(await button("Add member").isDisabled());
   await click("Pixel office");
   await p.locator(".pf-desk").first().waitFor();
   assert.equal(await p.locator(".pf-desk").count(), 10);
-  assert(await button("Add member").isDisabled());
+  await click("View settings");
+  assert(await button("Add member", p.locator(".pf-tools")).isDisabled());
   await click("Arrange");
   const seat = button("Luna swap seat");
   const initial = await seat.getAttribute("style");
@@ -170,16 +181,19 @@ try {
   assert.notEqual(moved, initial);
   await click("Done");
   await p.getByLabel("Window view").selectOption("2");
+  await click("View settings");
   await shot("bten");
   await p.reload();
   await home();
   await click("Pixel office");
   await p.locator(".pf-desk").first().waitFor();
   assert.equal(await button("Luna seat").getAttribute("style"), moved);
+  await click("View settings");
   assert.equal(await p.getByLabel("Window view").inputValue(), "2");
   await p.locator(".pf-home").click();
   console.log("PASS capacity, swap and night view after reload");
-  await click("Luna Edit teammate");
+  await click("Manage team");
+  await press("Luna Edit teammate");
   await press("Portrait 6");
   await dialog.getByLabel("Name").fill("Unit Test");
   await dialog.getByLabel("Tone and review instructions").fill("Focus on data.");
@@ -201,14 +215,14 @@ try {
   assert.match(await p.locator(".composer textarea").inputValue(), /I want to see both sides/);
   await back();
   console.log("PASS 10 roles, edit, search, one-to-one and group drafts");
-  await p.locator(".ds-nav nav button").nth(3).click();
+  await press("Records", p.locator(".ds-nav nav"));
   await p
     .locator(".main")
     .getByText(/I reconsidered/)
     .first()
     .waitFor();
   await back();
-  await p.locator(".ds-nav nav button").nth(4).click();
+  await press("Night watch", p.locator(".ds-nav nav"));
   await p.locator(".main").waitFor();
   await shot("bwatch");
   await back();
@@ -216,13 +230,27 @@ try {
   for (const width of [390, 320]) {
     await p.setViewportSize({ width, height: 844 });
     await click("메뉴");
+    const more = p.locator(".ds-nav details.ink-more");
+    if (!(await more.evaluate((d) => d.open))) await more.locator("summary").click();
     await click("금고 검증");
     await layout();
     await press("닫기");
-    await p.locator(".ds-hero .gold").click();
+    await p.locator(".ink-market .ink-cta").click();
     await layout();
     await press("닫기");
-    await p.locator(".ds-team article div button").first().click();
+    await click("팀 회의");
+    await layout();
+    assert.equal(await dialog.locator(".ds-chips button").count(), 10);
+    assert(
+      await dialog
+        .locator(".ink-fixed button")
+        .last()
+        .evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight),
+    );
+    await press("닫기");
+    await click("메뉴");
+    await click("팀 관리");
+    await press("Unit Test 대화");
     await p.locator(".composer textarea").waitFor();
     await layout();
     if (width === 390) await shot("bchatmobile");

@@ -81,53 +81,14 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
   const { pool, quote, size, amount } = e;
   return (
     <>
-      <div className="ds-eyebrow">BNB Smart Chain · {t("메인넷", "Mainnet")} 56</div>
       <h3>WBNB / USDT · PancakeSwap V2</h3>
-      <p>
-        {t(
-          "거래소 시세만으로는 이 풀에서 내 주문이 가격에 미치는 영향을 알 수 없습니다. 같은 확정 블록의 준비금으로 수량을 비교하세요.",
-          "An exchange ticker cannot tell you how much a swap would move this pool. Compare sizes using reserves from one finalized block.",
-        )}
-      </p>
       <Status e={e} kind="pool" />
-      <div className="ds-links">
-        <a target="_blank" rel="noreferrer" href={"https://bscscan.com/block/" + pool.block}>
-          #{pool.block}
-          <ArrowUpRight />
-        </a>
-        <a target="_blank" rel="noreferrer" href={"https://bscscan.com/address/" + PAIR}>
-          {t("풀 계약", "Pair contract")}
-          <ArrowUpRight />
-        </a>
-      </div>
-      <small>
-        {t("블록 시각", "Block time")} · {utc(pool.at)}
-      </small>
-      <div className="ds-stats">
-        <div>
-          WBNB<b>{number(Number(pool.bnb) / 1e18)}</b>
-        </div>
-        <div>
-          USDT<b>{number(Number(pool.usdt) / 1e18)}</b>
-        </div>
-      </div>
       <label>
         {t("가정한 매도 수량", "Hypothetical size")} · WBNB
         <input inputMode="decimal" maxLength={16} value={size} onChange={(ev) => amount(ev.target.value)} />
       </label>
-      <div className="ds-chips">
-        {["0.1", "1", "10", "100"].map((s) => (
-          <button key={s} aria-pressed={size === s} onClick={() => amount(s)}>
-            {s} WBNB
-          </button>
-        ))}
-      </div>
       {quote ? (
-        <div className="ds-box" aria-live="polite">
-          <div>
-            {t("현물 비율", "Spot ratio")}
-            <b>{number(quote.spot, 5)} USDT / WBNB</b>
-          </div>
+        <div className="ds-box ink-result" aria-live="polite">
           <div>
             {t("예상 수령액", "Estimated output")}
             <b>≈ {number(quote.out, 6)} USDT</b>
@@ -145,19 +106,56 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
           )}
         </p>
       )}
-      {quote && (
-        <details className="ds-depth">
-          <summary>{t("수량별 가격 영향 비교", "Compare price impact by size")}</summary>
-          <Depth e={e} />
-        </details>
-      )}
+      <section className="ds-depth">
+        <small>{t("수량별 가격 영향 비교", "Compare price impact by size")}</small>
+        <Depth e={e} />
+      </section>
       <small>
         {t(
-          "단일 풀의 일정 곱 모델. 수령액은 수수료 0.25%를 가정하고, 가격 영향은 수수료를 제외합니다. 가스비와 이후 변동은 제외됩니다. 읽기 전용입니다.",
-          "Single-pool constant-product estimate. Output assumes a 0.25% fee. Price impact excludes fees. Gas and subsequent moves are excluded. Read only.",
+          "조회 전용 · 수령액은 수수료 0.25% 가정 · 가격 영향은 수수료 제외",
+          "Read only · Output assumes 0.25% fee · Price impact excludes fees",
         )}
       </small>
-      <div className="ds-actions">
+      <details className="ink-source">
+        <summary>
+          BNB Smart Chain · {t("메인넷", "Mainnet")} 56 · #{pool.block} · {t("산출 근거", "Sources")}
+        </summary>
+        <div className="ink-proof">
+          {quote && (
+            <p>
+              {t("현물 비율", "Spot ratio")} · {number(quote.spot, 5)} USDT / WBNB
+            </p>
+          )}
+          <div className="ds-links">
+            <a target="_blank" rel="noreferrer" href={"https://bscscan.com/block/" + pool.block}>
+              #{pool.block}
+              <ArrowUpRight />
+            </a>
+            <a target="_blank" rel="noreferrer" href={"https://bscscan.com/address/" + PAIR}>
+              {t("풀 계약", "Pair contract")}
+              <ArrowUpRight />
+            </a>
+          </div>
+          <small>
+            {t("블록 시각", "Block time")} · {utc(pool.at)}
+          </small>
+          <div className="ds-stats">
+            <div>
+              WBNB<b>{number(Number(pool.bnb) / 1e18)}</b>
+            </div>
+            <div>
+              USDT<b>{number(Number(pool.usdt) / 1e18)}</b>
+            </div>
+          </div>
+          <small>
+            {t(
+              "단일 풀의 일정 곱 모델. 수령액은 수수료 0.25%를 가정하고, 가격 영향은 수수료를 제외합니다. 가스비와 이후 변동은 제외됩니다. 읽기 전용입니다.",
+              "Single-pool constant-product estimate. Output assumes a 0.25% fee. Price impact excludes fees. Gas and subsequent moves are excluded. Read only.",
+            )}
+          </small>
+        </div>
+      </details>
+      <div className="ds-actions ink-fixed">
         <button className="ds-btn" disabled={!quote} onClick={meet}>
           <UsersRound />
           {t("팀 회의", "Team review")}
@@ -228,7 +226,13 @@ export function Depth({ e }: { e: Evidence }) {
   return (
     <div className="ds-plot">
       {sizes.map((r) => (
-        <button key={r.size} aria-pressed={r.size === e.size} onClick={() => e.amount(r.size)}>
+        <button
+          key={r.size}
+          aria-label={r.size + " WBNB"}
+          aria-description={number(r.impact, 6) + "%"}
+          aria-pressed={r.size === e.size}
+          onClick={() => e.amount(r.size)}
+        >
           <span>{r.size} WBNB</span>
           <i>
             <b style={{ width: (r.impact / max) * 100 + "%" }} />

@@ -19,3 +19,18 @@
 - 팀 홈에서 필요한 코드부터 불러오도록 분리했다. 처음에는 공유 링크의 쿼리가 브라우저 방문 기록에 남아 홈에서 새로고침하면 오피스가 다시 열렸다. 방문 기록을 쌓기 전에 쿼리를 정리하고 해당 회귀 테스트를 추가했다.
 - Node 24 전체 타입 검사·빌드 및 기존 391개 통과. 신규 2개를 추가한 assistant 테스트 29개를 재검증해 총 393개다. Pages 경로 프로덕션 빌드와 단일 HTML 빌드도 통과했다. Chromium 로그는 [여기](docs/evidence/desk-checks.txt)에 있다. BSC 56 블록 142482903 및 테스트넷 97 영수증 2개를 읽기 전용으로 대조했다. RPC 실패 시 이전 기록, 체험 대화와 실서버를 구분한다. 실주문·송금·서명과 제출은 하지 않았다.
 - [직접 입장](https://mycyi1994-hash.github.io/PROJECT-BANNS/?office=1) · [모바일](docs/evidence/pixel-mobile.png) · [회의](docs/evidence/pixel-meeting.png). 배포 결과는 [기본 브랜치 Pages 워크플로](https://github.com/mycyi1994-hash/PROJECT-BANNS/actions/workflows/pages.yml)에서 확인한다. 추후 두 제품의 공통 UI는 TAO의 app/floor와 여기의 apps/assistant/src/desk/floor를 함께 갱신한다.
+
+## 2026-12-31 · 업무 중심 UI 개편
+
+기준 화면은 TAO 0c3d17a와 BANNS 2ae66f8의 10개 캡처. 홈에 반복되는 개인 카드, 사무실 도구가 차지하는 공간, 회의 참여자 중복, 판단보다 먼저 보이는 증빙과 설정, 모바일에서 밀려난 액션을 확인했다. 팀 탐색은 한곳에 두고 업무와 다음 결정이 먼저 보이도록 개편한다. 직원 정보, 유료 호출 동의, 저장 자료의 출처, 접근성 및 예시 모드 경계는 보존한다.
+
+- 홈은 수량 → 예상 수령액 → 가격 영향 비교 순이다. 시각은 조회한 블록 기준으로 표시한다. 데스크톱에서 상태가 제목보다 앞에 들어가던 그리드 오류와 320px에서 그림이 영역을 넘는 문제를 수정했다. 직원 관리와 템플릿은 왼쪽 AI 팀에서 연다. 담당 도구는 사무실 좌석에서도 열 수 있다.
+- 유동성 창에서는 네 수량을 바로 비교한다. BSC 블록·준비금·풀 주소는 산출 근거에서 확인한다. 회의는 안건부터 작성하고 열 명의 참석자를 여러 줄로 보여 준다. 역할별 검토와 증빙을 펼쳐 확인하고 기록하거나 대화 초안을 연다. 자동 전송 또는 주문이 없다.
+- 개발용 Chromium에서 BSC 메인넷 56 준비금, 테스트넷 97 영수증 및 조회 실패 처리를 확인했다. 프로덕션 경로와 오프라인 HTML을 별도로 재확인 중이다.
+
+### 구현 및 회귀 결과
+
+- [화면별 검토와 재현 순서](docs/UX-REVIEW.ko.md) · [홈](docs/evidence/desk-ko.png) · [수량 비교](docs/evidence/pool.png) · [회의 모바일](docs/evidence/review-mobile.png) · [데스크 회귀](docs/evidence/desk-checks.txt)
+- Node 24.22.3에서 전체 타입 검사 및 테스트 393개 통과. 계약 60, core 38, Foundry 20, watch 56, agent 79, assistant 29, server 111. 전체 빌드 후 시각 표시를 추가하고 assistant 타입·테스트·Pages 경로 빌드·단일 HTML을 다시 검사했다. 320~1440px Chromium에서 두 언어, 참석자 10명, 수량과 근거 전달, 복기 재진입, 실패 표시를 확인했다.
+- 저장 표본은 오프라인에서 재사용하고 공개 앱의 다시 조회로 읽기 전용 RPC를 호출한다. 실제 주문과 자산 이동, YZi 제출은 하지 않았다. 사용성 평가는 화면 검토이며 실제 사용자 조사와 Safari 실기기 점검은 미진행. 공유 오피스 소스의 변경은 TAO Office의 app/floor에도 동기화한다.
+- 공개 반영은 기본 브랜치의 [자동 배포](https://github.com/mycyi1994-hash/PROJECT-BANNS/actions/workflows/pages.yml)로 진행한다. [공개 주소](https://mycyi1994-hash.github.io/PROJECT-BANNS/)에서 최신 빌드를 확인한다.

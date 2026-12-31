@@ -9,6 +9,7 @@ import "./styles.css";
 import "./product.css";
 import "./desk/desk.css";
 import "./desk/floor/office.css";
+import "./desk/floor/workspace.css";
 
 registerServiceWorker();
 
