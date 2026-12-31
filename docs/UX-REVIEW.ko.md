@@ -1,5 +1,30 @@
 # BANNS 화면 검수
 
+## 이번 화면에서 확인할 것
+
+데스크톱과 휴대폰에서 실제로 이동한 경로와 브라우저 캡처입니다. 이 버전에는 자체 평점을 매기지 않았습니다.
+
+| 화면 | 확인할 동작 |
+|---|---|
+| [팀 홈](evidence/desk-ko.png) | 매도 수량을 바꾸고 예상 수령액과 가격 영향, 수수료 조건을 같이 확인한다. |
+| [10인 오피스](evidence/pixel-ten.png) | 자리에서 이름과 역할을 대조하고 검토할 수량을 선택한다. |
+| [직원 업무 공간](evidence/profile.png) | 담당 도구를 열거나 지침을 수정하고 대화 초안을 확인한다. |
+| [가격 영향](evidence/pool.png) | 같은 블록의 예측값을 비교한다. 갱신 실패 시 이전 기록으로 표시한다. |
+| [휴대폰 회의](evidence/review-mobile.png) | 10 WBNB와 100 WBNB의 수량별 단가와 영향을 안건에 담는다. |
+
+`apps/assistant`에서 `BASE=https://mycyi1994-hash.github.io/PROJECT-BANNS/ npm run test:desk`로 [검증 절차](evidence/desk-checks.txt)를 재현한다. 데스크는 공개 블록을 읽는다. 추정값과 대화 초안은 실제 주문이 아니다. 오프라인 버전은 저장된 기록만 사용한다.
+
+## 적용한 근거
+
+- [MoatAI 팀원 홈](https://www.moatai.io/)과 [Linear Inbox](https://linear.app/docs/inbox)에서 담당자, 문서, 다음 동작을 한곳에서 확인하는 흐름을 참고했다. 직원 사진은 도트 일러스트로 통일하고 업무 텍스트와 입력 장치는 Pretendard를 쓴다.
+- [ThinkUI](https://github.com/Dionisselami/thinkui)의 빈 화면과 오류 상태 검토, [Taste Skill](https://github.com/Leonxlnx/taste-skill)의 입력과 결과를 가까이 두는 원칙, [Impeccable](https://github.com/pbakaus/impeccable)의 대비와 오버플로 점검을 적용했다.
+- [Animatix의 공개 예시](https://animatix.dev/resources/tactile-controls)와 [Emil Design Engineering](https://github.com/emilkowalski/skills)을 참고했다. 누르면 즉시 밝기가 변하고 주 버튼만 살짝 눌린다. 검색은 바로 열리고 메뉴와 대화상자에는 짧은 전환을 둔다. 동작 줄이기 설정을 따른다. 새 라이브러리를 설치하거나 인증이 필요한 코드와 화면을 가져오지 않았다.
+- [Voxyz의 20개 사례](https://x.com/Voxyz_ai/status/2138356949754286327)에서 즉시 피드백, 키보드 검색, 화면 밀림 방지를 골랐다. [Mazi의 자료 목록](https://x.com/maziinspo/status/2138274207863861461) 중 [UI UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill)와 [Hallmark](https://github.com/Nutlope/hallmark)를 참고해 모바일 조작과 초점, 한글 입력을 점검했다.
+
+## 이전 버전 검토 기록
+
+아래 수치와 설명은 교체 전 인터페이스의 내부 검토 기록이다. 현재 제품에 대한 외부 평가나 사용성 조사 결과로 해석할 수 없다.
+
 데스크톱 1440 × 1040, 모바일 390 × 844의 한국어 Chromium 화면을 검수했습니다. 이전 시안과 네 번의 수정을 같은 업무 장면에서 비교했습니다. 두 AI 검수자가 시각 디자인과 업무 흐름을 따로 평가했습니다. 두 점수가 각각 90점 이상이어야 통과합니다. 화면이 같으면 직전 점수를 유지했습니다. 점수는 정지 화면에 대한 주관적 평가입니다. 외부 전문가 평점이나 사용성 연구, 공식 대회 점수로 해석할 수 없습니다.
 
 각 칸은 시각 / 업무 점수입니다.

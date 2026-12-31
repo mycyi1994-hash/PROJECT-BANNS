@@ -1,3 +1,5 @@
+import { DotFace } from "./desk/dotFaces";
+import { Brand } from "./desk/workspaceShell";
 import type { Person } from "./desk/crew";
 import { IconGhost, IconWave } from "./icons";
 import { multiUser } from "./night/client";
@@ -46,12 +48,9 @@ export function Home({
         <>
           <div className="ds-group">
             {team.map((a, i) => (
-              <span
-                key={i}
-                className="ds-face"
-                title={a.name}
-                style={{ backgroundPosition: (a.face % 5) * 25 + "% " + (a.face >= 5 ? 100 : 0) + "%" }}
-              />
+              <span key={i} className="ds-face" title={a.name}>
+                <DotFace face={a.face} />
+              </span>
             ))}
           </div>
           <h1>{team.length === 1 ? team[0].name : t("팀 회의", "Team review")}</h1>
@@ -65,9 +64,7 @@ export function Home({
         </>
       ) : (
         <>
-          <div className="ds-monogram">
-            <i />
-          </div>
+          <Brand />
           <h1>
             {hello.due
               ? t("그 판단, 어떻게 됐어요?", "How did that call turn out?")

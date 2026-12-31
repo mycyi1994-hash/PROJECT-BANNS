@@ -1,0 +1,989 @@
+/* The workspace navigation and the document are independent scroll regions. */
+.oh-area {
+  /* Keep UI type on the same variable font as the rest of the workspace. */
+  font-family: inherit;
+  --bright: #f1f5f6;
+  --quiet: #9eafb9;
+  font-synthesis: none;
+  --ocean: var(--ink-color);
+  --line: #23333e;
+  --paper: var(--ink-bg);
+  --shelf: #101d24;
+  --head: 68px;
+  --inset: clamp(32px, 3.7vw, 72px);
+  color-scheme: dark;
+  color: var(--bright);
+  display: grid;
+  grid-template-columns: clamp(260px, 19.45vw, 304px) minmax(0, 1fr);
+  background: var(--paper);
+  height: 100%;
+  flex: 1;
+  min-height: 0;
+  letter-spacing: -0.02em;
+  font-weight: 480;
+  font-size: 15px;
+  -webkit-font-smoothing: antialiased;
+}
+.oh-area :where(.oh-top, .oh-panel, .oh-body) :is(h1, h2, p, strong) {
+  margin: 0;
+  color: inherit;
+  line-height: 1.34;
+}
+.oh-area :where(.oh-top, .oh-panel, .oh-body) button {
+  color: inherit;
+  text-align: left;
+  line-height: 1.42;
+  font-size: 15px;
+  font-weight: 520;
+  letter-spacing: -0.015em;
+  outline-offset: 1px;
+}
+.oh-area :where(.oh-top, .oh-panel, .oh-body) button:focus-visible {
+  outline: 2px solid var(--ocean);
+}
+.oh-area .oh-new:focus-visible {
+  outline: 2px solid #0b151c;
+  outline-offset: -4px;
+}
+.oh-area :where(.oh-top, .oh-panel, .oh-body) button:disabled {
+  opacity: 0.4;
+}
+.oh-area :where(.oh-top, .oh-panel, .oh-body) button:is(:hover, :focus-visible) {
+  color: white;
+}
+.oh-area :where(.oh-top, .oh-panel, .oh-body) button svg {
+  stroke-width: 1.75;
+}
+.oh-area :is(.oh-scroll, .oh-links) {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #334144 transparent;
+  overscroll-behavior: contain;
+}
+.oh-panel {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  background: var(--shelf);
+  min-height: 0;
+  border-right: 1px solid #25323c;
+  overflow: hidden;
+}
+.oh-brand,
+.oh-top,
+.oh-actions,
+.oh-group,
+.oh-desc,
+.oh-heading,
+.oh-from,
+.oh-worker,
+.oh-crumb,
+.oh-owner,
+.oh-stage {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.oh-brand,
+.oh-top {
+  height: var(--head);
+  flex: none;
+}
+.oh-brand {
+  justify-content: space-between;
+  padding: 0 18px 0 26px;
+}
+.oh-area .oh-logotype {
+  font-size: 22px;
+  font-weight: 680;
+  letter-spacing: -0.042em;
+  gap: 10px;
+}
+.oh-area .oh-mark {
+  color: var(--ocean);
+  width: 28px;
+  height: 28px;
+}
+.oh-area .oh-icon {
+  width: 32px;
+  height: 32px;
+  color: var(--quiet);
+  border-radius: 6px;
+}
+.oh-area .oh-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.oh-area .oh-icon:hover,
+.oh-worker:hover,
+.oh-area .oh-nav:hover {
+  background: #ffffff09;
+}
+.oh-links {
+  padding: 2px 15px 12px;
+  flex: 1;
+}
+.oh-area .oh-search {
+  background: #ffffff05;
+  box-shadow: inset 0 0 0 1px #ffffff15;
+  justify-content: start;
+  border-radius: 8px;
+  width: 100%;
+  height: 38px;
+  gap: 11px;
+  padding: 0 10px 0 13px;
+  margin-bottom: 20px;
+  color: var(--quiet);
+  font-size: 14px;
+}
+.oh-search:hover {
+  background-color: #ffffff0b;
+}
+.oh-area .oh-search svg {
+  width: 17px;
+}
+.oh-search kbd {
+  margin-left: auto;
+  font:
+    500 12px/1.25 'Pretendard Variable',
+    sans-serif;
+  letter-spacing: 0.01em;
+  color: #b1c0c8;
+  box-shadow: none;
+  padding: 3px 6px;
+  border-radius: 4px;
+  border: 0;
+  background-color: #1e2f39;
+}
+.oh-area .oh-nav {
+  width: 100%;
+  min-height: 42px;
+  justify-content: start;
+  border-radius: 8px;
+  color: #c7d2d4;
+  gap: 13px;
+  padding: 0 14px;
+  margin: 1px 0;
+  font-weight: 530;
+}
+.oh-area .oh-nav svg {
+  color: var(--quiet);
+  width: 19px;
+  height: 19px;
+}
+.oh-area .oh-nav[aria-current] {
+  background: #322c1d;
+  color: #ffd66d;
+  font-weight: 640;
+}
+.oh-area .oh-nav[aria-current] svg {
+  color: currentColor;
+  stroke-width: 2;
+}
+.oh-nav b {
+  margin-left: auto;
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--ocean);
+  font-variant-numeric: tabular-nums;
+}
+.oh-group {
+  justify-content: space-between;
+  color: var(--quiet);
+  height: 34px;
+  margin: 21px 4px 7px 14px;
+}
+.oh-area .oh-group,
+.oh-area .oh-group button {
+  font-size: 13px;
+  font-weight: 580;
+  gap: 6px;
+}
+.oh-group span {
+  font-size: 12px;
+  font-weight: 550;
+}
+.oh-group .oh-icon svg {
+  width: 17px;
+}
+.oh-worker {
+  border-radius: 8px;
+  padding-right: 4px;
+}
+.oh-area .oh-bio {
+  flex: 1 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  padding: 6px 5px 6px 12px;
+  gap: 13px;
+}
+.oh-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  aspect-ratio: 1;
+  flex: none;
+  isolation: isolate;
+  background: #253539;
+  border-radius: 9px;
+  position: relative;
+  overflow: hidden;
+}
+.oh-area .oh-face svg {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  display: block;
+}
+.oh-area .oh-face:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px #ffffff15;
+  border-radius: inherit;
+}
+.oh-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+}
+.oh-meta strong {
+  font-size: 16px;
+  font-weight: 600;
+  color: #e3ebed;
+}
+.oh-meta small {
+  font-size: 13px;
+  color: #a6b7bf;
+  font-weight: 460;
+}
+.oh-meta > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.oh-area .oh-msg {
+  color: #9baeb3;
+  opacity: 0;
+}
+.oh-worker:is(:focus-within, :hover) .oh-msg {
+  opacity: 1;
+}
+@media (hover: none) {
+  .oh-area .oh-msg {
+    opacity: 1;
+  }
+}
+.oh-msg svg {
+  width: 16px;
+}
+.oh-area .oh-msg:hover {
+  color: var(--ocean);
+}
+.oh-group.oh-tools {
+  margin-bottom: 3px;
+}
+.oh-base {
+  margin: 0 15px;
+  padding: 11px 0 15px;
+  border-top: 1px solid #ffffff10;
+}
+.oh-area .oh-base .oh-nav {
+  font-size: 15px;
+  color: #b7c5c8;
+}
+.oh-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.oh-top {
+  padding: 0 var(--inset);
+  gap: 14px;
+  border-bottom: 1px solid #ffffff13;
+}
+.oh-crumb {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+.oh-actions {
+  margin-left: auto;
+  gap: 10px;
+}
+.oh-area .oh-mode {
+  color: #acbabc;
+  margin-right: 15px;
+  font-size: 14px;
+  gap: 8px;
+  font-weight: 490;
+}
+.oh-mode i {
+  height: 7px;
+  width: 7px;
+  border-radius: 50%;
+  background: #e8b46a;
+}
+.oh-mode i[data-live='true'] {
+  background: var(--ocean);
+}
+.oh-area .oh-mode svg {
+  width: 14px;
+  height: 14px;
+}
+.oh-area .oh-btn {
+  height: 38px;
+  border: 1px solid #344348;
+  border-radius: 8px;
+  padding: 0 15px;
+  color: #e1e9eb;
+  background: #ffffff03;
+  font-size: 15px;
+  font-weight: 600;
+}
+.oh-area .oh-btn:hover {
+  background: #ffffff12;
+}
+.oh-area .oh-btn svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.9;
+}
+.oh-area .oh-new {
+  border-color: transparent;
+  background: var(--ocean);
+  color: #271b00;
+  font-weight: 670;
+}
+.oh-area .oh-new svg {
+  stroke-width: 2.25;
+  width: 18px;
+  height: 18px;
+}
+.oh-area .oh-new:hover {
+  color: #06120d;
+  background: #ffe297;
+}
+.oh-scroll {
+  flex: 1;
+}
+.oh-body {
+  margin: auto;
+  width: min(100%, 1180px + 2 * var(--inset));
+  padding: 0 var(--inset) 32px;
+  container-type: inline-size;
+}
+.oh-window {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  min-height: 220px;
+  overflow: hidden;
+  margin-inline: calc(-1 * var(--inset));
+  padding-inline: var(--inset);
+}
+.oh-wall {
+  z-index: -1;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  filter: saturate(0.82) brightness(0.96);
+}
+.oh-sign {
+  position: relative;
+  z-index: 1;
+  padding: 16px 0;
+  max-width: 58%;
+}
+.oh-area .oh-sign h1 {
+  font-size: clamp(28px, 3.1cqw, 34px);
+  font-weight: 710;
+  letter-spacing: -0.047em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.oh-desc {
+  gap: 12px;
+  margin-top: 7px;
+  color: #bbc9cb;
+  font-size: 16px;
+  font-weight: 470;
+  letter-spacing: -0.014em;
+}
+.oh-desc button {
+  gap: 3px;
+  font-size: inherit;
+  color: #d1dcde;
+}
+.oh-area .oh-desc svg {
+  width: 14px;
+  height: 14px;
+}
+.oh-area .oh-enter {
+  margin-top: 27px;
+  border-radius: 7px;
+  border: 1px solid #869ca855;
+  background: #17282fcd;
+  font-size: 14px;
+  line-height: 1.35;
+  padding: 0 13px;
+  gap: 8px;
+  font-weight: 570;
+  height: 38px;
+}
+.oh-area .oh-enter svg {
+  width: 20px;
+  height: 20px;
+}
+.oh-area .oh-enter svg:last-child {
+  width: 15px;
+  height: 15px;
+  margin-left: 3px;
+}
+.oh-area .oh-enter:hover {
+  background: #254147;
+}
+.oh-heading {
+  justify-content: space-between;
+  min-height: 32px;
+  margin-bottom: 15px;
+}
+.oh-area .oh-heading h2 {
+  font-size: 21px;
+  letter-spacing: -0.035em;
+  font-weight: 660;
+}
+.oh-area .oh-heading b {
+  font-weight: 620;
+  color: var(--ocean);
+  font-size: 19px;
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.oh-area .oh-more {
+  gap: 5px;
+  color: #a7b8c1;
+  font-size: 14px;
+  font-weight: 520;
+}
+.oh-area .oh-more svg {
+  width: 15px;
+  height: 15px;
+}
+.oh-area .oh-more:hover {
+  color: var(--ocean);
+}
+.oh-priority {
+  margin-top: 32px;
+}
+.oh-tail {
+  margin-top: clamp(29px, 4vh, 46px);
+}
+.oh-requests {
+  border: 1px solid #253845;
+  background: #111e26;
+  padding: 0 26px;
+  border-radius: 12px;
+}
+.oh-area .oh-req {
+  display: grid;
+  width: 100%;
+  align-items: center;
+  grid-template-columns: 143px minmax(0, 1fr) auto;
+  gap: 20px;
+  min-height: clamp(94px, 11vh, 110px);
+  padding: 18px 0;
+}
+.oh-req + .oh-req {
+  border-top: 1px solid #263742;
+}
+.oh-area .oh-from {
+  gap: 12px;
+  justify-content: start;
+  font-weight: 570;
+  min-width: 0;
+  overflow: hidden;
+  color: #dfe8eb;
+}
+.oh-from span:last-child {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.oh-req .oh-face {
+  width: 48px;
+}
+.oh-area .oh-doc {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 7px;
+}
+.oh-doc strong {
+  font-weight: 640;
+  font-size: 18px;
+  letter-spacing: -0.023em;
+}
+.oh-doc span {
+  font-size: 15px;
+  color: #bcc9ce;
+  line-height: 1.55;
+  letter-spacing: -0.01em;
+  font-weight: 440;
+}
+.oh-doc :is(strong, span) {
+  max-width: 100%;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.oh-area .oh-req:hover .oh-doc strong {
+  color: var(--ocean);
+}
+.oh-req .oh-review {
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 580;
+  gap: 7px;
+  letter-spacing: -0.018em;
+  padding-right: 2px;
+  color: var(--ocean);
+}
+.oh-req .oh-review svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.15s;
+}
+.oh-req:hover .oh-review svg {
+  transform: translateX(3px);
+}
+.oh-req strong small,
+.oh-row strong small {
+  margin-left: 7px;
+  color: var(--quiet);
+  font-size: 12px;
+}
+.oh-area .oh-names {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.oh-history {
+  border-top: 1px solid var(--line);
+}
+.oh-area .oh-row {
+  display: grid;
+  grid-template-columns: 143px minmax(0, 1fr) 112px 128px;
+  align-items: center;
+  justify-content: start;
+  width: 100%;
+  gap: 20px;
+  padding: 0 27px;
+  border-bottom: 1px solid #1e303a;
+  min-height: clamp(59px, 6.9vh, 74px);
+}
+.oh-row:hover {
+  background: #ffffff04;
+}
+.oh-stage {
+  grid-area: 1/3;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 500;
+  gap: 9px;
+}
+.oh-area .oh-stage svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+}
+.oh-stage.oh-doing {
+  color: #e2b675;
+}
+.oh-stage.oh-doing svg {
+  stroke-width: 2;
+}
+.oh-row strong,
+.oh-owner .oh-names {
+  font-size: 16px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.oh-row strong {
+  color: #dde6e7;
+  letter-spacing: -0.018em;
+}
+.oh-row:hover strong {
+  color: white;
+}
+.oh-row .oh-face {
+  width: 34px;
+  border-radius: 7px;
+}
+.oh-owner {
+  grid-area: 1/1;
+  gap: 11px;
+  min-width: 0;
+}
+.oh-owner .oh-names {
+  font-size: 15px;
+  color: #ccd7d9;
+  min-width: 0;
+  font-weight: 490;
+}
+.oh-row time {
+  text-align: right;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 440;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.oh-settings {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.oh-settings > .oh-nav {
+  flex: 1;
+}
+.oh-area .oh-extra {
+  position: static;
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.oh-area .oh-extra summary {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: var(--quiet);
+  cursor: pointer;
+  margin-right: 4px;
+}
+.oh-extra summary svg {
+  width: 17px;
+  height: 17px;
+}
+.oh-options > span {
+  display: block;
+  font-size: 13px;
+  color: var(--quiet);
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.oh-options {
+  position: absolute;
+  min-width: 160px;
+  bottom: 42px;
+  right: 0;
+  background: #19262b;
+  border: 1px solid var(--line);
+  padding: 7px;
+  border-radius: 8px;
+  box-shadow: 0 7px 26px #0005;
+}
+.oh-options button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 8px 16px;
+  justify-content: start;
+  color: #dbe7ea;
+  font-size: 14px;
+}
+.oh-options button:hover {
+  background: #ffffff09;
+}
+.oh-empty {
+  font-size: 15px;
+  color: var(--quiet);
+  padding: 28px 0;
+}
+.oh-area .oh-phone {
+  display: none;
+}
+@media (min-width: 941px) {
+  .oh-slim {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oh-slim .oh-panel {
+    display: none;
+  }
+}
+@media (max-height: 880px) {
+  .oh-area {
+    --head: 63px;
+  }
+  .oh-body {
+    padding-bottom: 18px;
+  }
+  .oh-area .oh-bio {
+    padding-block: 5px;
+  }
+  .oh-area .oh-bio .oh-face {
+    width: 36px;
+  }
+  .oh-area .oh-group {
+    margin-top: 12px;
+    margin-bottom: 3px;
+  }
+  .oh-area .oh-nav {
+    min-height: 36px;
+  }
+  .oh-area .oh-search {
+    margin-bottom: 12px;
+  }
+  .oh-window {
+    min-height: 196px;
+  }
+  .oh-area .oh-enter {
+    margin-top: 20px;
+  }
+  .oh-area .oh-req {
+    min-height: 86px;
+    padding-block: 14px;
+  }
+  .oh-priority {
+    margin-top: 16px;
+  }
+  .oh-tail {
+    margin-top: 24px;
+  }
+  .oh-heading {
+    margin-bottom: 11px;
+  }
+  .oh-area .oh-row {
+    min-height: 54px;
+  }
+}
+@media (max-height: 810px) {
+  .oh-area .oh-group {
+    margin-top: 9px;
+    height: 31px;
+  }
+  .oh-area .oh-nav {
+    min-height: 35px;
+  }
+  .oh-area .oh-bio {
+    padding-block: 4px;
+  }
+  .oh-area .oh-base {
+    padding-block: 7px;
+  }
+  .oh-links {
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 940px) {
+  :root .ink:has(.oh-area) :is(.veil, .ds-shade) {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: #020b10c9;
+    z-index: 99;
+  }
+  .oh-area {
+    grid-template-columns: minmax(0, 1fr);
+    --inset: 26px;
+  }
+  .oh-area .oh-phone {
+    display: inline-flex;
+  }
+  .oh-area .oh-collapse {
+    display: none;
+  }
+  .oh-top {
+    gap: 8px;
+    padding: 0 22px 0 15px;
+  }
+  .oh-area .oh-panel {
+    display: none;
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(88vw, 290px);
+    z-index: 120;
+  }
+  .oh-area.oh-show .oh-panel {
+    display: flex;
+  }
+}
+@container (max-width:880px) {
+  .oh-area .oh-row {
+    grid-template-columns: 119px minmax(0, 1fr) 82px 116px;
+    padding: 0 19px;
+    gap: 12px;
+  }
+  .oh-area .oh-req {
+    grid-template-columns: 119px minmax(0, 1fr) auto;
+    gap: 14px;
+  }
+  .oh-requests {
+    padding: 0 18px;
+  }
+  .oh-area .oh-from {
+    gap: 9px;
+  }
+  .oh-req .oh-face {
+    width: 36px;
+  }
+  .oh-doc strong {
+    font-size: 16px;
+  }
+  .oh-doc span {
+    text-wrap: balance;
+    font-size: 14px;
+  }
+}
+@container (max-width:680px) {
+  .oh-area .oh-req {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .oh-req .oh-face {
+    width: 24px;
+    border-radius: 6px;
+  }
+  .oh-area .oh-req .oh-from {
+    font-size: 14px;
+    color: #c8d4d7;
+  }
+  .oh-area .oh-doc {
+    grid-area: 2/1/3/3;
+    gap: 5px;
+  }
+  .oh-area .oh-req .oh-review {
+    border: none;
+    background: none;
+    padding: 0;
+    height: 28px;
+    font-size: 14px;
+    gap: 6px;
+  }
+  .oh-sign {
+    max-width: 67%;
+    padding: 20px 0;
+  }
+  .oh-area .oh-sign h1 {
+    font-size: 24px;
+  }
+  .oh-desc {
+    font-size: 13px;
+  }
+  .oh-area .oh-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 16px 0;
+    gap: 8px 12px;
+  }
+  .oh-area .oh-row strong {
+    grid-area: 1/1/2/3;
+  }
+  .oh-stage {
+    grid-area: 2/2;
+    font-size: 13px;
+  }
+  .oh-owner {
+    grid-area: 2/1;
+  }
+  .oh-row time {
+    display: none;
+  }
+  .oh-area .oh-owner .oh-names {
+    font-size: 13px;
+  }
+  .oh-area .oh-owner .oh-face {
+    width: 24px;
+    border-radius: 5px;
+  }
+  .oh-area .oh-heading b {
+    font-size: 16px;
+  }
+  .oh-area .oh-heading h2 {
+    font-size: 18px;
+  }
+}
+@media (max-width: 620px) {
+  .oh-area {
+    --head: 60px;
+    --inset: 18px;
+  }
+  .oh-top {
+    padding: 0 16px 0 10px;
+    gap: 3px;
+  }
+  .oh-area .oh-top .oh-crumb {
+    font-size: 16px;
+    white-space: nowrap;
+  }
+  .oh-actions {
+    gap: 7px;
+  }
+  .oh-area .oh-actions button.oh-mode {
+    font-size: 12px;
+    margin-right: 4px;
+    gap: 6px;
+  }
+  .oh-actions .oh-mode svg {
+    display: none;
+  }
+  .oh-area .oh-actions .oh-btn {
+    font-size: 13px;
+    padding: 0 9px;
+    height: 34px;
+    gap: 4px;
+  }
+  .oh-actions .oh-btn span {
+    display: none;
+  }
+  .oh-body {
+    padding-block: 0 20px;
+  }
+  .oh-window {
+    min-height: 182px;
+  }
+  .oh-priority,
+  .oh-tail {
+    margin-top: 24px;
+  }
+  .oh-requests {
+    border-radius: 11px;
+  }
+  .oh-heading {
+    margin-bottom: 9px;
+  }
+}
+
+@media (max-width: 420px) {
+  .oh-area .oh-sign {
+    max-width: 174px;
+  }
+  .oh-area .oh-enter {
+    padding-inline: 9px;
+    gap: 6px;
+  }
+}

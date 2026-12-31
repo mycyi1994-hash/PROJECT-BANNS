@@ -14,6 +14,9 @@ import "./desk/floor/frame.css";
 import "./desk/trading.css";
 import "./desk/floor/press.css";
 import "./desk/secondary.css";
+import "./desk/teamHome.css";
+import "./desk/deskFinish.css";
+import "./desk/marketHome.css";
 
 registerServiceWorker();
 

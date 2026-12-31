@@ -551,12 +551,12 @@
   font-weight: 560;
 }
 .ink.bnb .sizeStops button span {
-  background: #e3e0d4;
+  background: #32434f;
   width: 100%;
   height: 5px;
 }
 .ink.bnb .sizeStops button i {
-  background: #b87926;
+  background: #e7b847;
   min-width: 1px;
   height: 100%;
   display: block;
@@ -680,12 +680,12 @@
   color: var(--ink-hi);
   border: none;
   border-radius: 6px;
-  box-shadow: 0 14px 60px #1c210e15;
+  box-shadow: 0 14px 60px #0006;
 }
 .ink.bnb dialog::backdrop {
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
-  background: #191d1680;
+  background: #03090db3;
 }
 .ink.bnb .ds-modal {
   background: var(--ink-bg);
@@ -738,7 +738,7 @@
   height: 5px;
 }
 .ink.bnb .ds-modal .ds-plot button i b {
-  background: #ba7726;
+  background: #e7b847;
 }
 .ink.bnb .ds-modal .ink-fixed {
   background: var(--ink-bg);

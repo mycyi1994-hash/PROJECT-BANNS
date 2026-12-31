@@ -1,5 +1,7 @@
 'use client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { FloorBar } from '../workspaceShell'
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeft,
   PanelRight,
@@ -180,6 +182,50 @@ export function PixelOffice({
     }
     mark(undefined)
   }
+  const bar = useContext(FloorBar)
+  const controls = (
+    <div className="roomBar pf-header">
+      <button className="pf-home" aria-label={t('팀 홈', 'Team home')} onClick={onHome}>
+        <ArrowLeft />
+        <span>{t('팀 홈', 'Team home')}</span>
+      </button>
+      <span className="oh-location">{t('픽셀 오피스', 'Pixel office')}</span>
+      <i className="pf-line" />
+      <span className="pf-count">
+        <Armchair />
+        {team.length} / 10
+      </span>
+      <button
+        className="pf-text pf-adjust"
+        aria-label={t('공간 설정', 'View settings')}
+        title={t('공간 설정', 'View settings')}
+        aria-expanded={tools}
+        onClick={() => {
+          options(!tools)
+          arrange(false)
+          mark(undefined)
+        }}
+      >
+        <SlidersHorizontal />
+        <span>{t('공간 설정', 'View settings')}</span>
+      </button>
+      {current && (
+        <button
+          className="pf-side-toggle"
+          title={t('업무 패널', 'Work panel')}
+          aria-label={t('업무 패널', 'Work panel')}
+          aria-expanded={!hidden}
+          onClick={() => hideFor(hidden ? undefined : current.id)}
+        >
+          <PanelRight />
+        </button>
+      )}
+      <button className="pf-primary" onClick={onMeeting} disabled={team.length === 0}>
+        <Video />
+        {t(market ? '팀 회의' : '회의 소집', 'Team review')}
+      </button>
+    </div>
+  )
   const hint = origin
     ? t(
         origin.name + ' 님과 자리를 바꿀 팀원을 선택하세요',
@@ -192,44 +238,7 @@ export function PixelOffice({
       data-panel={!!current && !hidden}
       aria-label={t('픽셀 오피스', 'Pixel office')}
     >
-      <div className="roomBar pf-header">
-        <button className="pf-home" onClick={onHome}>
-          <ArrowLeft />
-          {t('팀 홈', 'Team home')}
-        </button>
-        <i className="pf-line" />
-        <span className="pf-count">
-          <Armchair />
-          {team.length} / 10
-        </span>
-        <button
-          className="pf-text pf-adjust"
-          aria-expanded={tools}
-          onClick={() => {
-            options(!tools)
-            arrange(false)
-            mark(undefined)
-          }}
-        >
-          <SlidersHorizontal />
-          {t('공간 설정', 'View settings')}
-        </button>
-        {current && (
-          <button
-            className="pf-side-toggle"
-            title={t('업무 패널', 'Work panel')}
-            aria-label={t('업무 패널', 'Work panel')}
-            aria-expanded={!hidden}
-            onClick={() => hideFor(hidden ? undefined : current.id)}
-          >
-            <PanelRight />
-          </button>
-        )}
-        <button className="pf-primary" onClick={onMeeting} disabled={team.length === 0}>
-          <Video />
-          {t(market ? '팀 회의' : '회의 소집', 'Team review')}
-        </button>
-      </div>
+      {bar ? createPortal(controls, bar) : controls}
       {tools && (
         <div className="pf-tools">
           <button className="pf-text" disabled={team.length >= 10} onClick={onAdd}>

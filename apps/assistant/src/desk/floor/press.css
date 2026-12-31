@@ -1,21 +1,21 @@
-/* One continuous paper surface. The navigation and the content share a measure. */
+/* Office palette. Actions, tables, and document views inherit these colors. */
 :root .ink:is(.app, .bnb) {
-  --ink-bg: #faf9f5;
+  --ink-bg: #0b151c;
   --ink-rail: var(--ink-bg);
-  --ink-box: #fffefa;
-  --ink-field: #eeede6;
-  --ink-rule: #dcdcd3;
-  --ink-hi: #20231f;
-  --ink-sub: #484c46;
-  --ink-dim: #646960;
-  --fine: #c7c9bf;
-  --softEdge: #242b2109;
-  --ink-color: #254eb5;
-  --ink-tint: #e9eefb;
-  --ink-on: white;
+  --ink-box: #111e26;
+  --ink-field: #182933;
+  --ink-rule: #253740;
+  --ink-hi: #f1f5f6;
+  --ink-sub: #becbd1;
+  --ink-dim: #9eafb9;
+  --fine: #324751;
+  --softEdge: #ffffff08;
+  --ink-color: #60deca;
+  --ink-tint: #163438;
+  --ink-on: #092921;
   --shade: none;
   --accent: var(--ink-color);
-  --green: #11684b;
+  --green: #68d8b3;
   --light: var(--accent);
   --text: var(--ink-hi);
   --fg: var(--ink-hi);
@@ -26,15 +26,15 @@
   --rule: var(--ink-rule);
   --muted: var(--ink-dim);
   --dim: var(--ink-dim);
-  --input: white;
+  --input: #0b161d;
   --solid: var(--ink-bg);
   --softbox: var(--ink-field);
   --selected: var(--ink-tint);
   --gold: #e9bc37;
-  --ink-gutter: clamp(28px, 6vw, 106px);
+  --ink-gutter: clamp(32px, 3.7vw, 72px);
   --pg: 1216px;
   --mast: 76px;
-  color-scheme: light;
+  color-scheme: dark;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -47,9 +47,10 @@
   -webkit-font-smoothing: antialiased;
 }
 :root .ink.bnb {
-  --ink-color: #92430d;
-  --ink-tint: #f5ead3;
+  --ink-color: #f5cc61;
+  --ink-tint: #352f21;
   --gold: #f4c44d;
+  --ink-on: #291f08;
 }
 .ink:is(.app, .bnb) > main {
   flex: 1;
@@ -484,7 +485,7 @@
 .ink button.studioMain,
 .ink .sheet .primary,
 .ink.bnb .ds-modal .ds-btn.gold {
-  color: white;
+  color: var(--ink-on);
   background: var(--accent);
   border: none;
   border-radius: 4px;
@@ -564,11 +565,11 @@
   background: currentColor;
 }
 .ink .jobTable .stage.stage0 {
-  color: #3c625e;
+  color: #94b5b0;
 }
 .ink .jobTable .stage.stage1,
 .ink .jobTable .stage.stage2 {
-  color: #9a480d;
+  color: #f4c37d;
 }
 .ink .jobTable .stage.stage3 {
   color: var(--ink-dim);

@@ -1,3 +1,4 @@
+import { Brand } from "./desk/workspaceShell";
 import { House } from "lucide-react";
 import { useApp, type View } from "./app-context";
 import { t, tx } from "./i18n";
@@ -28,10 +29,8 @@ export function DesktopRail({
   return (
     <aside className="desk-rail">
       <button className="brand" onClick={home} aria-label={t("팀 홈", "Team home")}>
-        <span>
-          <i />
-        </span>
-        Banns
+        <Brand />
+        BANNS
       </button>
       <button className="new-talk" onClick={start}>
         <IconPlus size={19} />

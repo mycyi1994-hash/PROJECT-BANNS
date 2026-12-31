@@ -20,7 +20,7 @@ Bring a thesis to Banns. Separate your observations from your interpretation, lo
 
 The desk compares four sell amounts against reserves from a single BSC block. Each bar shows price impact. Choose an amount to see the estimated output. In the team review, mention two WBNB amounts to compare their average execution prices and the difference in percentage points. The source line shows the time and status of the read. Each role opens a workspace with instructions, its assigned tool and recent matching conversations.
 
-Select a desk to open its assigned tool or draft a one-to-one conversation. Choose View settings to swap seats. Choose Review with the selected teammate to include that person, then Edit attendees or switch to Pixel view. Open Manage team to change the team template. The small charts on each monitor are illustrative. Open the BSC control to distinguish a saved snapshot, a fresh RPC read and a failed refresh.
+Press Ctrl/⌘ K to search for a teammate or tool, then use the arrow keys and Enter. Select a desk to open its assigned tool or draft a one-to-one conversation. Choose View settings to swap seats. Choose Review with the selected teammate to include that person, then Edit attendees or switch to Pixel view. Open Manage team to change the team template. The small charts on each monitor are illustrative. Open the BSC control to distinguish a saved snapshot, a fresh RPC read and a failed refresh.
 
 **Try it in one minute.** Enter a WBNB amount and choose **Compare impact**. Refresh the pool, compare 1 and 100 WBNB, then bring one estimate into a team review. Save a decision, set review to Now and revisit it on the board. Vault proof checks two existing BSC testnet receipts. No wallet is required.
 

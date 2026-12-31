@@ -1,7 +1,9 @@
+Chromium · BASE_PATH=/PROJECT-BANNS/ · production build
 
 > @banns/assistant@0.1.0 test:desk
 > node check-desk.mjs
 
+PASS search focus, arrows, empty results, Korean IME, enter and return
 PASS pixel office, role tools, zoom, roster, languages and phone
 RPC read complete
 PASS BSC pool, sizing, meeting, saved decision, reload, review

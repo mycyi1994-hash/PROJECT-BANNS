@@ -1,9 +1,9 @@
+import { CommandList } from "./commandList";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowUpRight,
   BookOpen,
-  Box,
   BriefcaseBusiness,
   ArrowRight,
   ChartCandlestick,
@@ -21,8 +21,13 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Rail, TopBar, PersonHeader, Roster } from "./floor/frame";
-import { InTray } from "./floor/tray";
+import { PersonHeader } from "./floor/frame";
+import { WorkspaceShell } from "./workspaceShell";
+import { DotWindow } from "./dotWindow";
+import { DotFace } from "./dotFaces";
+import { StudioIcon } from "./dotIcons";
+import { Box, Video, Network } from "lucide-react";
+
 import { compareTopic } from "./impact";
 import { ImpactCurve } from "./ImpactCurve";
 import { NotebookText } from "lucide-react";
@@ -37,9 +42,13 @@ import { remote } from "../night/client";
 import { CREW_KEY, defaults, labels, tools, type Person, type Preferences } from "./crew";
 import { PoolPanel, VaultPanel, useEvidence, number } from "./Evidence";
 
-const PixelOffice = lazy(() =>
-  import("./floor/office").then(({ PixelOffice }) => ({ default: PixelOffice })),
-);
+const loadOffice = () => import("./floor/office");
+const PixelOffice = lazy(() => loadOffice().then(({ PixelOffice }) => ({ default: PixelOffice })));
+// Only warm the local JS chunk. No wallet, RPC or AI work until an explicit action.
+function prepareOffice() {
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  if (!connection?.saveData) void loadOffice().catch(() => {});
+}
 const PixelMeeting = lazy(() =>
   import("./floor/meeting").then(({ PixelMeeting }) => ({ default: PixelMeeting })),
 );
@@ -70,11 +79,11 @@ const wardrobe = [
   "#d0cced",
 ];
 const home = () => t("팀 홈", "Team home");
-import { PortraitArt } from "./floor/portrait";
+
 function Face({ face, size = 32 }: { face: number; size?: number }) {
   return (
     <span className="ds-face" aria-hidden style={{ width: size, height: size }}>
-      <PortraitArt face={face} size={size} />
+      <DotFace face={face} />
     </span>
   );
 }
@@ -452,8 +461,11 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
   const match = (x: string) => x.toLowerCase().includes(find.trim().toLowerCase());
   const commands: [string, () => void][] = [
     [officeTitle(), enterOffice],
+    [home(), actions[0][2]],
+    [t("새 기록", "Log decision"), () => log("")],
     [titles.directory, () => jump("directory")],
     [titles.meeting, () => jump("meeting")],
+    [t("설정", "Settings"), () => jump("settings")],
     ...actions.slice(1).map(([, name, run]): [string, () => void] => [name, run]),
     ...team.map((a, i): [string, () => void] => [a.name + " · " + a.role, () => profile(i)]),
     ...book.items.map((d): [string, () => void] => [
@@ -532,480 +544,481 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
           onClick={() => showNav(false)}
         />
       )}
-      <Rail
-        market
+      <WorkspaceShell
         english={lang === "en"}
         drawer={nav}
-        close={() => showNav(false)}
+        menu={showNav}
         home={actions[0][2]}
         search={() => jump("search")}
-        account={() => open("settings")}
+        settings={() => jump("settings")}
         manage={() => jump("directory")}
         add={start}
-        floor={floor && !personal}
-        saved={remote ? t("서버 모드", "Server mode") : t("이 기기 저장", "On this device")}
-        links={[
-          { icon: House, title: home(), open: actions[0][2], current: !floor && !personal },
-          { icon: Box, title: officeTitle(), open: enterOffice, current: floor && !personal },
-          ...[3, 4, 1, 2, 5, 6].map((i) => ({
-            icon: actions[i][0],
-            title: actions[i][1],
-            open: actions[i][2],
-            count: i === 3 ? book.due.length : 0,
-          })),
-          {
-            icon: BriefcaseBusiness,
-            title: t("Aster 모의 거래", "Aster testnet"),
-            open: () => open("trade"),
-          },
-        ]}
-        team={team.map((a, i) => ({
-          id: String(i),
-          name: a.name,
-          role: a.role,
-          face: <Face face={a.face} size={34} />,
-          active: personal ? workspace === i : floor && i === active,
+        members={team.map((a, i) => ({
+          ...a,
+          selected: personal ? workspace === i : floor && i === active,
           chat: () => one(a),
-          select: () => {
+          open: () => {
             if (floor && !personal) {
               setFocus(i);
               showNav(false);
             } else profile(i);
           },
         }))}
-        personal={personal}
-        toggle={() => showNav(true)}
-        tools={
-          <TopBar
-            market
-            english={lang === "en"}
-            workspace="BNB Chain"
-            configure={() => jump("about")}
-            mode={mode}
-            onMode={() => jump("about")}
-            live={ready}
-            search={() => jump("search")}
-            onLang={() => setLang(lang === "ko" ? "en" : "ko")}
-          />
+        links={[[BookOpen, label.records, () => jump("records"), book.due.length], actions[4]]}
+        tools={[actions[2], actions[5]]}
+        bottom={[Network, t("연결과 데이터", "Connections"), () => jump("about")]}
+        extra={
+          <>
+            <span>{remote ? t("서버 모드", "Server mode") : t("이 기기 저장", "On this device")}</span>
+            <button onClick={() => jump("chat")}>
+              <MessageSquareText />
+              {t("대화", "Talk")}
+            </button>
+            <button onClick={() => jump("overview")}>
+              <Activity />
+              {label.overview}
+            </button>
+            <button onClick={() => jump("trade")}>
+              <BriefcaseBusiness />
+              {t("Aster 모의 거래", "Aster testnet")}
+            </button>
+          </>
+        }
+        language={
+          <button
+            className="oh-language"
+            aria-label={t("English", "한국어")}
+            onClick={() => setLang(lang === "ko" ? "en" : "ko")}
+          >
+            {t("EN", "한국어")}
+          </button>
+        }
+        status={mode}
+        live={ready}
+        connection={() => jump("about")}
+        page={personal ? "person" : floor ? "office" : "home"}
+        back={personal ? { name: floor ? officeTitle() : home(), run: () => visit(undefined) } : undefined}
+        actions={
+          <>
+            {!personal && (
+              <button className="oh-btn" aria-label={titles.meeting} onClick={() => jump("meeting")}>
+                <Video />
+                <span>{titles.meeting}</span>
+              </button>
+            )}
+            <button className="oh-btn oh-new" onClick={() => log("")}>
+              <Plus />
+              {t("새 기록", "Log decision")}
+            </button>
+          </>
         }
       >
-        <main inert={nav}>
-          <div className="ds-scroll">
-            <div className="ds-body">
-              {storageError && (
-                <p role="alert">
-                  {t(
-                    "이 브라우저에서 팀 설정을 저장할 수 없습니다.",
-                    "Team settings could not be saved on this device.",
-                  )}
-                </p>
-              )}
+        <div className="ds-scroll" key={personal ? "person" + workspace : floor ? "floor" : "desk"}>
+          <div className={personal || floor ? "ds-body" : "oh-body ds-hub"}>
+            {storageError && (
+              <p role="alert">
+                {t(
+                  "이 브라우저에서 팀 설정을 저장할 수 없습니다.",
+                  "Team settings could not be saved on this device.",
+                )}
+              </p>
+            )}
 
-              {personal ? (
-                <div className="studioProfile">
-                  <section className="resume">
-                    <PersonHeader
-                      english={lang === "en"}
-                      back={floor ? officeTitle() : home()}
-                      onBack={() => visit(undefined)}
-                      avatar={<Face face={self.face} size={78} />}
-                      name={self.name}
-                      role={self.role}
-                      description={t("담당 도구", "Assigned tool") + " · " + label[self.job]}
-                      edit={() => {
-                        pick(workspace!);
-                        jump("edit");
-                      }}
-                      actions={
-                        <>
-                          <button className="studioMain" onClick={() => one(self)}>
-                            <MessageSquareText />
-                            {t("1:1 대화", "Chat")}
-                          </button>
-                          <button className="studioSoft" onClick={() => jump("meeting")}>
-                            <UsersRound />
-                            {titles.meeting}
-                          </button>
-                        </>
-                      }
-                    />
-                    <details className="ink-bio">
-                      <summary>
-                        <NotebookText />
-                        {t("검토 지침과 역할", "Role and instructions")}
-                        <span>{mode}</span>
-                        <ChevronRight />
-                      </summary>
-                      <div className="bioLines">
-                        <p>{self.prompt}</p>
-                        <button
-                          className="ink-link"
-                          onClick={() => {
-                            pick(workspace!);
-                            jump("edit");
-                          }}
-                        >
-                          <Settings2 />
-                          {titles.edit}
-                        </button>
-                      </div>
-                    </details>
-                  </section>
-                  <section className="folio">
-                    <article className="leadReport reviewDesk">
-                      <div className="reportLabel">
-                        <span>
-                          {self.role}　/　{t("담당 업무", "Assignment")}
-                        </span>
-                        {self.job === "pool" && (
-                          <time>
-                            {source} · {blockTime}
-                          </time>
-                        )}
-                      </div>
-                      <h2>{self.job === "pool" ? "WBNB / USDT" : label[self.job]}</h2>
-                      <p>{self.prompt}</p>
-                      {self.job === "pool" && (
-                        <div className="personalBook">
-                          <div>
-                            <label>
-                              {t("매도 수량", "Sell size")} · WBNB
-                              <input
-                                inputMode="decimal"
-                                aria-label={t("매도 수량", "Sell size")}
-                                value={e.size}
-                                onChange={(ev) => e.amount(ev.target.value)}
-                                maxLength={16}
-                              />
-                            </label>
-                            <small>{t("예상 수령액", "Estimated output")} · USDT</small>
-                            <b>{e.quote ? number(e.quote.out, e.quote.out < 0.01 ? 8 : 4) : "—"}</b>
-                            <small>
-                              {e.quote
-                                ? t("가격 영향", "Impact") + " " + number(e.quote.impact, 6) + "%"
-                                : t("유효한 수량을 입력하세요.", "Enter a valid size.")}
-                            </small>
-                          </div>
-                          <ImpactCurve e={e} />
-                        </div>
-                      )}
-                      {self.job === "pool" && (
-                        <p className="marketProof">
-                          PancakeSwap V2 · BSC #{e.pool.block} ·{" "}
-                          {t("수령액은 수수료 0.25% 가정", "0.25% output fee assumed")}
-                        </p>
-                      )}
-                      <button className="fineLink" onClick={() => jump(self.job)}>
-                        {self.job === "pool"
-                          ? t("단가와 산출 근거 보기", "Prices and sources")
-                          : label[self.job]}{" "}
-                        <ArrowRight />
-                      </button>
-                    </article>
-                    <div className="personalHistory">
-                      <h3>{t("함께 검토한 기록", "Shared reviews")}</h3>
-                      {related.map((c) => (
-                        <button key={c.id} onClick={() => resume(c.id)}>
-                          {tx(c.title)} <ChevronRight />
-                        </button>
-                      ))}
-                      {book.items
-                        .filter((d) => d.thesis.split("\n").at(-1)?.split(", ").includes(self.name))
-                        .map((d) => (
-                          <button
-                            key={d.thesis + d.due}
-                            onClick={() => (d.reviewed ? open("records") : log(d.thesis, d))}
-                          >
-                            {d.thesis.split("\n")[0]} <ChevronRight />
-                          </button>
-                        ))}
-                      {!related.length &&
-                        !book.items.some((d) =>
-                          d.thesis.split("\n").at(-1)?.split(", ").includes(self.name),
-                        ) && (
-                          <p>
-                            {t(
-                              "이 역할로 시작한 대화와 저장한 회의 기록이 없습니다.",
-                              "No saved conversations or decisions for this role yet.",
-                            )}
-                          </p>
-                        )}
-                    </div>
-                    <button className="fineLink" onClick={() => one(self)}>
-                      {self.job === "pool" && e.line
-                        ? t(
-                            e.size + " WBNB 조회를 담아 대화 초안 열기",
-                            "Draft with " + e.size + " WBNB read",
-                          )
-                        : t("검토 지침으로 대화 시작", "Draft with these instructions")}
-                      <ArrowRight />
-                    </button>
-                  </section>
-                </div>
-              ) : floor ? (
-                <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
-                  <PixelOffice
-                    team={occupants}
-                    selected={String(active)}
-                    onSelect={(id) => setFocus(Number(id))}
-                    onMove={(a, b) =>
-                      configure({ ...settings, seats: seats.map((n) => (n === a ? b : n === b ? a : n)) })
-                    }
-                    onHome={actions[0][2]}
-                    onAdd={start}
-                    onMeeting={() => jump("meeting")}
-                    onChat={() =>
-                      chat(assignee.name + " · " + assignee.role + "\n" + assignee.prompt, [assignee])
-                    }
-                    onProfile={() => profile(active)}
-                    context={assignee.prompt}
-                    renderFace={(a, size) => <Face face={a.face} size={size} />}
-                    market
+            {personal ? (
+              <div className="studioProfile">
+                <section className="resume">
+                  <PersonHeader
                     english={lang === "en"}
-                    paused={!!panel || !!book.seed || nav}
-                    light={settings.light ?? 0}
-                    onLight={(light) => configure({ ...settings, light })}
-                    quiet={!!settings.quiet}
-                    onQuiet={(quiet) => configure({ ...settings, quiet })}
-                    assignment={
-                      <button onClick={() => jump(assignee.job)}>
-                        <small>
-                          {assignee.job === "pool"
-                            ? "BSC · " +
-                              (e.error.pool
-                                ? t("갱신 실패", "Read failed")
-                                : e.readAt.pool
-                                  ? t("직접 조회", "RPC read")
-                                  : t("저장된 조회", "Saved read"))
-                            : t("담당 업무", "Assigned tool")}
-                        </small>
-                        <b>
-                          {label[assignee.job]} <ArrowUpRight />
-                        </b>
-                      </button>
+                    avatar={<Face face={self.face} size={78} />}
+                    name={self.name}
+                    role={self.role}
+                    description={t("담당 도구", "Assigned tool") + " · " + label[self.job]}
+                    edit={() => {
+                      pick(workspace!);
+                      jump("edit");
+                    }}
+                    actions={
+                      <>
+                        <button className="studioMain" onClick={() => one(self)}>
+                          <MessageSquareText />
+                          {t("1:1 대화", "Chat")}
+                        </button>
+                        <button className="studioSoft" onClick={() => jump("meeting")}>
+                          <UsersRound />
+                          {titles.meeting}
+                        </button>
+                      </>
                     }
-                  >
-                    {assignee.job === "pool" && (
-                      <label className="seatSize">
-                        {t("회의에 첨부할 수량", "Review size")} · WBNB
-                        <select
-                          aria-label={t("검토 수량", "Size for review")}
-                          value={e.size}
-                          onChange={(ev) => e.amount(ev.target.value)}
-                        >
-                          {Array.from(new Set(["0.1", "1", "10", "100", e.size])).map((q) => (
-                            <option key={q} value={q}>
-                              {q}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <button
-                      className="studioMain pf-openTool"
-                      onClick={() => {
-                        if (!attend.includes(active)) invite([...attend, active]);
-                        if (assignee.job === "pool" && e.line) include(true);
-                        jump("meeting");
-                      }}
-                    >
-                      <UsersRound />
-                      {t(
-                        assignee.name +
-                          ((assignee.name.charCodeAt(assignee.name.length - 1) - 44032) % 28 ? "과" : "와") +
-                          " 검토하기",
-                        "Review with " + assignee.name,
+                  />
+                  <details className="ink-bio">
+                    <summary>
+                      <NotebookText />
+                      {t("검토 지침과 역할", "Role and instructions")}
+                      <ChevronRight />
+                    </summary>
+                    <div className="bioLines">
+                      <p>{self.prompt}</p>
+                      <button
+                        className="ink-link"
+                        onClick={() => {
+                          pick(workspace!);
+                          jump("edit");
+                        }}
+                      >
+                        <Settings2 />
+                        {titles.edit}
+                      </button>
+                    </div>
+                  </details>
+                </section>
+                <section className="folio">
+                  <article className="leadReport reviewDesk">
+                    <div className="reportLabel">
+                      <span>{t("담당 업무", "Assignment")}</span>
+                      {self.job === "pool" && (
+                        <time>
+                          {source} · {blockTime}
+                        </time>
                       )}
-                    </button>
-                  </PixelOffice>
-                  <section className="floorMarket">
-                    <h2>
-                      {t("풀 유동성", "Pool depth")}{" "}
-                      <small>
-                        WBNB / USDT · {source} · #{e.pool.block}
-                      </small>
-                    </h2>
-                    <div>
-                      {["0.1", "1", "10", "100"].map((size) => {
-                        const sample = estimate(e.pool, size)!;
-                        return (
-                          <button
-                            key={size}
-                            aria-current={Number(e.size) === Number(size) ? "true" : undefined}
-                            onClick={() => {
-                              e.amount(size);
-                              jump("pool");
-                            }}
-                            aria-label={size + " WBNB " + t("분석", "analysis")}
-                          >
-                            <span>
-                              {size} WBNB
-                              <ArrowUpRight />
-                            </span>
-                            <b>
-                              {sample.out.toLocaleString(locale(), {
-                                minimumFractionDigits: 4,
-                                maximumFractionDigits: 4,
-                              })}{" "}
-                              <small>USDT</small>
-                            </b>
-                            <small>
-                              {t("가격 영향", "Impact")} {number(sample.impact, 6)}%
-                            </small>
-                          </button>
-                        );
-                      })}
                     </div>
-                  </section>
-                </Suspense>
-              ) : (
-                <div className="newsGrid">
-                  <div className="columnMain">
-                    <div className="ink-mast studioTitle">
-                      <div>
-                        <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
-                        <p>
-                          {t("BNB 스마트 체인", "BNB Smart Chain")}{"　/　"}
-                          {t("매도 시뮬레이션", "Sell simulation")}
-                        </p>
-                      </div>
-                      <InTray market />
-                    </div>
-                    <section className="ink-brief ink-market">
-                      <div className="instrumentLine">
-                        <b>WBNB / USDT</b>
-                        <span>PancakeSwap V2</span>
-                        <span>#{e.pool.block}</span>
-                      </div>
-                      <div className="priceGrid">
-                        <div className="ink-quote">
+                    <h2>{self.job === "pool" ? "WBNB / USDT" : label[self.job]}</h2>
+                    <p>{self.prompt}</p>
+                    {self.job === "pool" && (
+                      <div className="personalBook">
+                        <div>
                           <label>
-                            <small>{t("매도 가정", "Sell estimate")}</small>
-                            <span>
-                              <input
-                                aria-label={t("매도 수량", "Sell size")}
-                                aria-invalid={!e.quote}
-                                inputMode="decimal"
-                                maxLength={16}
-                                value={e.size}
-                                onChange={(ev) => e.amount(ev.target.value)}
-                                onKeyDown={(ev) => {
-                                  if (ev.key === "Enter" && e.quote) jump("pool");
-                                }}
-                              />
-                              <b>WBNB</b>
-                            </span>
+                            {t("매도 수량", "Sell size")} · WBNB
+                            <input
+                              inputMode="decimal"
+                              aria-label={t("매도 수량", "Sell size")}
+                              value={e.size}
+                              onChange={(ev) => e.amount(ev.target.value)}
+                              maxLength={16}
+                            />
                           </label>
-                          <div aria-live="polite" className="quoteValue">
-                            <small>{t("예상 수령액", "Estimated output")}</small>
-                            <span>
-                              {e.quote ? number(e.quote.out, e.quote.out < 0.001 ? 8 : 4) : "—"} <b>USDT</b>
-                            </span>
-                          </div>
+                          <small>{t("예상 수령액", "Estimated output")} · USDT</small>
+                          <b>{e.quote ? number(e.quote.out, e.quote.out < 0.01 ? 8 : 4) : "—"}</b>
+                          <small>
+                            {e.quote
+                              ? t("가격 영향", "Impact") + " " + number(e.quote.impact, 6) + "%"
+                              : t("유효한 수량을 입력하세요.", "Enter a valid size.")}
+                          </small>
                         </div>
                         <ImpactCurve e={e} />
                       </div>
+                    )}
+                    {self.job === "pool" && (
+                      <p className="marketProof">
+                        PancakeSwap V2 · BSC #{e.pool.block} ·{" "}
+                        {t("수령액은 수수료 0.25% 가정", "0.25% output fee assumed")}
+                      </p>
+                    )}
+                    <button className="fineLink" onClick={() => jump(self.job)}>
+                      {self.job === "pool"
+                        ? t("단가와 산출 근거 보기", "Prices and sources")
+                        : label[self.job]}{" "}
+                      <ArrowRight />
+                    </button>
+                  </article>
+                  <div className="personalHistory">
+                    <h3>{t("함께 검토한 기록", "Shared reviews")}</h3>
+                    {related.map((c) => (
+                      <button key={c.id} onClick={() => resume(c.id)}>
+                        {tx(c.title)} <ChevronRight />
+                      </button>
+                    ))}
+                    {book.items
+                      .filter((d) => d.thesis.split("\n").at(-1)?.split(", ").includes(self.name))
+                      .map((d) => (
+                        <button
+                          key={d.thesis + d.due}
+                          onClick={() => (d.reviewed ? open("records") : log(d.thesis, d))}
+                        >
+                          {d.thesis.split("\n")[0]} <ChevronRight />
+                        </button>
+                      ))}
+                    {!related.length &&
+                      !book.items.some((d) =>
+                        d.thesis.split("\n").at(-1)?.split(", ").includes(self.name),
+                      ) && (
+                        <p>
+                          {t(
+                            "이 역할로 시작한 대화와 저장한 회의 기록이 없습니다.",
+                            "No saved conversations or decisions for this role yet.",
+                          )}
+                        </p>
+                      )}
+                  </div>
+                  <button className="fineLink" onClick={() => one(self)}>
+                    {self.job === "pool" && e.line
+                      ? t(e.size + " WBNB 조회를 담아 대화 초안 열기", "Draft with " + e.size + " WBNB read")
+                      : t("검토 지침으로 대화 시작", "Draft with these instructions")}
+                    <ArrowRight />
+                  </button>
+                </section>
+              </div>
+            ) : floor ? (
+              <Suspense fallback={<p role="status">{officeTitle()}…</p>}>
+                <PixelOffice
+                  team={occupants}
+                  selected={String(active)}
+                  onSelect={(id) => setFocus(Number(id))}
+                  onMove={(a, b) =>
+                    configure({ ...settings, seats: seats.map((n) => (n === a ? b : n === b ? a : n)) })
+                  }
+                  onHome={actions[0][2]}
+                  onAdd={start}
+                  onMeeting={() => jump("meeting")}
+                  onChat={() =>
+                    chat(assignee.name + " · " + assignee.role + "\n" + assignee.prompt, [assignee])
+                  }
+                  onProfile={() => profile(active)}
+                  context={assignee.prompt}
+                  renderFace={(a, size) => <Face face={a.face} size={size} />}
+                  market
+                  english={lang === "en"}
+                  paused={!!panel || !!book.seed || nav}
+                  light={settings.light ?? 0}
+                  onLight={(light) => configure({ ...settings, light })}
+                  quiet={!!settings.quiet}
+                  onQuiet={(quiet) => configure({ ...settings, quiet })}
+                  assignment={
+                    <button onClick={() => jump(assignee.job)}>
+                      <small>
+                        {assignee.job === "pool"
+                          ? "BSC · " +
+                            (e.error.pool
+                              ? t("갱신 실패", "Read failed")
+                              : e.readAt.pool
+                                ? t("직접 조회", "RPC read")
+                                : t("저장된 조회", "Saved read"))
+                          : t("담당 업무", "Assigned tool")}
+                      </small>
+                      <b>
+                        {label[assignee.job]} <ArrowUpRight />
+                      </b>
+                    </button>
+                  }
+                >
+                  {assignee.job === "pool" && (
+                    <label className="seatSize">
+                      {t("회의에 첨부할 수량", "Review size")} · WBNB
+                      <select
+                        aria-label={t("검토 수량", "Size for review")}
+                        value={e.size}
+                        onChange={(ev) => e.amount(ev.target.value)}
+                      >
+                        {Array.from(new Set(["0.1", "1", "10", "100", e.size])).map((q) => (
+                          <option key={q} value={q}>
+                            {q}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <button
+                    className="studioMain pf-openTool"
+                    onClick={() => {
+                      if (!attend.includes(active)) invite([...attend, active]);
+                      if (assignee.job === "pool" && e.line) include(true);
+                      jump("meeting");
+                    }}
+                  >
+                    <UsersRound />
+                    {t(
+                      assignee.name +
+                        ((assignee.name.charCodeAt(assignee.name.length - 1) - 44032) % 28 ? "과" : "와") +
+                        " 검토하기",
+                      "Review with " + assignee.name,
+                    )}
+                  </button>
+                </PixelOffice>
+                <section className="floorMarket">
+                  <h2>
+                    {t("풀 유동성", "Pool depth")}{" "}
+                    <small>
+                      WBNB / USDT · {source} · #{e.pool.block}
+                    </small>
+                  </h2>
+                  <div>
+                    {["0.1", "1", "10", "100"].map((size) => {
+                      const sample = estimate(e.pool, size)!;
+                      return (
+                        <button
+                          key={size}
+                          aria-current={Number(e.size) === Number(size) ? "true" : undefined}
+                          onClick={() => {
+                            e.amount(size);
+                            jump("pool");
+                          }}
+                          aria-label={size + " WBNB " + t("분석", "analysis")}
+                        >
+                          <span>
+                            {size} WBNB
+                            <ArrowUpRight />
+                          </span>
+                          <b>
+                            {sample.out.toLocaleString(locale(), {
+                              minimumFractionDigits: 4,
+                              maximumFractionDigits: 4,
+                            })}{" "}
+                            <small>USDT</small>
+                          </b>
+                          <small>
+                            {t("가격 영향", "Impact")} {number(sample.impact, 6)}%
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              </Suspense>
+            ) : (
+              <>
+                <div className="oh-window">
+                  <DotWindow />
+                  <div className="oh-sign">
+                    <h1>{t("트레이딩 데스크", "Trading desk")}</h1>
+                    <div className="oh-desc">
+                      {t("BNB 스마트 체인 · 매도 시뮬레이션", "BNB Smart Chain · Sell simulation")}
+                    </div>
+                    <button
+                      className="oh-enter"
+                      onFocus={prepareOffice}
+                      onPointerEnter={prepareOffice}
+                      onClick={enterOffice}
+                    >
+                      <StudioIcon />
+                      {officeTitle()}
+                      <ArrowUpRight />
+                    </button>
+                  </div>
+                </div>
+                <div className="columnMain">
+                  <section className="ink-brief ink-market">
+                    <div className="instrumentLine">
+                      <b>WBNB / USDT</b>
+                      <span>PancakeSwap V2</span>
+                      <span className="poolStamp" role="status">
+                        {source} · <time dateTime={new Date(e.pool.at).toISOString()}>{blockTime}</time>
+                        <span>BSC #{e.pool.block}</span>
+                      </span>
+                    </div>
+                    <div className="priceGrid">
+                      <div className="ink-quote">
+                        <label>
+                          <small>{t("매도 수량", "Sell size")}</small>
+                          <span>
+                            <input
+                              aria-label={t("매도 수량", "Sell size")}
+                              aria-invalid={!e.quote}
+                              inputMode="decimal"
+                              maxLength={16}
+                              value={e.size}
+                              onChange={(ev) => e.amount(ev.target.value)}
+                              onKeyDown={(ev) => {
+                                if (ev.key === "Enter" && e.quote) jump("pool");
+                              }}
+                            />
+                            <b>WBNB</b>
+                          </span>
+                        </label>
+                        <div aria-live="polite" className="quoteValue">
+                          <small>{t("예상 수령액", "Estimated output")}</small>
+                          <span>
+                            {e.quote ? number(e.quote.out, e.quote.out < 0.001 ? 8 : 4) : "—"} <b>USDT</b>
+                          </span>
+                        </div>
+                      </div>
+                      <ImpactCurve e={e} />
+                    </div>
+                    {!e.quote && (
+                      <small role="alert">
+                        {t(
+                          "0보다 큰 수량을 입력하세요. 정수 7자리, 소수 8자리까지 가능합니다.",
+                          "Use a positive amount with up to 7 whole digits and 8 decimals.",
+                        )}
+                      </small>
+                    )}
+                    <div className="ink-options">
                       <div className="feeStrip">
                         {e.quote && (
                           <b>
                             {t("가격 영향", "Impact")} {number(e.quote.impact, 6)}%
                           </b>
-                        )}{" "}
+                        )}
                         <span>
                           {t(
-                            "수령액은 수수료 0.25% 가정 · 가격 영향은 수수료 제외",
-                            "Output assumes 0.25% fee · Impact excludes fee",
+                            "수령액에 수수료 0.25% 반영 · 가격 영향은 수수료 제외",
+                            "0.25% fee included in output, excluded from impact",
                           )}
                         </span>
                       </div>
-                      {!e.quote && (
-                        <small role="alert">
-                          {t(
-                            "0보다 큰 수량을 입력하세요. 정수 7자리, 소수 8자리까지 가능합니다.",
-                            "Use a positive amount with up to 7 whole digits and 8 decimals.",
-                          )}
-                        </small>
-                      )}
-                      <div className="ink-options">
-                        <span className="ink-origin" role="status">
-                          {e.error.pool
-                            ? t("이전 조회 · 갱신 실패", "Refresh failed · prior read")
-                            : e.readAt.pool
-                              ? t("직접 조회", "RPC read")
-                              : t("저장된 조회", "Saved read")}
-                          <time
-                            dateTime={new Date(e.pool.at).toISOString()}
-                            title={new Date(e.pool.at).toISOString()}
-                          >
-                            {blockTime}
-                          </time>
-                        </span>
-                        <button className="ink-secondary" onClick={() => jump("meeting")}>
-                          <UsersRound />
-                          {titles.meeting}
-                        </button>
-                        <button className="ink-cta" onClick={() => jump("pool")}>
-                          {t("가격 영향 비교", "Compare impact")}
-                          <ArrowUpRight />
-                        </button>
-                      </div>
-                    </section>
-                    <div className="ink-work ink-view">
-                      <div className="ink-tabs">
-                        <button
-                          aria-label={t("전체", "All")}
-                          aria-pressed={!recordTab}
-                          onClick={() => seeRecords(false)}
-                        >
-                          {records.length ? t("전체", "All") : t("검토 도구", "Review tools")}
-                        </button>
-                        <button aria-pressed={recordTab} onClick={() => seeRecords(true)}>
-                          {t("판단 기록", "Decisions")}
-                          {book.due.length > 0 && <b>{book.due.length}</b>}
-                        </button>
-                      </div>
-                      <button className="ink-link" onClick={() => log("")}>
-                        <Plus />
-                        {t("새 기록", "Log decision")}
+                      <button className="ink-cta" onClick={() => jump("pool")}>
+                        {t("가격 영향 비교", "Compare impact")}
+                        <ArrowUpRight />
                       </button>
                     </div>
-                    {book.error && (
-                      <button onClick={() => void book.update()}>
-                        {t("기록 다시 불러오기", "Reload decisions")}
+                  </section>
+                  <div className="ink-work ink-view">
+                    <div className="ink-tabs">
+                      <button
+                        aria-label={t("전체", "All")}
+                        aria-pressed={!recordTab}
+                        onClick={() => seeRecords(false)}
+                      >
+                        {records.length ? t("전체", "All") : t("검토 도구", "Review tools")}
                       </button>
-                    )}
-                    <section className="ds-board">
-                      {recordTab && !records.length && (
-                        <p className="ink-empty">
-                          {t("저장한 판단이 여기에 표시됩니다.", "Saved decisions will appear here.")}
-                        </p>
-                      )}
-                      {(recordTab ? rows.slice(0, records.length) : rows).map((r, i) => {
-                        const owner = team.find((a) => a.job === preset[r.owner].job);
-                        return (
-                          <button key={i} onClick={r.run}>
-                            <span title={r.text}>
-                              <r.icon />
-                              {r.text}
-                            </span>
-                            <span>{owner ? <>{owner.name}</> : t("미지정", "Unassigned")}</span>
-                            <span>
-                              <em data-active={r.active}>{r.state}</em>
-                            </span>
-                            <span>{r.detail}</span>
-                            <ChevronRight />
-                          </button>
-                        );
-                      })}
-                    </section>
+                      <button aria-pressed={recordTab} onClick={() => seeRecords(true)}>
+                        {t("판단 기록", "Decisions")}
+                        {book.due.length > 0 && <b>{book.due.length}</b>}
+                      </button>
+                    </div>
                   </div>
-                  <Roster />
+                  {book.error && (
+                    <button onClick={() => void book.update()}>
+                      {t("기록 다시 불러오기", "Reload decisions")}
+                    </button>
+                  )}
+                  <section className="ds-board">
+                    {recordTab && !records.length && (
+                      <p className="ink-empty">
+                        {t("저장한 판단이 여기에 표시됩니다.", "Saved decisions will appear here.")}
+                      </p>
+                    )}
+                    {(recordTab ? rows.slice(0, records.length) : rows).map((r, i) => {
+                      const owner = team.find((a) => a.job === preset[r.owner].job);
+                      return (
+                        <button key={i} onClick={r.run}>
+                          <span title={r.text}>
+                            <r.icon />
+                            {r.text}
+                          </span>
+                          <span>
+                            {owner ? (
+                              <>
+                                <Face face={owner.face} size={32} />
+                                {owner.name}
+                              </>
+                            ) : (
+                              t("미지정", "Unassigned")
+                            )}
+                          </span>
+                          <span>
+                            <em data-active={r.active}>{r.state}</em>
+                          </span>
+                          <span>{r.detail}</span>
+                          <ChevronRight />
+                        </button>
+                      );
+                    })}
+                  </section>
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </div>
-        </main>
-      </Rail>
+        </div>
+      </WorkspaceShell>
       {panel && (
         <Modal key={panel} title={titles[panel]} close={() => setPanel(undefined)}>
           {panel === "directory" && (
@@ -1115,26 +1128,24 @@ export function TradingDesk({ settings, save, open, chat, resume, book, recent, 
             </>
           )}
           {panel === "search" && (
-            <>
-              <input
-                type="search"
-                autoFocus
-                aria-label={titles.search}
-                placeholder={t("팀원, 도구, 판단, 대화", "Team, tools, decisions, chats")}
-                value={find}
-                onChange={(ev) => query(ev.target.value)}
-              />
-              {results.length ? (
-                results.map(([name, run], i) => (
-                  <button className="ds-result" key={i} onClick={run}>
-                    {name}
+            <CommandList
+              english={lang === "en"}
+              value={find}
+              change={query}
+              label={titles.search}
+              placeholder={t("팀원, 도구, 판단, 대화", "Team, tools, decisions, chats")}
+              items={results.map(([name, run], i) => ({
+                id: String(i),
+                name,
+                run,
+                content: (
+                  <>
+                    <span>{name}</span>
                     <ChevronRight />
-                  </button>
-                ))
-              ) : (
-                <p>{t("검색 결과가 없습니다.", "No results.")}</p>
-              )}
-            </>
+                  </>
+                ),
+              }))}
+            />
           )}
           {panel === "meeting" && (
             <>

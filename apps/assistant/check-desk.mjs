@@ -31,7 +31,7 @@ const button = (name, root = p) => root.getByRole("button", { name, exact: typeo
 const press = (name, root = dialog) => button(name, root).click();
 const click = (name) => press(name, p);
 const home = async () => {
-  await p.locator(".ink-mast").waitFor();
+  await p.locator(".oh-window").waitFor();
   await p.evaluate(() => document.fonts.ready);
 };
 const back = async () => {
@@ -41,7 +41,7 @@ const back = async () => {
 const layout = async () => {
   const bad = await p
     .locator(
-      "html,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,.ds-modal,.topbar,.app",
+      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,.ds-modal,.topbar,.app",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -73,13 +73,39 @@ try {
     if (width === 390) await shot("bmob");
   }
   await shot("bhomeko");
+  assert(await p.locator(".oh-brand .oh-phone").isHidden());
+  assert.match(await p.locator(".feeStrip").innerText(), /0.25%/);
+  assert.match(await p.locator(".poolStamp").innerText(), /저장된 조회/);
+
+  await p.keyboard.press("Control+k");
+  const searchField = dialog.getByRole("searchbox");
+  await searchField.waitFor();
+  await p.waitForFunction(() => document.activeElement?.getAttribute("type") === "search");
+  assert.equal(await dialog.evaluate((el) => getComputedStyle(el).animationName), "none");
+  await searchField.fill("검색결과없음xxxx");
+  assert.equal(await p.locator(".commandItems button").count(), 0);
+  await searchField.fill("");
+  await p.keyboard.press("ArrowDown");
+  assert.equal(await p.locator(".commandItems button").nth(1).getAttribute("data-current"), "true");
+  await p.keyboard.press("ArrowUp");
+  await searchField.fill("루나");
+  await searchField.dispatchEvent("keydown", { key: "Enter", isComposing: true, bubbles: true });
+  assert(await searchField.isVisible());
+  await p.keyboard.press("Enter");
+  await p.locator(".studioProfile").waitFor();
+  assert.match(await p.locator(".personHero h1").innerText(), /루나/);
+  await p.locator(".personBack").click();
+  await p.locator(".oh-window").waitFor();
+  console.log("PASS search focus, arrows, empty results, Korean IME, enter and return");
+  await click("사이드바 접기");
+  assert(await p.locator(".oh-panel").isHidden());
+  await click("사이드바 펼치기");
   await click("픽셀 오피스");
   await p.locator(".pf-desk").first().waitFor();
   assert.equal(await p.locator(".pf-desk").count(), 5);
   await shot("bofficeko");
   await click("업무 패널");
   assert.equal(await p.locator(".pf-details").count(), 0);
-  await p.locator(".peopleDrop summary").click();
   await click("노아 좌석으로 이동");
   await p.locator(".pf-member").click();
   await p.locator(".studioProfile").waitFor();
@@ -100,6 +126,14 @@ try {
   for (const width of [320, 360, 390, 620, 861, 1280, 1440]) {
     await p.setViewportSize({ width, height: width === 1440 ? 940 : 844 });
     await layout();
+    for (const action of [".pf-home", ".pf-adjust"]) {
+      assert(
+        await p
+          .locator(action)
+          .evaluate((el) => Array.from(el.children).some((c) => c.clientWidth && c.clientHeight)),
+        action + " must have a visible icon or label at " + width,
+      );
+    }
     if (width === 390) {
       await p.locator(".pf-percent").click();
       await p.locator(".pf-roster").getByText("Mint").click();
@@ -128,6 +162,7 @@ try {
   await p.locator(".sizeStops button").nth(2).click();
   assert.equal(await p.getByLabel("Sell size").inputValue(), "10");
   await p.getByLabel("Sell size").fill("3");
+  assert.match(await p.locator(".feeStrip b").innerText(), /Impact/);
   await p.locator(".ink-market .ink-cta").click();
   assert.equal(await dialog.locator("input").inputValue(), "3");
   await refresh();
@@ -176,7 +211,7 @@ try {
   await press("Team templates");
   await press(/Full desk/);
   await press("Apply template");
-  assert.equal(await p.locator(".ds-nav .ds-person").count(), 10);
+  assert.equal(await p.locator(".oh-bio").count(), 10);
   assert(await button("Add member").isDisabled());
   await click("Pixel office");
   await p.locator(".pf-desk").first().waitFor();
@@ -193,19 +228,17 @@ try {
   await click("Done");
   await p.getByLabel("Window view").selectOption("2");
   await click("View settings");
-  await p.locator(".peopleDrop summary").click();
+  const staff = p.locator(".oh-worker");
+  assert.equal(await staff.count(), 10);
+  await staff.last().locator(".oh-bio").click();
   assert(
-    await p
-      .locator(".railPeople .railItem")
-      .last()
-      .evaluate((el) => {
-        const list = el.closest(".peopleDrop > div");
-        return (
-          el.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom && list.scrollTop === 0
-        );
-      }),
+    await staff.last().evaluate((el) => {
+      const bounds = el.closest(".oh-links").getBoundingClientRect();
+      const rect = el.getBoundingClientRect();
+      return rect.bottom <= bounds.bottom + 1 && rect.top >= bounds.top - 1;
+    }),
   );
-  await p.keyboard.press("Escape");
+  assert.equal(await staff.last().locator(".oh-bio").getAttribute("aria-current"), "true");
   await shot("bten");
   await p.reload();
   await home();
@@ -231,6 +264,7 @@ try {
   await click("Chat");
   await p.waitForFunction(() => !!document.querySelector(".composer textarea")?.value);
   assert.match(await p.locator(".composer textarea").inputValue(), /Focus on data/);
+  await p.locator(".ds-group .ds-face svg").first().waitFor();
   await shot("bchat");
   await back();
   await click("Team review");
@@ -240,14 +274,14 @@ try {
   assert.match(await p.locator(".composer textarea").inputValue(), /I want to see both sides/);
   await back();
   console.log("PASS 10 roles, edit, search, one-to-one and group drafts");
-  await press("Records", p.locator(".ds-nav nav"));
+  await press("Records", p.locator(".oh-panel"));
   await p
     .locator(".main")
     .getByText(/I reconsidered/)
     .first()
     .waitFor();
   await back();
-  await press("Night watch", p.locator(".ds-nav nav"));
+  await press("Night watch", p.locator(".oh-panel"));
   await p.locator(".main").waitFor();
   await shot("bwatch");
   await back();
@@ -255,8 +289,7 @@ try {
   for (const width of [390, 320]) {
     await p.setViewportSize({ width, height: 844 });
     await click("메뉴");
-    const more = p.locator(".ds-nav details.ink-more");
-    if (!(await more.evaluate((d) => d.open))) await more.locator("summary").click();
+
     await click("금고 검증");
     await layout();
     await press("닫기");

@@ -7,7 +7,7 @@
     .ds-modal > input[type="search"],
     .ds-modal > header + h3
   ) {
-  --control-line: #878b80;
+  --control-line: #4d626f;
 
   & .ds-modal :is(input, select, textarea) {
     border-color: var(--control-line);
@@ -104,7 +104,7 @@
     flex: none;
   }
   & .ds-modal [role="alert"] {
-    color: #94381f;
+    color: #ffa390;
   }
   & a.ds-receipt {
     border-color: var(--fine);
@@ -115,10 +115,10 @@
     font-variant-numeric: tabular-nums;
   }
   & a.ds-receipt > svg:first-child {
-    stroke: #176849;
+    stroke: #7ae5bf;
   }
   & a.ds-receipt + a.ds-receipt > svg:first-child {
-    stroke: #94381f;
+    stroke: #ffa390;
   }
 
   @media (max-width: 420px) {

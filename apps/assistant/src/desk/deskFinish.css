@@ -1,0 +1,718 @@
+/* Anchored navigation and full-width work surfaces */
+.ink .oh-area {
+  min-width: 0;
+  width: 100%;
+  flex: 1 1 0;
+  height: auto;
+}
+.ink .oh-main {
+  min-width: 0;
+  overflow: hidden;
+}
+.ink .oh-worker[data-selected='true'] {
+  background: var(--ink-tint);
+}
+.ink .oh-worker[data-selected='true'] .oh-meta strong {
+  color: var(--accent);
+}
+.ink .oh-links:has(.oh-worker:nth-child(7)) .oh-worker .oh-bio {
+  padding-block: 5px;
+}
+.ink .oh-links:has(.oh-worker:nth-child(7)) .oh-face {
+  width: 36px;
+}
+.ink .oh-links:has(.oh-worker:nth-child(7)) .oh-meta {
+  gap: 0;
+}
+.ink .oh-links:has(.oh-worker:nth-child(7)) .oh-meta strong {
+  font-size: 15px;
+}
+.ink .oh-links:has(.oh-worker:nth-child(7)) .oh-nav {
+  min-height: 36px;
+}
+.ink .oh-links:has(.oh-worker:nth-child(7)) .oh-group {
+  margin-block: 10px 4px;
+}
+.ink .oh-main > :is(.pageScroll, .ds-scroll) {
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  overflow: auto;
+  padding: 0;
+  margin: 0;
+  background: none;
+  container-type: inline-size;
+}
+.ink .oh-main :is(.homeContent, .ds-body) {
+  width: 100%;
+  max-width: calc(1180px + 2 * var(--inset));
+  margin: auto;
+  padding: clamp(24px, 3.8vh, 44px) var(--inset) 40px;
+}
+.ink .oh-main .face svg,
+.ink .ds-face svg,
+.ink :is(.sheet, .ds-modal) .face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+}
+.ink :is(.face, .ds-face) {
+  border-radius: 7px;
+  overflow: hidden;
+  border: 0;
+  box-shadow: none;
+}
+.ink .oh-top .oh-actions:empty {
+  display: none;
+}
+.ink .oh-top .oh-bar {
+  min-width: 0;
+  flex: 1;
+}
+.ink .oh-bar .pf-header {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.ink .oh-top .personBack,
+.ink .oh-bar .pf-header .pf-home {
+  color: var(--ink-dim);
+  font-size: 14px;
+  padding: 0;
+  gap: 6px;
+}
+.ink .oh-top .personBack:hover,
+.ink .oh-bar .pf-header .pf-home:hover {
+  color: var(--accent);
+}
+.ink .oh-location {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+.ink .oh-bar .pf-header .pf-primary,
+.ink .oh-bar .pf-header .pf-primary:hover {
+  height: 38px;
+  padding: 0 16px;
+  background: var(--accent);
+  color: var(--ink-on);
+  font-weight: 650;
+  border-radius: 8px;
+  border: 0;
+}
+.ink .oh-main .pf-office {
+  --pf-accent: var(--ink-color);
+  --pf-sub: var(--ink-sub);
+  --pf-edge: var(--ink-rule);
+  --pf-text: var(--ink-hi);
+  --pf-muted: var(--ink-dim);
+  --pf-base: var(--ink-bg);
+  --pf-panel: var(--ink-box);
+  --pf-fill: var(--ink-field);
+}
+.ink .oh-main .pf-office .pf-layout {
+  gap: 22px;
+}
+.ink .oh-main .pf-office :is(.pf-stage, .pf-space, .pf-scroll) {
+  border-radius: 12px;
+}
+.ink .oh-main .pf-office .pf-tools {
+  border-radius: 9px;
+  background: var(--ink-box);
+  border: 1px solid var(--ink-rule);
+}
+.ink .oh-main .pf-office .pf-details {
+  border: 1px solid var(--ink-rule);
+  background: var(--ink-box);
+  border-radius: 12px;
+  padding: 22px;
+  gap: 15px;
+}
+.ink .oh-main .pf-office .pf-details .pf-member :is(.portrait, .ds-face) {
+  width: 56px !important;
+  height: 56px !important;
+  border-radius: 9px;
+}
+.ink .oh-main .pf-office .pf-details .pf-member b {
+  font-size: 21px;
+  line-height: 1.4;
+}
+.ink .oh-main .pf-office .pf-details .pf-member small {
+  font-size: 14px;
+  color: var(--ink-dim);
+}
+.ink .oh-main .pf-office .pf-details .pf-role {
+  font-size: 14px;
+  color: var(--ink-sub);
+  line-height: 1.55;
+}
+.ink .oh-main .pf-office .pf-details .pf-assignment b {
+  font-size: 16px;
+}
+.ink .oh-main .pf-office .pf-details .pf-quick {
+  gap: 18px;
+}
+.ink .oh-main .pf-office .pf-details .pf-quick button {
+  font-size: 14px;
+  gap: 5px;
+}
+.ink .oh-main .pf-office .pf-details .compactBrief textarea {
+  padding: 10px 12px;
+  background: var(--input);
+  font-size: 15px;
+  line-height: 1.5;
+  border: 1px solid var(--fine);
+  border-radius: 7px;
+  min-height: 86px;
+}
+.ink .oh-main .pf-office .pf-details .compactBrief textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.ink .oh-main .pf-office .pf-details .compactBrief .ink-cta {
+  width: 100%;
+  height: 40px;
+  border-radius: 7px;
+  justify-content: center;
+}
+.ink .oh-main .pf-office .pf-desk .pf-label {
+  border-radius: 5px;
+  padding: 4px 10px;
+  letter-spacing: -0.01em;
+}
+.ink .oh-main .pf-office .pf-desk[aria-pressed='true'] .pf-label {
+  background: var(--ink-color);
+  border-color: transparent;
+  box-shadow: 0 1px 4px #0004;
+}
+.ink .oh-main .pf-office .pf-desk[aria-pressed='true'] .pf-label b {
+  color: var(--ink-on);
+}
+@container (max-width:740px) {
+  .ink .oh-bar .pf-header {
+    gap: 8px;
+  }
+  .ink .oh-location,
+  .ink .oh-bar .pf-line {
+    display: none;
+  }
+  .ink .oh-bar .pf-header .pf-primary {
+    padding: 0 10px;
+    height: 34px;
+    font-size: 13px;
+  }
+  .ink .oh-top .personBack,
+  .ink .oh-bar .pf-header .pf-home {
+    font-size: 13px;
+  }
+}
+@container (max-width:460px) {
+  .ink .oh-bar .pf-count {
+    display: none;
+  }
+  .ink .oh-bar .pf-header .pf-adjust {
+    margin-left: auto;
+    font-size: 13px;
+    padding-inline: 2px;
+  }
+  .ink .oh-bar .pf-header .pf-primary svg {
+    display: none;
+  }
+  .ink .oh-bar .pf-header {
+    gap: 5px;
+  }
+  .ink .oh-main .pf-office .pf-details {
+    padding: 16px;
+    gap: 10px;
+  }
+}
+@container (max-width:680px) {
+  .ink .oh-main :is(.homeContent, .ds-body) {
+    padding: 18px 16px 30px;
+  }
+  .ink .oh-main .pf-office .pf-layout {
+    gap: 12px;
+  }
+}
+/* Each employee has one identity strip followed by the work itself. */
+.ink .oh-main .studioProfile {
+  display: block;
+  container-type: inline-size;
+}
+.ink .oh-main .studioProfile .resume {
+  padding: 0;
+  border: none;
+  margin-bottom: 26px;
+}
+.ink .oh-main .studioProfile .personHero {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 22px;
+  padding: 0;
+}
+.ink .oh-main .studioProfile .personHero .staffPortrait :is(.face, .ds-face) {
+  width: 96px !important;
+  height: 96px !important;
+  border-radius: 13px;
+}
+.ink .oh-main .personHero .who {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+}
+.ink .oh-main .personHero .who div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.ink .oh-main .studioProfile .personHero h1 {
+  font-size: 30px;
+  line-height: 1.25;
+}
+.ink .oh-main .studioProfile .personHero strong {
+  font-size: 16px;
+  color: var(--ink-sub);
+}
+.ink .oh-main .studioProfile .personHero p {
+  color: var(--ink-sub);
+  font-size: 15px;
+  margin-top: 5px;
+}
+.ink .oh-main .personHero button.staffEdit {
+  font-size: 14px;
+  padding-top: 2px;
+  margin-top: 7px;
+}
+.ink .oh-main .studioProfile .personActions {
+  align-self: center;
+  display: flex;
+  gap: 10px;
+  flex: none;
+  width: auto;
+}
+.ink .oh-main .studioProfile .personActions button {
+  flex: none;
+  white-space: nowrap;
+  min-height: 39px;
+  border-radius: 8px;
+  padding: 0 14px;
+  font-weight: 610;
+  font-size: 15px;
+}
+.ink .oh-main .studioProfile .personActions .studioSoft {
+  background: transparent;
+  border: 1px solid var(--fine);
+  color: var(--ink-hi);
+}
+.ink .oh-main .studioProfile .ink-bio {
+  margin: 22px 0 0;
+  border-top: none;
+}
+.ink .oh-main .studioProfile .ink-bio summary {
+  padding: 12px 0 16px;
+  color: var(--ink-sub);
+  gap: 14px;
+}
+.ink .oh-main .studioProfile .ink-bio summary > span {
+  display: block;
+  order: 0;
+  flex-basis: auto;
+  font-size: 13px;
+  font-weight: 460;
+}
+.ink .oh-main .studioProfile .ink-bio .bioLines {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.ink .oh-main .studioProfile .ink-bio .bioLines > div {
+  flex: 1 1 44%;
+}
+.ink .oh-main .studioProfile .folio .leadReport {
+  background: var(--ink-box);
+  padding: 22px 26px;
+  border-radius: 12px;
+  border: 1px solid var(--ink-rule);
+  margin-top: 16px;
+}
+.ink .oh-main .folio .leadReport h2 {
+  font-size: 22px;
+  color: var(--ink-hi);
+  margin: 12px 0;
+}
+.ink .oh-main .folio .leadReport p {
+  line-height: 1.65;
+  font-size: 15px;
+  max-width: 74ch;
+}
+.ink .oh-main .studioProfile .folio .letterThread {
+  margin-top: 25px;
+}
+@container (max-width:700px) {
+  .ink .oh-main .studioProfile .personHero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 16px;
+  }
+  .ink .oh-main .studioProfile .personHero .staffPortrait :is(.face, .ds-face) {
+    width: 72px !important;
+    height: 72px !important;
+  }
+  .ink .oh-main .studioProfile .personHero h1 {
+    font-size: 24px;
+  }
+  .ink .oh-main .studioProfile .personActions {
+    grid-column: 1/-1;
+  }
+  .ink .oh-main .studioProfile .personActions button {
+    flex: 1;
+    justify-content: center;
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .ink .oh-main .studioProfile .ink-bio {
+    margin-top: 5px;
+  }
+  .ink .oh-main .studioProfile .ink-bio summary > span {
+    display: none;
+  }
+  .ink .oh-main .studioProfile .folio .leadReport {
+    padding: 16px;
+  }
+  .ink .oh-main .studioProfile .folio .leadReport h2 {
+    font-size: 19px;
+  }
+  .ink .oh-main .studioProfile .resume {
+    margin-bottom: 18px;
+  }
+}
+.ink:is(.app, .bnb) dialog:is(.sheet, .ds-modal) {
+  color-scheme: dark;
+  border: 1px solid var(--fine);
+  background: var(--ink-bg);
+  color: var(--ink-hi);
+  box-shadow: 0 20px 70px #02060888;
+  border-radius: 14px;
+}
+.ink.app dialog.sheet.side {
+  border-radius: 14px 0 0 14px;
+}
+.ink:is(.app, .bnb) dialog :is(.soft, .primary, .ds-btn, .template, .job, .send, .picked, .note) {
+  border-radius: 7px;
+}
+.ink:is(.app, .bnb) dialog :is(input:not([type='checkbox']), textarea, select) {
+  color: var(--ink-hi);
+  border-radius: 7px;
+}
+.ink:is(.app, .bnb) dialog :is(.primary, .ds-btn.gold, .send):not(:disabled) {
+  color: var(--ink-on);
+  background: var(--accent);
+}
+.ink:is(.app, .bnb) dialog::backdrop {
+  background: #03080cbc;
+  backdrop-filter: blur(2px);
+}
+@media (max-width: 620px) {
+  .ink:is(.app, .bnb) dialog:is(.sheet, .ds-modal) {
+    border-radius: 12px 12px 0 0;
+  }
+}
+.ink .oh-top .personBack {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.ink .oh-top .personBack svg {
+  width: 17px;
+  height: 17px;
+}
+.ink .oh-bar .pf-header button {
+  flex-shrink: 0;
+  min-height: 34px;
+}
+.ink .oh-bar .pf-header .pf-adjust {
+  margin-left: auto;
+}
+@container (max-width:365px) {
+  .ink .oh-bar .pf-header .pf-adjust span {
+    display: none;
+  }
+  .ink .oh-bar .pf-header .pf-adjust {
+    width: 38px;
+    justify-content: center;
+  }
+  .ink .oh-main .oh-bar .pf-header .pf-adjust svg {
+    display: block;
+    width: 18px;
+    height: 18px;
+  }
+}
+@container (max-width:238px) {
+  .ink .oh-bar .pf-header .pf-home span {
+    display: none;
+  }
+  .ink .oh-bar .pf-header .pf-home {
+    width: 34px;
+    justify-content: center;
+  }
+  .ink .oh-bar .pf-header .pf-home svg {
+    display: block;
+    width: 18px;
+  }
+}
+.ink .oh-area .oh-extra summary:focus-visible,
+.ink dialog :is(button, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.ink :is(.oh-area, dialog) :is(input, textarea) {
+  caret-color: var(--accent);
+}
+.ink :is(.oh-area, dialog) ::selection {
+  background: var(--accent);
+  color: var(--ink-on);
+}
+.ink .oh-area .oh-links,
+.ink .oh-area .oh-scroll,
+.ink .oh-main > :is(.ds-scroll, .pageScroll),
+.ink .commandItems {
+  overscroll-behavior: contain;
+  scrollbar-color: var(--ink-rule) transparent;
+  scrollbar-width: thin;
+}
+.ink .oh-area .oh-worker .oh-meta :is(strong, small) {
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
+}
+.ink .oh-main .personHero .who > div {
+  flex-wrap: wrap;
+  row-gap: 3px;
+}
+.ink .oh-main .personHero .who :is(p, strong, h1) {
+  overflow-wrap: anywhere;
+}
+.ink .oh-main .personHero .who {
+  min-width: 0;
+}
+.ink .oh-area button,
+.ink dialog button {
+  touch-action: manipulation;
+}
+.ink .oh-area button:not(:disabled):active,
+.ink dialog button:not(:disabled):active {
+  opacity: 0.78;
+}
+.ink
+  :is(.oh-area, dialog)
+  :is(.oh-btn, .oh-enter, .studioMain, .studioSoft, .pf-primary, .primary, .ds-btn, .ink-cta, .send) {
+  transform-origin: center;
+}
+/* Keep changing data, navigation, search and keyboard operations immediate. */
+.ink dialog[open] {
+  animation: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ink:not(.quiet) {
+    --desk-ease: cubic-bezier(0.23, 1, 0.32, 1);
+    --desk-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .ink:not(.quiet)
+    :is(.oh-area, dialog)
+    :is(.oh-btn, .oh-enter, .studioMain, .studioSoft, .pf-primary, .primary, .ds-btn, .ink-cta, .send) {
+    transition: transform 150ms var(--desk-ease);
+  }
+  .ink:not(.quiet)
+    :is(.oh-area, dialog)
+    :is(
+      .oh-btn,
+      .oh-enter,
+      .studioMain,
+      .studioSoft,
+      .pf-primary,
+      .primary,
+      .ds-btn,
+      .ink-cta,
+      .send
+    ):active:not(:disabled, :focus-visible) {
+    transition-duration: 70ms;
+    transform: scale(0.98);
+  }
+  .ink:not(.quiet) dialog[open]:not(:has(.commandItems, :focus-visible)) {
+    animation: desk-appear 200ms var(--desk-ease);
+  }
+  .ink:not(.quiet) dialog[open].side:not(:has(:focus-visible)) {
+    animation-name: desk-detail;
+    animation-timing-function: var(--desk-drawer);
+  }
+  @media (max-width: 940px) {
+    .ink:not(.quiet) .oh-show .oh-panel:not(:has(:focus-visible)) {
+      animation: desk-menu 200ms var(--desk-drawer);
+    }
+  }
+}
+@keyframes desk-appear {
+  from {
+    opacity: 0.45;
+    transform: translateY(5px) scale(0.987);
+  }
+}
+@keyframes desk-detail {
+  from {
+    opacity: 0.5;
+    transform: translateX(16px);
+  }
+}
+@keyframes desk-menu {
+  from {
+    opacity: 0.65;
+    transform: translateX(-18px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink .oh-area *,
+  .ink dialog *,
+  .ink dialog[open] {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+.ink .quickFind,
+.ink .ds-modal:has(.commandItems) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ink dialog:has(.commandItems) {
+  width: min(600px, 96vw);
+  max-height: 94dvh;
+}
+.ink dialog .commandItems {
+  min-height: 0;
+  height: min(48dvh, 412px);
+  overflow-y: auto;
+  scroll-padding: 4px;
+  padding: 2px;
+}
+.ink dialog .commandItems button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  text-align: left;
+  border-radius: 7px;
+  min-height: 45px;
+  padding: 9px 10px;
+  width: 100%;
+  font-size: 15px;
+  font-weight: 520;
+  line-height: 1.45;
+  color: var(--ink-hi);
+  background: none;
+}
+.ink dialog .commandItems button small {
+  font-size: 13px;
+  color: var(--ink-dim);
+  margin-left: auto;
+}
+.ink dialog .commandItems h4 {
+  color: var(--ink-dim);
+  margin: 14px 10px 7px;
+  font-size: 13px;
+  font-weight: 540;
+}
+.ink dialog .commandItems > div:first-child h4 {
+  margin-top: 0;
+}
+.ink dialog .commandItems button[data-current='true'] {
+  background: var(--ink-tint);
+  color: var(--accent);
+}
+.ink dialog .commandItems button > span:not(.portrait, .ds-face) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ink dialog .commandItems button svg:not(:only-child) {
+  height: 16px;
+  width: 16px;
+  flex: none;
+}
+.ink dialog .commandItems .ds-result svg {
+  margin-inline-start: auto;
+}
+.ink dialog .commandHint {
+  font-size: 13px;
+  color: var(--ink-dim);
+  margin: 0;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+.ink dialog .commandHint span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ink dialog .commandHint svg {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 620px), (hover: none) {
+  .ink dialog .commandHint {
+    display: none;
+  }
+}
+
+.ink dialog .commandReadout {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ink dialog:has(.commandItems) input[type='search'] {
+  flex: none;
+  min-height: 44px;
+  width: 100%;
+  padding: 10px 12px;
+  background: var(--input);
+  font-size: 16px;
+}
+.ink dialog .commandItems > div:not(:first-child) h4 {
+  margin-top: 16px;
+}
+.ink dialog .commandItems button[data-current='true'] small {
+  color: var(--ink-sub);
+}
+.ink .oh-bar .pf-header .pf-adjust[aria-expanded='true'] {
+  color: var(--accent);
+}
+@media (max-width: 620px) {
+  .ink
+    .oh-area
+    .oh-top
+    :is(.oh-btn, .oh-icon, .oh-language, .personBack, .pf-primary, .pf-adjust, .pf-home) {
+    min-height: 40px;
+  }
+  .ink .oh-area .oh-top :is(.oh-icon, .pf-adjust, .pf-home) {
+    min-width: 36px;
+  }
+  .ink .oh-area .oh-top .oh-actions .oh-btn:has(span) {
+    min-width: 38px;
+    justify-content: center;
+  }
+  .ink .oh-area .oh-top .oh-actions .oh-btn:has(span) svg {
+    width: 17px;
+    height: 17px;
+  }
+}
