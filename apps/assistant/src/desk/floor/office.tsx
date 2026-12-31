@@ -7,11 +7,15 @@ import {
   useId,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKey,
   type ReactNode,
 } from 'react'
 import {
   ArrowLeft,
+  ArrowUpRight,
+  Eye,
+  EyeOff,
   PanelRight,
   PencilLine,
   Undo2,
@@ -19,7 +23,6 @@ import {
   SlidersHorizontal,
   Check,
   ChevronDown,
-  ChevronRight,
   Maximize,
   MessageSquareText,
   Minus,
@@ -46,6 +49,7 @@ interface FloorProps {
   onProfile: () => void
   renderFace: (member: Occupant, size: number) => ReactNode
   draftIds?: string[]
+  draftLength?: number
   context?: string
   assignment: ReactNode
   children?: ReactNode
@@ -58,14 +62,27 @@ interface FloorProps {
   onLight: (value: number) => void
 }
 
-function Sprite({ person, market, frozen }: { person: Occupant; market: boolean; frozen: boolean }) {
+function Sprite({
+  person,
+  market,
+  frozen,
+  light,
+  active,
+}: {
+  person: Occupant
+  market: boolean
+  frozen: boolean
+  light: number
+  active: boolean
+}) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { id, name, role, seat, hair, face, color, busy } = person
   useEffect(() => {
     const c = canvas.current?.getContext('2d')
     if (!c) return
     let tick = 0
-    const draw = () => drawStation(c, { id, name, role, seat, hair, face, color, busy }, tick++, market)
+    const draw = () =>
+      drawStation(c, { id, name, role, seat, hair, face, color, busy }, tick++, market, light, active)
     draw()
     if (frozen) return
     const timer = setInterval(
@@ -75,7 +92,7 @@ function Sprite({ person, market, frozen }: { person: Occupant; market: boolean;
       busy ? 190 : 325,
     )
     return () => clearInterval(timer)
-  }, [id, name, role, seat, hair, face, color, busy, market, frozen])
+  }, [id, name, role, seat, hair, face, color, busy, market, frozen, light, active])
   return <canvas ref={canvas} width={174} height={118} aria-hidden />
 }
 
@@ -91,6 +108,7 @@ export function PixelOffice({
   onProfile,
   renderFace,
   draftIds = [],
+  draftLength = 0,
   context,
   assignment,
   children,
@@ -109,6 +127,18 @@ export function PixelOffice({
   const [hiddenFor, hideFor] = useState<string>()
   const [tools, options] = useState(false)
   const [edit, arrange] = useState(false)
+  const [labels, showLabels] = useState<boolean>()
+  // Drawing order follows employee IDs. Show positions by physical row and column.
+  const seatRows = [
+    stations.filter((d) => d.y < HEIGHT * 0.62),
+    stations.filter((d) => d.y >= HEIGHT * 0.62),
+  ]
+    .filter((row) => row.length)
+    .map((row) => row.sort((a, b) => a.x - b.x))
+  const slots = new Map(
+    seatRows.flatMap((row, i) => row.map(({ person }, j) => [person.id, (i ? 'B' : 'A') + (j + 1)])),
+  )
+  const atCapacity = team.length >= 10
   const [target, mark] = useState<string>()
   // Small screens open on the full room. Actual size remains available in View settings.
   const [zoom, scale] = useState<number | null>(null)
@@ -117,7 +147,7 @@ export function PixelOffice({
   const [reduced, motion] = useState(false)
   const [announcement, announce] = useState('')
   const scroll = useRef<HTMLDivElement>(null)
-  const roster = useRef<HTMLDivElement>(null)
+
   const drag = useRef<{ x: number; y: number; left: number; top: number } | undefined>(undefined)
   const origin = team.find((p) => p.id === target)
   // Offer an undo only while both occupants still occupy the swapped seats.
@@ -132,6 +162,7 @@ export function PixelOffice({
   const base = short ? Math.max(width, team.length > 7 ? 720 : 620) : width
   const fit = width ? width / base : 1
   const limit = Math.max(fit, zoom ?? fit)
+  const showTags = edit || (labels ?? (width >= 550 || limit > fit))
   const frameWidth = Math.round(base * limit)
   const activeSeat = stations.find((s) => s.person.id === (origin ?? current)?.id)
   const focusX = activeSeat?.x ?? WIDTH / 2,
@@ -154,14 +185,6 @@ export function PixelOffice({
   useEffect(() => {
     const e = scroll.current
     if (!e || !frameWidth) return
-    const selectedTag = roster.current?.querySelector<HTMLElement>('[aria-pressed="true"]')
-    if (selectedTag && roster.current) {
-      const rail = roster.current
-      rail.scrollLeft +=
-        selectedTag.getBoundingClientRect().left -
-        rail.getBoundingClientRect().left +
-        (selectedTag.offsetWidth - rail.clientWidth) / 2
-    }
     // Keep the selected desk in view on a phone and when zooming in.
     e.scrollTo({
       left: Math.round((focusX / WIDTH) * frameWidth - e.clientWidth / 2),
@@ -259,7 +282,7 @@ export function PixelOffice({
         <SlidersHorizontal />
         <span>{t('공간 설정', 'View settings')}</span>
       </button>
-      {current && (
+      {current && !edit && (
         <button
           className="pf-side-toggle"
           title={t('업무 패널', 'Work panel')}
@@ -277,23 +300,28 @@ export function PixelOffice({
     </div>
   )
   const hint = origin
-    ? t(
-        origin.name + ' 님과 자리를 바꿀 팀원을 선택하세요',
-        'Choose a teammate to swap with ' + origin.name,
-      )
+    ? t(origin.name + '의 자리에 앉을 팀원을 고르세요.', 'Choose a teammate to swap with ' + origin.name)
     : t('자리를 바꿀 두 사람을 선택하세요', 'Select two people to swap seats')
   return (
     <section
       className={'pf-office' + (market ? ' pf-market' : '')}
-      data-panel={!!current && !hidden}
+      data-panel={!!current && (!hidden || edit)}
       aria-label={t('픽셀 오피스', 'Pixel office')}
     >
       {bar ? createPortal(controls, bar) : controls}
       {tools && (
         <div className="pf-tools">
-          <button className="pf-text" disabled={team.length >= 10} onClick={onAdd}>
-            <UserRoundPlus />
-            {t(market ? '팀원 추가' : '직원 추가', 'Add member')}
+          <button
+            className="pf-text pf-hire"
+            disabled={atCapacity}
+            aria-label={t(market ? '팀원 추가' : '직원 추가', 'Add member')}
+            onClick={onAdd}
+            title={atCapacity ? t('모든 좌석이 찼습니다', 'All seats occupied') : undefined}
+          >
+            {atCapacity ? <Armchair /> : <UserRoundPlus />}
+            {atCapacity
+              ? t('정원 10명', '10 seats full')
+              : t(market ? '팀원 추가' : '직원 추가', 'Add member')}
           </button>
 
           <button
@@ -326,6 +354,16 @@ export function PixelOffice({
               ))}
             </select>
           </label>
+          <button
+            className="pf-icon pf-show-names"
+            aria-label={t('좌석 이름 표시', 'Show seat names')}
+            aria-pressed={showTags}
+            title={showTags ? t('이름 숨기기', 'Hide names') : t('이름 표시', 'Show names')}
+            disabled={edit}
+            onClick={() => showLabels(!showTags)}
+          >
+            {showTags ? <Eye /> : <EyeOff />}
+          </button>
           {!reduced && (
             <button
               className="pf-icon"
@@ -415,6 +453,7 @@ export function PixelOffice({
                 aria-label={t('직원 좌석', 'Team seats')}
                 aria-describedby={seatGuide}
                 data-small={frameWidth < 550}
+                data-labels={showTags}
                 data-light={light}
                 style={{ width: frameWidth || '100%' }}
               >
@@ -445,15 +484,29 @@ export function PixelOffice({
                         width: (w / WIDTH) * 100 + '%',
                       }}
                       data-flip={flip}
+                      data-swapped={
+                        !!(
+                          edit &&
+                          !origin &&
+                          reversible &&
+                          (p.id === exchange.from.id || p.id === exchange.to.id)
+                        )
+                      }
                     >
-                      <Sprite person={p} market={market} frozen={quiet || paused || reduced} />
+                      <Sprite
+                        person={p}
+                        market={market}
+                        frozen={quiet || paused || reduced}
+                        light={light}
+                        active={focused}
+                      />
                       <span className="pf-sr" id={seatGuide + '-desk-' + index}>
                         {p.role}
                         {hasDraft ? t(' · 보내지 않은 초안', ' · Unsent brief') : ''}
                       </span>
                       <span className="pf-label">
                         {p.busy && <i />}
-                        {edit && focused && <Check />}
+                        {edit && <span className="pf-code">{slots.get(p.id)}</span>}
                         {!edit && hasDraft && <PencilLine className="pf-pencil" aria-hidden />}
                         <b>{p.name}</b>
                       </span>
@@ -468,8 +521,51 @@ export function PixelOffice({
                 )}
               </div>
             </div>
+            {limit > fit && !tools && (
+              <button className="pf-reset" onClick={() => scale(null)}>
+                <Maximize />
+                {t('전체 보기', 'Fit view')}
+              </button>
+            )}
+            <span className="pf-sr" id={seatGuide}>
+              {t('방향키로 옆자리로 이동합니다.', 'Use arrow keys to move between desks.')}
+            </span>
+            <span className="pf-sr" aria-live="polite">
+              {announcement}
+            </span>
+          </div>
+          {current && !edit && short && (
+            <div
+              className="pf-roster"
+              style={{ '--pf-team-columns': Math.min(5, team.length) } as CSSProperties}
+            >
+              {seatRows.flat().map(({ person: p }) => (
+                <button
+                  key={p.id}
+                  aria-pressed={p.id === current.id}
+                  aria-label={p.name + t(' 선택', ' select')}
+                  title={p.name + ' · ' + p.role}
+                  onClick={() => choose(p)}
+                >
+                  {renderFace(p, 26)}
+                  <span>{p.name}</span>
+                  {draftIds.includes(p.id) && (
+                    <PencilLine className="pf-pencil" aria-label={t('미전송 초안', 'Unsent brief')} />
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        {current && edit && (
+          <div
+            className="pf-details pf-work pf-arrange"
+            role="region"
+            aria-label={t('좌석 명부', 'Seating list')}
+          >
+            <h3>{t('자리 교환', 'Swap seats')}</h3>
             {edit && (
-              <div className="pf-hint" data-undo={!!(reversible && !origin)}>
+              <div className="pf-instruction" data-undo={!!(reversible && !origin)}>
                 {reversible && !origin ? (
                   <>
                     <span>{announcement}</span>
@@ -490,32 +586,37 @@ export function PixelOffice({
                 )}
               </div>
             )}
-            <span className="pf-sr" id={seatGuide}>
-              {t('방향키로 옆자리로 이동합니다.', 'Use arrow keys to move between desks.')}
-            </span>
-            <span className="pf-sr" aria-live="polite">
-              {announcement}
-            </span>
-          </div>
-          {current && short && (
-            <div ref={roster} className="pf-roster">
-              {team.map((p) => (
-                <button
-                  key={p.id}
-                  aria-pressed={p.id === (origin ?? current).id}
-                  onClick={() => choose(p)}
-                >
-                  {renderFace(p, 26)}
-                  <span>{p.name}</span>
-                  {draftIds.includes(p.id) && (
-                    <PencilLine className="pf-pencil" aria-label={t('미전송 초안', 'Unsent brief')} />
-                  )}
-                </button>
+
+            <div className="pf-seat-map">
+              {seatRows.map((row, index) => (
+                <div key={index}>
+                  <h4>{index ? t('안쪽', 'Inside') : t('창가', 'Window')}</h4>
+                  {row.map(({ person: p }) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      aria-pressed={origin?.id === p.id}
+                      title={p.name + ' · ' + p.role}
+                      data-swapped={
+                        !!(
+                          !origin &&
+                          reversible &&
+                          (p.id === exchange.from.id || p.id === exchange.to.id)
+                        )
+                      }
+                      onClick={() => choose(p)}
+                    >
+                      <span>{slots.get(p.id)}</span>
+                      {renderFace(p, 26)}
+                      <b>{p.name}</b>
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
-          )}
-        </div>
-        {current && !hidden && (
+          </div>
+        )}
+        {current && !hidden && !edit && (
           <div
             className="pf-details pf-work"
             role="region"
@@ -532,7 +633,7 @@ export function PixelOffice({
                   {renderFace(current, 52)}
                   <span>
                     <b>
-                      {current.name} <ChevronRight aria-hidden />
+                      {current.name} <ArrowUpRight aria-hidden />
                     </b>
                     <small>{current.role}</small>
                   </span>
@@ -563,12 +664,19 @@ export function PixelOffice({
             <div className="pf-action">
               {!market && (
                 <div className="pf-brief-caption">
-                  <span>새 업무 지시</span>
-                  {draftIds.includes(current.id) && (
-                    <span>
-                      <PencilLine aria-hidden />
-                      미전송 초안
+                  <span className="pf-brief-name">새 업무 지시</span>
+                  <span className="pf-key-hint">Enter 검토 · Shift+Enter 줄바꿈</span>
+                  {draftLength >= 1250 ? (
+                    <span className="pf-limit" data-full={draftLength === 1400}>
+                      {draftLength.toLocaleString('ko-KR')} / 1,400
                     </span>
+                  ) : (
+                    draftIds.includes(current.id) && (
+                      <span className="pf-draft-status">
+                        <PencilLine aria-hidden />
+                        미전송 초안
+                      </span>
+                    )
                   )}
                 </div>
               )}

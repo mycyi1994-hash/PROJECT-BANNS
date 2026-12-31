@@ -5,7 +5,8 @@ import {
   ChevronDown,
   Ellipsis,
   House,
-  SlidersHorizontal,
+  Building2,
+  ChevronRight,
   Menu,
   MessageSquare,
   PanelLeft,
@@ -29,6 +30,7 @@ type Member = {
   chat: () => void
 }
 type Props = {
+  enterOffice: () => void
   home: () => void
   drawer: boolean
   menu: (value: boolean) => void
@@ -66,6 +68,7 @@ export function Brand() {
 }
 const subscribeShortcut = () => () => {}
 export function WorkspaceShell({
+  enterOffice,
   home,
   drawer,
   menu,
@@ -90,6 +93,8 @@ export function WorkspaceShell({
 }: Props) {
   const t = (ko: string, en: string) => (english ? en : ko)
   const [collapsed, collapse] = useState(false)
+  const selected = members.find((m) => m.selected)
+  const storageKey = 'banns' + ':navigation'
   const [bar, attach] = useState<HTMLDivElement | null>(null)
   const [rosterShown, setRoster] = useState(true)
   const office = page === 'office'
@@ -103,6 +108,9 @@ export function WorkspaceShell({
     () => 'Ctrl K',
   )
   useEffect(() => {
+    try {
+      if (localStorage.getItem(storageKey) === 'compact') queueMicrotask(() => collapse(true))
+    } catch {}
     function close(event: Event) {
       const options = more.current
       if (options?.open && event.target instanceof Node && !options.contains(event.target))
@@ -136,7 +144,12 @@ export function WorkspaceShell({
       document.removeEventListener('focusin', close)
       document.removeEventListener('keydown', escape)
     }
-  }, [])
+  }, [storageKey])
+  useEffect(() => {
+    try {
+      localStorage.setItem(storageKey, collapsed ? 'compact' : 'normal')
+    } catch {}
+  }, [collapsed, storageKey])
   useEffect(() => {
     if (drawer) dismiss.current?.focus({ preventScroll: true })
     else if (wasOpen.current && !document.querySelector('dialog[open]'))
@@ -197,12 +210,24 @@ export function WorkspaceShell({
             onClick={search}
           >
             <Search />
-            <span>{t('검색', 'Search')}</span>
+            <span>{t('통합 검색', 'Search')}</span>
             <kbd>{shortcut}</kbd>
           </button>
           <button className="oh-nav" onClick={home} aria-current={page === 'home' ? 'page' : undefined}>
             <House />
             <span>{title}</span>
+          </button>
+          <button
+            className="oh-nav"
+            onClick={() => {
+              menu(false)
+              enterOffice()
+            }}
+            aria-label={t('오피스로 이동', 'Open office')}
+            aria-current={page === 'office' ? 'page' : undefined}
+          >
+            <Building2 />
+            <span>{t('픽셀 오피스', 'Pixel office')}</span>
           </button>
           {links.map(link)}
           <div className="oh-group">
@@ -212,20 +237,24 @@ export function WorkspaceShell({
               aria-expanded={rosterShown}
               onClick={() => setRoster((shown) => !shown)}
             >
-              {t('팀원', 'Team')} <span>{members.length}</span>
+              {t('팀원', 'Team')} <span>{members.length} / 10</span>
               <ChevronDown />
             </button>
             <button
-              className="oh-icon"
+              className="memberControl"
               title={t('팀 관리', 'Manage team')}
               onClick={manage}
               aria-label={t('팀 관리', 'Manage team')}
             >
-              <SlidersHorizontal />
+              {t('관리', 'Manage')}
             </button>
             <button
               className="oh-icon"
-              title={t('팀원 추가', 'Add member')}
+              title={
+                members.length >= 10
+                  ? t('정원 10명', 'All 10 seats filled')
+                  : t('팀원 추가', 'Add member')
+              }
               aria-label={t('팀원 추가', 'Add member')}
               onClick={add}
               disabled={members.length >= 10}
@@ -326,6 +355,24 @@ export function WorkspaceShell({
             </button>
           ) : (
             !office && <div className="oh-crumb">{title}</div>
+          )}
+          {back && selected && (
+            <span className="oh-current">
+              <ChevronRight />
+              <span className="oh-face">
+                <DotFace face={selected.face} />
+              </span>
+              {selected.name}
+            </span>
+          )}
+          {!office && (
+            <button
+              className="oh-icon oh-nowSearch"
+              aria-label={t('검색 열기', 'Open search')}
+              onClick={search}
+            >
+              <Search />
+            </button>
           )}
           <div className="oh-actions">
             {language}

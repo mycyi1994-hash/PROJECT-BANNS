@@ -2,7 +2,8 @@
 .ink.bnb
   dialog:has(
     .ds-modal > .directory,
-    .ds-modal > .ds-receipt,
+    .ds-modal > .vaultLedger,
+    .ds-modal > .planOptions,
     .ds-modal > form .ds-faces,
     .ds-modal > input[type="search"],
     .ds-modal > header + h3
@@ -26,9 +27,13 @@
   }
   &
     .ds-modal
-    :is(.ds-receipt, .ds-result, .ds-faces button, .directory article button, .ds-btn:not(.gold)):hover:not(
-      :disabled
-    ):not([aria-pressed="true"]) {
+    :is(
+      .ds-receipt,
+      .ds-result,
+      .ds-faces button,
+      .directory article button,
+      .ds-btn:not(.gold)
+    ):hover:not(:disabled):not([aria-pressed="true"]) {
     background: var(--ink-field);
     color: var(--ink-hi);
   }
@@ -45,9 +50,6 @@
   & .directory article {
     gap: 3px;
     padding: 8px 0;
-  }
-  & .directory article button:not(.rowName) {
-    width: 38px;
   }
   & .directory article .rowName {
     display: grid;
@@ -73,25 +75,6 @@
     border-color: var(--accent);
     color: var(--accent);
   }
-  & button.ds-receipt {
-    font-size: 14px;
-    justify-content: flex-start;
-    text-align: left;
-    border-color: var(--control-line);
-  }
-  & button.ds-receipt svg {
-    margin-left: 0;
-  }
-  & button.ds-receipt[aria-pressed="true"]::after {
-    content: "";
-    width: 6px;
-    height: 11px;
-    margin: 0 4px 3px auto;
-    border: solid currentColor;
-    border-width: 0 2px 2px 0;
-    transform: rotate(45deg);
-    flex: none;
-  }
   & .ds-modal .ds-result {
     text-align: left;
     overflow-wrap: anywhere;
@@ -106,40 +89,474 @@
   & .ds-modal [role="alert"] {
     color: #ffa390;
   }
-  & a.ds-receipt {
-    border-color: var(--fine);
-    background: var(--ink-box);
-  }
-  & a.ds-receipt small {
-    overflow-wrap: anywhere;
-    font-variant-numeric: tabular-nums;
-  }
-  & a.ds-receipt > svg:first-child {
-    stroke: #7ae5bf;
-  }
-  & a.ds-receipt + a.ds-receipt > svg:first-child {
-    stroke: #ffa390;
-  }
-
-  @media (max-width: 420px) {
-    & .ds-status > div {
-      display: grid;
-    }
-    & .ds-modal a.ds-receipt {
-      padding: 10px;
-      gap: 8px;
-    }
-    & .ds-modal a.ds-receipt small {
-      font-size: 12px;
-    }
-  }
   @media (max-width: 355px) {
-    & .directory article button:not(.rowName) {
-      width: 33px;
-    }
     & .directory .ds-actions {
       grid-template-columns: 1fr;
       gap: 6px;
+    }
+  }
+}
+
+/* Direct links always lead to the testnet explorer. The deployment note is
+   visually separate from what the transaction receipts establish. */
+.ink.bnb .ds-modal .vaultLedger {
+  & .vaultTitle,
+  & .vaultAddress {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  & .vaultTitle h3 {
+    font-size: 19px;
+  }
+  & .vaultTitle small {
+    font-size: 13px;
+    color: var(--accent);
+  }
+  & .ds-status .refreshRead {
+    white-space: nowrap;
+    flex: none;
+  }
+  & .ds-status > div {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+  }
+  & .ds-status {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 10px 0 0;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--ink-rule);
+  }
+  & .vaultAddress {
+    padding: 16px 0;
+    font-size: 14px;
+    border-bottom: 1px solid var(--ink-rule);
+  }
+  & .vaultAddress span:first-child {
+    color: var(--ink-sub);
+  }
+  & .ds-receipt {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    border: none;
+    border-bottom: 1px solid var(--ink-rule);
+    background: transparent;
+    border-radius: 0;
+    padding: 17px 0;
+    text-decoration: none;
+  }
+  & .ds-receipt strong {
+    display: flex;
+    align-items: center;
+    justify-content: end;
+    gap: 5px;
+    font-size: 14px;
+    font-weight: 560;
+    color: #ffa794;
+  }
+  & .ds-receipt[data-paid="true"] strong {
+    color: #72d8bc;
+  }
+  & .ds-receipt small,
+  & .vaultAddress span:last-child {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0;
+  }
+  & .ds-receipt small:last-child,
+  & .vaultAddress span:last-child {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    justify-content: end;
+  }
+  & .ds-receipt:hover small:last-child {
+    text-decoration: underline;
+  }
+  & a svg,
+  & .ds-receipt svg {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+  }
+  & .vaultNotes {
+    margin: 20px 0 6px;
+  }
+  & .vaultNotes h4 {
+    margin: 0 0 7px;
+    font-size: 14px;
+  }
+  & .vaultNotes p {
+    font-size: 14px;
+    color: var(--ink-sub);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+}
+.ink.bnb .ds-modal .vaultFoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--ink-rule);
+  padding-top: 16px;
+}
+@media (max-width: 420px) {
+  .ink.bnb .ds-modal .vaultLedger a.ds-receipt {
+    padding: 15px 0;
+    gap: 6px 4px;
+  }
+  .ink.bnb .ds-modal .vaultLedger a.ds-receipt small {
+    font-size: 12px;
+  }
+}
+
+/* Directory rows keep the tool separate from chat and settings. */
+.ink.bnb dialog:has(.staffSearch) {
+  width: min(650px, 95vw);
+}
+.ink.bnb dialog:has(.ds-modal > .directory) .ds-modal .directory {
+  & article button.rowName {
+    width: 100%;
+    min-width: 0;
+  }
+  & .staffSearch {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    margin: 18px 0 8px;
+  }
+  & .staffSearch label {
+    display: flex;
+    align-items: center;
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  & .staffSearch input[type="search"] {
+    padding-inline-start: 40px;
+    font-size: 14px;
+    min-height: 44px;
+  }
+  & .staffSearch label svg {
+    position: absolute;
+    left: 14px;
+    pointer-events: none;
+    color: var(--ink-dim);
+    width: 16px;
+  }
+  & .staffSearch small {
+    text-align: right;
+    line-height: 1.45;
+    color: var(--ink-hi);
+    font-size: 14px;
+    font-weight: 580;
+  }
+  & .staffSearch small span {
+    display: block;
+    font-weight: 430;
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  & .staffLabels {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) 152px;
+    color: var(--ink-dim);
+    font-size: 13px;
+    padding-block: 10px 8px;
+    border-bottom: 1px solid var(--ink-rule);
+  }
+  & .staffLabels span + span {
+    padding-left: 15px;
+  }
+  & .noStaff {
+    display: grid;
+    justify-items: center;
+    gap: 8px;
+    padding: 28px 0;
+  }
+  & .noStaff button {
+    color: var(--accent);
+    min-height: 42px;
+  }
+  & article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.85fr) auto auto;
+    align-items: center;
+    gap: 6px;
+    padding-block: 9px;
+  }
+  & article button:not(.rowName) {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: auto;
+    min-height: 40px;
+    font-size: 14px;
+    line-height: 1.25;
+    padding-inline: 9px;
+  }
+  & article button:not(.rowName) svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+  }
+  & article button.toolName {
+    justify-self: stretch;
+    justify-content: start;
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 13px;
+  }
+  & article button.toolName svg {
+    width: 14px;
+    color: var(--ink-dim);
+  }
+  & article button.toolName span {
+    font-size: 14px;
+    color: var(--ink-hi);
+  }
+  & article:last-child {
+    border-bottom: none;
+  }
+}
+@media (max-width: 540px) {
+  .ink.bnb dialog:has(.ds-modal > .directory) .ds-modal .directory {
+    & .staffSearch input[type="search"] {
+      font-size: 16px;
+    }
+    & .staffLabels {
+      grid-template-columns: minmax(0, 1fr) 40% 86px;
+    }
+    & .staffLabels span + span {
+      padding-left: 2px;
+    }
+    & article {
+      grid-template-columns: minmax(0, 1fr) 40% 40px 40px;
+      gap: 2px;
+    }
+    & article button:not(.rowName) {
+      padding: 0;
+      min-height: 44px;
+      gap: 4px;
+    }
+    & article button:not(.rowName) svg {
+      width: 18px;
+      height: 18px;
+    }
+    & article button:not(.rowName, .toolName) span {
+      display: none;
+    }
+    & article button.toolName span {
+      font-size: 13px;
+    }
+    & article button.toolName svg {
+      width: 13px;
+    }
+    & article button.rowName {
+      gap: 1px 6px;
+    }
+  }
+}
+@media (max-width: 360px) {
+  .ink.bnb dialog:has(.ds-modal > .directory) .ds-modal .directory {
+    & article {
+      grid-template-columns: minmax(0, 1fr) 32% 39px 39px;
+    }
+    & article button.toolName svg {
+      display: none;
+    }
+    & article button.toolName span {
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+    & .staffSearch {
+      gap: 10px;
+    }
+  }
+}
+
+/* Preview the actual roles and exact roster change before resetting seats. */
+.ink.bnb dialog:has(.staffPreview) {
+  width: min(610px, 95vw);
+}
+.ink.bnb .ds-modal:has(.staffPreview) {
+  & .planOptions {
+    display: grid;
+    grid-template-columns: 1.1fr 1fr 1fr;
+    gap: 6px;
+  }
+  & .planOptions button.ds-receipt {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    text-align: left;
+    padding: 12px 14px;
+    gap: 8px;
+    min-width: 0;
+    background: none;
+    border-radius: 7px;
+    font-weight: 550;
+    color: var(--ink-sub);
+    line-height: 1.45;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  & .planOptions button.ds-receipt[aria-pressed="true"] {
+    background: var(--ink-tint);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  & .planOptions button.ds-receipt small {
+    color: inherit;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  & .planOptions button.ds-receipt:hover {
+    border-color: var(--ink-dim);
+  }
+  & .staffPreview h3 {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 16px;
+    line-height: 1.4;
+    padding-top: 5px;
+  }
+  & .staffPreview small {
+    font-weight: 470;
+    color: var(--ink-sub);
+    letter-spacing: -0.01em;
+  }
+  & .staffPreview ul {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 15px 19px;
+    list-style: none;
+    margin: 14px 0 6px;
+    padding: 17px 0;
+    border-block: 1px solid var(--ink-rule);
+  }
+  & .staffPreview li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  & .staffPreview li div {
+    display: flex;
+    align-items: baseline;
+    gap: 2px 8px;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  & .staffPreview li b,
+  & .staffPreview li small {
+    overflow-wrap: anywhere;
+  }
+  & .staffPreview li b {
+    font-size: 15px;
+    font-weight: 590;
+  }
+  & .planWarning span {
+    display: grid;
+    grid-template-columns: 4.6em 1fr;
+    line-height: 1.7;
+  }
+  & .planWarning b {
+    color: var(--ink-hi);
+    font-weight: 550;
+  }
+  & .planWarning span:first-child b {
+    color: var(--accent);
+  }
+  & .planWarning {
+    word-break: keep-all;
+    font-size: 14px;
+    color: var(--ink-sub);
+  }
+}
+@media (max-width: 460px) {
+  .ink.bnb .ds-modal:has(.staffPreview) {
+    & .planOptions button.ds-receipt {
+      padding: 9px 8px;
+      font-size: 13px;
+      gap: 4px;
+    }
+    & .staffPreview ul {
+      gap: 12px;
+    }
+    & .staffPreview li {
+      gap: 7px;
+    }
+    & .staffPreview li div {
+      display: flex;
+      align-items: flex-start;
+      flex-direction: column;
+      gap: 1px;
+    }
+    & .staffPreview li small {
+      font-size: 12px;
+    }
+    & .staffPreview li b {
+      font-size: 14px;
+    }
+  }
+}
+@media (max-width: 368px) {
+  .ink.bnb .ds-modal .vaultLedger .ds-status > div small {
+    font-size: 12px;
+  }
+  .ink.bnb .ds-modal .vaultLedger .ds-status .refreshRead {
+    font-size: 0;
+    gap: 0;
+    width: 40px;
+    padding: 0;
+  }
+  .ink.bnb .ds-modal .vaultFoot .ds-btn {
+    flex: 1;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 380px) {
+  .ink.bnb dialog:has(.ds-modal > .directory) .ds-modal .directory {
+    & article {
+      grid-template-columns: minmax(0, 1fr) 42px 42px;
+      gap: 0 4px;
+    }
+    & article button.toolName {
+      grid-row: 2;
+      grid-column: 1;
+      min-height: 26px;
+      height: auto;
+      padding-left: 38px;
+      margin-top: 1px;
+    }
+    & article button.toolName span {
+      font-size: 12px;
+      color: var(--ink-sub);
+    }
+    & article button.toolName svg {
+      display: block;
+    }
+    & article button:not(.rowName, .toolName) {
+      grid-row: 1/3;
+      width: 100%;
+    }
+    & article button.rowName {
+      grid-row: 1;
+      grid-column: 1;
+    }
+    & .staffSearch input[type="search"] {
+      padding-right: 4px;
     }
   }
 }

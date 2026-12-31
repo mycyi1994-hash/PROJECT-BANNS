@@ -41,7 +41,7 @@ const back = async () => {
 const layout = async () => {
   const bad = await p
     .locator(
-      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,dialog,.ds-modal,.marketDepth,.roleSession,.roleDraft,.marketReference,.marketHistory,.liquidityGrid,.ds-plot,.agendaField,.readingPair,.ink-participants,.topbar,.app",
+      "html,.oh-area,.oh-scroll,.oh-panel,.oh-main,.oh-top,.oh-body,.oh-bar,.pf-header,.pf-tools,.pf-office,.pf-row,.ds-office-actions,.studioBar,.priceGrid,.railBody,.pf-layout,.pf-details,.personHero,.personFocus,.ds-body,.ink-mast,.ink-brief,.ink-quote,.ink-options,.ink-tabs,.ink-view,.ink-fixed,.directory,.ds-board,dialog,.ds-modal,.marketDepth,.roleSession,.roleDraft,.marketReference,.marketHistory,.liquidityGrid,.ds-plot,.agendaField,.readingPair,.ink-participants,.quickSizes,.questionPad,.staffSearch,.directory article,.staffPreview,.planOptions,.tradeCost,.executionCurve,.vaultLedger,.vaultFoot,.topbar,.app",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -74,7 +74,7 @@ try {
   }
   await shot("bhomeko");
   assert(await p.locator(".oh-brand .oh-phone").isHidden());
-  assert.match(await p.locator(".feeStrip").innerText(), /0.25%/);
+  assert.match(await p.locator(".ink-options .feeStrip").innerText(), /0.25%/);
   assert.match(await p.locator(".poolStamp").innerText(), /저장된 조회/);
 
   await p.keyboard.press("Control+k");
@@ -98,10 +98,24 @@ try {
   const brief = p.locator(".roleDraft textarea");
   const question = "평균 단가와 현물가의 차이는?";
   const optional = p.locator(".attachQuote input");
+  await p.locator(".starterAsk").click();
+  const starter = await brief.inputValue();
+  assert.match(starter, /10 WBNB.*100 WBNB/);
+  await click("지우기");
+  assert.equal(await brief.inputValue(), "");
+  await click("되돌리기");
+  assert.equal(await brief.inputValue(), starter);
   await brief.fill(question);
+  await p.locator(".quickSizes button").nth(2).click();
+  assert.equal(await p.locator(".marketReference input").inputValue(), "10");
+  assert.match(await p.locator(".marketReference dl").innerText(), /−[0-9.]+ USDT/);
+  const net = p.locator(".marketReference dl div").filter({ hasText: "현물 대비 총 차액" });
+  assert.match(await net.innerText(), /−[0-9,.]+ USDT/);
   await p.locator(".marketReference input").fill("0");
+  assert.match(await net.innerText(), /— USDT/);
   assert(await p.locator(".roleDraft .studioMain").isDisabled());
   await optional.uncheck();
+  assert.match(await p.locator(".quoteAttachment").innerText(), /참고 전용/);
   assert(await p.locator(".roleDraft .studioMain").isEnabled());
   await p.locator(".marketReference input").fill("1");
   await click("레오 프로필");
@@ -119,11 +133,23 @@ try {
   await dialog.locator("#review-topic").fill("");
   await press("수량 비교 안건 쓰기");
   assert.equal(await dialog.locator(".readingPair div").count(), 2);
-  await dialog.locator("#review-topic").fill("");
+  const agenda = dialog.locator("#review-topic");
+  const h = (await agenda.boundingBox()).height;
+  await agenda.fill("한 줄\n다음 줄\n세 번째\n마지막 줄");
+  assert((await agenda.boundingBox()).height > h);
+  await press("참석자 변경");
+  const mint = dialog.locator(".ds-chips button").filter({ hasText: "민트" });
+  await mint.click();
+  assert.match(await dialog.locator(".attendanceNames b").innerText(), /4/);
+  await mint.click();
+  await press("완료");
+  await agenda.fill("");
   await press("닫기");
   await brief.fill("");
   await optional.check();
-  console.log("PASS per-role drafts, evidence opt-out, invalid quote, meeting handoff and agenda suggestion");
+  console.log(
+    "PASS per-role drafts, evidence opt-out, invalid quote, meeting handoff and agenda suggestion",
+  );
   await p.locator(".personBack").click();
   await p.locator(".oh-window").waitFor();
   console.log("PASS search focus, arrows, empty results, Korean IME, enter and return");
@@ -193,7 +219,11 @@ try {
       .locator(".oh-crumb,.oh-language,.oh-actions button")
       .evaluateAll((items) =>
         items
-          .filter((el) => el.clientWidth > 0 && (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2))
+          .filter(
+            (el) =>
+              el.clientWidth > 0 &&
+              (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 2),
+          )
           .map((el) => el.className),
       );
     assert.deepEqual(cut, [], "Clipped header at " + width);
@@ -203,7 +233,10 @@ try {
   await click("Decisions");
   await p.locator(".ds-board .ink-empty").waitFor();
   await click("Log your first decision");
-  assert.match(await dialog.locator("textarea").first().inputValue(), /BSC #.*Saved read.*PancakeSwap V2/);
+  assert.match(
+    await dialog.locator("textarea").first().inputValue(),
+    /BSC #.*Saved read.*PancakeSwap V2/,
+  );
   await p.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await click("All");
@@ -211,24 +244,40 @@ try {
   assert.equal(await p.getByLabel("Sell size").inputValue(), "10");
   const chosen = p.locator('.marketDepth button[aria-pressed="true"]');
   assert.equal(await chosen.getAttribute("aria-label"), "10 WBNB");
-  assert((await p.locator(".quoteValue").innerText()).includes(await chosen.locator("span").innerText()));
-  assert((await p.locator(".feeStrip b").innerText()).includes(await chosen.locator("strong").innerText()));
-  await p.getByLabel("Sell size").fill("3");
-  assert.match(await p.locator(".feeStrip b").innerText(), /Impact/);
+  assert(
+    (await p.locator(".quoteValue").innerText()).includes(await chosen.locator("span").innerText()),
+  );
+  assert(
+    (await p.locator(".feeStrip b").innerText()).includes(await chosen.locator("strong").innerText()),
+  );
+  const size = p.getByLabel("Sell size");
+  await size.fill("0");
+  assert(await p.locator("#quote-error").isVisible());
+  assert.equal(await p.locator('.marketDepth [aria-pressed="true"]').count(), 0);
+  await size.fill("3");
+  assert.equal(await p.locator(".sizeStops button").count(), 5);
+  assert.equal(await chosen.getAttribute("aria-label"), "3 WBNB");
+  assert.equal(await p.locator(".sizeStops button").nth(2).getAttribute("aria-pressed"), "true");
+  assert.match(await p.locator(".tradeFigures .feeStrip").innerText(), /Impact/);
   await p.locator(".ink-market .ink-cta").click();
   assert.equal(await dialog.locator("input").inputValue(), "3");
   await refresh();
   const measured = await dialog.locator(".ds-box").innerText();
+  const mark = dialog.locator(".executionCurve circle");
+  const point = await mark.getAttribute("cx");
   await press("100 WBNB");
+  assert.notEqual(await mark.getAttribute("cx"), point);
   assert.notEqual(await dialog.locator(".ds-box").innerText(), measured);
   await dialog.locator("input").fill("-5");
   assert(await button("Log decision", dialog).isDisabled());
   await press("10 WBNB");
   assert.match(await dialog.locator(".priceBasis").innerText(), /10 WBNB/);
-  const [output, spot, fee, impact] = (await dialog.locator(".ink-result > div > b").allTextContents()).map(
-    (value) => parseFloat(value.replaceAll(",", "").replace("−", "-")),
-  );
+  const [output, spot, fee, impact] = (
+    await dialog.locator(".ink-result > div > b").allTextContents()
+  ).map((value) => parseFloat(value.replaceAll(",", "").replace("−", "-")));
   assert(fee < 0 && impact < 0);
+  const total = parseFloat((await dialog.locator(".tradeCost b").innerText()).replaceAll(",", ""));
+  assert(Math.abs(total + fee + impact) < 0.0002);
   assert(
     Math.abs(spot + fee + impact - output) < 0.00021,
     "Fees and pool impact reconcile to displayed output",
@@ -255,7 +304,10 @@ try {
   assert(await delta.isVisible());
   await layout();
   await dialog.locator("textarea").fill("Check the depth of 10 WBNB versus 100 WBNB.");
-  assert.deepEqual(await dialog.locator(".readingPair div b:first-child").allTextContents(), ["10", "100"]);
+  assert.deepEqual(await dialog.locator(".readingPair div b:first-child").allTextContents(), [
+    "10",
+    "100",
+  ]);
   await shot("bmeeting");
   assert.equal(await dialog.locator(".ds-review strong").count(), 3);
   await press("Log decision");
@@ -279,6 +331,14 @@ try {
   console.log("PASS BSC pool, sizing, meeting, saved decision, reload, review");
   await p.locator(".ds-board").getByText("Vault permission checks").click();
   await refresh();
+  assert.match(
+    await dialog.locator(".vaultAddress").getAttribute("href"),
+    /testnet.bscscan.com\/address\/0x/,
+  );
+  assert.equal(await dialog.locator("a.ds-receipt").count(), 2);
+  assert.match(await dialog.locator("[data-paid=true] strong").innerText(), /0x1/);
+  assert.match(await dialog.locator("[data-paid=false] strong").innerText(), /0x0/);
+  assert.match(await dialog.locator(".vaultNotes").innerText(), /PayeeNotAllowed/);
   await shot("bvault");
   await press("Close");
   await p.locator(".ink-market .ink-cta").click();
@@ -290,8 +350,22 @@ try {
   assert.match(await p.locator(".poolStamp").innerText(), /Refresh failed · prior read/);
   console.log("PASS BSC testnet receipts, no silent fallback on RPC failure");
   await click("Manage team");
+  const directorySearch = dialog.getByLabel("Find a teammate");
+  await directorySearch.fill("Vault proof");
+  assert.equal(await dialog.locator(".directory article").count(), 1);
+  assert.match(await dialog.locator(".directory article").innerText(), /Noah/);
+  await directorySearch.fill("Unknown-tool");
+  await press("Show team");
+  assert.equal(await dialog.locator(".directory article").count(), 5);
   await press("Team templates");
+  await press(/Market, risk and watch/);
+  assert.equal(await dialog.locator(".staffPreview li").count(), 3);
   await press(/Full desk/);
+  assert.equal(await dialog.locator(".staffPreview li").count(), 10);
+  assert.match(await dialog.locator(".staffPreview h3").innerText(), /[+]5/);
+  console.log(
+    "PASS quote deltas, live chart selection, attendance, template preview, team search and vault labels",
+  );
   await press("Apply template");
   assert.equal(await p.locator(".oh-bio").count(), 10);
   assert(await button("Add member").isDisabled());

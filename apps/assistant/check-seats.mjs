@@ -95,10 +95,12 @@ try {
   assert.equal(await amount.inputValue(), "10");
   assert.equal(await row.getAttribute("aria-pressed"), "true");
   assert.equal(await dialog.count(), 0);
-  const [size, price, output, impact] = await row.locator("span").allInnerTexts();
+  const [size, price, output, impact] = await row.locator(":scope > span").allInnerTexts();
   assert.equal(size, "10 WBNB");
   assert(Math.abs(Number(price) * 10 - Number(output.replaceAll(",", ""))) < 0.00011);
-  assert(parseFloat(impact) > parseFloat(await sizes.nth(1).locator("span").last().innerText()));
+  assert(
+    parseFloat(impact) > parseFloat(await sizes.nth(1).locator(":scope > span").last().innerText()),
+  );
   assert((await review.innerText()).includes(impact));
   assert((await review.innerText()).includes(output + " USDT"));
   await page.locator(".pf-openTool").click();
@@ -137,6 +139,21 @@ try {
     await checkWidth(width);
   }
   const roster = page.locator(".pf-roster");
+  const physicalOrder = await page.locator(".pf-desk").evaluateAll((nodes) =>
+    nodes
+      .map((button) => ({
+        x: button.offsetLeft,
+        y: button.offsetTop,
+        name: button.getAttribute("aria-label").replace(/ 좌석$/, ""),
+      }))
+      .sort((a, b) => (Math.abs(a.y - b.y) < 10 ? a.x - b.x : a.y - b.y))
+      .map((item) => item.name),
+  );
+  assert.deepEqual(
+    await roster.locator("button").allInnerTexts(),
+    physicalOrder,
+    "phone roster follows the seats",
+  );
   await roster.getByText("민트", { exact: true }).click();
   assert.equal(await button("민트 좌석").getAttribute("aria-pressed"), "true");
   await button("루나 좌석").click();

@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Check, ArrowUpRight, BookOpen, RefreshCw, UsersRound, ShieldCheck, CircleX } from "lucide-react";
+import {
+  Check,
+  ArrowUpRight,
+  BookOpen,
+  RefreshCw,
+  UsersRound,
+  ShieldCheck,
+  CircleX,
+} from "lucide-react";
 import { locale, t } from "../i18n";
 import { estimate, PAIR, readPool, readReceipts } from "./bsc";
 import { standalone } from "../night/client";
@@ -47,7 +55,9 @@ export function signed(value: number, digits = 5) {
   if (!value) return "0";
   return (
     (value < 0 ? "−" : "+") +
-    (Math.abs(value) < 10 ** -digits ? "<" + number(10 ** -digits, digits) : number(Math.abs(value), digits))
+    (Math.abs(value) < 10 ** -digits
+      ? "<" + number(10 ** -digits, digits)
+      : number(Math.abs(value), digits))
   );
 }
 
@@ -102,6 +112,67 @@ function dollar(value: number) {
   return number(value, value > 0 && value < 0.01 ? 8 : 4);
 }
 
+// The horizontal axis is trade size. All samples come from the same reserves.
+// At zero, use the marginal price net of the pool fee.
+function ExecutionCurve({ e }: { e: Evidence }) {
+  if (!e.quote) return null;
+  const amount = Number(e.size);
+  const right = Math.max(100, amount);
+  const marginal = e.quote.spot * 0.9975;
+  const sample = (x: number) => {
+    if (!x) return marginal;
+    const size = x.toFixed(8);
+    const q = estimate(e.pool, size);
+    return q ? q.out / Number(size) : marginal;
+  };
+  const floor = sample(right);
+  const point = (x: number, y: number) => [
+    (x / right) * 400,
+    5 + Math.max(0, Math.min(1, (marginal - y) / Math.max(marginal - floor, Number.EPSILON))) * 46,
+  ];
+  const curve = Array.from({ length: 33 }, (_, i) => {
+    const x = right * (i / 32);
+    return point(x, sample(x)).join(",");
+  }).join(" ");
+  const [x, y] = point(amount, e.quote.out / amount);
+  return (
+    <figure
+      className="executionCurve"
+      aria-label={t("매도 수량별 평균 단가", "Average execution price by sell size")}
+    >
+      <div className="priceTicks">
+        <span>{number(marginal, 3)}</span>
+        <span>{number(floor, 3)}</span>
+      </div>
+      <svg viewBox="0 0 400 56" aria-hidden="true" preserveAspectRatio="none">
+        <path
+          d="M0 5 H400 M0 28 H400 M0 51 H400"
+          stroke="var(--ink-rule)"
+          strokeDasharray="3 4"
+          fill="none"
+        />
+        <path d={`M${x} 55 V${y}`} stroke="var(--ink-dim)" strokeDasharray="2 2" />
+        <polyline
+          points={curve}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          vectorEffect="non-scaling-stroke"
+        />
+        <circle cx={x} cy={y} r="3.6" stroke="var(--ink-bg)" fill="currentColor" />
+      </svg>
+      <figcaption>
+        <span>0</span>
+        <span>{t("매도 수량", "Sell size")} · WBNB</span>
+        {amount / right >= 0.08 && amount / right <= 0.92 && Math.abs(amount / right - 0.5) > 0.24 && (
+          <b style={{ left: (amount / right) * 100 + "%" }}>{number(amount, 2)}</b>
+        )}
+        <span>{number(right, 8)}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
 export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log: () => void }) {
   const { pool, quote, size, amount } = e;
   // Express the input-token fee in USDT at the pre-trade spot. These two
@@ -121,14 +192,18 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
       <div className="liquidityGrid">
         <div className="tradePreview">
           <label>
-            {t("모의 매도 수량", "Hypothetical size")} · WBNB
-            <input
-              inputMode="decimal"
-              maxLength={16}
-              value={size}
-              aria-invalid={!quote}
-              onChange={(ev) => amount(ev.target.value)}
-            />
+            {t("모의 매도 수량", "Hypothetical size")}
+            <span className="sizedAmount">
+              <input
+                aria-label={t("모의 매도 수량", "Hypothetical size")}
+                inputMode="decimal"
+                maxLength={16}
+                value={size}
+                aria-invalid={!quote}
+                onChange={(ev) => amount(ev.target.value)}
+              />
+              <b>WBNB</b>
+            </span>
           </label>
           {!quote && (
             <p role="alert">
@@ -159,11 +234,37 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
               <b>{quote ? "−" + dollar(priceCost) : "—"}</b>
             </div>
           </div>
+          {quote && (
+            <div className="tradeCost">
+              <span>
+                {t("총 차감액", "Total cost")}{" "}
+                <small>
+                  {t("수수료 비중", "Fee share")} {number((fee * 100) / (fee + priceCost), 1)}%
+                </small>
+              </span>
+              <b>{dollar(fee + priceCost)} USDT</b>
+            </div>
+          )}
         </div>
         <section className="ds-depth">
           <h4>
             {t("수량별 평균 단가", "Average price by size")} <small>USDT / WBNB</small>
           </h4>
+          <p className="priceBasis">
+            {quote ? (
+              <>
+                <span>
+                  {size} WBNB · <b>{number(quote.out / Number(size), 5)}</b>
+                </span>
+                <span>
+                  {t("현물 단가", "Spot")} <b>{number(quote.spot, 5)}</b>
+                </span>
+              </>
+            ) : (
+              t("수량을 골라 기준을 바꾸세요.", "Select a size as your baseline.")
+            )}
+          </p>
+          <ExecutionCurve e={e} />
           <div className="depthHeader">
             <span>WBNB</span>
             <span>{t("단가", "Avg price")}</span>
@@ -171,21 +272,12 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
             <span>{t("가격 영향", "Impact")}</span>
           </div>
           <Depth e={e} />
-          <p className="priceBasis">
-            {quote ? (
-              <>
-                {t("기준 단가", "Baseline")} <b>{number(quote.out / Number(size), 5)} USDT</b> · {size} WBNB
-              </>
-            ) : (
-              t("수량을 골라 기준을 바꾸세요.", "Select a size as your baseline.")
-            )}
-          </p>
         </section>
       </div>
       <small className="poolAssumptions">
         {t(
-          "수령액과 단가는 수수료 차감 후, 가격 영향은 수수료 제외 기준입니다. 가스비는 제외하며 계산 후 반올림합니다.",
-          "Output and average price are net of the fee. Price impact excludes fees. Gas excluded. Values are rounded after calculation.",
+          "단가와 수령액에만 수수료 반영 · 가스비 제외 · 계산 후 반올림",
+          "Fee included in price and output only. Gas excluded. Rounded after calculation.",
         )}
       </small>
       <details className="ink-source">
@@ -249,50 +341,62 @@ export function PoolPanel({ e, meet, log }: { e: Evidence; meet: () => void; log
 export function VaultPanel({ e, lab }: { e: Evidence; lab: () => void }) {
   return (
     <>
-      <div className="ds-eyebrow">BNB Smart Chain · {t("테스트넷", "Testnet")} 97</div>
-      <h3>{t("허용된 지급과 거절된 지급", "An accepted and a reverted payment")}</h3>
-      <p>
-        {t(
-          "AI가 설명한 정책이 실제로 지켜졌는지 확인하려면 금고의 실행 결과를 봐야 합니다. 같은 계약에 보낸 두 테스트의 거래 해시, 수신 계약과 상태를 대조합니다.",
-          "The vault enforces permissions independently of the assistant. Check two tests against the same contract by transaction hash, destination and receipt status.",
-        )}
-      </p>
-      <Status e={e} kind="vault" />
-      {e.receipts.map((r, i) => (
+      <div className="vaultLedger">
+        <div className="vaultTitle">
+          <h3>{t("지급 권한 대조", "Payout permissions")}</h3>
+          <small>BSC {t("테스트넷", "Testnet")} · 97</small>
+        </div>
+        <Status e={e} kind="vault" />
         <a
-          className="ds-receipt"
-          key={r.hash}
+          className="vaultAddress"
           target="_blank"
           rel="noreferrer"
-          href={"https://testnet.bscscan.com/tx/" + r.hash}
+          href={"https://testnet.bscscan.com/address/" + e.receipts[0].vault}
         >
-          {i ? <CircleX color="#efaa89" /> : <ShieldCheck color="#65dfb8" />}
+          <span>{t("금고 계약", "Vault contract")}</span>
           <span>
-            <b>
-              {i
-                ? t("미등록 수신처 · 실패", "Unlisted payee · Reverted")
-                : t("등록 수신처 · 성공", "Listed payee · Success")}
-            </b>
-            <small>
-              #{r.block} · {r.status} · {r.hash.slice(0, 10)}…{r.hash.slice(-6)}
-            </small>
+            {e.receipts[0].vault.slice(0, 10)}…{e.receipts[0].vault.slice(-6)} <ArrowUpRight />
           </span>
-          <ArrowUpRight />
         </a>
-      ))}
-      <p>
-        {t(
-          "수신처와 실패 사유(PayeeNotAllowed)는 배포 기록에 근거합니다. 영수증은 성공과 실패를 표시합니다. BSC 메인넷 조회, Aster 테스트넷 주문과 별개입니다.",
-          "Payee labels and PayeeNotAllowed come from the deployment record. Receipts establish success or failure. This is separate from BSC mainnet reads and Aster testnet orders.",
-        )}
-      </p>
-      <a href={"https://testnet.bscscan.com/address/" + e.receipts[0].vault} target="_blank" rel="noreferrer">
-        {t("금고 계약", "Vault contract")}
-        <ArrowUpRight />
-      </a>
-      <button className="ds-btn gold" onClick={lab}>
-        {t("방어 테스트 열기", "Open attack lab")}
-      </button>
+        {e.receipts.map((r, i) => (
+          <a
+            key={r.hash}
+            className="ds-receipt"
+            target="_blank"
+            rel="noreferrer"
+            href={"https://testnet.bscscan.com/tx/" + r.hash}
+            data-paid={r.status === "0x1"}
+          >
+            <b>{i ? t("미등록 수신처", "Unlisted payee") : t("등록 수신처", "Listed payee")}</b>
+            <strong>
+              {r.status === "0x1" ? <ShieldCheck /> : <CircleX />}
+              {r.status === "0x1" ? t("성공", "Success") : t("실패", "Reverted")} · {r.status}
+            </strong>
+            <small>
+              {t("블록", "Block")} #{r.block}
+            </small>
+            <small>
+              {r.hash.slice(0, 10)}…{r.hash.slice(-6)} <ArrowUpRight />
+            </small>
+          </a>
+        ))}
+        <div className="vaultNotes">
+          <h4>{t("배포 기록에 따른 해석", "Deployment notes")}</h4>
+          <p>
+            {t(
+              "영수증은 지급 성공과 실패만 확인합니다. 수신처 등록 여부와 실패 원인인 PayeeNotAllowed는 배포 기록에서 가져왔습니다.",
+              "Receipts establish transaction status. The payee labels and the PayeeNotAllowed reason come from deployment records.",
+            )}
+          </p>
+        </div>
+      </div>
+      <div className="vaultFoot">
+        <small>{t("별도 모의 환경", "Separate simulation")}</small>
+        <button className="ds-btn" onClick={lab}>
+          {t("방어 테스트 열기", "Open attack lab")}
+          <ArrowUpRight />
+        </button>
+      </div>
     </>
   );
 }
@@ -303,7 +407,7 @@ export function Depth({ e }: { e: Evidence }) {
   return (
     <div className="ds-plot">
       {sizes.map((r) => {
-        const selected = Number(r.size) === Number(e.size);
+        const selected = !!e.quote && Number(r.size) === Number(e.size);
         const average = r.out / Number(r.size);
         const delta = baseline === undefined ? undefined : average - baseline;
         return (
@@ -314,9 +418,11 @@ export function Depth({ e }: { e: Evidence }) {
             aria-pressed={selected}
             onClick={() => e.amount(r.size)}
           >
-            <span>{r.size}</span>
+            <span>
+              {r.size} {selected && <Check size={13} />}
+            </span>
             <span>{number(average, 5)}</span>
-            <span>{selected ? <Check size={15} /> : delta === undefined ? "—" : signed(delta)}</span>
+            <span>{selected ? t("기준", "Base") : delta === undefined ? "—" : signed(delta)}</span>
             <span>{number(r.impact, 6)}%</span>
           </button>
         );

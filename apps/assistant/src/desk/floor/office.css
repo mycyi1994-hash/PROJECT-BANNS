@@ -301,21 +301,6 @@
 :root[data-theme='light'] .pf-office button[aria-pressed='true']:not(.pf-desk) {
   color: #745000;
 }
-.pf-hint {
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #0c161deb;
-  color: white;
-  padding: 9px 15px;
-  border: 1px solid #ffffff30;
-  font-size: 14px;
-  border-radius: 8px;
-  max-width: 94%;
-  width: max-content;
-  pointer-events: none;
-}
 .pf-details {
   margin-top: 16px;
   padding: 19px 21px;
@@ -505,9 +490,6 @@
   }
   .pf-details {
     margin-top: 12px;
-  }
-  .pf-hint {
-    font-size: 12px;
   }
   .pf-office .pf-desk .pf-label {
     font-size: 11px;
@@ -808,23 +790,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.ink .pf-office .pf-hint[data-undo='true'] {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 4px 8px 4px 16px;
-  pointer-events: auto;
-}
-.ink .pf-office .pf-hint[data-undo='true'] span {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ink .pf-office .pf-hint[data-undo='true'] button {
-  color: var(--accent);
-  font-size: 14px;
-  padding-inline: 8px;
-}
 @container (max-width:929px) {
   .ink .oh-main .pf-office .pf-details.pf-work {
     display: grid;
@@ -859,14 +824,6 @@
   }
   .ink .pf-office .pf-tools .pf-zoom .pf-percent {
     width: 48px;
-  }
-  .ink .pf-office .pf-hint[data-undo='true'] {
-    font-size: 12px;
-    top: 4px;
-    padding: 0 4px 0 9px;
-  }
-  .ink .pf-office .pf-hint[data-undo='true'] button {
-    font-size: 13px;
   }
 }
 .ink .oh-main .pf-office .pf-space[data-small='true'] .pf-desk .pf-label {
@@ -1139,4 +1096,501 @@
     border: none;
     padding: 0;
   }
+}
+/* The scene and inspector share a baseline. Reserve a frame only for the illustration. */
+.ink .oh-main .pf-office .pf-contact .pf-member :is(.portrait, .ds-face) svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.ink .oh-main .pf-office .pf-layout {
+  gap: clamp(22px, 3cqw, 40px);
+}
+.ink .oh-main .pf-office .pf-scene :is(.pf-stage, .pf-space, .pf-scroll) {
+  border-radius: 6px;
+}
+.ink .oh-main .pf-office .pf-scene .pf-stage {
+  box-shadow: 0 0 0 1px var(--ink-rule);
+}
+.ink .oh-main .pf-office .pf-scene .pf-space:before {
+  background: linear-gradient(180deg, #0815231a, #1525370d 34%, #10172238 75%, #0d141c4d);
+  backdrop-filter: saturate(0.87);
+}
+.ink .oh-main .pf-office .pf-scene .pf-space[data-light='2']:before {
+  background: linear-gradient(180deg, #0a122813, #0b172017 50%, #0a142259);
+}
+.ink .oh-main .pf-office .pf-scene .pf-desk canvas {
+  filter: none;
+}
+.ink .oh-main .pf-office .pf-scene .pf-space[data-light='2'] .pf-desk:not([aria-pressed='true']) canvas {
+  filter: brightness(0.91) saturate(0.91);
+}
+.ink .oh-main .pf-office .pf-scene .pf-space[data-light='1'] .pf-desk canvas {
+  filter: brightness(1.1);
+}
+.ink .oh-main .pf-office .pf-stage .pf-desk .pf-label {
+  padding: 2px 8px;
+  color: #f5f9fb;
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+  text-shadow:
+    0 1px 3px #06080e,
+    0 0 5px #000c;
+  font-size: 13px;
+  letter-spacing: 0;
+  border-radius: 4px;
+  line-height: 1.4;
+}
+.ink .oh-main .pf-office .pf-stage .pf-desk :is(.pf-code, b) {
+  font-weight: 580;
+}
+.ink
+  .oh-main
+  .pf-office
+  .pf-stage
+  .pf-desk:is(:hover, :focus-visible, [aria-pressed='true'], [data-swapped='true'])
+  .pf-label {
+  background: #0c1622f2;
+  color: var(--pf-accent);
+  border-color: color-mix(in srgb, var(--pf-accent) 70%, transparent);
+  text-shadow: none;
+  box-shadow: 0 1px 4px #0004;
+}
+.ink .oh-main .pf-office .pf-stage .pf-desk[aria-pressed='true'] .pf-label {
+  background: var(--pf-accent);
+  color: #0e151b;
+}
+.ink .oh-main .pf-office .pf-stage .pf-desk[aria-pressed='true'] .pf-label b,
+.ink .oh-main .pf-office .pf-stage .pf-desk[aria-pressed='true'] .pf-label svg {
+  color: inherit;
+}
+.ink .oh-main .pf-office .pf-stage .pf-desk .pf-code {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.pf-space[data-labels='false'] .pf-desk:not([aria-pressed='true'], :focus-visible, :hover) .pf-label {
+  visibility: hidden;
+}
+.ink .oh-main .pf-office .pf-stage .pf-space[data-small='true'] .pf-desk .pf-label {
+  font-size: 11px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 1px 4px;
+  gap: 2px;
+}
+.ink .oh-main .pf-stage[data-edit='true'] .pf-space[data-small='true'] .pf-label b {
+  display: none;
+}
+.ink .oh-main .pf-office .pf-stage .pf-reset {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 4;
+  background: #0b1523ee;
+  color: #f8fafc;
+  padding: 5px 10px;
+  gap: 6px;
+  font-size: 13px;
+  border: 1px solid #fdfdfd38;
+}
+.ink .oh-main .pf-office .pf-layout .pf-details.pf-work {
+  background: none;
+  border: none;
+  border-radius: 0;
+  margin: 0;
+  padding: 0;
+  gap: 18px;
+}
+.ink .oh-main .pf-office .pf-work .pf-identity {
+  gap: 16px;
+}
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-member {
+  gap: 12px;
+  color: var(--ink-hi);
+  background: transparent;
+}
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-member:is(:focus-visible, :hover) b,
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-member:is(:focus-visible, :hover) b svg {
+  color: var(--accent);
+}
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-member b {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-member b svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.8;
+}
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-chat {
+  background: transparent;
+  padding: 6px 12px;
+  border-radius: 6px;
+  color: var(--ink-sub);
+  min-height: 38px;
+}
+.ink .oh-main .pf-office .pf-work .pf-contact .pf-chat:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.ink .oh-main .pf-office .pf-work .pf-identity .pf-role {
+  font-size: 14.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+.ink .oh-main .pf-office .pf-work .pf-identity .pf-assignment {
+  padding-top: 17px;
+}
+.ink .oh-main .pf-office .pf-work .pf-assignment button {
+  border-radius: 3px;
+  font-size: 14px;
+}
+.ink .oh-main .pf-office .pf-work .pf-assignment button b {
+  margin-top: 6px;
+  line-height: 1.45;
+}
+.ink .oh-main .pf-office .pf-work .pf-assignment button:hover b {
+  color: var(--accent);
+}
+.ink .oh-main .pf-office .pf-work .pf-assignment button:hover {
+  background: none;
+}
+.ink .oh-main .pf-office:not(.oh-bar) .pf-tools {
+  margin: 0 0 20px;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--ink-rule);
+  border-radius: 0;
+  background: transparent;
+}
+.ink .oh-main .pf-office .pf-tools .pf-hire:disabled {
+  color: var(--ink-dim);
+  opacity: 1;
+}
+.ink .oh-main .pf-office:not(.oh-bar) .pf-tools .pf-show-names[aria-pressed='true'] {
+  background: transparent;
+  color: var(--ink-hi);
+}
+.ink .oh-main .pf-office:not(.oh-bar) .pf-tools .pf-show-names[aria-pressed='false'] {
+  color: var(--ink-dim);
+}
+.ink .oh-main .pf-office .pf-layout .pf-work.pf-arrange {
+  display: flex;
+  flex-flow: column nowrap;
+  align-items: stretch;
+  gap: 12px;
+}
+.ink .pf-arrange h3 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.5;
+  font-weight: 620;
+  letter-spacing: -0.02em;
+}
+.ink .pf-arrange .pf-instruction {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  color: var(--ink-sub);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.ink .pf-arrange .pf-instruction button {
+  color: var(--accent);
+  font-size: 13px;
+  gap: 5px;
+}
+.ink .pf-arrange .pf-seat-map {
+  display: grid;
+  gap: 12px;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--ink-rule);
+  padding-top: 14px;
+}
+.ink .pf-seat-map h4 {
+  font-size: 13px;
+  color: var(--ink-dim);
+  font-weight: 520;
+  margin: 0 0 8px;
+}
+.ink .pf-office .pf-seat-map button {
+  display: flex;
+  width: 100%;
+  padding: 7px;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 46px;
+  color: var(--ink-hi);
+  line-height: 1.5;
+  margin: 2px 0;
+  border-radius: 5px;
+}
+.ink .pf-seat-map button b {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 540;
+}
+.ink .pf-office .pf-seat-map button span:first-child {
+  color: var(--ink-dim);
+  font-size: 12px;
+  min-width: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ink .pf-office .pf-seat-map button :is(.portrait, .ds-face) {
+  width: 26px !important;
+  height: 26px !important;
+  flex: none;
+}
+.ink .pf-office .pf-seat-map button:is([aria-pressed='true'], [data-swapped='true']) {
+  color: var(--accent);
+  background: var(--ink-tint);
+}
+.ink .pf-office .pf-seat-map button:is([aria-pressed='true'], [data-swapped='true']) span:first-child {
+  color: inherit;
+}
+@container (max-width:620px) {
+  .ink .oh-main .pf-office .pf-layout {
+    gap: 16px;
+  }
+  .ink .oh-main .pf-office .pf-layout .pf-details.pf-work {
+    gap: 15px;
+  }
+  .ink .oh-main .pf-office .pf-work .pf-identity {
+    gap: 12px;
+  }
+  .ink .oh-main .pf-office .pf-work .pf-contact .pf-chat {
+    min-height: 44px;
+  }
+  .ink .oh-main .pf-office .pf-work .pf-identity .pf-assignment {
+    padding-top: 13px;
+  }
+  .ink .oh-main .pf-office:not(.oh-bar) .pf-tools {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    height: auto;
+    gap: 4px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+  }
+  .ink .oh-main .pf-office .pf-tools .pf-line {
+    display: none;
+  }
+  .ink .oh-main .pf-office .pf-tools .pf-zoom {
+    margin: 0;
+    justify-content: center;
+  }
+  .ink .oh-main .pf-office .pf-tools button {
+    min-height: 42px;
+  }
+}
+@container (max-width:535px) {
+  .ink .oh-main .pf-office:not(.oh-bar) .pf-tools {
+    display: grid;
+    grid-template-columns: repeat(2, 40px) minmax(0, 1fr) auto;
+    grid-template-areas: 'hire hire edit ambient' 'names pause zoom zoom';
+    gap: 2px 3px;
+    align-items: center;
+  }
+  .ink .oh-main .pf-office .pf-tools .pf-hire {
+    grid-area: hire;
+  }
+  .ink .oh-main .pf-office .pf-tools > button:nth-child(2) {
+    grid-area: edit;
+  }
+  .ink .oh-main .pf-office .pf-tools .pf-ambient {
+    grid-area: ambient;
+    min-width: 76px;
+  }
+  .ink .oh-main .pf-office .pf-tools .pf-show-names {
+    grid-area: names;
+  }
+  .ink .oh-main .pf-office .pf-tools .pf-zoom {
+    grid-area: zoom;
+    justify-self: end;
+    margin: 0;
+  }
+}
+@container (min-width:930px) and (max-width:1010px) {
+  .ink .oh-main .pf-office .pf-layout .pf-details.pf-work {
+    gap: 12px;
+  }
+  .ink .oh-main .pf-office .pf-layout .pf-work .pf-identity {
+    gap: 11px;
+  }
+  .ink .oh-main .pf-office .pf-layout .pf-work .pf-identity .pf-assignment {
+    padding-top: 10px;
+  }
+  .ink .oh-main .pf-office .pf-layout .pf-work .pf-contact .pf-member :is(.portrait, .ds-face) {
+    width: 44px !important;
+    height: 44px !important;
+  }
+}
+@container (max-width:929px) {
+  .ink .oh-main .pf-office .pf-scene .pf-roster {
+    display: grid;
+    grid-template-columns: repeat(var(--pf-team-columns), minmax(0, 1fr));
+    gap: 4px;
+    padding: 10px 0 12px;
+    border-bottom: 1px solid var(--ink-rule);
+  }
+  .ink .oh-main .pf-office .pf-scene .pf-roster button {
+    position: relative;
+    border: 0;
+    border-radius: 5px;
+    min-height: 54px;
+    min-width: 0;
+    padding: 6px 1px;
+    flex-direction: column;
+    font-size: 13px;
+    gap: 4px;
+    line-height: 1.3;
+  }
+  .ink .oh-main .pf-office .pf-scene .pf-roster button :is(.ds-face, .portrait) {
+    height: 25px !important;
+    width: 25px !important;
+    border-radius: 5px;
+  }
+  .ink .oh-main .pf-office .pf-roster button > span:nth-child(2) {
+    max-width: 100%;
+  }
+  .ink .oh-main .pf-office .pf-roster button .pf-pencil {
+    position: absolute;
+    top: 4px;
+    right: 2px;
+    width: 11px;
+    height: 11px;
+  }
+}
+@media (min-width: 941px) {
+  .ink .oh-area:not(.oh-slim) .oh-main .pf-office .pf-scene .pf-roster {
+    display: none;
+  }
+}
+.ink.bnb .oh-main .pf-office .pf-work .pf-estimate {
+  gap: 14px;
+  padding-top: 17px;
+}
+.ink.bnb .oh-main .pf-office .pf-work .pf-estimate select {
+  font-size: 15px;
+  color: var(--ink-hi);
+  padding: 7px 9px;
+  border-radius: 5px;
+  border-color: var(--ink-rule);
+  background: var(--ink-box);
+}
+.ink.bnb .oh-main .pf-work .pf-estimate [role='status'] {
+  gap: 9px;
+}
+.ink.bnb .oh-main .pf-work .pf-estimate [role='status'] > div:first-child strong {
+  font-weight: 620;
+  font-size: clamp(17px, 1.7cqw, 20px);
+  line-height: 1.4;
+  letter-spacing: -0.02em;
+}
+.ink.bnb .oh-main .pf-work .pf-estimate [role='status'] > div:last-child strong {
+  color: var(--ink-sub);
+  font-size: 14px;
+  font-weight: 520;
+}
+.ink.bnb .oh-main .pf-market-table .pf-price-row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--ink-hi);
+}
+.ink.bnb .oh-main .pf-market-table .pf-price-row[aria-pressed='true'] > span:first-child {
+  color: var(--accent);
+  font-weight: 610;
+}
+.ink.bnb .oh-main .pf-market-table .pf-price-row i {
+  border-color: transparent;
+  border-radius: 0;
+}
+.ink.bnb .oh-main .pf-market-table .pf-price-row[aria-pressed='true'] i::after {
+  width: 6px;
+  height: 11px;
+  box-sizing: border-box;
+  display: block;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  background: none;
+  border-radius: 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.ink.bnb .oh-main .pf-market-table .pf-price-row > span:last-child {
+  display: grid;
+  align-items: center;
+  justify-content: end;
+  grid-template-columns: minmax(0, 88px) max-content;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.ink.bnb .oh-main .pf-market-table .depthTrack {
+  height: 4px;
+  background: var(--ink-rule);
+  overflow: hidden;
+}
+.ink.bnb .oh-main .pf-market-table .depthTrack::before {
+  display: block;
+  content: '';
+  width: var(--depth, 0%);
+  min-width: 1px;
+  background: var(--ink-dim);
+  height: 100%;
+}
+.ink.bnb .oh-main .pf-market-table .pf-price-row[aria-pressed='true'] .depthTrack::before {
+  background: var(--accent);
+}
+@container (max-width:655px) {
+  .ink.bnb .oh-main .pf-market-table .pf-price-row > span:last-child {
+    display: block;
+  }
+  .ink.bnb .oh-main .pf-market-table .depthTrack {
+    display: none;
+  }
+}
+@container (max-width:655px) {
+  .ink.bnb .oh-main .pf-market-table :is(.pf-price-row, .pf-row-head) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 1px 3px;
+    line-height: 1.4;
+    padding: 8px 4px;
+    min-height: 54px;
+    align-items: center;
+  }
+  .ink.bnb .oh-main .pf-market-table :is(.pf-price-row, .pf-row-head) > span:first-child {
+    grid-area: 1/1/3/2;
+    gap: 5px;
+  }
+  .ink.bnb .oh-main .pf-market-table :is(.pf-price-row, .pf-row-head) > span:last-child {
+    grid-area: 1/3/3/4;
+  }
+  .ink.bnb .oh-main .pf-market-table :is(.pf-price-row, .pf-row-head) .pf-unit-price {
+    display: block;
+    grid-area: 2/2;
+    font-size: 12px;
+    color: var(--ink-dim);
+  }
+  .ink.bnb .oh-main .pf-market-table :is(.pf-price-row, .pf-row-head) > span:nth-child(3) {
+    grid-area: 1/2;
+  }
+  .ink.bnb .oh-main .pf-market-table .pf-row-head span:first-child {
+    padding-left: 4px;
+  }
+}
+
+.ink .oh-main .pf-office .pf-work .pf-assignment time {
+  display: block;
+  margin-top: 7px;
+  color: var(--pf-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
 }

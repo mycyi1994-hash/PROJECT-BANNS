@@ -1074,3 +1074,594 @@
     min-width: 39px;
   }
 }
+/* Shared workbench. Navigation and content use the same row origin. */
+.ink .oh-area {
+  --head: 60px;
+  --shelf: #0d181f;
+  --quiet: #9aafb8;
+  --line: #21313a;
+}
+@media (min-width: 941px) {
+  .ink .oh-area:not(.oh-slim) {
+    grid-template-columns: 250px minmax(0, 1fr);
+  }
+  .ink .oh-area {
+    --inset: clamp(28px, 3.4vw, 64px);
+  }
+}
+.ink .oh-area .oh-panel {
+  border-right: 1px solid #223038;
+}
+.ink .oh-area .oh-brand {
+  padding: 0 13px 0 23px;
+  gap: 10px;
+  border-bottom: 1px solid #ffffff12;
+}
+.ink .oh-area .oh-brand .oh-logotype {
+  font-size: 18px;
+  gap: 10px;
+  font-weight: 660;
+  letter-spacing: -0.035em;
+}
+.ink .oh-area .oh-brand .oh-mark {
+  width: 22px;
+  height: 22px;
+}
+.ink .oh-area .oh-links {
+  padding: 10px 12px 14px;
+}
+.ink .oh-area .oh-links .oh-search {
+  padding: 0 11px;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  gap: 12px;
+  font-size: 14px;
+  height: 38px;
+  margin: 0 0 9px;
+}
+.ink .oh-area .oh-links .oh-search:hover {
+  background: #ffffff07;
+  color: white;
+}
+.ink .oh-search kbd {
+  font-size: 11px;
+  background: none;
+  box-shadow: none;
+  border: 1px solid #32424b;
+  color: #acbbc4;
+  padding: 3px 5px;
+  line-height: 1;
+  height: auto;
+}
+.ink .oh-area .oh-panel .oh-nav {
+  padding: 0 11px;
+  min-height: 37px;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 535;
+  border-radius: 5px;
+  position: relative;
+}
+.ink .oh-area .oh-panel .oh-nav[aria-current] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.ink .oh-area .oh-panel .oh-nav[aria-current]::before {
+  content: '';
+  position: absolute;
+  width: 2px;
+  left: 0;
+  height: 17px;
+  background: var(--accent);
+}
+.ink .oh-area .oh-panel :is(.oh-search, .oh-nav) svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.7;
+}
+.ink .oh-area .oh-panel .oh-group {
+  margin: 15px 1px 5px;
+  padding: 8px 1px 0 10px;
+  border-top: 1px solid #ffffff12;
+  height: 43px;
+  color: #a4b6be;
+  font-size: 13px;
+  gap: 4px;
+}
+.ink .oh-panel .oh-group .oh-fold {
+  gap: 8px;
+  font-weight: 570;
+  color: #c1cfd4;
+}
+.ink .oh-panel .oh-group .oh-fold span {
+  color: #96aab4;
+  font-weight: 460;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ink .oh-panel .memberControl {
+  font-size: 13px;
+  font-weight: 500;
+  color: #b1c2ca;
+  padding: 6px 8px;
+}
+.ink .oh-area .oh-panel .oh-worker {
+  border-radius: 5px;
+  padding-right: 3px;
+}
+.ink .oh-area .oh-panel .oh-bio {
+  gap: 10px;
+  padding: 5px 2px 5px 10px;
+  min-height: 46px;
+}
+.ink .oh-area .oh-panel .oh-bio .oh-face {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  filter: saturate(0.85);
+}
+.ink .oh-area .oh-panel .oh-meta {
+  align-items: baseline;
+  display: flex;
+  flex-direction: row;
+  gap: 8px;
+  min-width: 0;
+}
+.ink .oh-area .oh-panel .oh-meta strong {
+  font-size: 14.5px;
+  font-weight: 610;
+  flex-shrink: 0;
+  max-width: 53%;
+}
+.ink .oh-area .oh-panel .oh-meta small {
+  font-size: 13px;
+  color: #b2c0c7;
+}
+.ink .oh-area .oh-panel .oh-msg {
+  opacity: 1;
+  color: #7d919b;
+  width: 32px;
+  height: 34px;
+}
+.ink .oh-area .oh-panel .oh-msg svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .oh-area .oh-panel :is(.oh-msg, .memberControl):is(:hover, :focus-visible) {
+  color: var(--accent);
+}
+.ink .oh-area .oh-panel .oh-worker[data-selected='true'] {
+  background: #ffffff09;
+}
+.ink .oh-area .oh-panel .oh-worker[data-selected='true'] .oh-face {
+  box-shadow:
+    0 0 0 1px #0f1b22,
+    0 0 0 2px var(--accent);
+}
+.ink .oh-area .oh-base {
+  margin: 0 12px;
+  padding: 8px 0 11px;
+}
+.ink .oh-area .oh-top {
+  border-bottom: 1px solid #ffffff12;
+}
+.ink .oh-area .oh-top .oh-crumb {
+  font-size: 15px;
+  font-weight: 615;
+}
+.ink .oh-area .oh-top .oh-actions {
+  gap: 10px;
+}
+.ink .oh-area .oh-top .oh-actions .oh-btn {
+  border-radius: 6px;
+  font-size: 14px;
+  height: 35px;
+  padding: 0 13px;
+}
+.ink .oh-area .oh-top .oh-actions .oh-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.ink .oh-area .oh-top .oh-actions .oh-mode {
+  font-size: 13px;
+}
+.ink .oh-area .oh-current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e6ecee;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.ink .oh-area .oh-current > svg {
+  width: 14px;
+  height: 14px;
+  color: #728790;
+}
+.ink .oh-area .oh-current .oh-face {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+}
+.ink .oh-area button.oh-nowSearch {
+  display: none;
+}
+@media (min-width: 941px) and (max-height: 820px) {
+  .ink .oh-area .oh-panel .oh-bio {
+    min-height: 41px;
+    padding-block: 4px;
+  }
+  .ink .oh-area .oh-panel .oh-group {
+    margin-block: 9px 3px;
+    height: 36px;
+    padding-top: 4px;
+  }
+  .ink .oh-area .oh-panel .oh-nav {
+    min-height: 34px;
+  }
+  .ink .oh-area .oh-panel .oh-links:has(.oh-worker:nth-child(7)) .oh-bio {
+    min-height: 38px;
+    padding-block: 3px;
+  }
+  .ink .oh-area .oh-panel .oh-links:has(.oh-worker:nth-child(7)) .oh-face {
+    width: 29px;
+    height: 29px;
+  }
+}
+@media (max-width: 940px) {
+  .ink .oh-area .oh-panel .oh-nav {
+    min-height: 44px;
+  }
+  .ink .oh-area .oh-panel .oh-msg {
+    width: 40px;
+    height: 44px;
+  }
+  .ink .oh-area .oh-panel .oh-worker .oh-bio {
+    min-height: 50px;
+  }
+  .ink .oh-area .oh-current {
+    display: none;
+  }
+  .ink .oh-area .oh-top .oh-actions {
+    gap: 6px;
+  }
+}
+@media (max-width: 940px) and (min-width: 375px) {
+  .ink .oh-area .oh-top button.oh-nowSearch {
+    display: inline-flex;
+    width: 32px;
+    height: 40px;
+    margin-left: auto;
+  }
+  .ink .oh-area .oh-nowSearch + .oh-actions {
+    margin-left: 2px;
+  }
+}
+@media (max-width: 620px) {
+  .ink .oh-area {
+    --head: 56px;
+  }
+  .ink .oh-area .oh-top {
+    gap: 4px;
+    padding-inline: 9px 13px;
+  }
+  .ink .oh-area .oh-top .oh-actions .oh-btn {
+    height: 39px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+  .ink .oh-area .oh-top .oh-actions .oh-mode {
+    margin-right: 3px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .ink .oh-area .oh-top .personBack {
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 374px) {
+  .ink.bnb .oh-area .oh-top .oh-actions .oh-btn.oh-new {
+    font-size: 0;
+    gap: 0;
+  }
+}
+/* Landmark skyline stays inset, independent of queue length. */
+.ink .oh-area .oh-main .oh-body .oh-window {
+  min-height: 156px;
+  margin: 24px 0 0;
+  padding: 0 28px;
+  background: #101e27;
+  border-radius: 9px;
+  outline: 1px solid #ffffff0d;
+  outline-offset: -1px;
+}
+.ink .oh-area .oh-body .oh-window .oh-wall {
+  filter: none;
+}
+.ink .oh-area .oh-body .oh-window .oh-sign {
+  max-width: 61%;
+  padding: 16px 0;
+}
+.ink .oh-area .oh-body .oh-window .oh-sign h1 {
+  font-size: clamp(25px, 2.8cqw, 30px);
+  letter-spacing: -0.042em;
+  line-height: 1.25;
+}
+.ink .oh-area .oh-body .oh-window .oh-desc {
+  font-size: 14px;
+  color: #afc0c7;
+  margin-top: 7px;
+  line-height: 1.45;
+}
+.ink .oh-area .oh-body .oh-window button.oh-enter {
+  padding: 0;
+  gap: 7px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  margin-top: 14px;
+  height: 29px;
+  font-size: 13.5px;
+  font-weight: 585;
+  color: var(--accent);
+}
+.ink .oh-area .oh-body .oh-window button.oh-enter:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ink .oh-area .oh-body .oh-window .oh-enter svg:first-child {
+  width: 16px;
+  height: 16px;
+}
+.ink .oh-area .oh-body .oh-window .oh-enter svg:last-child {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+}
+@container (max-width:625px) {
+  .ink .oh-area .oh-main .oh-body .oh-window {
+    margin: 15px 0 0;
+    min-height: 134px;
+    padding: 0 17px;
+  }
+  .ink .oh-area .oh-body .oh-window .oh-sign h1 {
+    font-size: 21px;
+  }
+  .ink .oh-area .oh-body .oh-window .oh-desc {
+    font-size: 12.5px;
+    margin-top: 5px;
+  }
+  .ink .oh-area .oh-body .oh-window button.oh-enter {
+    height: 36px;
+    margin-top: 7px;
+  }
+}
+/* Search scopes work with keyboard input kept on the actual search field. */
+.ink dialog .findStrip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+}
+.ink dialog .findStrip > svg {
+  position: absolute;
+  left: 14px;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-dim);
+  pointer-events: none;
+}
+.ink dialog:has(.commandItems) .findStrip input[type='search'] {
+  width: 100%;
+  height: 46px;
+  border-radius: 6px;
+  font-size: 16px;
+  margin: 0;
+  padding: 0 43px;
+  background: #0b161d;
+}
+.ink dialog .findStrip input::-webkit-search-cancel-button {
+  display: none;
+}
+.ink dialog .findStrip button.findClear {
+  position: absolute;
+  right: 3px;
+  min-width: 38px;
+  height: 38px;
+  background: none;
+  border: none;
+  color: var(--ink-dim);
+  display: grid;
+  place-items: center;
+}
+.ink dialog .findStrip .findClear svg {
+  width: 16px;
+  height: 16px;
+}
+.ink dialog .findScopes {
+  display: flex;
+  align-items: stretch;
+  gap: 17px;
+  padding: 0;
+  margin-top: 6px;
+  border-bottom: 1px solid var(--fine);
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.ink dialog .findScopes button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  min-height: 42px;
+  padding: 0;
+  background: none;
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--ink-sub);
+  white-space: nowrap;
+}
+.ink dialog .findScopes button span {
+  font-size: 12px;
+  color: var(--ink-dim);
+  font-variant-numeric: tabular-nums;
+}
+.ink dialog .findScopes button[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.ink dialog .findScopes button:hover,
+.ink dialog .findStrip button:hover {
+  color: var(--ink-hi);
+}
+.ink dialog .commandItems mark {
+  color: var(--accent);
+  font-weight: 650;
+  background: none;
+}
+.ink dialog .commandItems:empty {
+  display: none;
+}
+.ink dialog .nothingFound {
+  text-align: center;
+  color: var(--ink-sub);
+  padding: 35px 0;
+}
+.ink dialog .nothingFound button {
+  color: var(--accent);
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+}
+.ink dialog .findScopes button:focus-visible,
+.ink dialog .findStrip button:focus-visible,
+.ink dialog .nothingFound button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ink .oh-area .oh-panel .oh-links .oh-worker .oh-meta {
+  column-gap: 8px;
+}
+.ink .oh-area .oh-panel .oh-links .oh-worker .oh-meta strong {
+  max-width: 55%;
+}
+@media (max-width: 500px) {
+  .ink dialog .findScopes {
+    gap: 12px;
+    row-gap: 0;
+  }
+  .ink dialog .findScopes button {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .ink dialog .findScopes button span {
+    font-size: 11px;
+  }
+}
+.ink dialog .findStrip button.findClear {
+  width: 38px;
+  left: auto;
+  place-content: center;
+  padding: 0;
+}
+.ink dialog .findScopes button {
+  width: auto;
+  flex: 0 0 auto;
+}
+.ink dialog .findScopes button span {
+  flex: 0 0 auto;
+}
+.ink dialog .commandItems .ds-result {
+  justify-content: flex-start;
+}
+.ink dialog .commandItems .ds-result > svg:first-child {
+  flex: none;
+  margin-inline: 7px;
+}
+.ink dialog .commandItems .ds-result > span:not(.portrait, .ds-face) {
+  margin-left: 0;
+  min-width: 0;
+  text-align: left;
+}
+.ink dialog .commandItems .ds-result .searchText > span {
+  margin-left: 0;
+}
+.ink dialog .commandItems .ds-result > span:is(.portrait, .ds-face) {
+  flex-shrink: 0;
+}
+.ink .sheet.quickFind,
+.ink dialog .quickFind {
+  height: auto;
+}
+.ink dialog:has(.commandItems) .commandItems {
+  height: auto;
+  max-height: min(48dvh, 412px);
+  flex: 0 1 auto;
+}
+.ink dialog:has(.commandItems) .commandItems .ds-result small {
+  margin-left: auto;
+  flex-shrink: 0;
+  max-width: 38%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ink .quickFind .commandItems button .searchText {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+  text-align: left;
+  min-width: 0;
+}
+.ink .quickFind .commandItems .searchText > span {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.5;
+}
+.ink .quickFind .commandItems .searchText .matchReason {
+  color: var(--ink-dim);
+  font-size: 13px;
+}
+@media (max-height: 530px) {
+  .ink dialog:has(.commandItems) .commandHint {
+    display: none;
+  }
+  .ink dialog:has(.commandItems) .findStrip input[type='search'] {
+    height: 39px;
+  }
+  .ink dialog:has(.commandItems) .findScopes button {
+    min-height: 31px;
+  }
+}
+@media (max-width: 420px) {
+  .ink.bnb .oh-area .oh-top .oh-actions .oh-btn.oh-new {
+    font-size: 0;
+    gap: 0;
+    width: 40px;
+  }
+}
+@media (min-width: 491px) and (max-width: 555px) {
+  .ink.bnb .oh-area .oh-top .oh-actions .oh-mode {
+    display: none;
+  }
+}
+@media (min-width: 621px) and (max-width: 690px) {
+  .ink.bnb .oh-area .oh-top .oh-actions .oh-btn:not(.oh-new) span {
+    display: none;
+  }
+}

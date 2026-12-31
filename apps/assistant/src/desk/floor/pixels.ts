@@ -138,8 +138,10 @@ function colleague(p: Pen, member: Pick<Occupant, 'hair' | 'color' | 'face'>, ti
       '#454b58',
       '#615964',
     ][face] || '#3f4853'
-  const skin = face === 5 || face === 8 ? '#bd7954' : '#f4bc91',
-    shadow = face === 5 || face === 8 ? '#814a3c' : '#bb795b'
+  // Match the four portrait complexions under the warm desk light.
+  const tone = [0, 0, 0, 1, 0, 1, 2, 0, 3, 1][face] ?? 0
+  const skin = ['#f4bc91', '#df905c', '#c76a3d', '#a65035'][tone]
+  const shadow = ['#bb795b', '#a85538', '#80352e', '#56242a'][tone]
   const hair =
     [
       '#372630',
@@ -391,6 +393,18 @@ function colleague(p: Pen, member: Pick<Occupant, 'hair' | 'color' | 'face'>, ti
     ],
   ]
   shape(fringe[style] || fringe[0], hair)
+  if (face === 3 && style === 3) {
+    for (const [x, y] of [
+      [42, 14],
+      [48, 10],
+      [54, 9],
+      [60, 10],
+      [66, 13],
+    ]) {
+      ellipse(x, y, 5, 5, hair)
+      r(x - 2, y - 4, 4, 2, shine)
+    }
+  }
   line(39, 15, 45, 9, shine, 2)
   line(46, 9, 55, 7, shine, 2)
   line(38, 16, 37, 23, shine)
@@ -427,7 +441,7 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
   const dark = market || member.seat % 3 === 2
   const brass = dark ? '#b2a486' : '#dfad7f',
     wood = dark ? '#474755' : '#80503c'
-  const phase = tick + member.seat * 7,
+  const phase = tick + member.face * 7,
     active = member.busy
   // Steel feet, storage pedestal and a bevelled walnut top.
   for (const x of [44, 97, 148]) {
@@ -527,7 +541,7 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
   r(69, 59, 4, 5, '#e8dfcc')
   r(73, 59 - ty, 9, 4, '#df9972')
   r(77, 59 - ty, 7, 2, '#ffd29f')
-  if (!market && member.seat % 4 === 2) {
+  if (!market && member.face % 4 === 2) {
     // Folded laptop and a paper notebook.
     shape(
       [
@@ -564,7 +578,7 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
     r(91, 24, 44, 2, '#33637a')
     r(92, 28, 6, 19, '#1c3b4e')
     r(93, 29, 3, 2, member.color)
-    if (market || member.seat % 3 === 1) {
+    if ((market && member.face % 3 !== 1) || (!market && member.face % 3 === 1)) {
       for (let i = 0; i < 3; i++) r(100, 30 + i * 6, 34, 1, '#1d3946')
       for (let i = 0; i < 16; i++) {
         const y = 39 - Math.floor(i * 0.51 + Math.sin(i * 1.6 + member.seat) * 2)
@@ -588,15 +602,15 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
     halo(102, 35, 33, active ? '#76e7fd4f' : '#6fceff29')
     // Individual desks have different tools and practical lighting.
   }
-  if (market && member.seat % 2 === 0) {
+  if (market && member.face % 2 === 0) {
     // Vertical companion display for analysts.
     r(143, 49, 4, 11, ink)
     r(137, 13, 23, 40, ink)
     r(139, 15, 19, 35, '#203244')
     r(140, 16, 17, 2, '#dab674')
     for (let n = 0; n < 9; n++) r(141, 21 + n * 3, 4 + ((n * 7) % 12), 1, n % 3 ? '#78bbaa' : '#c2877d')
-  } else if (member.seat % 3 === 0) plant(p, 146, 65)
-  else if (member.seat % 3 === 1) {
+  } else if (member.face % 3 === 0) plant(p, 146, 65)
+  else if (member.face % 3 === 1) {
     r(141, 61, 12, 3, '#402730')
     r(141, 60, 12, 2, '#ecd4a9')
     r(139, 57, 12, 3, '#35555d')
@@ -625,17 +639,89 @@ function table(p: Pen, member: Occupant, tick: number, market: boolean) {
   r(135, 58, 1, 5, '#ddb68d')
   r(133, 62, 3, 1, '#ddbb91')
 }
-export function drawStation(c: Context, person: Occupant, tick: number, market: boolean) {
+// Keep desk materials in the same light as the view through the window.
+// Each palette has a warm edge, a window reflection and a screen reflection.
+const roomLight = [
+  ['#ffbb80', '#e7bdb6', '#73d6ff'],
+  ['#f6db9f', '#caf1ff', '#64a9dc'],
+  ['#edaa6b', '#9eaad6', '#65d5f5'],
+]
+
+function mat({ shape, line, r }: Pen, market: boolean, light: number) {
+  const edge = market ? '#577282' : '#806451'
+  shape(
+    [
+      [27, 91],
+      [148, 91],
+      [171, 111],
+      [170, 114],
+      [5, 114],
+      [5, 111],
+    ],
+    '#0508118a',
+  )
+  shape(
+    [
+      [25, 90],
+      [148, 90],
+      [171, 111],
+      [5, 111],
+    ],
+    edge + 'b0',
+  )
+  shape(
+    [
+      [26, 91],
+      [147, 91],
+      [167, 109],
+      [9, 109],
+    ],
+    market ? '#283542' : '#45353a',
+  )
+  for (let y = 93; y < 109; y += 2) {
+    const inset = 26 - (y - 92)
+    r(inset, y, 174 - 2 * inset, 1, '#10151e50')
+    for (let x = inset + (y % 4) * 2; x < 171 - inset; x += 7) r(x, y, 3, 1, '#f6e3c50e')
+  }
+  line(28, 92, 13, 108, edge)
+  line(145, 92, 160, 108, edge)
+  line(11, 109, 162, 109, roomLight[light][1] + '40')
+  shape(
+    [
+      [33, 94],
+      [137, 94],
+      [155, 108],
+      [23, 108],
+    ],
+    '#050a18a8',
+  )
+  for (const x of [44, 97, 148]) r(x - 6, 107, 17, 2, '#0a0b1690')
+}
+
+export function drawStation(
+  c: Context,
+  person: Occupant,
+  tick: number,
+  market: boolean,
+  light = 0,
+  selected = false,
+) {
   c.clearRect(0, 0, 174, 118)
   const p = pen(c)
-  p.ellipse(88, 106, 79, 9, '#03081250')
-  p.ellipse(89, 106, 71, 6, '#06081060')
+  const [rim, reflected, display] = roomLight[light]
+  mat(p, market, light)
   chair(p)
   c.save()
-  const offset = [0, -3, 3, 1, -2][person.seat % 5]
+  const offset = [0, -3, 3, 1, -2][person.face % 5] || 0
   c.translate(offset, Math.abs(offset))
   colleague(p, person, tick)
-  if (person.seat % 4 === 1) {
+  // A cool rim picks out dark hair against the reflected city lights.
+  p.line(41, 13, 47, 8, reflected + '99')
+  p.line(49, 7, 55, 6, reflected + '96')
+  p.line(39, 15, 38, 21, reflected + '80')
+  p.r(64, 20, 3, 1, rim + 'a1')
+  p.r(66, 24, 1, 5, display + '60')
+  if (person.face % 4 === 1) {
     p.line(41, 22, 44, 9, ink, 3)
     p.line(43, 9, 54, 7, ink, 3)
     p.ellipse(47, 28, 6, 7, ink)
@@ -644,6 +730,23 @@ export function drawStation(c: Context, person: Occupant, tick: number, market: 
   }
   c.restore()
   table(p, person, tick, market)
+  // Key light catches the desk's bevel and the exposed aluminium on the chair.
+  p.line(15, 36, 23, 65, reflected + '70')
+  p.line(43, 69, 153, 69, rim + (light === 2 ? '42' : '85'))
+  p.line(44, 57, 40, 67, reflected + '9b')
+  p.r(88, 66, 13, 1, display + '4b')
+  p.r(105, 67, 10, 1, display + '42')
+  p.r(43, 76, 10, 1, '#161824aa')
+  if (market || person.face % 4 !== 2) {
+    p.r(91, 21, 45, 1, reflected + '60')
+    p.halo(110, 37, 39, display + (light === 2 ? '35' : '1f'))
+  }
+  if (light === 2) p.halo(65, 34, 27, display + '30')
+  if (selected) {
+    // The desk edge is a second locator when adjacent desks have similar names.
+    p.r(39, 72, 118, 2, market ? '#ffc968' : '#6dddc4')
+    p.r(40, 74, 116, 1, market ? '#ffce5744' : '#54dbc34e')
+  }
 }
 
 export function drawHead(c: Context, person: Pick<Occupant, 'hair' | 'color' | 'face'>) {
